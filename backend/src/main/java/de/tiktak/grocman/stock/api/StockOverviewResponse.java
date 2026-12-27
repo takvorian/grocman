@@ -21,6 +21,6 @@ public record StockOverviewResponse(List<StockOverviewRowResponse> content, Inte
     /** How much there is of a status. */
     public record StatusCountResponse(StockStatus status,
             @Schema(description = "Products for BELOW_MIN and OUT_OF_STOCK, entries for the others. "
-                    + "Dishes are never OUT_OF_STOCK.") Long count) {
+                    + "Dishes are never BELOW_MIN or OUT_OF_STOCK.") Long count) {
     }
 }

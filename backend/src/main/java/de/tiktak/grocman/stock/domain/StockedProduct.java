@@ -28,8 +28,8 @@ public record StockedProduct(long id, String nameKey, ProductKind kind, boolean 
         return isWatched() && kind == ProductKind.FOOD;
     }
 
-    /** D60: of either kind; a dish has a minimum stock only if somebody set one on purpose. */
+    /** FM-CK-9: a dish has no minimum stock, whatever is stored. */
     boolean hasMinimum() {
-        return isWatched() && minStockAmount != null && minStockAmount.signum() > 0;
+        return isWatched() && kind == ProductKind.FOOD && minStockAmount != null && minStockAmount.signum() > 0;
     }
 }

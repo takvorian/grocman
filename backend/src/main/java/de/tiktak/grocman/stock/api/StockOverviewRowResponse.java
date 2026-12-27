@@ -24,7 +24,7 @@ public record StockOverviewRowResponse(Ref product, ProductKind kind, @Nullable 
         @Schema(description = "stockAmount by state, fresh first.") List<StateAmountResponse> amountsByState,
         @Schema(description = "Everything there is of the product, whatever the filter.")
         StockAmountResponse totalAmount,
-        @Schema(description = "Absent: no minimum stock.") @Nullable MinimumStockResponse minimumStock,
+        @Schema(description = "Absent: no minimum stock, as always for a dish.") @Nullable MinimumStockResponse minimumStock,
         @Schema(description = "The earliest of the entries of this row; absent: none expires.")
         @Nullable LocalDate dueDate,
         @Schema(description = "The earliest of the entries of this row that lie in a location of type NORMAL.")

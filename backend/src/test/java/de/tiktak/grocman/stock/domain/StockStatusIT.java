@@ -346,18 +346,29 @@ class StockStatusIT {
                 .isEmpty();
     }
 
-    @Test // D60, FM-S-3, FM-CK-9: a minimum stock that somebody set for a dish counts, with and without stock
-    void dishWithMinimumStock_canBeBelowIt() throws Exception {
-        JsonNode dish = client.product("kind", "DISH", "minStockAmount", 3);
-        JsonNode low = client.overview("status=BELOW_MIN");
-        assertThat(OverviewClient.products(low)).containsExactly(id(dish));
-        assertThat(OverviewClient.counts(low)).isEqualTo(Map.of("BELOW_MIN", 1L));
+    @Test // FM-CK-9, FM-S-3, D60: a dish has no minimum stock, whatever number is stored, with and without stock
+    void dish_hasNoMinimumStock() throws Exception {
+        long before = summary().get("belowMinimum").asLong();
+        JsonNode unused = client.product("kind", "DISH", "minStockAmount", 3);
+        JsonNode stocked = client.product("kind", "DISH", "minStockAmount", 3);
+        client.buy(stocked, 1);
 
-        client.buy(dish, 2);
-        assertThat(statusesOf(dish)).containsExactly("BELOW_MIN");
-        client.buy(dish, 1);
+        assertThat(client.overview("status=BELOW_MIN").get("content")).isEmpty();
+        assertThat(OverviewClient.counts(client.overview(""))).isEmpty();
+        assertThat(statusesOf(stocked)).isEmpty();
+        assertThat(client.row(stocked).has("minimumStock")).isFalse();
+        assertThat(summary().get("belowMinimum").asLong()).isEqualTo(before);
+        assertThat(statusService.belowMinimum()).extracting(low -> low.product().id())
+                .doesNotContain(id(unused), id(stocked));
+    }
 
-        assertThat(statusesOf(dish)).isEmpty();
+    @Test // FM-P-2, FM-CK-9: a dish that is a child product counts towards the minimum stock of its parent
+    void dishAsChild_countsForItsParent() throws Exception {
+        JsonNode parent = client.product("minStockAmount", 10);
+        client.buy(parent, 1);
+        client.buy(client.product("kind", "DISH", "parentProductId", id(parent)), 4);
+
+        assertThat(decimal(client.row(parent).at("/minimumStock/available"))).isEqualByComparingTo("5");
     }
 
     @Test // FM-CK-9, FM-S-3: only food is out of stock; a dish without stock is shown and counted nowhere (W03.5)
