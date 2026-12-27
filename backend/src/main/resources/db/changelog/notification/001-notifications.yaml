@@ -3,9 +3,8 @@
 # - uk_notification_open_key: one open notification per event and stock entry or product. open_key is set exactly while
 #   the notification is open; NULLs are never equal to each other in a unique constraint, so any number of resolved
 #   ones may exist.
-# - product_id and stock_entry_id have no foreign key, on purpose: the check of a foreign key locks the row it names
-#   (MariaDB and PostgreSQL), so a run would wait for bookings, block those of other products meanwhile and deadlock with
-#   them. A notification whose product is gone is resolved by the next run, shown nowhere and cleaned up like any other.
+# - product_id and stock_entry_id have no foreign key, on purpose: the check of a foreign key locks the row it names, so
+#   on MariaDB a run waited for bookings, blocked those of other products meanwhile and deadlocked with them. A notification whose product is gone is resolved by the next run, shown nowhere and cleaned up like any other.
 # - All other references delete with the record they name (deleteCascade): what belongs to a user goes with the user.
 # - uk_notification_mail_user_day: at most one collected mail per user and day. uk_mailed_notification_user: a
 #   notification goes to a user with one mail only.

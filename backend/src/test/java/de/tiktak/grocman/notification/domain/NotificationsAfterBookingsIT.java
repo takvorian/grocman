@@ -112,10 +112,12 @@ class NotificationsAfterBookingsIT {
             status.setRollbackOnly();
         });
 
-        Run next = bookAndAwaitRun(stock.product());
+        JsonNode committedProduct = stock.product();
+        buyToChill(committedProduct);
 
-        assertThat(next.productIds()).doesNotContain(rolledBack);
-        assertThat(ended).isEmpty();
+        Run first = ended.poll(WAIT_SECONDS, TimeUnit.SECONDS);
+        assertThat(first).isNotNull();
+        assertThat(first.productIds()).containsExactly(id(committedProduct));
     }
 
     @Test // FM-N-1: a run that began before the commit would not see the booking

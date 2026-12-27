@@ -302,9 +302,10 @@ class NotificationsIT {
         stock.expect(stock.deleteMaster(StockClient.PRODUCTS, stock.master(StockClient.PRODUCTS + "/"
                 + id(product))), 204);
 
-        JsonNode all = list(anna, "size=500&since=" + NOW);
-        assertThat(ids(all)).doesNotContain(id);
-        assertThat(all.get("totalElements").asInt()).as("nor is it counted").isEqualTo(ids(all).size());
+        List<Long> all = ids(list(anna, "size=500&since=" + NOW));
+        assertThat(all).doesNotContain(id);
+        assertThat(list(anna, "size=1&since=" + NOW).get("totalElements").asInt()).as("nor is it counted")
+                .isEqualTo(all.size());
     }
 
     @Test // Q-NF-1: a page of many needs as many statements as a page of few

@@ -6,6 +6,7 @@ import static de.tiktak.grocman.stock.api.StockClient.id;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tiktak.grocman.masterdata.persistence.ProductRepository;
+import de.tiktak.grocman.notification.persistence.NotificationRepository;
 import de.tiktak.grocman.stock.api.StockClient;
 import de.tiktak.grocman.stock.persistence.StockEntryRepository;
 import de.tiktak.grocman.testsupport.HeldTransactions;
@@ -34,6 +35,8 @@ class NotificationLocksIT {
     private NotificationFixture fixture;
     @Autowired
     private NotificationRun run;
+    @Autowired
+    private NotificationRepository notifications;
     @Autowired
     private ProductRepository products;
     @Autowired
@@ -91,6 +94,12 @@ class NotificationLocksIT {
                 .at("/entries/0");
     }
 
+    /** Everything, written to the database: by itself a run writes at the end of its transaction only. */
+    private void runAndWrite() {
+        run.compareAll();
+        notifications.flush();
+    }
+
     private void consumeOne(JsonNode product) throws Exception {
         stock.expect(stock.post("/api/v1/stock/consumptions", body("lines", List.of(body("productId", id(product),
                 "amount", 1, "unit", "g"))), StockClient.newKey(), stock.user()), 200);
@@ -145,7 +154,7 @@ class NotificationLocksIT {
         stock.expect(stock.post("/api/v1/stock/transfers", body("lines", List.of(body("stockEntryId", id(reported),
                 "locationId", id(fixture.location("COOLING"))))), StockClient.newKey(), stock.user()), 200);
 
-        assertDoesNotWait(run::compareAll, () -> {
+        assertDoesNotWait(this::runAndWrite, () -> {
             consumeOne(product);
             consumeOne(chilled);
         }, () -> { });
@@ -158,7 +167,7 @@ class NotificationLocksIT {
     void deletion_besideAnOpenRun() throws Exception {
         JsonNode product = stock.product("minStockAmount", 100);
 
-        assertDoesNotWait(run::compareAll, () -> stock.expect(stock.deleteMaster(StockClient.PRODUCTS,
+        assertDoesNotWait(this::runAndWrite, () -> stock.expect(stock.deleteMaster(StockClient.PRODUCTS,
                 stock.master(StockClient.PRODUCTS + "/" + id(product))), 204), () -> { });
 
         assertThat(fixture.reported(product)).containsExactly("BELOW_MIN");
