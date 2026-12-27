@@ -16,14 +16,13 @@ import org.jspecify.annotations.Nullable;
  *
  * @param path what stands before the names of its fields, e.g. {@code lines[2].}
  * @param location {@code null}: it stays where it is
- * @param opened {@code null}: as it is
+ * @param opened {@code null}: as it is; opening it has the same effect whatever the booking type (FM-BK-10)
  * @param container {@code null}: as it is (FM-CT-4)
  * @param dueDate as entered; {@code null}: the proposal
- * @param openingLimitsDueDate whether opening it shortens the proposal (FM-BK-10)
  * @param freezingConfirmed the user knows that the product is not meant for a freezer (FM-BK-12)
  */
 record PartChange(String path, @Nullable Location location, @Nullable Boolean opened, @Nullable Container container,
-        @Nullable LocalDate dueDate, boolean openingLimitsDueDate, boolean freezingConfirmed) {
+        @Nullable LocalDate dueDate, boolean freezingConfirmed) {
 
     static final String CONFIRMATION_FIELD = "confirmNotFreezable";
 
@@ -36,7 +35,8 @@ record PartChange(String path, @Nullable Location location, @Nullable Boolean op
      *
      * @param day the day of the booking for the household
      * @param useDefaults a due date that is not given gets its proposal; {@code false}: it stays as it is
-     * @param booking whether the plan is booked: then nothing may be missing
+     * @param booking whether the plan is booked: then the confirmation may not be missing; everything else is refused
+     *     in a preview as well
      */
     record Rules(LocalDate day, boolean useDefaults, boolean booking) {
     }
@@ -50,10 +50,11 @@ record PartChange(String path, @Nullable Location location, @Nullable Boolean op
         boolean open = opened == null ? old.opened() : opened;
         LocalDate openedNow = open && !old.opened() ? rules.day() : null;
         LocalDate openedBefore = open ? old.openedOn() : null;
-        return new EntryContent(old.amount(), old.state(), target,
-                dueDate(entry.getProduct().getShelfLife(), old, passage, openedNow, rules), old.chillFrom(),
-                old.purchasedOn(), old.pricePerUnit(), open, openedNow == null ? openedBefore : openedNow,
-                passage.frozenOn(old.frozenOn(), rules.day()),
+        ShelfLife shelfLife = entry.getProduct().getShelfLife();
+        LocalDate due = dueDate(shelfLife, old, passage, open, openedNow, rules);
+        return new EntryContent(old.amount(), old.state(), target, due,
+                ChillDates.following(shelfLife, old, due), old.purchasedOn(), old.pricePerUnit(), open,
+                openedNow == null ? openedBefore : openedNow, passage.frozenOn(old.frozenOn(), rules.day()),
                 container == null ? old.containerType() : container.type(),
                 container == null ? old.tareWeight() : container.tareWeight());
     }
@@ -76,11 +77,11 @@ record PartChange(String path, @Nullable Location location, @Nullable Boolean op
     }
 
     private @Nullable LocalDate dueDate(ShelfLife shelfLife, EntryContent old, FreezerPassage passage,
-            @Nullable LocalDate openedNow, Rules rules) {
+            boolean open, @Nullable LocalDate openedNow, Rules rules) {
         if (dueDate != null) {
             return dueDate;
         }
-        return rules.useDefaults() ? DueDates.proposal(shelfLife, old.dueDate(), passage,
-                openingLimitsDueDate ? openedNow : null, rules.day()) : old.dueDate();
+        return rules.useDefaults() ? DueDates.proposal(shelfLife, old.dueDate(), passage, open,
+                openedNow, rules.day()) : old.dueDate();
     }
 }

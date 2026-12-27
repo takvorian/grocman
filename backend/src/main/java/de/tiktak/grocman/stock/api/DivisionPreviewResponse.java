@@ -33,6 +33,9 @@ public record DivisionPreviewResponse(Instant occurredAt,
             @Schema(description = "Where it is now.") Ref locationFrom, Ref location,
             @Schema(description = "The present one.") @Nullable LocalDate dueDateOld,
             @Schema(description = "The one given, else the proposal.") @Nullable LocalDate dueDate,
+            @Schema(description = "The present one.") @Nullable LocalDate chillFromOld,
+            @Schema(description = "With the chill mode DAYS_BEFORE_DUE it follows a due date that changes; otherwise "
+                    + "it stays.")
             @Nullable LocalDate chillFrom, Boolean opened, @Nullable LocalDate openedOn,
             @Nullable LocalDate frozenOn, @Nullable Ref containerType, @Nullable BigDecimal tareWeight,
             @Schema(description = "It gets into a freezer (FM-BK-12).") Boolean freezing,

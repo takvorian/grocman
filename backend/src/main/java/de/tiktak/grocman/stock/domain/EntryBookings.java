@@ -33,7 +33,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(propagation = Propagation.MANDATORY)
 class EntryBookings {
 
-    private static final String ENTRY_FIELD = "stockEntryId";
+    static final String ENTRY_FIELD = "stockEntryId";
 
     private final StockLedger ledger;
     private final StockEntryRepository entries;
@@ -95,7 +95,10 @@ class EntryBookings {
                 divisions.stream().flatMap(division -> division.toChanges().stream()).toList()));
     }
 
-    /** What {@link #book} would book now; a missing key and a missing confirmation are shown instead of refused. */
+    /**
+     * What {@link #book} would book now; whatever does that refuses, this refuses as well,
+     * but a missing key and a missing confirmation, which it shows.
+     */
     DivisionPreview preview(Command command, Planner planner) {
         BookingHead head = command.head();
         List<FieldViolation> violations = new ArrayList<>();
@@ -175,7 +178,7 @@ class EntryBookings {
         FreezerPassage passage = FreezerPassage.between(before.location(), after.location());
         return new DivisionPreview.Part(newEntry, amount, EntryPrice.value(after.pricePerUnit(), after.amount()),
                 RecordRef.of(before.location()), RecordRef.of(after.location()), before.dueDate(), after.dueDate(),
-                after.chillFrom(), after.opened(), after.openedOn(), after.frozenOn(),
+                before.chillFrom(), after.chillFrom(), after.opened(), after.openedOn(), after.frozenOn(),
                 StockViews.containerType(after.containerType()), after.tareWeight(),
                 passage == FreezerPassage.FREEZING, passage == FreezerPassage.THAWING,
                 passage.isUnsuitableFor(entry.getProduct()));

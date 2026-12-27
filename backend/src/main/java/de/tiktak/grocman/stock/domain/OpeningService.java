@@ -63,19 +63,20 @@ public class OpeningService {
             return List.of();
         }
         if (entry.getContent().opened()) {
-            throw new BusinessRuleException(ErrorCodes.STOCK_ENTRY_OPENED);
+            throw BusinessRuleException.onFields(ErrorCodes.STOCK_ENTRY_OPENED, List.of(
+                    new FieldViolation(EntryBookings.ENTRY_FIELD, ErrorCodes.STOCK_ENTRY_OPENED)));
         }
-        EntryContent content = new PartChange("", target(draft, entry, rules, violations), true, null,
-                draft.dueDate(), true, draft.freezingConfirmed()).appliedTo(entry, rules, violations);
+        EntryContent content = new PartChange("", target(draft, entry, violations), true, null,
+                draft.dueDate(), draft.freezingConfirmed()).appliedTo(entry, rules, violations);
         return amounts.take(List.of(new EntryAmounts.Asked("", entry, draft.amount(), draft.unit())), violations)
                 .stream().map(taken -> EntryDivision.of(entry, taken.toPart(content))).toList();
     }
 
-    private @Nullable Location target(OpeningDraft draft, StockEntry entry, PartChange.Rules rules,
+    private @Nullable Location target(OpeningDraft draft, StockEntry entry,
             List<FieldViolation> violations) {
         if (draft.locationId() == null) {
             Location proposal = moves(draft, entry.getProduct()) ? consumeLocation(entry.getProduct()) : null;
-            if (proposal == null && rules.booking() && Boolean.TRUE.equals(draft.move())) {
+            if (proposal == null && Boolean.TRUE.equals(draft.move())) {
                 violations.add(new FieldViolation(LOCATION_FIELD, ErrorCodes.FIELD_REQUIRED));
             }
             return proposal;

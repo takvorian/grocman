@@ -79,8 +79,9 @@ public class DivisionMapper {
     private static DivisionPreviewResponse.DivisionPreviewPartResponse toResponse(DivisionPreview.Part part) {
         return new DivisionPreviewResponse.DivisionPreviewPartResponse(part.newEntry(),
                 StockMapper.toResponse(part.amount()), part.value(), StockMapper.toRef(part.locationFrom()),
-                StockMapper.toRef(part.location()), part.dueDateOld(), part.dueDate(), part.chillFrom(),
-                part.opened(), part.openedOn(), part.frozenOn(), StockMapper.toRef(part.containerType()),
-                part.tareWeight(), part.freezing(), part.thawing(), part.notFreezable());
+                StockMapper.toRef(part.location()), part.dueDateOld(), part.dueDate(), part.chillFromOld(),
+                part.chillFrom(), part.opened(), part.openedOn(), part.frozenOn(),
+                StockMapper.toRef(part.containerType()), part.tareWeight(), part.freezing(), part.thawing(),
+                part.notFreezable());
     }
 }

@@ -12,7 +12,8 @@ import org.jspecify.annotations.Nullable;
  * in its content, which the booking type makes from that of the entry.
  *
  * <p>The content of a part has an amount of its own, so a state change (FM-ST-4) hands over its yield, state and price
- * without anything to add here.
+ * without anything to add here. A result that can round to 0 is checked by its booking type, which answers with an
+ * error at the field: a part without an amount is a defect here.
  *
  * @param entry locked, in stock, with at least the sum of the parts ({@link EntryAmounts})
  * @param parts at least one
@@ -23,9 +24,17 @@ record EntryDivision(StockEntry entry, List<Part> parts, EntryContent kept) {
     /**
      * @param taken how much the entry loses, above 0
      * @param entered as the user entered it; {@code null}: "everything"
-     * @param content of the part after the booking, with its amount
+     * @param content of the part after the booking, with its amount, above 0: taking everything out of an entry
+     *     is no division
      */
     record Part(BigDecimal taken, @Nullable EnteredAmount entered, EntryContent content) {
+
+        Part {
+            if (content.amount().signum() <= 0) {
+                throw new IllegalArgumentException("A part of a stock entry needs an amount above 0, not "
+                        + content.amount());
+            }
+        }
     }
 
     /** One part; the rest stays as it is. */

@@ -1,6 +1,5 @@
 package de.tiktak.grocman.stock.domain;
 
-import de.tiktak.grocman.common.domain.TimePrecision;
 import de.tiktak.grocman.common.error.ErrorCodes;
 import de.tiktak.grocman.common.error.FieldViolation;
 import de.tiktak.grocman.common.error.ValidationException;
@@ -194,15 +193,11 @@ class PurchasePlanner {
         LocalDate usual = shelfLife.defaultDueDays() == null || shelfLife.neverExpires() || purchasedOn == null ? null
                 : purchasedOn.plusDays(shelfLife.defaultDueDays());
         LocalDate dueDate = rules.orDefault(line.dueDate(),
-                DueDates.proposal(shelfLife, usual, passage, openedOn, rules.day()));
+                DueDates.proposal(shelfLife, usual, passage, line.opened(), openedOn,
+                        rules.day()));
         LocalDate chillFrom = rules.orDefault(line.chillFrom(),
                 ChillDates.chillFrom(shelfLife, dueDate, purchasedOn));
-        return new Dates(purchasedOn, dueDate, storable(chillFrom), openedOn);
-    }
-
-    /** A due date at the very edge of the calendar has no day to chill from. */
-    private static @Nullable LocalDate storable(@Nullable LocalDate date) {
-        return date == null || TimePrecision.isStorable(date) ? date : null;
+        return new Dates(purchasedOn, dueDate, chillFrom, openedOn);
     }
 
     private record Container(@Nullable ContainerType type, @Nullable BigDecimal tareWeight) {

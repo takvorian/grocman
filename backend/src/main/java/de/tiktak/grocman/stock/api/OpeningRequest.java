@@ -30,7 +30,8 @@ public record OpeningRequest(
                 + "opened (moveOnOpen) and has such a location.")
         @Nullable Boolean move,
         @Schema(description = "Proposal: the earlier of the present due date and the day of the booking + "
-                + "dueDaysAfterOpen; where it is moved into or out of a freezer, as for a transfer.")
+                + "dueDaysAfterOpen, and where it leaves a freezer also + dueDaysAfterThawing. In a freezer opening "
+                + "changes nothing: the present due date, or as for a transfer where it is moved into one.")
         @Nullable LocalDate dueDate,
         @Schema(description = StockApi.FREEZER_RULE) @Nullable Boolean confirmNotFreezable,
         @Nullable Long keyId,

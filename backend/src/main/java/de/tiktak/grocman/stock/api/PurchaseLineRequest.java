@@ -24,7 +24,8 @@ public record PurchaseLineRequest(
         @Nullable @Size(max = PurchaseLineRequest.UNIT_MAX_LENGTH) String unit,
         @Schema(description = "Proposal: the default location of the product.") @Nullable Long locationId,
         @Schema(description = "Proposal: purchase date + defaultDueDays; opened, at most purchase date + "
-                + "dueDaysAfterOpen; in a freezer the day of the booking + dueDaysAfterFreezing instead. "
+                + "dueDaysAfterOpen; in a freezer the day of the booking + dueDaysAfterFreezing instead, "
+                + "opened or not. "
                 + "NEVER_EXPIRES for a product without due date.")
         @Nullable LocalDate dueDate,
         @Schema(description = "Proposal: by the chill rule of the product.") @Nullable LocalDate chillFrom,

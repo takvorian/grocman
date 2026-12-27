@@ -83,7 +83,7 @@ public class TransferService {
                 String path = path(index);
                 asked.add(new EntryAmounts.Asked(path, entry, line.amount(), line.unit()));
                 contents.add(new PartChange(path, target(path, line, entry, violations), null, null, line.dueDate(),
-                        false, line.freezingConfirmed()).appliedTo(entry, rules, violations));
+                        line.freezingConfirmed()).appliedTo(entry, rules, violations));
             }
         }
         List<EntryAmounts.Taken> taken = amounts.take(asked, violations);

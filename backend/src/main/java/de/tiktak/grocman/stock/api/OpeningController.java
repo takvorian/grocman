@@ -46,7 +46,7 @@ public class OpeningController {
     @RequiresPermission(Permission.STOCK_BOOK)
     @Operation(operationId = "bookOpening", summary = "Open a stock entry or a part of it",
             description = "An opened part becomes an entry of its own. " + StockApi.DIVISION_ERRORS
-                    + "Besides, 422 STOCK_ENTRY_OPENED." + StockApi.CONFLICT_RULE)
+                    + "Besides, 422 STOCK_ENTRY_OPENED on stockEntryId." + StockApi.CONFLICT_RULE)
     @ApiResponse(responseCode = StockApi.OK, description = StockApi.BOOKED,
             content = @Content(schema = @Schema(implementation = DivisionResponse.class)))
     public BookingAnswer<DivisionResponse> book(@Valid @RequestBody OpeningRequest request,

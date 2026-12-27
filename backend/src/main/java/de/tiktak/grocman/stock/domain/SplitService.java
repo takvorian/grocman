@@ -109,7 +109,7 @@ public class SplitService {
     private EntryContent content(String path, SplitDraft.Changes changes, StockEntry entry, PartChange.Rules rules,
             List<FieldViolation> violations) {
         return new PartChange(path, locations.find(path + "locationId", changes.locationId(), entry, violations),
-                changes.opened(), container(path, changes.container(), entry, violations), changes.dueDate(), false,
+                changes.opened(), container(path, changes.container(), entry, violations), changes.dueDate(),
                 changes.freezingConfirmed()).appliedTo(entry, rules, violations);
     }
 

@@ -11,22 +11,26 @@ final class DueDates {
     }
 
     /**
-     * Freezing stops the clock of an opened package, so its rule counts last; thawed and opened, the earlier limit
-     * counts. A rule without days changes nothing, and a product that never expires has no rules (D35).
+     * Freezing stops the clock of an opened package: in a freezer opening changes nothing, and what is open when it is
+     * thawed keeps from that day as long as if it were opened then, if thawing itself allows no less. Elsewhere only
+     * the booking that opens it counts, so that a date given afterwards stays. A rule without days changes nothing, and
+     * a product that never expires has no rules (D35).
      *
      * @param usual the due date without these rules; {@code null}: none
-     * @param openedOn the day this booking opens it; {@code null}: it does not
+     * @param open whether it is open after the booking
+     * @param openedNow the day this booking opens it; {@code null}: it does not
      * @param day the day of the booking
      */
     static @Nullable LocalDate proposal(ShelfLife shelfLife, @Nullable LocalDate usual, FreezerPassage passage,
-            @Nullable LocalDate openedOn, LocalDate day) {
+            boolean open, @Nullable LocalDate openedNow, LocalDate day) {
         if (shelfLife.neverExpires()) {
             return usual;
         }
         return switch (passage) {
-            case NONE -> opened(shelfLife, usual, openedOn);
-            case FREEZING -> after(day, shelfLife.dueDaysAfterFreezing(), opened(shelfLife, usual, openedOn));
-            case THAWING -> opened(shelfLife, after(day, shelfLife.dueDaysAfterThawing(), usual), openedOn);
+            case NONE -> opened(shelfLife, usual, openedNow);
+            case FREEZING -> after(day, shelfLife.dueDaysAfterFreezing(), usual);
+            case FROZEN -> usual;
+            case THAWING -> opened(shelfLife, after(day, shelfLife.dueDaysAfterThawing(), usual), open ? day : null);
         };
     }
 
@@ -36,11 +40,11 @@ final class DueDates {
 
     /** FM-BK-10: opening never makes anything keep longer. */
     private static @Nullable LocalDate opened(ShelfLife shelfLife, @Nullable LocalDate usual,
-            @Nullable LocalDate openedOn) {
-        if (openedOn == null || shelfLife.dueDaysAfterOpen() == null) {
+            @Nullable LocalDate since) {
+        if (since == null || shelfLife.dueDaysAfterOpen() == null) {
             return usual;
         }
-        LocalDate limit = openedOn.plusDays(shelfLife.dueDaysAfterOpen());
+        LocalDate limit = since.plusDays(shelfLife.dueDaysAfterOpen());
         return usual != null && usual.isBefore(limit) ? usual : limit;
     }
 }

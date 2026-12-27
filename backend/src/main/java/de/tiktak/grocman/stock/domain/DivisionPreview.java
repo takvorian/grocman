@@ -33,8 +33,9 @@ public record DivisionPreview(Instant occurredAt, @Nullable KeyTag key, boolean 
      */
     public record Part(boolean newEntry, StockAmount amount, @Nullable BigDecimal value, RecordRef locationFrom,
             RecordRef location, @Nullable LocalDate dueDateOld, @Nullable LocalDate dueDate,
-            @Nullable LocalDate chillFrom, boolean opened, @Nullable LocalDate openedOn,
-            @Nullable LocalDate frozenOn, @Nullable RecordRef containerType, @Nullable BigDecimal tareWeight,
-            boolean freezing, boolean thawing, boolean notFreezable) {
+            @Nullable LocalDate chillFromOld, @Nullable LocalDate chillFrom, boolean opened,
+            @Nullable LocalDate openedOn, @Nullable LocalDate frozenOn,
+            @Nullable RecordRef containerType, @Nullable BigDecimal tareWeight, boolean freezing, boolean thawing,
+            boolean notFreezable) {
     }
 }

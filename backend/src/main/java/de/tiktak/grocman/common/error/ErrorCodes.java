@@ -394,7 +394,7 @@ public final class ErrorCodes {
     public static final String IDEMPOTENCY_KEY_REUSED = "IDEMPOTENCY_KEY_REUSED";
     /** Field: no stock is kept of this product (FM-P-3). */
     public static final String FIELD_PRODUCT_NOT_STOCK_TRACKED = "PRODUCT_NOT_STOCK_TRACKED";
-    // M2-B3a: opening, transfer, split (STOCK_AMOUNT_EXCEEDED and STOCK_ENTRY_CLOSED name their fields there, too).
+    // M2-B3a: opening, transfer, split (refusals of an entry or its amount name their fields, too).
     /** 422: the stock entry is open already (FM-BK-10). */
     public static final String STOCK_ENTRY_OPENED = "STOCK_ENTRY_OPENED";
     /** 422: the parts are the whole entry, nothing stays in it; what stays is not named as a part (FM-BK-13). */

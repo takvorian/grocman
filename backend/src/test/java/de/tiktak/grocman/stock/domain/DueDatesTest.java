@@ -31,7 +31,9 @@ class DueDatesTest {
         "NONE, , 90, 2, 2026-06-01, true, 2026-06-01",
         "FREEZING, 5, 90, 2, 2026-03-12, false, 2026-06-08",
         "FREEZING, 5, 90, 2, , true, 2026-06-08",
-        "FREEZING, 5, , 2, 2026-06-01, true, 2026-03-15",
+        "FREEZING, 5, , 2, 2026-06-01, true, 2026-06-01",
+        "FROZEN, 5, 90, 2, 2026-06-01, true, 2026-06-01",
+        "FROZEN, 5, 90, 2, , true, ",
         "FREEZING, , , , , false, ",
         "THAWING, 5, 90, 2, 2026-06-01, false, 2026-03-12",
         "THAWING, 5, 90, 2, 2026-06-01, true, 2026-03-12",
@@ -39,8 +41,18 @@ class DueDatesTest {
         "THAWING, 5, 90, , 2026-06-01, false, 2026-06-01"})
     void proposal_followsTheRulesOfTheProduct(FreezerPassage passage, Integer open, Integer freezing,
             Integer thawing, LocalDate usual, boolean opened, LocalDate expected) {
-        assertThat(DueDates.proposal(shelfLife(open, freezing, thawing), usual, passage, opened ? DAY : null, DAY))
+        assertThat(DueDates.proposal(shelfLife(open, freezing, thawing), usual, passage, opened,
+                opened ? DAY : null, DAY))
                 .isEqualTo(expected);
+    }
+
+    @Test // FM-BK-10, FM-BK-12: opened by an earlier booking, it has a limit from the thawing on, else its own date
+    void openedBefore_countsOnlyWhenThawed() {
+        LocalDate usual = LocalDate.of(2026, 6, 1);
+        for (FreezerPassage passage : FreezerPassage.values()) {
+            assertThat(DueDates.proposal(shelfLife(5, null, null), usual, passage, true, null, DAY)).as(passage.name())
+                    .isEqualTo(passage == FreezerPassage.THAWING ? DAY.plusDays(5) : usual);
+        }
     }
 
     @Test // D35: none, whatever else is maintained; a date the stock already has stays
@@ -48,8 +60,8 @@ class DueDatesTest {
         ShelfLife endless = new ShelfLife(DueType.USE_BY, true, 1, 1, 1, 1, ChillMode.NONE, null);
 
         for (FreezerPassage passage : FreezerPassage.values()) {
-            assertThat(DueDates.proposal(endless, null, passage, DAY, DAY)).isNull();
-            assertThat(DueDates.proposal(endless, DAY, passage, DAY, DAY)).isEqualTo(DAY);
+            assertThat(DueDates.proposal(endless, null, passage, true, DAY, DAY)).isNull();
+            assertThat(DueDates.proposal(endless, DAY, passage, true, DAY, DAY)).isEqualTo(DAY);
         }
     }
 }

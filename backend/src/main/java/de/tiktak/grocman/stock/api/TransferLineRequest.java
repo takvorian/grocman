@@ -18,7 +18,8 @@ public record TransferLineRequest(
         @Schema(description = "An active location other than that of the entry (SAME_LOCATION).")
         @NotNull Long locationId,
         @Schema(description = "Proposal: into a freezer the day of the booking + dueDaysAfterFreezing, out of one + "
-                + "dueDaysAfterThawing; otherwise, and without these days, unchanged.")
+                + "dueDaysAfterThawing, opened stock at most + dueDaysAfterOpen; otherwise, "
+                + "and without these days, unchanged.")
         @Nullable LocalDate dueDate,
         @Schema(description = StockApi.FREEZER_RULE) @Nullable Boolean confirmNotFreezable) {
 }

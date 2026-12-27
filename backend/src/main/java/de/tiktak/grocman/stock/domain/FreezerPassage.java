@@ -6,20 +6,22 @@ import de.tiktak.grocman.masterdata.domain.Product;
 import java.time.LocalDate;
 import org.jspecify.annotations.Nullable;
 
-/** Whether stock gets into a freezer or out of one (FM-BK-12); from freezer to freezer nothing happens. */
+/** Whether stock gets into a freezer or out of one (FM-BK-12); what stays frozen is FROZEN. */
 enum FreezerPassage {
 
+    /** Outside freezers before and after. */
     NONE,
     FREEZING,
+    /** In a freezer before and after, the same one or another: nothing happens. */
+    FROZEN,
     THAWING;
 
     /** @param from {@code null}: it comes from outside, as with a purchase */
     static FreezerPassage between(@Nullable Location from, @Nullable Location to) {
-        boolean wasFrozen = isFreezer(from);
-        if (wasFrozen == isFreezer(to)) {
-            return NONE;
+        if (isFreezer(from)) {
+            return isFreezer(to) ? FROZEN : THAWING;
         }
-        return wasFrozen ? THAWING : FREEZING;
+        return isFreezer(to) ? FREEZING : NONE;
     }
 
     private static boolean isFreezer(@Nullable Location location) {
@@ -29,7 +31,7 @@ enum FreezerPassage {
     /** The day it was frozen on, after a booking on {@code day}. */
     @Nullable LocalDate frozenOn(@Nullable LocalDate before, LocalDate day) {
         return switch (this) {
-            case NONE -> before;
+            case NONE, FROZEN -> before;
             case FREEZING -> day;
             case THAWING -> null;
         };

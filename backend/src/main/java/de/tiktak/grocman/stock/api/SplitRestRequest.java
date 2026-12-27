@@ -9,12 +9,13 @@ import org.jspecify.annotations.Nullable;
 public record SplitRestRequest(
         @Schema(description = "Absent: it stays where it is.") @Nullable Long locationId,
         @Schema(description = "Absent: as the entry is. true: opened on the day of the booking, unless it was open "
-                + "already; the due date stays, only an opening (POST /stock/openings) shortens it.")
+                + "already, with the due date of an opening (POST /stock/openings). false: not opened, also where "
+                + "the entry is; the due date stays.")
         @Nullable Boolean opened,
         @Schema(description = "Absent: container type and tare of the entry. An empty object: in no container.")
         @Nullable @Valid SplitContainerRequest container,
-        @Schema(description = "Proposal: as for a transfer when it gets into or out of a freezer; otherwise that of "
-                + "the entry.")
+        @Schema(description = "Proposal: as for an opening when it is opened, as for a transfer when it gets into or "
+                + "out of a freezer; otherwise that of the entry.")
         @Nullable LocalDate dueDate,
         @Schema(description = StockApi.FREEZER_RULE) @Nullable Boolean confirmNotFreezable) {
 }
