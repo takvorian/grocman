@@ -939,7 +939,8 @@
             "type" : "string"
           },
           "location" : {
-            "$ref" : "#/components/schemas/Ref"
+            "$ref" : "#/components/schemas/Ref",
+            "description" : "Absent: none given for stock that was found and none to propose; the booking needs one."
           },
           "opened" : {
             "type" : "boolean"
@@ -961,7 +962,8 @@
             "description" : "Absent: fresh."
           },
           "stockAmount" : {
-            "$ref" : "#/components/schemas/StockAmountResponse"
+            "$ref" : "#/components/schemas/StockAmountResponse",
+            "description" : "Absent as long as stock that was found has no amount."
           },
           "tareWeight" : {
             "type" : "number"
@@ -971,7 +973,7 @@
             "type" : "number"
           }
         },
-        "required" : [ "location", "opened", "stockAmount" ],
+        "required" : [ "opened" ],
         "type" : "object"
       },
       "CorrectionLineRequest" : {
@@ -1086,7 +1088,7 @@
             "description" : "Absent: stock that was found."
           },
           "difference" : {
-            "description" : "With its sign, in unit; 0 when only dates change.",
+            "description" : "With its sign, in unit; 0 when only dates change. Absent as long as stock that was found has no amount.",
             "type" : "number"
           },
           "enteredDifference" : {
@@ -1094,7 +1096,8 @@
             "type" : "number"
           },
           "enteredUnit" : {
-            "$ref" : "#/components/schemas/UnitRef"
+            "$ref" : "#/components/schemas/UnitRef",
+            "description" : "The unit the amount was entered in; for stock that was found without an amount the unit given or proposed."
           },
           "notFreezable" : {
             "description" : "Only stock that was found: It gets into a freezer although the product is not freezable: the booking needs confirmNotFreezable.",
@@ -1113,7 +1116,7 @@
             "description" : "The stock unit."
           },
           "value" : {
-            "description" : "What the difference is worth, with its sign. Absent: the entry has no price.",
+            "description" : "What the difference is worth, with its sign. Absent: the entry has no price, or no difference is there.",
             "type" : "number"
           },
           "warnings" : {
@@ -1125,7 +1128,7 @@
             "type" : "array"
           }
         },
-        "required" : [ "after", "difference", "notFreezable", "product", "unit", "warnings" ],
+        "required" : [ "after", "notFreezable", "product", "unit", "warnings" ],
         "type" : "object"
       },
       "CorrectionPreviewResponse" : {
@@ -16319,7 +16322,7 @@
     },
     "/api/v1/stock/corrections" : {
       "post" : {
-        "description" : "Books an INVENTORY transaction, all lines or none. A line with stockEntryId says what is there now: the amount, the due date, the day to chill from; the row shows the difference, 0 when only dates change. A line with productId creates an entry by the rules of a purchase. 400 names every violated rule on lines[i].…: REQUIRED (neither stockEntryId nor productId, version, unit beside amount; what a purchase needs), NOT_APPLICABLE (a property of the other kind of line, false included, or a date both given and cleared), UNKNOWN_ID, DUPLICATE (an entry twice), NOTHING_CHANGED, NEVER_EXPIRES, CONVERSION_NOT_FOUND on unit, CONVERSION_OUT_OF_RANGE on amount, and those of a purchase line for stock that was found, which has to be of an active product whose stock is tracked (REFERENCE_INACTIVE, PRODUCT_NOT_STOCK_TRACKED); REQUIRED on keyId. 422 STOCK_ENTRY_CLOSED on lines[i].stockEntryId, before all of these: the entry is used up; reverse the booking that closed it, or enter the stock as found. With preview=true the answer has only preview, and the same is refused but a missing key and NOT_FREEZABLE, which it shows. 409 CONCURRENT_MODIFICATION when a record involved was changed or deleted meanwhile. It names lines[i].version when the entry is not as the user has seen it, also when only its note, container or tare was changed.",
+        "description" : "Books an INVENTORY transaction, all lines or none. A line with stockEntryId says what is there now: the amount, the due date, the day to chill from; the row shows the difference, 0 when only dates change. A line with productId creates an entry by the rules of a purchase. 400 names every violated rule on lines[i].…: REQUIRED (neither stockEntryId nor productId, version, unit beside amount; what a purchase needs), NOT_APPLICABLE (a property of the other kind of line, false included, or a date both given and cleared), UNKNOWN_ID, DUPLICATE (an entry twice), NOTHING_CHANGED, NEVER_EXPIRES, CONVERSION_NOT_FOUND on unit, CONVERSION_OUT_OF_RANGE on amount, and those of a purchase line for stock that was found, which has to be of an active product whose stock is tracked (REFERENCE_INACTIVE, PRODUCT_NOT_STOCK_TRACKED); REQUIRED on keyId. 422 STOCK_ENTRY_CLOSED on lines[i].stockEntryId, before all of these: the entry is used up; reverse the booking that closed it, or enter the stock as found. With preview=true the answer has only preview, and the same is refused with three exceptions: a missing confirmNotFreezable (shown as notFreezable), a missing key (keyRequired), and a missing amount, unit or location of stock that was found, which gets the proposals as in the preview of a purchase. 409 CONCURRENT_MODIFICATION when a record involved was changed or deleted meanwhile. It names lines[i].version when the entry is not as the user has seen it, also when only its note, container or tare was changed.",
         "operationId" : "bookCorrection",
         "parameters" : [ {
           "description" : "true: only show what would be booked; nothing is booked and Idempotency-Key is not needed.",

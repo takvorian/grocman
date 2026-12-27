@@ -22,22 +22,28 @@ public record CorrectionPreview(Instant occurredAt, @Nullable KeyTag key, boolea
      *
      * @param stockEntryId {@code null}: a found entry
      * @param before {@code null}: a found entry
-     * @param difference signed, in {@code unit}
+     * @param difference signed, in {@code unit}; {@code null} as long as a found entry has no amount
      * @param unit the stock unit
      * @param enteredDifference the difference in the unit the amount was entered in; {@code null} without an amount, or
      *     when the difference cannot be written in that unit
+     * @param enteredUnit the unit of the amount entered; for a found entry without amount the one given or proposed
      * @param value what the difference is worth, signed like it; {@code null} without a price
      * @param notFreezable stock that was found is in a freezer the product is not meant for: the booking needs the
      *     confirmation (FM-BK-12)
      */
     public record Line(@Nullable Long stockEntryId, RecordRef product, @Nullable Content before, Content after,
-            BigDecimal difference, UnitSummary unit, @Nullable BigDecimal enteredDifference,
+            @Nullable BigDecimal difference, UnitSummary unit, @Nullable BigDecimal enteredDifference,
             @Nullable UnitSummary enteredUnit, @Nullable BigDecimal value, boolean notFreezable,
             List<CorrectionWarning> warnings) {
     }
 
-    /** The entry at one moment. */
-    public record Content(StockAmount amount, @Nullable StateView state, RecordRef location,
+    /**
+     * The entry at one moment.
+     *
+     * @param amount {@code null} as long as a found entry has none
+     * @param location {@code null}: none given for a found entry and none to propose, the booking needs one
+     */
+    public record Content(@Nullable StockAmount amount, @Nullable StateView state, @Nullable RecordRef location,
             @Nullable LocalDate dueDate, @Nullable LocalDate chillFrom, @Nullable LocalDate purchasedOn,
             @Nullable BigDecimal pricePerUnit, @Nullable BigDecimal value, boolean opened,
             @Nullable LocalDate openedOn, @Nullable LocalDate frozenOn, @Nullable RecordRef containerType,

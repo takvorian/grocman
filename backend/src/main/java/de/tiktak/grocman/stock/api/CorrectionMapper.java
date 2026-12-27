@@ -45,7 +45,7 @@ public class CorrectionMapper {
     private static CorrectionPreviewResponse.@Nullable CorrectedContentResponse toResponse(
             CorrectionPreview.@Nullable Content content) {
         return content == null ? null : new CorrectionPreviewResponse.CorrectedContentResponse(
-                StockMapper.toResponse(content.amount()),
+                content.amount() == null ? null : StockMapper.toResponse(content.amount()),
                 StockMapper.toRef(content.state()), StockMapper.toRef(content.location()), content.dueDate(),
                 content.chillFrom(), content.purchasedOn(), content.pricePerUnit(), content.value(), content.opened(),
                 content.openedOn(), content.frozenOn(), StockMapper.toRef(content.containerType()),

@@ -474,12 +474,56 @@ class CorrectionsIT {
         stock.putMaster("/api/v1/states/" + id(state), body("name", state.get("name"), "color", "#AA3300", "active",
                 false, "version", state.get("version")));
 
-        stock.assertViolations(refused(line("amount", 3, "unit", "g"),
-                        body("productId", id(untracked), "amount", 1, "unit", "g"),
-                        found("amount", 1, "unit", "g", "locationId", id(location), "stateId", id(state)),
-                        found("unit", "g")),
-                "lines[1].productId:PRODUCT_NOT_STOCK_TRACKED", "lines[2].locationId:REFERENCE_INACTIVE",
-                "lines[2].stateId:REFERENCE_INACTIVE", "lines[3].amount:REQUIRED");
+        List<Map<String, Object>> lines = new ArrayList<>(List.of(line("amount", 3, "unit", "g"),
+                body("productId", id(untracked), "amount", 1, "unit", "g"),
+                found("amount", 1, "unit", "g", "locationId", id(location), "stateId", id(state))));
+        String[] rules = {"lines[1].productId:PRODUCT_NOT_STOCK_TRACKED", "lines[2].locationId:REFERENCE_INACTIVE",
+                "lines[2].stateId:REFERENCE_INACTIVE"};
+        stock.assertViolations(refused(lines.toArray()), rules);
+
+        lines.add(found("unit", "g"));
+        stock.assertViolations(sendPreview(lines.toArray()), rules);
+        stock.assertViolations(send(newKey(), lines.toArray()), rules[0], rules[1], rules[2],
+                "lines[3].amount:REQUIRED");
+    }
+
+    @Test // FM-BK-16, D59: a form of found stock that is not filled in yet gets its proposals; the booking refuses it
+    void previewOfFoundStock_acceptsWhatIsNotFilledInYet() throws Exception {
+        JsonNode milk = stock.product("defaultDueDays", 30, "chillMode", "DAYS_BEFORE_DUE", "chillDays", 5);
+        Map<String, Object> withoutAmount = body("productId", id(milk), "price", 2);
+
+        JsonNode shown = preview(withoutAmount).at("/lines/0");
+        for (String absent : List.of("difference", "enteredDifference", "value", "before")) {
+            assertThat(shown.has(absent)).as(absent).isFalse();
+        }
+        assertThat(shown.at("/enteredUnit/id")).as("a proposal").isEqualTo(shown.at("/unit/id"));
+        assertThat(shown.get("after").has("stockAmount")).isFalse();
+        assertThat(shown.at("/after/location/id")).isEqualTo(milk.at("/defaultLocation/id"));
+        assertThat(shown.at("/after/purchasedOn").asString()).isEqualTo(calendar.today().toString());
+        assertThat(shown.at("/after/dueDate").asString()).isEqualTo(calendar.today().plusDays(30).toString());
+        assertThat(shown.at("/after/chillFrom").asString()).isEqualTo(calendar.today().plusDays(25).toString());
+        stock.assertViolations(send(newKey(), withoutAmount), "lines[0].amount:REQUIRED");
+
+        JsonNode homeless = stock.product("defaultLocationId", null, "defaultDueDays", 30);
+        Map<String, Object> withoutLocation = body("productId", id(homeless), "amount", 3, "unit", "g");
+
+        shown = preview(withoutLocation).at("/lines/0");
+        assertNumber(shown.get("difference"), "3");
+        assertThat(shown.get("after").has("location")).isFalse();
+        assertThat(shown.at("/after/dueDate").asString()).isEqualTo(calendar.today().plusDays(30).toString());
+        stock.assertViolations(send(newKey(), withoutLocation), "lines[0].locationId:REQUIRED");
+    }
+
+    @Test // FM-BK-16, D59: without proposals even the unit may be missing in a preview; an amount alone has no difference
+    void previewOfFoundStock_acceptsAMissingUnit() throws Exception {
+        Map<String, Object> request = body("keyId", reason, "useDefaults", false, "lines", List.of(found("amount", 3)));
+
+        JsonNode shown = divisions.previewLine(CORRECTIONS, request);
+        for (String absent : List.of("difference", "enteredDifference", "enteredUnit", "value")) {
+            assertThat(shown.has(absent)).as(absent).isFalse();
+        }
+        stock.assertViolations(divisions.send(CORRECTIONS, request), "lines[0].unit:REQUIRED",
+                "lines[0].locationId:REQUIRED");
     }
 
     @Test // FM-BK-12, FM-BK-16: found in a freezer: the day of freezing, and the days a product keeps there
@@ -521,7 +565,7 @@ class CorrectionsIT {
     @Test // FM-BK-16, D50: the preview shows each entry before and after and the difference, and books nothing
     void preview_showsBeforeAfterAndDifference() throws Exception {
         JsonNode shown = preview(line("amount", new BigDecimal("0.4"), "unit", "kg", "dueDate", "2026-09-20"),
-                found("amount", 20, "unit", "g", "price", 1));
+                found("amount", 20, "unit", "g", "price", 1), found());
 
         JsonNode corrected = shown.at("/lines/0");
         assertThat(corrected.get("stockEntryId").asLong()).isEqualTo(id(entry));
@@ -544,6 +588,10 @@ class CorrectionsIT {
         assertThat(created.at("/after/purchasedOn").asString()).as("a proposal")
                 .isEqualTo(calendar.today().toString());
         assertThat(created.get("notFreezable").asBoolean()).isFalse();
+        JsonNode empty = shown.at("/lines/2");
+        assertThat(empty.has("difference")).isFalse();
+        assertThat(empty.has("value")).isFalse();
+        assertThat(empty.get("after").has("stockAmount")).isFalse();
         assertThat(entriesOfProduct()).isEqualTo(1);
         assertThat(stock.entry(id(entry)).get("version").asLong()).isZero();
     }

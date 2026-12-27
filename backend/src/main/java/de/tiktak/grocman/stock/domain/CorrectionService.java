@@ -80,7 +80,8 @@ public class CorrectionService {
 
     /**
      * What {@link #book} would book now, without booking. Whatever does that refuses, this refuses as well, but a
-     * missing key and a missing confirmation (FM-BK-12), which it shows.
+     * missing key, a missing confirmation (FM-BK-12), and a missing amount, unit or location of stock that was found:
+     * a form that is not filled in yet gets the proposals, as for a purchase.
      */
     @Transactional(readOnly = true)
     public CorrectionPreview preview(CorrectionDraft draft) {

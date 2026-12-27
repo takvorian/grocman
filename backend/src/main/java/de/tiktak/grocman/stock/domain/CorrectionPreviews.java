@@ -5,13 +5,13 @@ import de.tiktak.grocman.masterdata.domain.ConversionQuery;
 import de.tiktak.grocman.masterdata.domain.Product;
 import de.tiktak.grocman.masterdata.domain.RecordRef;
 import de.tiktak.grocman.masterdata.domain.Resolution;
+import de.tiktak.grocman.masterdata.domain.Unit;
 import de.tiktak.grocman.masterdata.domain.UnitConversionResolver;
 import de.tiktak.grocman.masterdata.domain.UnitSummary;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
-import java.util.Objects;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
@@ -42,17 +42,26 @@ class CorrectionPreviews {
             };
         }
 
-        /** In the stock unit. */
-        BigDecimal difference() {
+        /** In the stock unit; {@code null} as long as a found entry has no amount. */
+        @Nullable BigDecimal difference() {
             return before == null ? after.amount() : after.amount().subtract(before.amount());
         }
 
+        /** The unit is there without an amount too: given, or proposed for a found entry. */
+        @Nullable Unit enteredUnit() {
+            return entered == null ? null : entered.unit();
+        }
+
         boolean isEntered() {
-            return entered != null;
+            return enteredUnit() != null && difference() != null;
+        }
+
+        @Nullable BigDecimal value() {
+            return difference() == null ? null : EntryPrice.value(after.pricePerUnit(), difference());
         }
 
         Stream<StockAmounts.Item> amounts() {
-            return Stream.of(before, after).filter(Objects::nonNull)
+            return Stream.of(before, after).filter(content -> content != null && content.amount() != null)
                     .map(content -> new StockAmounts.Item(product, barcodeId, content.amount()));
         }
     }
@@ -69,8 +78,7 @@ class CorrectionPreviews {
                     RecordRef.of(next.product()), before, content(next.after(), described), next.difference(),
                     UnitSummary.of(next.product().getStockUnit()),
                     next.isEntered() ? enteredDifference(differences.next()) : null,
-                    next.isEntered() ? UnitSummary.of(next.entered().unit()) : null,
-                    EntryPrice.value(next.after().pricePerUnit(), next.difference()),
+                    next.enteredUnit() == null ? null : UnitSummary.of(next.enteredUnit()), next.value(),
                     next.before() == null && FreezerPassage.between(null, next.after().location())
                             .isUnsuitableFor(next.product()), warnings(next)));
         }
@@ -80,7 +88,7 @@ class CorrectionPreviews {
     private Iterator<Resolution> differences(List<Planned> entered) {
         return entered.isEmpty() ? List.<Resolution>of().iterator()
                 : resolver.tryResolveEach(entered.stream().map(next -> new ConversionQuery(next.difference(),
-                        next.product().getStockUnit().getId(), next.entered().unit().getId())).toList(),
+                        next.product().getStockUnit().getId(), next.enteredUnit().getId())).toList(),
                         entered.stream().map(next -> ConversionContexts.withBarcode(next.product(), next.barcodeId()))
                                 .toList()).iterator();
     }
@@ -91,10 +99,11 @@ class CorrectionPreviews {
     }
 
     private static CorrectionPreview.Content content(EntryContent content, Iterator<StockAmount> described) {
-        return new CorrectionPreview.Content(described.next(), StateView.of(content.state()),
-                RecordRef.of(content.location()), content.dueDate(), content.chillFrom(), content.purchasedOn(),
+        BigDecimal amount = content.amount();
+        return new CorrectionPreview.Content(amount == null ? null : described.next(), StateView.of(content.state()),
+                StockViews.location(content.location()), content.dueDate(), content.chillFrom(), content.purchasedOn(),
                 EntryPrice.shown(content.pricePerUnit()),
-                EntryPrice.value(content.pricePerUnit(), content.amount()), content.opened(),
+                amount == null ? null : EntryPrice.value(content.pricePerUnit(), amount), content.opened(),
                 content.openedOn(), content.frozenOn(), StockViews.containerType(content.containerType()),
                 content.tareWeight());
     }

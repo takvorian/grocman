@@ -23,12 +23,17 @@ public record CorrectionPreviewResponse(Instant occurredAt,
             @Schema(description = "Absent: stock that was found.") @Nullable Long stockEntryId, Ref product,
             @Schema(description = "Absent: stock that was found.") @Nullable CorrectedContentResponse before,
             CorrectedContentResponse after,
-            @Schema(description = "With its sign, in unit; 0 when only dates change.") BigDecimal difference,
+            @Schema(description = "With its sign, in unit; 0 when only dates change. Absent as long as stock that was "
+                    + "found has no amount.")
+            @Nullable BigDecimal difference,
             @Schema(description = "The stock unit.") UnitRef unit,
             @Schema(description = "The same difference in the unit the amount was entered in, rounded to 4 places. "
                     + "Absent without an entered amount, or when it is too small for that unit.")
-            @Nullable BigDecimal enteredDifference, @Nullable UnitRef enteredUnit,
-            @Schema(description = "What the difference is worth, with its sign. Absent: the entry has no price.")
+            @Nullable BigDecimal enteredDifference,
+            @Schema(description = "The unit the amount was entered in; for stock that was found without an amount the "
+                    + "unit given or proposed.")
+            @Nullable UnitRef enteredUnit,
+            @Schema(description = "What the difference is worth, with its sign. Absent: the entry has no price, or no difference is there.")
             @Nullable BigDecimal value,
             @Schema(description = "Only stock that was found: " + StockApi.NOT_FREEZABLE) Boolean notFreezable,
             @Schema(description = "CLOSES_ENTRY: the amount becomes 0, only a reversal opens the entry again. "
@@ -38,9 +43,12 @@ public record CorrectionPreviewResponse(Instant occurredAt,
 
     /** The entry at one moment. */
     public record CorrectedContentResponse(
-            StockAmountResponse stockAmount,
+            @Schema(description = "Absent as long as stock that was found has no amount.")
+            @Nullable StockAmountResponse stockAmount,
             @Schema(description = "Absent: fresh.") @Nullable StockStateRef state,
-            Ref location, @Nullable LocalDate dueDate, @Nullable LocalDate chillFrom, @Nullable LocalDate purchasedOn,
+            @Schema(description = "Absent: none given for stock that was found and none to propose; the booking needs "
+                    + "one.")
+            @Nullable Ref location, @Nullable LocalDate dueDate, @Nullable LocalDate chillFrom, @Nullable LocalDate purchasedOn,
             @Schema(description = "Price of one stock unit, rounded for display.") @Nullable BigDecimal pricePerUnit,
             @Schema(description = "What the whole amount is worth.") @Nullable BigDecimal value, Boolean opened,
             @Nullable LocalDate openedOn, @Nullable LocalDate frozenOn, @Nullable Ref containerType,

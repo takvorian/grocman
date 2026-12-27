@@ -36,7 +36,8 @@ import org.springframework.stereotype.Component;
  * right; everything else about it is the matter of another booking type: a place is a transfer (FM-BK-11), a state a
  * state change (FM-BK-15), a wrong purchase is reversed and booked again (FM-BK-3). A found entry follows the rules of
  * a purchase, so {@link PurchasePlanner} plans it, freezer rules (FM-BK-12) included. The preview shows the same plan
- * and refuses the same. The number of queries does not depend on the number of lines.
+ * and refuses the same, but what a form of found stock has not filled in yet. The number of queries does not depend on
+ * the number of lines.
  */
 @Component
 class CorrectionPlanner {
@@ -122,8 +123,8 @@ class CorrectionPlanner {
     /**
      * One change per line, in the order of the lines, after {@link #check}.
      *
-     * @param booking whether the plan is booked: then the confirmation of FM-BK-12 may not be missing; everything else
-     *     is refused in a preview as well
+     * @param booking whether the plan is booked: then found stock needs amount, unit, location and the confirmation of
+     *     FM-BK-12; everything else is refused in a preview as well
      * @param violations what the caller has found so far; all violations are reported together
      * @throws ValidationException 400 with every violated rule
      * @throws ConflictException 409 {@code CONCURRENT_MODIFICATION} naming the lines whose entry is not as the user has
@@ -239,21 +240,15 @@ class CorrectionPlanner {
             }
         }
         List<@Nullable State> states = states(lines, indexes, violations);
-        PurchaseDraft entered = new PurchaseDraft(draft.head(), lines.stream()
-                .map(line -> booking ? line.entry() : confirmed(line.entry())).toList(), draft.useDefaults());
+        PurchaseDraft entered = new PurchaseDraft(draft.head(),
+                lines.stream().map(CorrectionDraft.Found::entry).toList(), draft.useDefaults());
         List<PlannedPurchaseLine> planned = purchases.plan(entered, position -> pathOf(indexes.get(position)),
-                products, occurredAt, true, violations);
+                products, occurredAt, booking, violations);
         SortedMap<Integer, EntryChange> changes = new TreeMap<>();
         for (int position = 0; position < planned.size(); position++) {
             changes.put(indexes.get(position), planned.get(position).toChange(states.get(position)));
         }
         return changes;
-    }
-
-    private static PurchaseDraft.Line confirmed(PurchaseDraft.Line line) {
-        return new PurchaseDraft.Line(line.productId(), line.productBarcodeId(), line.amount(), line.unit(),
-                line.locationId(), line.dueDate(), line.chillFrom(), line.price(), line.storeId(), line.purchasedOn(),
-                line.opened(), line.containerTypeId(), line.tareWeight(), line.note(), true);
     }
 
     private List<@Nullable State> states(List<CorrectionDraft.Found> lines, List<Integer> indexes,

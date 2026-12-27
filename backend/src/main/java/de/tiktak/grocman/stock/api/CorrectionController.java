@@ -57,7 +57,9 @@ public class CorrectionController {
                     + "PRODUCT_NOT_STOCK_TRACKED); REQUIRED on keyId. 422 "
                     + "STOCK_ENTRY_CLOSED on lines[i].stockEntryId, before all of these: the entry is used up; reverse "
                     + "the booking that closed it, or enter the stock as found. With preview=true the answer has only "
-                    + "preview, and the same is refused but a missing key and NOT_FREEZABLE, which it shows."
+                    + "preview, and the same is refused with three exceptions: a missing confirmNotFreezable (shown as "
+                    + "notFreezable), a missing key (keyRequired), and a missing amount, unit or location of stock "
+                    + "that was found, which gets the proposals as in the preview of a purchase."
                     + StockApi.CONFLICT_RULE + " It names lines[i].version when the entry is not as the user has seen "
                     + "it, also when only its note, container or tare was changed.")
     @ApiResponse(responseCode = StockApi.OK, description = StockApi.BOOKED,

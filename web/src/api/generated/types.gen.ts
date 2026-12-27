@@ -396,7 +396,10 @@ export type CorrectedContentResponse = {
     containerType?: Ref;
     dueDate?: string;
     frozenOn?: string;
-    location: Ref;
+    /**
+     * Absent: none given for stock that was found and none to propose; the booking needs one.
+     */
+    location?: Ref;
     opened: boolean;
     openedOn?: string;
     /**
@@ -408,7 +411,10 @@ export type CorrectedContentResponse = {
      * Absent: fresh.
      */
     state?: StockStateRef;
-    stockAmount: StockAmountResponse;
+    /**
+     * Absent as long as stock that was found has no amount.
+     */
+    stockAmount?: StockAmountResponse;
     tareWeight?: number;
     /**
      * What the whole amount is worth.
@@ -503,13 +509,16 @@ export type CorrectionPreviewLineResponse = {
      */
     before?: CorrectedContentResponse;
     /**
-     * With its sign, in unit; 0 when only dates change.
+     * With its sign, in unit; 0 when only dates change. Absent as long as stock that was found has no amount.
      */
-    difference: number;
+    difference?: number;
     /**
      * The same difference in the unit the amount was entered in, rounded to 4 places. Absent without an entered amount, or when it is too small for that unit.
      */
     enteredDifference?: number;
+    /**
+     * The unit the amount was entered in; for stock that was found without an amount the unit given or proposed.
+     */
     enteredUnit?: UnitRef;
     /**
      * Only stock that was found: It gets into a freezer although the product is not freezable: the booking needs confirmNotFreezable.
@@ -525,7 +534,7 @@ export type CorrectionPreviewLineResponse = {
      */
     unit: UnitRef;
     /**
-     * What the difference is worth, with its sign. Absent: the entry has no price.
+     * What the difference is worth, with its sign. Absent: the entry has no price, or no difference is there.
      */
     value?: number;
     /**
