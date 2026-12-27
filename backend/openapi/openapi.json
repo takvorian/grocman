@@ -2649,6 +2649,227 @@
         "required" : [ "colorScheme", "displayName", "id", "mustChangePassword", "permissions", "roles", "username", "version" ],
         "type" : "object"
       },
+      "MergeEntryRequest" : {
+        "properties" : {
+          "stockEntryId" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "version" : {
+            "description" : "Of the stock entry as the user has seen it (CONCURRENT_MODIFICATION).",
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "stockEntryId", "version" ],
+        "type" : "object"
+      },
+      "MergePreviewResponse" : {
+        "properties" : {
+          "dueDateEarliest" : {
+            "description" : "What dueDateRule EARLIEST gives at this location; absent: no entry has a due date.",
+            "format" : "date",
+            "type" : "string"
+          },
+          "dueDateLatest" : {
+            "description" : "What dueDateRule LATEST gives.",
+            "format" : "date",
+            "type" : "string"
+          },
+          "key" : {
+            "$ref" : "#/components/schemas/BookingKeyRef",
+            "description" : "The key asked for, else the default key (FM-BK-4). Only a proposal: a booking without keyId gets no key."
+          },
+          "keyRequired" : {
+            "description" : "The booking is refused without a key.",
+            "type" : "boolean"
+          },
+          "occurredAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "product" : {
+            "$ref" : "#/components/schemas/Ref"
+          },
+          "result" : {
+            "$ref" : "#/components/schemas/MergePreviewResultResponse",
+            "description" : "The target after the booking."
+          },
+          "state" : {
+            "$ref" : "#/components/schemas/StockStateRef",
+            "description" : "Absent: fresh."
+          },
+          "targetEntryId" : {
+            "description" : "The one asked for, else the one with the largest amount.",
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "keyRequired", "occurredAt", "product", "result", "targetEntryId" ],
+        "type" : "object"
+      },
+      "MergePreviewResultResponse" : {
+        "properties" : {
+          "chillFrom" : {
+            "description" : "The earliest; with the chill mode DAYS_BEFORE_DUE it follows a due date that is not the earliest of the entries.",
+            "format" : "date",
+            "type" : "string"
+          },
+          "containerType" : {
+            "$ref" : "#/components/schemas/Ref",
+            "description" : "That of the target."
+          },
+          "dueDate" : {
+            "description" : "The one given, else that of the rule.",
+            "format" : "date",
+            "type" : "string"
+          },
+          "freezing" : {
+            "description" : "Some of it gets into a freezer (FM-BK-12).",
+            "type" : "boolean"
+          },
+          "frozenOn" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "location" : {
+            "$ref" : "#/components/schemas/Ref"
+          },
+          "notFreezable" : {
+            "description" : "It gets into a freezer although the product is not freezable: the booking needs confirmNotFreezable.",
+            "type" : "boolean"
+          },
+          "note" : {
+            "description" : "That of the target.",
+            "type" : "string"
+          },
+          "opened" : {
+            "description" : "One of the entries is opened.",
+            "type" : "boolean"
+          },
+          "openedOn" : {
+            "description" : "The earliest.",
+            "format" : "date",
+            "type" : "string"
+          },
+          "priceMissing" : {
+            "description" : "Some, but not all, of the entries have a price: the result has none, because a mean would invent one for the others.",
+            "type" : "boolean"
+          },
+          "pricePerUnit" : {
+            "description" : "The mean of the entries, weighted by their amounts, rounded for display. Absent when one of them has no price.",
+            "type" : "number"
+          },
+          "productBarcodeId" : {
+            "description" : "Absent unless all entries have the same.",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "purchasedOn" : {
+            "description" : "The earliest.",
+            "format" : "date",
+            "type" : "string"
+          },
+          "stockAmount" : {
+            "$ref" : "#/components/schemas/StockAmountResponse"
+          },
+          "store" : {
+            "$ref" : "#/components/schemas/Ref",
+            "description" : "Absent unless all entries have the same."
+          },
+          "tareWeight" : {
+            "description" : "That of the target, in grams; a merge does not change it. When the result is put into another container, change the entry afterwards.",
+            "type" : "number"
+          },
+          "thawing" : {
+            "description" : "Some of it comes out of a freezer (FM-BK-12).",
+            "type" : "boolean"
+          },
+          "value" : {
+            "description" : "What it is worth, rounded once to 4 places.",
+            "type" : "number"
+          }
+        },
+        "required" : [ "freezing", "location", "notFreezable", "opened", "priceMissing", "stockAmount", "thawing" ],
+        "type" : "object"
+      },
+      "MergeRequest" : {
+        "properties" : {
+          "confirmNotFreezable" : {
+            "description" : "true: the product goes into a freezer although it is not freezable. Without it such a booking is refused with NOT_FREEZABLE on this property (FM-BK-12); a preview shows notFreezable. Ignored where nothing gets into a freezer.",
+            "type" : "boolean"
+          },
+          "dueDate" : {
+            "description" : "A date of the user's own instead of dueDateRule; both together are INVALID.",
+            "format" : "date",
+            "type" : "string"
+          },
+          "dueDateRule" : {
+            "description" : "Which of the due dates counts; absent, without dueDate: EARLIEST. Entries without a due date do not count unless none has one.",
+            "enum" : [ "EARLIEST", "LATEST" ],
+            "type" : "string"
+          },
+          "entries" : {
+            "items" : {
+              "$ref" : "#/components/schemas/MergeEntryRequest"
+            },
+            "maxItems" : 100,
+            "minItems" : 2,
+            "type" : "array"
+          },
+          "keyId" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "locationId" : {
+            "description" : "Absent: where the target is.",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "note" : {
+            "maxLength" : 500,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "occurredAt" : {
+            "description" : "When it happened; absent: now. Up to 5 minutes ahead (a fast clock) counts as now, later is DATE_IN_FUTURE.",
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "targetEntryId" : {
+            "description" : "One of entries: it takes up the others, which are used up, and keeps its container type, tare and note. Absent: the one with the largest amount, of equal ones the oldest.",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "useDefaults" : {
+            "description" : "Absent or true: what gets into a freezer or out of one gets the due date of the product for that before dueDateRule chooses. false: the due dates count as they are.",
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "entries" ],
+        "type" : "object"
+      },
+      "MergeResponse" : {
+        "properties" : {
+          "entries" : {
+            "description" : "The entries as they are now, in the order of the rows: first the target, then the others, which are used up. Empty in a preview.",
+            "items" : {
+              "$ref" : "#/components/schemas/StockEntryResponse"
+            },
+            "type" : "array"
+          },
+          "preview" : {
+            "$ref" : "#/components/schemas/MergePreviewResponse",
+            "description" : "Only with preview=true."
+          },
+          "transaction" : {
+            "$ref" : "#/components/schemas/StockTransactionResponse",
+            "description" : "Absent in a preview."
+          }
+        },
+        "required" : [ "entries" ],
+        "type" : "object"
+      },
       "MinimumStockResponse" : {
         "properties" : {
           "amount" : {
@@ -6035,6 +6256,193 @@
         "required" : [ "stockAmount" ],
         "type" : "object"
       },
+      "StateChangeLineRequest" : {
+        "properties" : {
+          "actionId" : {
+            "description" : "An active action the product has in the present state of the entry (STATE_CHANGE_NOT_POSSIBLE): its transition gives the new state and the proposals.",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "amount" : {
+            "description" : "Together with unit; both absent: everything there is, which changes the entry itself instead of making a new one.",
+            "exclusiveMinimum" : 0,
+            "type" : "number"
+          },
+          "confirmNotFreezable" : {
+            "description" : "true: the product goes into a freezer although it is not freezable. Without it such a booking is refused with NOT_FREEZABLE on this property (FM-BK-12); a preview shows notFreezable. Ignored where nothing gets into a freezer.",
+            "type" : "boolean"
+          },
+          "dueDate" : {
+            "description" : "Proposal by the transition: KEEP the present one, REPLACE the day of the booking + dueDays, EARLIEST the earlier of the two. The days of the product for freezing and thawing count with KEEP, and for freezing also when locationId is a freezer the transition does not name.",
+            "format" : "date",
+            "type" : "string"
+          },
+          "locationId" : {
+            "description" : "Proposal: the target location of the transition if it is active, else unchanged.",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "resultAmount" : {
+            "$ref" : "#/components/schemas/StateChangeResultRequest",
+            "description" : "What comes out; absent: amount times the yield factor of the transition. Its value is that of amount in any case. The row of the result keeps it as entered; when the whole entry is changed there is only one row, which keeps amount instead."
+          },
+          "stockEntryId" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "unit" : {
+            "description" : "Id (digits only) or abbreviation; every unit that converts for the product.",
+            "maxLength" : 100,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "required" : [ "actionId", "stockEntryId" ],
+        "type" : "object"
+      },
+      "StateChangePreviewLineResponse" : {
+        "properties" : {
+          "action" : {
+            "$ref" : "#/components/schemas/Ref"
+          },
+          "dueDays" : {
+            "description" : "Of the transition; absent with KEEP.",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "dueMode" : {
+            "description" : "Of the transition.",
+            "enum" : [ "KEEP", "REPLACE", "EARLIEST" ],
+            "type" : "string"
+          },
+          "product" : {
+            "$ref" : "#/components/schemas/Ref"
+          },
+          "rest" : {
+            "$ref" : "#/components/schemas/DivisionPreviewPartResponse",
+            "description" : "What stays in the entry. Absent: it changes as a whole."
+          },
+          "result" : {
+            "$ref" : "#/components/schemas/DivisionPreviewPartResponse",
+            "description" : "What comes out, with its proposals."
+          },
+          "stateFrom" : {
+            "$ref" : "#/components/schemas/StockStateRef",
+            "description" : "Absent: fresh."
+          },
+          "stateTo" : {
+            "$ref" : "#/components/schemas/StockStateRef"
+          },
+          "stockEntryId" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "takenAmount" : {
+            "$ref" : "#/components/schemas/StockAmountResponse",
+            "description" : "How much of the entry changes its state."
+          },
+          "yieldFactor" : {
+            "description" : "Of the transition.",
+            "type" : "number"
+          }
+        },
+        "required" : [ "action", "dueMode", "product", "result", "stateTo", "stockEntryId", "takenAmount", "yieldFactor" ],
+        "type" : "object"
+      },
+      "StateChangePreviewResponse" : {
+        "properties" : {
+          "key" : {
+            "$ref" : "#/components/schemas/BookingKeyRef",
+            "description" : "The key asked for, else the default key (FM-BK-4). Only a proposal: a booking without keyId gets no key."
+          },
+          "keyRequired" : {
+            "description" : "The booking is refused without a key.",
+            "type" : "boolean"
+          },
+          "lines" : {
+            "description" : "One per line of the request, in their order.",
+            "items" : {
+              "$ref" : "#/components/schemas/StateChangePreviewLineResponse"
+            },
+            "type" : "array"
+          },
+          "occurredAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          }
+        },
+        "required" : [ "keyRequired", "lines", "occurredAt" ],
+        "type" : "object"
+      },
+      "StateChangeRequest" : {
+        "properties" : {
+          "keyId" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "lines" : {
+            "items" : {
+              "$ref" : "#/components/schemas/StateChangeLineRequest"
+            },
+            "maxItems" : 200,
+            "minItems" : 0,
+            "type" : "array"
+          },
+          "note" : {
+            "maxLength" : 500,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "occurredAt" : {
+            "description" : "When it happened; absent: now. Up to 5 minutes ahead (a fast clock) counts as now, later is DATE_IN_FUTURE.",
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "useDefaults" : {
+            "description" : "Absent or true: a due date and a location that are left out get the proposals the preview shows. false: they stay as they are, for a form that has shown the proposals already.",
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "lines" ],
+        "type" : "object"
+      },
+      "StateChangeResponse" : {
+        "properties" : {
+          "entries" : {
+            "description" : "The entries as they are now, in the order of the rows: per line first the entry itself, then, unless it changed as a whole, the one with what came out. Empty in a preview.",
+            "items" : {
+              "$ref" : "#/components/schemas/StockEntryResponse"
+            },
+            "type" : "array"
+          },
+          "preview" : {
+            "$ref" : "#/components/schemas/StateChangePreviewResponse",
+            "description" : "Only with preview=true."
+          },
+          "transaction" : {
+            "$ref" : "#/components/schemas/StockTransactionResponse",
+            "description" : "Absent in a preview."
+          }
+        },
+        "required" : [ "entries" ],
+        "type" : "object"
+      },
+      "StateChangeResultRequest" : {
+        "properties" : {
+          "amount" : {
+            "exclusiveMinimum" : 0,
+            "type" : "number"
+          },
+          "unit" : {
+            "description" : "Id (digits only) or abbreviation; every unit that converts for the product.",
+            "maxLength" : 100,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "required" : [ "amount", "unit" ],
+        "type" : "object"
+      },
       "StateCreateRequest" : {
         "properties" : {
           "active" : {
@@ -6202,7 +6610,7 @@
             "type" : "string"
           },
           "enteredAmount" : {
-            "description" : "The amount as it was entered, in enteredUnit; for a correction the amount found, not the difference.",
+            "description" : "The amount as it was entered, in enteredUnit; for a correction the amount found, not the difference. When a state change turned a whole entry, the amount that went in, not the one that came out (amountNew).",
             "type" : "number"
           },
           "enteredUnit" : {
@@ -6253,7 +6661,7 @@
             "description" : "The stock unit of the product at the time of the booking."
           },
           "value" : {
-            "description" : "What amount is worth, with its sign, rounded once to 4 places.",
+            "description" : "What the booking added to the value of the entry, negative for what it took, rounded once to 4 places: what amount is worth, unless the price changed with it (MERGE, STATE_CHANGE). If all entries of a merge or a state change have a price, its rows add up to 0, but for rounding. Absent: no price before or afterwards.",
             "type" : "number"
           }
         },
@@ -17011,7 +17419,7 @@
         "description" : "All lines or none. Lines that name an entry are served before those that name a product; two lines that name the same entry add up. 400 names every violated rule on lines[i].…: REQUIRED (also keyId when the key type requires one), UNKNOWN_ID, INVALID, UNIT_UNKNOWN, REFERENCE_INACTIVE (unit), CONVERSION_NOT_FOUND on unit, CONVERSION_OUT_OF_RANGE on amount. 422 STOCK_ENTRY_CLOSED on stockEntryId (used up), also with preview=true; it is reported before every other rule except the form of the single values (JSON types, digits, amounts above 0, storable text) and the Idempotency-Key. 422 STOCK_AMOUNT_EXCEEDED on amount (the entry named has less; the next one is never taken instead) and INSUFFICIENT_STOCK on amount (there is less of the product without a state; the field has INSUFFICIENT_STOCK_IN_STATE when the line names a state), with the available amount of each line in shortages. Besides, 400 PRODUCT_NOT_STOCK_TRACKED and BARCODE_NOT_OF_PRODUCT. 409 CONCURRENT_MODIFICATION when a record involved was changed or deleted meanwhile.",
         "operationId" : "bookConsumption",
         "parameters" : [ {
-          "description" : "true: only show what would be booked, with all proposals; nothing is booked and Idempotency-Key is not needed. A key is not needed either, and what is missing is shown as data, no error.",
+          "description" : "true: only show what would be booked, with all proposals; nothing is booked and Idempotency-Key is not needed. keyId may be missing, too (keyRequired says whether the booking needs it), and what is not in stock is shown as data, no error.",
           "in" : "query",
           "name" : "preview",
           "required" : false,
@@ -17325,6 +17733,81 @@
         "x-sortable-fields" : [ "dueDate", "product", "location" ]
       }
     },
+    "/api/v1/stock/merges" : {
+      "post" : {
+        "description" : "The target takes up the other entries, which are used up. 422 STOCK_ENTRY_CLOSED comes before everything else, then 409 CONCURRENT_MODIFICATION on entries[i].version, then 422 MERGE_NOT_POSSIBLE with MERGE_PRODUCT_DIFFERS or MERGE_STATE_DIFFERS on entries[i].stockEntryId, compared with the target. 400 names every other rule violated: UNKNOWN_ID and DUPLICATE on entries[i].stockEntryId, MERGE_TARGET_UNKNOWN on targetEntryId, RESULT_AMOUNT_OUT_OF_RANGE on entries, REFERENCE_INACTIVE and UNKNOWN_ID on locationId, NEVER_EXPIRES and INVALID on dueDate, NOT_FREEZABLE on confirmNotFreezable. All of it also with preview=true, except NOT_FREEZABLE. 409 CONCURRENT_MODIFICATION when a record involved was changed or deleted meanwhile.",
+        "operationId" : "bookMerge",
+        "parameters" : [ {
+          "description" : "true: only show what would be booked, with all proposals; nothing is booked and Idempotency-Key is not needed.",
+          "in" : "query",
+          "name" : "preview",
+          "required" : false,
+          "schema" : {
+            "default" : false,
+            "type" : "boolean"
+          }
+        }, {
+          "description" : "Not needed with preview=true. A UUID the client makes for this action (FM-BK-6); required, 400 REQUIRED or INVALID on Idempotency-Key otherwise. The same request with the same key by the same user returns the first answer and books nothing; another request with it is refused with 409 IDEMPOTENCY_KEY_REUSED. Keys are kept for 30 days; a refused request leaves none behind, so it can be repeated.",
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : false,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "ANDROID: the booking gets the source ANDROID (FM-BK-1). Sent by the app; it counts only together with an access token, any other value is ignored. Without it the source of a token is API; a web session is always WEB.",
+          "in" : "header",
+          "name" : "X-Grocman-Client",
+          "required" : false,
+          "schema" : {
+            "type" : [ "string", "null" ]
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/MergeRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MergeResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Error as RFC 9457 problem details (API-C-5)."
+          }
+        },
+        "security" : [ {
+          "csrfHeader" : [ ],
+          "sessionCookie" : [ ]
+        }, {
+          "bearerToken" : [ ]
+        } ],
+        "summary" : "Pour stock entries of one product together",
+        "tags" : [ "stock-bookings" ],
+        "x-access" : "permission",
+        "x-required-permission" : "STOCK_BOOK"
+      }
+    },
     "/api/v1/stock/openings" : {
       "post" : {
         "description" : "An opened part becomes an entry of its own. 400 names every violated rule: UNKNOWN_ID, REFERENCE_INACTIVE, UNIT_UNKNOWN, REQUIRED (amount without unit or the other way round), CONVERSION_NOT_FOUND on unit, CONVERSION_OUT_OF_RANGE on amount, NEVER_EXPIRES on dueDate, NOT_FREEZABLE on confirmNotFreezable. 422 STOCK_ENTRY_CLOSED (used up) and STOCK_AMOUNT_EXCEEDED (not that much left), with the fields in errors and, for STOCK_AMOUNT_EXCEEDED, the available amounts in shortages; also with preview=true. Besides, 422 STOCK_ENTRY_OPENED on stockEntryId. 409 CONCURRENT_MODIFICATION when a record involved was changed or deleted meanwhile.",
@@ -17555,7 +18038,7 @@
         "description" : "All lines or none; two lines that name the same entry add up. 400 names every violated rule on lines[i].…: REQUIRED (also keyId when the key type requires one), UNKNOWN_ID, INVALID, UNIT_UNKNOWN, REFERENCE_INACTIVE (unit), CONVERSION_NOT_FOUND on unit, CONVERSION_OUT_OF_RANGE on amount. 422 STOCK_ENTRY_CLOSED on stockEntryId (used up), also with preview=true; it is reported before every other rule except the form of the single values (JSON types, digits, amounts above 0, storable text) and the Idempotency-Key. 422 STOCK_AMOUNT_EXCEEDED on amount (the entry named has less; the next one is never taken instead), with the available amount of each line in shortages. 409 CONCURRENT_MODIFICATION when a record involved was changed or deleted meanwhile.",
         "operationId" : "bookSpoilage",
         "parameters" : [ {
-          "description" : "true: only show what would be booked, with all proposals; nothing is booked and Idempotency-Key is not needed. A key is not needed either, and what is missing is shown as data, no error.",
+          "description" : "true: only show what would be booked, with all proposals; nothing is booked and Idempotency-Key is not needed. keyId may be missing, too (keyRequired says whether the booking needs it), and what is not in stock is shown as data, no error.",
           "in" : "query",
           "name" : "preview",
           "required" : false,
@@ -17620,6 +18103,81 @@
           "bearerToken" : [ ]
         } ],
         "summary" : "Throw away stock entries or parts of them",
+        "tags" : [ "stock-bookings" ],
+        "x-access" : "permission",
+        "x-required-permission" : "STOCK_BOOK"
+      }
+    },
+    "/api/v1/stock/state-changes" : {
+      "post" : {
+        "description" : "All lines or none. A part becomes an entry of its own; the value stays, whatever the amount that comes out. 422 STATE_CHANGE_NOT_POSSIBLE on actionId when the product has no such action in the present state of the entry, after STOCK_ENTRY_CLOSED and before everything else. 400 names every violated rule: UNKNOWN_ID, REFERENCE_INACTIVE, UNIT_UNKNOWN, REQUIRED (amount without unit or the other way round), CONVERSION_NOT_FOUND on unit, CONVERSION_OUT_OF_RANGE on amount, NEVER_EXPIRES on dueDate, NOT_FREEZABLE on confirmNotFreezable. 422 STOCK_ENTRY_CLOSED (used up) and STOCK_AMOUNT_EXCEEDED (not that much left), with the fields in errors and, for STOCK_AMOUNT_EXCEEDED, the available amounts in shortages; also with preview=true. Besides, 400 DUPLICATE on stockEntryId (an entry may be named once), REFERENCE_INACTIVE on actionId, TARGET_STATE_INACTIVE there (the new state is inactive), and on resultAmount RESULT_AMOUNT_OUT_OF_RANGE (0 after rounding, or too large) and PRICE_OUT_OF_RANGE. 409 CONCURRENT_MODIFICATION when a record involved was changed or deleted meanwhile.",
+        "operationId" : "bookStateChange",
+        "parameters" : [ {
+          "description" : "true: only show what would be booked, with all proposals; nothing is booked and Idempotency-Key is not needed.",
+          "in" : "query",
+          "name" : "preview",
+          "required" : false,
+          "schema" : {
+            "default" : false,
+            "type" : "boolean"
+          }
+        }, {
+          "description" : "Not needed with preview=true. A UUID the client makes for this action (FM-BK-6); required, 400 REQUIRED or INVALID on Idempotency-Key otherwise. The same request with the same key by the same user returns the first answer and books nothing; another request with it is refused with 409 IDEMPOTENCY_KEY_REUSED. Keys are kept for 30 days; a refused request leaves none behind, so it can be repeated.",
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : false,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "ANDROID: the booking gets the source ANDROID (FM-BK-1). Sent by the app; it counts only together with an access token, any other value is ignored. Without it the source of a token is API; a web session is always WEB.",
+          "in" : "header",
+          "name" : "X-Grocman-Client",
+          "required" : false,
+          "schema" : {
+            "type" : [ "string", "null" ]
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/StateChangeRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StateChangeResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Error as RFC 9457 problem details (API-C-5)."
+          }
+        },
+        "security" : [ {
+          "csrfHeader" : [ ],
+          "sessionCookie" : [ ]
+        }, {
+          "bearerToken" : [ ]
+        } ],
+        "summary" : "Give stock entries or parts of them another state",
         "tags" : [ "stock-bookings" ],
         "x-access" : "permission",
         "x-required-permission" : "STOCK_BOOK"

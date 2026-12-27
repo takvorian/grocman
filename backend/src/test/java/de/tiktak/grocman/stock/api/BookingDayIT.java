@@ -101,4 +101,18 @@ class BookingDayIT {
         assertThat(bought.get("openedOn").asString()).isEqualTo(DAY);
         assertThat(bought.get("dueDate").asString()).isEqualTo(IN_FIVE_DAYS);
     }
+
+    @Test // FM-BK-14, FM-BK-15, FM-ST-1, Q-NF-5: neither does another state or a merge into the freezer count otherwise
+    void stateChangeAndMerge_byTheDayOfTheInstallation() throws Exception {
+        TransitionClient transitions = new TransitionClient(client);
+        JsonNode entry = client.entry(product);
+        JsonNode cooked = booked(TransitionClient.STATE_CHANGES, "lines", List.of(TransitionClient.line(entry,
+                transitions.transition(product, "dueMode", "REPLACE", "dueDays", 5))));
+        assertThat(cooked.get("dueDate").asString()).isEqualTo(IN_FIVE_DAYS);
+
+        Map<String, Object> merge = TransitionClient.merge(client.entry(product), client.entry(product));
+        JsonNode merged = booked(TransitionClient.MERGES, "entries", merge.get("entries"), "locationId", freezer);
+        assertThat(merged.get("frozenOn").asString()).isEqualTo(DAY);
+        assertThat(merged.get("dueDate").asString()).isEqualTo(IN_FIVE_DAYS);
+    }
 }

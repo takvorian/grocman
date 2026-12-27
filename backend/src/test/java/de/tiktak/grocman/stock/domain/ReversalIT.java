@@ -255,7 +255,7 @@ class ReversalIT {
         Map<String, Object> before = actions.fields(entry);
 
         long booking = actions.changeEverything(entry, id(stock.state()), id(stock.location()),
-                id(stock.containerType(90)));
+                id(stock.containerType(90)), id(stock.store()), id(stock.barcode(product, 100)));
 
         assertThat(actions.fields(entry)).hasSameSizeAs(before)
                 .allSatisfy((field, value) -> assertThat(value).as(field).isNotEqualTo(before.get(field)));

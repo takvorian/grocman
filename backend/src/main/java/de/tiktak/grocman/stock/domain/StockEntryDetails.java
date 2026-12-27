@@ -13,6 +13,7 @@ import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 /** Note, container type and tare: the only properties of a stock entry that change without a booking (FM-S-2). */
@@ -22,11 +23,14 @@ public class StockEntryDetails {
     private static final String CONTAINER_TYPE_FIELD = "containerTypeId";
     private static final List<String> REFERENCE_FOREIGN_KEYS = List.of("fk_stock_entry_container_type");
 
+    private final StockLedger ledger;
     private final StockEntryRepository entries;
     private final RecordReferences references;
     private final StockViews views;
 
-    StockEntryDetails(StockEntryRepository entries, RecordReferences references, StockViews views) {
+    StockEntryDetails(StockLedger ledger, StockEntryRepository entries, RecordReferences references,
+            StockViews views) {
+        this.ledger = ledger;
         this.entries = entries;
         this.references = references;
         this.views = views;
@@ -38,9 +42,10 @@ public class StockEntryDetails {
      * @throws de.tiktak.grocman.common.error.ConflictException 409 {@code CONCURRENT_MODIFICATION}, also when a
      *     booking changed the entry meanwhile
      */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public StockEntryView change(long id, long version, StockEntryChanges changes) {
-        StockEntry entry = entries.findWithReferencesById(id)
+        // Locked like a booking: an update writes the barcode of the entry, too, which may be deleted at this moment.
+        StockEntry entry = ledger.lock(List.of(id)).stream().findFirst()
                 .orElseThrow(() -> new NotFoundException(ErrorCodes.NOT_FOUND));
         OptimisticLocking.verify(version, entry);
         ContainerType current = entry.getContent().containerType();

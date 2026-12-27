@@ -303,6 +303,11 @@ class TransfersIT {
                 "g")), "lines[0].amount:REQUIRED");
         stock.assertViolations(client.refused(TRANSFERS, transfer("stockEntryId", good, "locationId", shelf, "unit",
                 "no such unit", "amount", 1)), "lines[0].unit:UNIT_UNKNOWN");
+        stock.assertViolations(client.refused(TRANSFERS, body("lines", List.of( // both are wrong, both are named
+                body("stockEntryId", good, "locationId", shelf, "unit", "no such unit"),
+                body("stockEntryId", other, "locationId", shelf, "unit", client.inactiveUnit())))),
+                "lines[0].amount:REQUIRED", "lines[0].unit:UNIT_UNKNOWN", "lines[1].amount:REQUIRED",
+                "lines[1].unit:REFERENCE_INACTIVE");
         stock.assertViolations(client.refused(TRANSFERS, transfer("stockEntryId", good, "amount", 0, "unit", "g")),
                 "lines[0].amount:POSITIVE", "lines[0].locationId:NOT_NULL");
         assertThat(stock.entry(good).at("/location/id").asLong()).isNotEqualTo(shelf);

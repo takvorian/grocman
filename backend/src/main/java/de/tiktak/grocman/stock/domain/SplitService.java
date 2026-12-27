@@ -60,7 +60,7 @@ public class SplitService {
                 List.of(new EntryBookings.Named("", draft.stockEntryId())));
     }
 
-    private EntryBookings.Planner planner(SplitDraft draft) {
+    private EntryBookings.Planner<List<EntryDivision>> planner(SplitDraft draft) {
         return (found, rules, violations) -> plan(draft, found, rules, violations);
     }
 
@@ -76,7 +76,7 @@ public class SplitService {
         List<EntryAmounts.Asked> asked = new ArrayList<>();
         List<EntryContent> contents = new ArrayList<>();
         for (SplitDraft.Part part : draft.parts()) {
-            String path = "parts[" + asked.size() + "].";
+            String path = FieldPaths.element("parts", asked.size());
             asked.add(new EntryAmounts.Asked(path, entry, part.amount(), part.unit()));
             contents.add(content(path, part.changes(), entry, rules, violations));
         }

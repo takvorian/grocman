@@ -53,19 +53,15 @@ public class TransferService {
         return bookings.preview(command(draft), planner(draft));
     }
 
-    private static String path(int line) {
-        return "lines[" + line + "].";
-    }
-
     private static EntryBookings.Command command(TransferDraft draft) {
         List<EntryBookings.Named> named = new ArrayList<>();
         for (TransferDraft.Line line : draft.lines()) {
-            named.add(new EntryBookings.Named(path(named.size()), line.stockEntryId()));
+            named.add(new EntryBookings.Named(FieldPaths.line(named.size()), line.stockEntryId()));
         }
         return new EntryBookings.Command(BookingType.TRANSFER, draft.head(), draft.useDefaults(), named);
     }
 
-    private EntryBookings.Planner planner(TransferDraft draft) {
+    private EntryBookings.Planner<List<EntryDivision>> planner(TransferDraft draft) {
         return (found, rules, violations) -> plan(draft.lines(), found, rules, violations);
     }
 
@@ -80,7 +76,7 @@ public class TransferService {
             TransferDraft.Line line = lines.get(index);
             StockEntry entry = found.get(line.stockEntryId());
             if (entry != null) {
-                String path = path(index);
+                String path = FieldPaths.line(index);
                 asked.add(new EntryAmounts.Asked(path, entry, line.amount(), line.unit()));
                 contents.add(new PartChange(path, target(path, line, entry, violations), null, null, line.dueDate(),
                         line.freezingConfirmed()).appliedTo(entry, rules, violations));

@@ -100,15 +100,18 @@ class RequestedAmounts {
      *     {@code CONVERSION_OUT_OF_RANGE}
      */
     Plan plan(List<PlannedWithdrawal.Asked> asked, Collection<StockEntry> stock, List<FieldViolation> violations) {
-        List<@Nullable BigDecimal> requested = requested(asked, violations);
+        List<@Nullable BigDecimal> requested = inStockUnits(asked, violations);
         if (!violations.isEmpty()) {
             throw new ValidationException(violations);
         }
         return chosen(asked, requested, new StockChoice(stock));
     }
 
-    /** FM-U-5: the amounts in the stock units, all with one reading of the conversions; one per line. */
-    private List<@Nullable BigDecimal> requested(List<PlannedWithdrawal.Asked> asked,
+    /**
+     * FM-U-5: the amounts in the stock units, all with one reading of the conversions; one per line. Only usable when
+     * nothing was added to {@code violations}.
+     */
+    List<@Nullable BigDecimal> inStockUnits(List<PlannedWithdrawal.Asked> asked,
             List<FieldViolation> violations) {
         Iterator<Resolution> resolutions = resolve(asked.stream().filter(PlannedWithdrawal.Asked::isConvertible)
                 .toList(), Function.identity(), line -> new ConversionQuery(line.amount(), line.unit().getId(),

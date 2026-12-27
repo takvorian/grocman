@@ -1220,6 +1220,166 @@ export type MeResponse = {
     version: number;
 };
 
+export type MergeEntryRequest = {
+    stockEntryId: number;
+    /**
+     * Of the stock entry as the user has seen it (CONCURRENT_MODIFICATION).
+     */
+    version: number;
+};
+
+export type MergePreviewResponse = {
+    /**
+     * What dueDateRule EARLIEST gives at this location; absent: no entry has a due date.
+     */
+    dueDateEarliest?: string;
+    /**
+     * What dueDateRule LATEST gives.
+     */
+    dueDateLatest?: string;
+    /**
+     * The key asked for, else the default key (FM-BK-4). Only a proposal: a booking without keyId gets no key.
+     */
+    key?: BookingKeyRef;
+    /**
+     * The booking is refused without a key.
+     */
+    keyRequired: boolean;
+    occurredAt: string;
+    product: Ref;
+    /**
+     * The target after the booking.
+     */
+    result: MergePreviewResultResponse;
+    /**
+     * Absent: fresh.
+     */
+    state?: StockStateRef;
+    /**
+     * The one asked for, else the one with the largest amount.
+     */
+    targetEntryId: number;
+};
+
+export type MergePreviewResultResponse = {
+    /**
+     * The earliest; with the chill mode DAYS_BEFORE_DUE it follows a due date that is not the earliest of the entries.
+     */
+    chillFrom?: string;
+    /**
+     * That of the target.
+     */
+    containerType?: Ref;
+    /**
+     * The one given, else that of the rule.
+     */
+    dueDate?: string;
+    /**
+     * Some of it gets into a freezer (FM-BK-12).
+     */
+    freezing: boolean;
+    frozenOn?: string;
+    location: Ref;
+    /**
+     * It gets into a freezer although the product is not freezable: the booking needs confirmNotFreezable.
+     */
+    notFreezable: boolean;
+    /**
+     * That of the target.
+     */
+    note?: string;
+    /**
+     * One of the entries is opened.
+     */
+    opened: boolean;
+    /**
+     * The earliest.
+     */
+    openedOn?: string;
+    /**
+     * Some, but not all, of the entries have a price: the result has none, because a mean would invent one for the others.
+     */
+    priceMissing: boolean;
+    /**
+     * The mean of the entries, weighted by their amounts, rounded for display. Absent when one of them has no price.
+     */
+    pricePerUnit?: number;
+    /**
+     * Absent unless all entries have the same.
+     */
+    productBarcodeId?: number;
+    /**
+     * The earliest.
+     */
+    purchasedOn?: string;
+    stockAmount: StockAmountResponse;
+    /**
+     * Absent unless all entries have the same.
+     */
+    store?: Ref;
+    /**
+     * That of the target, in grams; a merge does not change it. When the result is put into another container, change the entry afterwards.
+     */
+    tareWeight?: number;
+    /**
+     * Some of it comes out of a freezer (FM-BK-12).
+     */
+    thawing: boolean;
+    /**
+     * What it is worth, rounded once to 4 places.
+     */
+    value?: number;
+};
+
+export type MergeRequest = {
+    /**
+     * true: the product goes into a freezer although it is not freezable. Without it such a booking is refused with NOT_FREEZABLE on this property (FM-BK-12); a preview shows notFreezable. Ignored where nothing gets into a freezer.
+     */
+    confirmNotFreezable?: boolean;
+    /**
+     * A date of the user's own instead of dueDateRule; both together are INVALID.
+     */
+    dueDate?: string;
+    /**
+     * Which of the due dates counts; absent, without dueDate: EARLIEST. Entries without a due date do not count unless none has one.
+     */
+    dueDateRule?: 'EARLIEST' | 'LATEST';
+    entries: Array<MergeEntryRequest>;
+    keyId?: number;
+    /**
+     * Absent: where the target is.
+     */
+    locationId?: number;
+    note?: string;
+    /**
+     * When it happened; absent: now. Up to 5 minutes ahead (a fast clock) counts as now, later is DATE_IN_FUTURE.
+     */
+    occurredAt?: string;
+    /**
+     * One of entries: it takes up the others, which are used up, and keeps its container type, tare and note. Absent: the one with the largest amount, of equal ones the oldest.
+     */
+    targetEntryId?: number;
+    /**
+     * Absent or true: what gets into a freezer or out of one gets the due date of the product for that before dueDateRule chooses. false: the due dates count as they are.
+     */
+    useDefaults?: boolean;
+};
+
+export type MergeResponse = {
+    /**
+     * The entries as they are now, in the order of the rows: first the target, then the others, which are used up. Empty in a preview.
+     */
+    entries: Array<StockEntryResponse>;
+    /**
+     * Only with preview=true.
+     */
+    preview?: MergePreviewResponse;
+    /**
+     * Absent in a preview.
+     */
+    transaction?: StockTransactionResponse;
+};
+
 export type MinimumStockResponse = {
     amount: number;
     /**
@@ -2620,6 +2780,126 @@ export type StateAmountResponse = {
     stockAmount: StockAmountResponse;
 };
 
+export type StateChangeLineRequest = {
+    /**
+     * An active action the product has in the present state of the entry (STATE_CHANGE_NOT_POSSIBLE): its transition gives the new state and the proposals.
+     */
+    actionId: number;
+    /**
+     * Together with unit; both absent: everything there is, which changes the entry itself instead of making a new one.
+     */
+    amount?: number;
+    /**
+     * true: the product goes into a freezer although it is not freezable. Without it such a booking is refused with NOT_FREEZABLE on this property (FM-BK-12); a preview shows notFreezable. Ignored where nothing gets into a freezer.
+     */
+    confirmNotFreezable?: boolean;
+    /**
+     * Proposal by the transition: KEEP the present one, REPLACE the day of the booking + dueDays, EARLIEST the earlier of the two. The days of the product for freezing and thawing count with KEEP, and for freezing also when locationId is a freezer the transition does not name.
+     */
+    dueDate?: string;
+    /**
+     * Proposal: the target location of the transition if it is active, else unchanged.
+     */
+    locationId?: number;
+    /**
+     * What comes out; absent: amount times the yield factor of the transition. Its value is that of amount in any case. The row of the result keeps it as entered; when the whole entry is changed there is only one row, which keeps amount instead.
+     */
+    resultAmount?: StateChangeResultRequest;
+    stockEntryId: number;
+    /**
+     * Id (digits only) or abbreviation; every unit that converts for the product.
+     */
+    unit?: string;
+};
+
+export type StateChangePreviewLineResponse = {
+    action: Ref;
+    /**
+     * Of the transition; absent with KEEP.
+     */
+    dueDays?: number;
+    /**
+     * Of the transition.
+     */
+    dueMode: 'KEEP' | 'REPLACE' | 'EARLIEST';
+    product: Ref;
+    /**
+     * What stays in the entry. Absent: it changes as a whole.
+     */
+    rest?: DivisionPreviewPartResponse;
+    /**
+     * What comes out, with its proposals.
+     */
+    result: DivisionPreviewPartResponse;
+    /**
+     * Absent: fresh.
+     */
+    stateFrom?: StockStateRef;
+    stateTo: StockStateRef;
+    stockEntryId: number;
+    /**
+     * How much of the entry changes its state.
+     */
+    takenAmount: StockAmountResponse;
+    /**
+     * Of the transition.
+     */
+    yieldFactor: number;
+};
+
+export type StateChangePreviewResponse = {
+    /**
+     * The key asked for, else the default key (FM-BK-4). Only a proposal: a booking without keyId gets no key.
+     */
+    key?: BookingKeyRef;
+    /**
+     * The booking is refused without a key.
+     */
+    keyRequired: boolean;
+    /**
+     * One per line of the request, in their order.
+     */
+    lines: Array<StateChangePreviewLineResponse>;
+    occurredAt: string;
+};
+
+export type StateChangeRequest = {
+    keyId?: number;
+    lines: Array<StateChangeLineRequest>;
+    note?: string;
+    /**
+     * When it happened; absent: now. Up to 5 minutes ahead (a fast clock) counts as now, later is DATE_IN_FUTURE.
+     */
+    occurredAt?: string;
+    /**
+     * Absent or true: a due date and a location that are left out get the proposals the preview shows. false: they stay as they are, for a form that has shown the proposals already.
+     */
+    useDefaults?: boolean;
+};
+
+export type StateChangeResponse = {
+    /**
+     * The entries as they are now, in the order of the rows: per line first the entry itself, then, unless it changed as a whole, the one with what came out. Empty in a preview.
+     */
+    entries: Array<StockEntryResponse>;
+    /**
+     * Only with preview=true.
+     */
+    preview?: StateChangePreviewResponse;
+    /**
+     * Absent in a preview.
+     */
+    transaction?: StockTransactionResponse;
+};
+
+export type StateChangeResultRequest = {
+    amount: number;
+    /**
+     * Id (digits only) or abbreviation; every unit that converts for the product.
+     */
+    unit: string;
+};
+
 export type StateCreateRequest = {
     active: boolean;
     color: string;
@@ -2699,7 +2979,7 @@ export type StockBookingResponse = {
     dueDateNew?: string;
     dueDateOld?: string;
     /**
-     * The amount as it was entered, in enteredUnit; for a correction the amount found, not the difference.
+     * The amount as it was entered, in enteredUnit; for a correction the amount found, not the difference. When a state change turned a whole entry, the amount that went in, not the one that came out (amountNew).
      */
     enteredAmount?: number;
     enteredUnit?: UnitRef;
@@ -2734,7 +3014,7 @@ export type StockBookingResponse = {
      */
     unit: UnitRef;
     /**
-     * What amount is worth, with its sign, rounded once to 4 places.
+     * What the booking added to the value of the entry, negative for what it took, rounded once to 4 places: what amount is worth, unless the price changed with it (MERGE, STATE_CHANGE). If all entries of a merge or a state change have a price, its rows add up to 0, but for rounding. Absent: no price before or afterwards.
      */
     value?: number;
 };
@@ -8351,7 +8631,7 @@ export type BookConsumptionData = {
     path?: never;
     query?: {
         /**
-         * true: only show what would be booked, with all proposals; nothing is booked and Idempotency-Key is not needed. A key is not needed either, and what is missing is shown as data, no error.
+         * true: only show what would be booked, with all proposals; nothing is booked and Idempotency-Key is not needed. keyId may be missing, too (keyRequired says whether the booking needs it), and what is not in stock is shown as data, no error.
          */
         preview?: boolean;
     };
@@ -8496,6 +8776,46 @@ export type ListLeftoversResponses = {
 
 export type ListLeftoversResponse = ListLeftoversResponses[keyof ListLeftoversResponses];
 
+export type BookMergeData = {
+    body: MergeRequest;
+    headers?: {
+        /**
+         * Not needed with preview=true. A UUID the client makes for this action (FM-BK-6); required, 400 REQUIRED or INVALID on Idempotency-Key otherwise. The same request with the same key by the same user returns the first answer and books nothing; another request with it is refused with 409 IDEMPOTENCY_KEY_REUSED. Keys are kept for 30 days; a refused request leaves none behind, so it can be repeated.
+         */
+        'Idempotency-Key'?: string;
+        /**
+         * ANDROID: the booking gets the source ANDROID (FM-BK-1). Sent by the app; it counts only together with an access token, any other value is ignored. Without it the source of a token is API; a web session is always WEB.
+         */
+        'X-Grocman-Client'?: string | null;
+    };
+    path?: never;
+    query?: {
+        /**
+         * true: only show what would be booked, with all proposals; nothing is booked and Idempotency-Key is not needed.
+         */
+        preview?: boolean;
+    };
+    url: '/api/v1/stock/merges';
+};
+
+export type BookMergeErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type BookMergeError = BookMergeErrors[keyof BookMergeErrors];
+
+export type BookMergeResponses = {
+    /**
+     * OK
+     */
+    200: MergeResponse;
+};
+
+export type BookMergeResponse = BookMergeResponses[keyof BookMergeResponses];
+
 export type BookOpeningData = {
     body: OpeningRequest;
     headers?: {
@@ -8631,7 +8951,7 @@ export type BookSpoilageData = {
     path?: never;
     query?: {
         /**
-         * true: only show what would be booked, with all proposals; nothing is booked and Idempotency-Key is not needed. A key is not needed either, and what is missing is shown as data, no error.
+         * true: only show what would be booked, with all proposals; nothing is booked and Idempotency-Key is not needed. keyId may be missing, too (keyRequired says whether the booking needs it), and what is not in stock is shown as data, no error.
          */
         preview?: boolean;
     };
@@ -8655,6 +8975,46 @@ export type BookSpoilageResponses = {
 };
 
 export type BookSpoilageResponse = BookSpoilageResponses[keyof BookSpoilageResponses];
+
+export type BookStateChangeData = {
+    body: StateChangeRequest;
+    headers?: {
+        /**
+         * Not needed with preview=true. A UUID the client makes for this action (FM-BK-6); required, 400 REQUIRED or INVALID on Idempotency-Key otherwise. The same request with the same key by the same user returns the first answer and books nothing; another request with it is refused with 409 IDEMPOTENCY_KEY_REUSED. Keys are kept for 30 days; a refused request leaves none behind, so it can be repeated.
+         */
+        'Idempotency-Key'?: string;
+        /**
+         * ANDROID: the booking gets the source ANDROID (FM-BK-1). Sent by the app; it counts only together with an access token, any other value is ignored. Without it the source of a token is API; a web session is always WEB.
+         */
+        'X-Grocman-Client'?: string | null;
+    };
+    path?: never;
+    query?: {
+        /**
+         * true: only show what would be booked, with all proposals; nothing is booked and Idempotency-Key is not needed.
+         */
+        preview?: boolean;
+    };
+    url: '/api/v1/stock/state-changes';
+};
+
+export type BookStateChangeErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type BookStateChangeError = BookStateChangeErrors[keyof BookStateChangeErrors];
+
+export type BookStateChangeResponses = {
+    /**
+     * OK
+     */
+    200: StateChangeResponse;
+};
+
+export type BookStateChangeResponse = BookStateChangeResponses[keyof BookStateChangeResponses];
 
 export type GetStockSummaryData = {
     body?: never;

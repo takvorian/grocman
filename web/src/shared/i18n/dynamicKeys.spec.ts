@@ -30,13 +30,14 @@ describe('dynamic text keys (Q-I18N-8, CLAUDE.md: common.enum.<EnumName>.<VALUE>
     expect(allDynamicKeys()).toContain('common.enum.PriceHistoryPeriod.ALL');
     expect(allDynamicKeys()).toContain('common.enum.TransitionDueMode.EARLIEST');
     expect(allDynamicKeys()).toContain('common.enum.LookupPart.PICTURE');
+    expect(allDynamicKeys()).toContain('common.enum.MergeDueDateRule.LATEST');
     expect(allDynamicKeys()).toContain('common.enum.NotificationType.UNMAPPED_INGREDIENTS');
     expect(allDynamicKeys()).toContain('common.enum.NotificationChannel.EMAIL');
     expect(allDynamicKeys()).toContain('common.enum.SmtpSecurity.STARTTLS');
     expect(allDynamicKeys()).toContain('common.enum.StockStatus.OUT_OF_STOCK');
     expect(allDynamicKeys()).toHaveLength(
       17 + 7 + 3 + 10 + 5 + 3 + 11 + 2 + 5 + 3 + 3 + 20 + 2 + 2 + 3 + 3 + 4 + 15 + 4 + 10 + 2 + 2 + 4 + 3 + 3 + 2 +
-        (5 + 3 + 3) + 6,
+        (5 + 3 + 3) + 2 + 6,
     );
   });
 });

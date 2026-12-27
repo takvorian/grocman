@@ -3,10 +3,7 @@ package de.tiktak.grocman.stock.domain;
 import de.tiktak.grocman.common.error.BusinessRuleException;
 import de.tiktak.grocman.common.error.ErrorCodes;
 import de.tiktak.grocman.common.error.FieldViolation;
-import de.tiktak.grocman.key.domain.BookingKeyService;
 import de.tiktak.grocman.key.domain.BookingType;
-import de.tiktak.grocman.key.domain.BookingTypeService;
-import de.tiktak.grocman.key.domain.KeyTag;
 import de.tiktak.grocman.masterdata.domain.InstallationCalendar;
 import de.tiktak.grocman.masterdata.domain.RecordRef;
 import de.tiktak.grocman.stock.persistence.StockEntryRepository;
@@ -38,20 +35,15 @@ class EntryBookings {
     private final StockLedger ledger;
     private final StockEntryRepository entries;
     private final BookingHeads heads;
-    private final BookingTypeService bookingTypes;
-    private final BookingKeyService keys;
     private final StockAmounts amounts;
     private final StockViews views;
     private final InstallationCalendar calendar;
 
     EntryBookings(StockLedger ledger, StockEntryRepository entries, BookingHeads heads,
-            BookingTypeService bookingTypes, BookingKeyService keys, StockAmounts amounts, StockViews views,
-            InstallationCalendar calendar) {
+            StockAmounts amounts, StockViews views, InstallationCalendar calendar) {
         this.ledger = ledger;
         this.entries = entries;
         this.heads = heads;
-        this.bookingTypes = bookingTypes;
-        this.keys = keys;
         this.amounts = amounts;
         this.views = views;
         this.calendar = calendar;
@@ -74,53 +66,65 @@ class EntryBookings {
     record Named(String path, long entryId) {
     }
 
-    /** Decides what is booked. */
-    interface Planner {
+    /**
+     * Decides what is booked.
+     *
+     * @param <P> the plan
+     */
+    interface Planner<P> {
 
         /**
          * @param found the entries by id, all in stock; an entry that does not exist is missing and reported already
          * @param violations what was found so far; the planner throws when there are any at the end
          *     ({@link EntryAmounts#take})
          */
-        List<EntryDivision> plan(Map<Long, StockEntry> found, PartChange.Rules rules,
-                List<FieldViolation> violations);
+        P plan(Map<Long, StockEntry> found, PartChange.Rules rules, List<FieldViolation> violations);
     }
 
-    BookingView book(Command command, Planner planner) {
+    /** What a preview shows. */
+    record Previewed<P>(PreviewHead head, P plan) {
+    }
+
+    BookingView book(Command command, Planner<List<EntryDivision>> planner) {
+        return book(command, planner, divisions ->
+                divisions.stream().flatMap(division -> division.toChanges().stream()).toList());
+    }
+
+    /** The same for a booking type whose plan is more than divisions. */
+    <P> BookingView book(Command command, Planner<P> planner, Function<P, List<EntryChange>> changes) {
         List<StockEntry> locked = ledger.lock(ids(command));
         List<FieldViolation> violations = new ArrayList<>();
         TransactionDraft transaction = heads.check(command.type(), command.head(), violations);
-        List<EntryDivision> divisions = plan(command, locked, transaction.occurredAt(), true, planner, violations);
-        return views.booking(ledger.book(transaction,
-                divisions.stream().flatMap(division -> division.toChanges().stream()).toList()));
+        P plan = plan(command, locked, transaction.occurredAt(), true, planner, violations);
+        return views.booking(ledger.book(transaction, changes.apply(plan)));
     }
 
     /**
      * What {@link #book} would book now; whatever does that refuses, this refuses as well,
      * but a missing key and a missing confirmation, which it shows.
      */
-    DivisionPreview preview(Command command, Planner planner) {
-        BookingHead head = command.head();
+    <P> Previewed<P> previewed(Command command, Planner<P> planner) {
         List<FieldViolation> violations = new ArrayList<>();
-        if (head.keyId() != null) {
-            heads.checkKey(command.type(), head.keyId(), violations);
-        }
-        Instant occurredAt = heads.occurredAt(head, violations);
-        List<EntryDivision> divisions = plan(command, entries.findWithReferencesByIdIn(ids(command)), occurredAt,
-                false, planner, violations);
-        KeyTag key = heads.proposedKey(command.type(), head)
-                .flatMap(id -> keys.findTags(List.of(id)).stream().findFirst()).orElse(null);
-        return new DivisionPreview(occurredAt, key, bookingTypes.setup(command.type()).required(), lines(divisions));
+        PreviewHead head = heads.preview(command.type(), command.head(), violations);
+        return new Previewed<>(head, plan(command, entries.findWithReferencesByIdIn(ids(command)), head.occurredAt(),
+                false, planner, violations));
+    }
+
+    /** {@link #previewed} for a plan of divisions, as it is shown. */
+    DivisionPreview preview(Command command, Planner<List<EntryDivision>> planner) {
+        Previewed<List<EntryDivision>> previewed = previewed(command, planner);
+        PreviewHead head = previewed.head();
+        return new DivisionPreview(head.occurredAt(), head.key(), head.keyRequired(), lines(previewed.plan()));
     }
 
     private static Set<Long> ids(Command command) {
         return command.named().stream().map(Named::entryId).collect(Collectors.toSet());
     }
 
-    private List<EntryDivision> plan(Command command, List<StockEntry> read, Instant occurredAt, boolean booking,
-            Planner planner, List<FieldViolation> violations) {
+    private <P> P plan(Command command, List<StockEntry> read, Instant occurredAt, boolean booking,
+            Planner<P> planner, List<FieldViolation> violations) {
         Map<Long, StockEntry> found = read.stream().collect(Collectors.toMap(StockEntry::getId, Function.identity()));
-        requireInStock(command.named(), found);
+        requireNoneUsedUp(command.named(), found);
         Set<Long> seen = new HashSet<>();
         for (Named named : command.named()) {
             if (!found.containsKey(named.entryId())) {
@@ -134,7 +138,7 @@ class EntryBookings {
     }
 
     /** FM-S-2: who names a closed entry has an old state before them, so nothing else is checked. */
-    static void requireInStock(List<Named> named, Map<Long, StockEntry> found) {
+    static void requireNoneUsedUp(List<Named> named, Map<Long, StockEntry> found) {
         List<FieldViolation> closed = named.stream()
                 .filter(next -> found.containsKey(next.entryId()) && found.get(next.entryId()).isClosed())
                 .map(next -> new FieldViolation(next.path() + ENTRY_FIELD, ErrorCodes.STOCK_ENTRY_CLOSED)).toList();
@@ -146,7 +150,7 @@ class EntryBookings {
     // --- preview -----------------------------------------------------------------------------------------------
 
     /** The amounts of all parts and rests are described together (FM-U-8). */
-    private List<DivisionPreview.Line> lines(List<EntryDivision> divisions) {
+    List<DivisionPreview.Line> lines(List<EntryDivision> divisions) {
         Iterator<StockAmount> described = amounts.describe(divisions.stream().flatMap(division -> contents(division)
                 .map(content -> new StockAmounts.Item(division.entry().getProduct(),
                         division.entry().getProductBarcodeId(), content.amount()))).toList()).iterator();

@@ -64,9 +64,11 @@ public class StockBooking extends BaseEntity {
     @AttributeOverride(name = "openedOn", column = @Column(name = "opened_on_old"))
     @AttributeOverride(name = "frozenOn", column = @Column(name = "frozen_on_old"))
     @AttributeOverride(name = "tareWeight", column = @Column(name = "tare_weight_old", precision = 15, scale = 4))
+    @AttributeOverride(name = "productBarcodeId", column = @Column(name = "product_barcode_old_id"))
     @AssociationOverride(name = "state", joinColumns = @JoinColumn(name = "state_from_id"))
     @AssociationOverride(name = "location", joinColumns = @JoinColumn(name = "location_from_id"))
     @AssociationOverride(name = "containerType", joinColumns = @JoinColumn(name = "container_type_old_id"))
+    @AssociationOverride(name = "store", joinColumns = @JoinColumn(name = "store_old_id"))
     private @Nullable EntryContent before;
 
     @Embedded
@@ -81,9 +83,11 @@ public class StockBooking extends BaseEntity {
     @AttributeOverride(name = "openedOn", column = @Column(name = "opened_on_new"))
     @AttributeOverride(name = "frozenOn", column = @Column(name = "frozen_on_new"))
     @AttributeOverride(name = "tareWeight", column = @Column(name = "tare_weight_new", precision = 15, scale = 4))
+    @AttributeOverride(name = "productBarcodeId", column = @Column(name = "product_barcode_new_id"))
     @AssociationOverride(name = "state", joinColumns = @JoinColumn(name = "state_to_id"))
     @AssociationOverride(name = "location", joinColumns = @JoinColumn(name = "location_to_id"))
     @AssociationOverride(name = "containerType", joinColumns = @JoinColumn(name = "container_type_new_id"))
+    @AssociationOverride(name = "store", joinColumns = @JoinColumn(name = "store_new_id"))
     private EntryContent after;
 
     protected StockBooking() {

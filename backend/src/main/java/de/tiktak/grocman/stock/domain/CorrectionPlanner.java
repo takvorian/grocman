@@ -70,7 +70,7 @@ class CorrectionPlanner {
     private record EntryLine(int index, CorrectionDraft.OfEntry line, StockEntry entry, @Nullable Unit unit) {
 
         String path() {
-            return pathOf(index);
+            return FieldPaths.line(index);
         }
 
         boolean isConvertible() {
@@ -81,10 +81,6 @@ class CorrectionPlanner {
         boolean lacksUnit() {
             return line.amount() != null && unit == null;
         }
-    }
-
-    private static String pathOf(int index) {
-        return "lines[" + index + "].";
     }
 
     /**
@@ -100,13 +96,13 @@ class CorrectionPlanner {
         for (int index = 0; index < draft.lines().size(); index++) {
             Long entryId = entryIdOf(draft.lines().get(index));
             if (entryId != null) {
-                named.add(new EntryBookings.Named(pathOf(index), entryId));
+                named.add(new EntryBookings.Named(FieldPaths.line(index), entryId));
             }
             if (draft.lines().get(index) instanceof CorrectionDraft.Invalid line) {
                 violations.addAll(line.violations());
             }
         }
-        EntryBookings.requireInStock(named, entries);
+        EntryBookings.requireNoneUsedUp(named, entries);
         if (!violations.isEmpty()) {
             throw new ValidationException(violations);
         }
@@ -151,7 +147,7 @@ class CorrectionPlanner {
         Set<Long> seen = new HashSet<>();
         for (int index = 0; index < draft.lines().size(); index++) {
             if (draft.lines().get(index) instanceof CorrectionDraft.OfEntry line) {
-                String path = pathOf(index);
+                String path = FieldPaths.line(index);
                 StockEntry entry = entries.get(line.stockEntryId());
                 if (entry == null) {
                     violations.add(new FieldViolation(path + "stockEntryId", ErrorCodes.FIELD_UNKNOWN_ID));
@@ -214,7 +210,8 @@ class CorrectionPlanner {
             @Nullable LocalDate chillFrom) {
         return new EntryContent(content.amount(), content.state(), content.location(), dueDate, chillFrom,
                 content.purchasedOn(), content.pricePerUnit(), content.opened(), content.openedOn(),
-                content.frozenOn(), content.containerType(), content.tareWeight());
+                content.frozenOn(), content.containerType(), content.tareWeight(), content.store(),
+                content.productBarcodeId());
     }
 
     /** Where a form shows that the line changes nothing: at the field the user has filled in. */
@@ -242,7 +239,7 @@ class CorrectionPlanner {
         List<@Nullable State> states = states(lines, indexes, violations);
         PurchaseDraft entered = new PurchaseDraft(draft.head(),
                 lines.stream().map(CorrectionDraft.Found::entry).toList(), draft.useDefaults());
-        List<PlannedPurchaseLine> planned = purchases.plan(entered, position -> pathOf(indexes.get(position)),
+        List<PlannedPurchaseLine> planned = purchases.plan(entered, position -> FieldPaths.line(indexes.get(position)),
                 products, occurredAt, booking, violations);
         SortedMap<Integer, EntryChange> changes = new TreeMap<>();
         for (int position = 0; position < planned.size(); position++) {
@@ -257,8 +254,8 @@ class CorrectionPlanner {
                 .collect(Collectors.toSet()));
         List<@Nullable State> states = new ArrayList<>();
         for (int position = 0; position < lines.size(); position++) {
-            states.add(references.state(pathOf(indexes.get(position)) + "stateId", lines.get(position).stateId(),
-                    violations));
+            states.add(references.state(FieldPaths.line(indexes.get(position)) + "stateId",
+                    lines.get(position).stateId(), violations));
         }
         return states;
     }
