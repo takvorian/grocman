@@ -139,6 +139,10 @@ class PriceRecordingIT {
         return new PriceDraft(DAY, storeId, BigDecimal.TWO, BigDecimal.ONE, unitId, barcodeId, false, null);
     }
 
+    private PriceDraft ofBarcode(LocalDate date, String price, long storeId, long barcodeId) {
+        return new PriceDraft(date, storeId, new BigDecimal(price), BigDecimal.ONE, gram(), barcodeId, false, null);
+    }
+
     private ProductPriceView record(ProductView owner, PriceDraft draft) {
         return caller.execute(status -> prices.record(owner.id(), PriceSource.PURCHASE, draft));
     }
@@ -314,6 +318,26 @@ class PriceRecordingIT {
                     .hasEntrySatisfying(other.id(), last -> assertThat(last.priceId()).isEqualTo(ofOther.id()))
                     .hasEntrySatisfying(product.id(), last -> assertThat(last.priceId()).isEqualTo(usable.id()));
         }
+    }
+
+    @Test // FM-PR-5, FM-PR-6: the same among the prices of a barcode at a store, whatever others have usable later
+    void lastPriceOfABarcode_passesOverAPriceThatBecomesZero() {
+        long store = store().id();
+        long barcode = barcode(product).id();
+        ProductPriceView usable = record(product, ofBarcode(DAY, "5", store, barcode));
+        record(product, ofBarcode(DAY.plusDays(1), "0.0002", store, barcode));
+        record(product, ofBarcode(DAY.plusDays(1), "7", store().id(), barcode));
+        record(product, perGram(DAY.plusDays(1), "8", store));
+        conversions.createForProduct(product.id(), new ConversionDraft(shipped(ShippedUnit.PIECE), gram(),
+                new BigDecimal("0.01"), null));
+        stockIn(product, ShippedUnit.PIECE);
+
+        assertThat(histories.lastPricesOfBarcodes(List.of(barcode), List.of(store)))
+                .containsOnlyKeys(new StoreBarcode(store, barcode))
+                .hasEntrySatisfying(new StoreBarcode(store, barcode), last -> {
+                    assertThat(last.priceId()).isEqualTo(usable.id());
+                    assertThat(last.pricePerUnit()).isEqualByComparingTo("0.05");
+                });
     }
 
     @Test // FM-PR-5: the price of the store asked for, whatever another one recorded later or has usable
