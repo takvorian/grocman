@@ -193,7 +193,8 @@ public class PriceHistoryService {
      *
      * @param keyOf {@code null} for a price without the key
      */
-    private <K> Map<K, LastPrice> withEarlier(List<ProductPrice> candidates, Function<ProductPrice, @Nullable K> keyOf) {
+    private <K> Map<K, LastPrice> withEarlier(List<ProductPrice> candidates,
+            Function<ProductPrice, @Nullable K> keyOf) {
         LastPrices<K> latest = lastOf(candidates, keyOf);
         if (latest.passedOver().isEmpty()) {
             return latest.found();

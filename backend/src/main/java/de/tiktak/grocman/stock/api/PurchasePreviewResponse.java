@@ -31,7 +31,8 @@ public record PurchasePreviewResponse(Instant occurredAt,
             @Schema(description = "Only for a line with an amount and no price, and not with useDefaults=false: what "
                     + "the amount probably costs (FM-PR-5). The first that is known: the last price of the barcode at "
                     + "the store of the line; that of the product at this store; for whole packages of the barcode "
-                    + "its last price; the last price of the product at any store. A booking does not take it by itself: send it as price.")
+                    + "its last price; the last price of the product at any store. A booking does not take it by "
+                    + "itself: send it as price.")
             @Nullable PriceProposalResponse priceProposal) {
     }
 
