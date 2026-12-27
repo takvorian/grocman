@@ -251,7 +251,8 @@ class DivisionsIT {
         JsonNode packed = stock.product("purchaseUnitId", id(stock.packageUnit()));
         long bought = id(client.entry(packed, "opened", !opened, "productBarcodeId", id(stock.barcode(packed, 250))));
         long full = actions.imported(bought, "17");
-        actions.changeEverything(full, id(stock.state()), id(stock.location()), id(stock.containerType(90)));
+        actions.changeEverything(full, id(stock.state()), id(stock.location()), id(stock.containerType(90)),
+                id(stock.store()), id(stock.barcode(packed, 100)));
         assertThat(actions.allFields(full)).doesNotContainValue("none").containsEntry("opened", opened);
         return full;
     }
@@ -306,7 +307,7 @@ class DivisionsIT {
             EntryContent cooked = new EntryContent(result.setScale(4), entityManager.getReference(State.class,
                     stateId), old.location(), LocalDate.of(2026, 4, 1), old.chillFrom(), old.purchasedOn(),
                     EntryPrice.perUnit(old.pricePerUnit().multiply(taken), result), false, null, old.frozenOn(),
-                    old.containerType(), old.tareWeight());
+                    old.containerType(), old.tareWeight(), old.store(), old.productBarcodeId());
             EntryDivision division = EntryDivision.of(raw, new EntryDivision.Part(taken, null, cooked));
             return ledger.book(new TransactionDraft(BookingType.STATE_CHANGE, null, Instant.EPOCH,
                     BookingSource.SYSTEM, null, null, null), division.toChanges()).transaction().getId();

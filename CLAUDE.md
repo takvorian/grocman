@@ -503,7 +503,7 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   (`INSUFFICIENT_STOCK_IN_STATE` on a line that names a state), `STOCK_AMOUNT_EXCEEDED` for an entry, always with
   `errors` and `shortages`, both from `Availability`, which the preview of a withdrawal uses too. `missing` is exact and
   in the stock unit; a client never computes it from `availableAsEntered` (rounded, for display). An entry used up is
-  found only by `EntryBookings.requireInStock` and is reported, in a preview too, before every other rule except the
+  found only by `EntryBookings.requireNoneUsedUp` and is reported, in a preview too, before every other rule except the
   form of the single values and the `Idempotency-Key`. A test that counts the statements of bookings takes the smaller
   of two measurements: ids come in blocks of 50.
 - Corrections (`stock`, FM-BK-16, D59): `CorrectionService` books the counted amount of an entry together with the
@@ -511,7 +511,21 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   Amount, due date and `chillFrom` can be corrected, nothing else. Stock that was found is planned by `PurchasePlanner`
   like a line of a purchase (same rules, proposals and freezer confirmation) but writes no price entry. Refusals come in
   the order of every booking: `Idempotency-Key` and the form of the single values, then closed entries
-  (`EntryBookings.requireInStock`), then the shape of the lines, then everything else.
+  (`EntryBookings.requireNoneUsedUp`), then the shape of the lines, then everything else.
+- Merging and state changes (`stock`, FM-BK-14, FM-BK-15, FM-ST-4, D61): what entries poured together become is decided
+  only by `EntryMerge` (a date that an entry lacks never displaces one that another has; container type, tare, note and
+  `externalRef` are the target's), what a transition makes of an entry only by `StateChange`; both run through
+  `EntryBookings.book(command, planner, changes)` and `previewed`, with the head of every preview from
+  `BookingHeads.preview`. Store and barcode of an entry belong to its `EntryContent`: a merge empties what its entries
+  do not agree on, and a reversal restores it; read them from the content (`e.content.store`), never from columns of the
+  entry. Prices of results come only from `EntryPrice`: `mean` (a share without price leaves the mixture without price,
+  shown as `priceMissing`; the one place of that rule), `ofResult` (the value stays, FM-ST-4), `isStorable`, and
+  `valueChange` for the `value` of a row, which is the value of the entry afterwards minus before and not amount times
+  price. A state change names the action; its transitions are found with `ProductTransitionService.findForActions`, and
+  the days of the transition win over the product's freezing and thawing days. Field paths of lines are built only with
+  `FieldPaths`. Whoever saves a `StockEntry` outside a booking locks it with `StockLedger.lock` first. Merges and state
+  changes refuse in an order of their own (D61): closed entries, then stale versions (merge) or a missing transition
+  (state change), then the 400s together, then stock that is not there.
 - Journal (`stock`, FM-BK-18, W21, D59): what a booking type counts as in the sums (inflow, consumption, spoilage,
   corrections up and down, nothing) is decided once, by `JournalPart`, in a `switch` without default, so a new
   `BookingType` does not compile until it is assigned; reversed transactions and their reversals count nowhere, rows

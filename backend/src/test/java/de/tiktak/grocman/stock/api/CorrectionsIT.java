@@ -156,6 +156,25 @@ class CorrectionsIT {
         assertNumber(answer.at("/entries/1/stockAmount/amount"), "250");
     }
 
+    @Test // FM-BK-16, FM-BK-3: where the entry was bought and with which barcode is nothing a correction changes
+    void storeAndBarcode_stayWithTheEntry() throws Exception {
+        long store = id(stock.store());
+        long barcode = id(stock.barcode(product, 100));
+        long bought = id(stock.purchase("productId", id(product), "productBarcodeId", barcode, "storeId", store,
+                "amount", 500, "unit", "g").at("/entries/0"));
+
+        JsonNode answer = correct(body("stockEntryId", bought, "version", 0, "amount", 430, "unit", "g"));
+        assertOrigin(stock.entry(bought), "430", store, barcode);
+        stock.expect(stock.reverse(id(answer.get("transaction"))), 200);
+        assertOrigin(stock.entry(bought), "500", store, barcode);
+    }
+
+    private static void assertOrigin(JsonNode bought, String amount, long store, long barcode) {
+        assertNumber(bought.at("/stockAmount/amount"), amount);
+        assertThat(bought.at("/store/id").asLong()).isEqualTo(store);
+        assertThat(bought.path("productBarcodeId").asLong()).isEqualTo(barcode);
+    }
+
     @Test // FM-BK-16, FM-U-5: an amount that does not convert is a violation of its line
     void amount_mustConvert() throws Exception {
         JsonNode pack = stock.packageUnit();

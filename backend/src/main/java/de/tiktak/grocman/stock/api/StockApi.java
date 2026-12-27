@@ -36,6 +36,9 @@ final class StockApi {
     static final String PREVIEW_RULE = "true: only show what would be booked, with all proposals; nothing is booked "
             + "and Idempotency-Key is not needed.";
     static final String PREVIEW_KEY_RULE = "Not needed with preview=true. " + IDEMPOTENCY_RULE;
+    static final String PROPOSED_KEY = "The key asked for, else the default key (FM-BK-4). Only a proposal: a booking "
+            + "without keyId gets no key.";
+    static final String KEY_REQUIRED = "The booking is refused without a key.";
     static final String WHOLE_AMOUNT = "Together with unit; both absent: everything there is, which changes the entry "
             + "itself instead of making a new one.";
     static final String UNIT_RULE = "Id (digits only) or abbreviation; every unit that converts for the product.";

@@ -32,14 +32,6 @@ public class StockEntry extends BaseEntity {
     @Embedded
     private EntryContent content;
 
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "store_id", updatable = false)
-    private @Nullable Store store;
-
-    /** Only the database empties it, when the barcode is deleted; an update never writes it back. */
-    @Column(updatable = false)
-    private @Nullable Long productBarcodeId;
-
     @Column(length = NOTE_MAX_LENGTH)
     private @Nullable String note;
 
@@ -54,8 +46,6 @@ public class StockEntry extends BaseEntity {
     StockEntry(NewStockEntry entry) {
         product = entry.product();
         content = entry.content();
-        store = entry.store();
-        productBarcodeId = entry.productBarcodeId();
         note = Notes.stored(entry.note());
         externalRef = entry.externalRef();
     }
@@ -82,11 +72,11 @@ public class StockEntry extends BaseEntity {
     }
 
     public @Nullable Store getStore() {
-        return store;
+        return content.store();
     }
 
     public @Nullable Long getProductBarcodeId() {
-        return productBarcodeId;
+        return content.productBarcodeId();
     }
 
     public @Nullable String getNote() {

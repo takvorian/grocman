@@ -283,6 +283,21 @@ class BookingRacesIT {
         assertThat(stock.entry(deletedFrom).has("productBarcodeId")).isFalse();
     }
 
+    @Test // FM-P-4, FM-CT-2, Q-NF-2: a change without a booking writes no barcode back that is deleted meanwhile
+    void changedDetailsDuringTheDeletionOfTheBarcode_loseNothing() throws Exception {
+        JsonNode product = stock.product("purchaseUnitId", id(stock.packageUnit()));
+        long barcode = id(stock.barcode(product, 400));
+        JsonNode bought = stock.purchase("productId", id(product), "productBarcodeId", barcode, "amount", 2)
+                .at("/entries/0");
+
+        held.race(() -> barcodes.delete(id(product), barcode, 0),
+                () -> details.change(id(bought), bought.get("version").asLong(), new StockEntryChanges(
+                        Patch.of("kept"), Patch.absent(), Patch.absent())));
+
+        assertThat(stock.entry(id(bought)).get("note").asString()).isEqualTo("kept");
+        assertThat(stock.entry(id(bought)).has("productBarcodeId")).isFalse();
+    }
+
     /**
      * FM-BK-7, Q-NF-2: the order of the lines does not decide the order of the locks. The first transaction holds the
      * first product and takes the second one, the order of every booking, once the purchase that names them the other

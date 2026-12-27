@@ -7,6 +7,7 @@ import de.tiktak.grocman.key.domain.BookingKeyService;
 import de.tiktak.grocman.key.domain.BookingType;
 import de.tiktak.grocman.key.domain.BookingTypeService;
 import de.tiktak.grocman.key.domain.BookingTypeSetup;
+import de.tiktak.grocman.key.domain.KeyTag;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -42,6 +43,20 @@ class BookingHeads {
     }
 
     /**
+     * The same for a preview, which shows a missing key instead of refusing it; only usable when nothing was added to
+     * {@code violations}.
+     */
+    PreviewHead preview(BookingType type, BookingHead head, List<FieldViolation> violations) {
+        if (head.keyId() != null) {
+            checkKey(type, head.keyId(), violations);
+        }
+        Instant occurredAt = occurredAt(head, violations);
+        KeyTag key = proposedKey(type, head).flatMap(id -> keys.findTags(List.of(id)).stream().findFirst())
+                .orElse(null);
+        return new PreviewHead(occurredAt, key, bookingTypes.setup(type).required());
+    }
+
+    /**
      * FM-BK-5: now unless the request names an earlier time. A time up to {@link #CLOCK_TOLERANCE} ahead comes from a
      * client whose clock is fast and is stored as now; a later one is refused.
      */
@@ -57,7 +72,7 @@ class BookingHeads {
         return named.isAfter(now) ? now : named;
     }
 
-    /** FM-BK-4: what a preview proposes: the key asked for, else the default key. */
+    /** FM-BK-4: the key asked for, else the default key. */
     Optional<Long> proposedKey(BookingType type, BookingHead head) {
         return head.keyId() != null ? Optional.of(head.keyId())
                 : bookingTypes.setup(type).defaultKey().map(BookingTypeSetup.KeyChoice::id);

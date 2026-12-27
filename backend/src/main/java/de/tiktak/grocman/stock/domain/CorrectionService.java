@@ -1,14 +1,10 @@
 package de.tiktak.grocman.stock.domain;
 
 import de.tiktak.grocman.common.error.FieldViolation;
-import de.tiktak.grocman.key.domain.BookingKeyService;
 import de.tiktak.grocman.key.domain.BookingType;
-import de.tiktak.grocman.key.domain.BookingTypeService;
-import de.tiktak.grocman.key.domain.KeyTag;
 import de.tiktak.grocman.masterdata.domain.Product;
 import de.tiktak.grocman.masterdata.domain.RecordReferences;
 import de.tiktak.grocman.stock.persistence.StockEntryRepository;
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
@@ -35,21 +31,17 @@ public class CorrectionService {
     private final CorrectionPlanner planner;
     private final CorrectionPreviews previews;
     private final BookingHeads heads;
-    private final BookingTypeService bookingTypes;
-    private final BookingKeyService keys;
     private final StockViews views;
 
     CorrectionService(StockLedger ledger, StockEntryRepository entries, RecordReferences references,
             CorrectionPlanner planner, CorrectionPreviews previews, BookingHeads heads,
-            BookingTypeService bookingTypes, BookingKeyService keys, StockViews views) {
+            StockViews views) {
         this.ledger = ledger;
         this.entries = entries;
         this.references = references;
         this.planner = planner;
         this.previews = previews;
         this.heads = heads;
-        this.bookingTypes = bookingTypes;
-        this.keys = keys;
         this.views = views;
     }
 
@@ -89,16 +81,9 @@ public class CorrectionService {
                 byId(entries.findWithReferencesByIdIn(entryIds(draft))), references.findProducts(productIds(draft)));
         planner.check(draft, records.entries());
         List<FieldViolation> violations = new ArrayList<>();
-        BookingHead head = draft.head();
-        if (head.keyId() != null) {
-            heads.checkKey(BookingType.INVENTORY, head.keyId(), violations);
-        }
-        Instant occurredAt = heads.occurredAt(head, violations);
-        List<EntryChange> changes = planner.plan(draft, records, occurredAt, false, violations);
-        KeyTag key = heads.proposedKey(BookingType.INVENTORY, head)
-                .flatMap(id -> keys.findTags(List.of(id)).stream().findFirst()).orElse(null);
-        return new CorrectionPreview(occurredAt, key, bookingTypes.setup(BookingType.INVENTORY).required(),
-                previews.of(changes));
+        PreviewHead head = heads.preview(BookingType.INVENTORY, draft.head(), violations);
+        List<EntryChange> changes = planner.plan(draft, records, head.occurredAt(), false, violations);
+        return new CorrectionPreview(head.occurredAt(), head.key(), head.keyRequired(), previews.of(changes));
     }
 
     private static Set<Long> entryIds(CorrectionDraft draft) {

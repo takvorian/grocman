@@ -226,6 +226,34 @@ class PurchasePricesIT {
         assertThat(history(product).get("entries")).isEmpty();
     }
 
+    /** FM-BK-3, FM-BK-14, FM-P-4: the price belongs to the purchase, not to the entry whose barcode a merge empties. */
+    @Test
+    void purchaseWhoseEntryWasMerged_takesItsPriceBackOnceTheMergeIsReversed() throws Exception {
+        JsonNode barcode = stock.barcode(product, 400);
+        JsonNode other = stock.barcode(product, 500);
+        packs(barcode, 1, 2, DAY);
+        JsonNode purchase = packs(barcode, 1, 3, LATER);
+        JsonNode target = purchase.at("/entries/0");
+        JsonNode merge = stock.expect(stock.post(TransitionClient.MERGES, TransitionClient.merge(target,
+                packs(other, 1, 4, LATER).at("/entries/0")), newKey(), stock.user()), 200);
+        assertThat(target.get("productBarcodeId").asLong()).isEqualTo(id(barcode));
+        assertThat(merge.at("/entries/0/id").asLong()).isEqualTo(id(target));
+        assertThat(merge.at("/entries/0").has("productBarcodeId")).isFalse();
+        JsonNode merged = history(product);
+
+        stock.assertProblem(stock.reverse(transaction(purchase)), 422, "REVERSAL_BLOCKED");
+        assertThat(history(product)).isEqualTo(merged);
+        assertThat(lastPrice(barcode)).isEqualTo("3");
+
+        reverse(merge);
+        assertThat(history(product)).as("a merge has no prices of its own").isEqualTo(merged);
+        reverse(purchase);
+        assertThat(history(product).get("entries")).hasSize(2).noneSatisfy(next ->
+                assertThat(next.at("/entry/stockTransactionId").asLong()).isEqualTo(transaction(purchase)));
+        assertThat(lastPrice(barcode)).isEqualTo("2");
+        assertThat(lastPrice(other)).isEqualTo("4");
+    }
+
     @Test // FM-PR-2, FM-BK-3: history, key figures and last price are as before, also for an excluded entry
     void reversal_removesTheEntries() throws Exception {
         grams(500, 2, DAY);

@@ -65,11 +65,11 @@ class WithdrawalPlanner {
     RequestedAmounts.Plan plan(List<WithdrawalDraft.Line> lines, Stock stock, boolean booking,
             List<FieldViolation> violations) {
         Named named = named(lines, stock);
-        EntryBookings.requireInStock(entriesNamed(lines), named.entries());
+        EntryBookings.requireNoneUsedUp(entriesNamed(lines), named.entries());
         List<PlannedWithdrawal.Asked> asked = new ArrayList<>();
         for (int index = 0; index < lines.size(); index++) {
             WithdrawalDraft.Line line = lines.get(index);
-            String path = path(index);
+            String path = FieldPaths.line(index);
             if (booking) {
                 RequestedAmounts.requireAmount(path, line.stockEntryId() != null, line.amount(), line.unit(),
                         violations);
@@ -81,10 +81,6 @@ class WithdrawalPlanner {
             }
         }
         return amounts.plan(asked, stock.entries(), violations);
-    }
-
-    private static String path(int line) {
-        return "lines[" + line + "].";
     }
 
     static Set<Long> ids(List<WithdrawalDraft.Line> lines, Function<WithdrawalDraft.Line, @Nullable Long> id) {
@@ -101,7 +97,8 @@ class WithdrawalPlanner {
 
     private static List<EntryBookings.Named> entriesNamed(List<WithdrawalDraft.Line> lines) {
         return IntStream.range(0, lines.size()).filter(index -> lines.get(index).stockEntryId() != null)
-                .mapToObj(index -> new EntryBookings.Named(path(index), lines.get(index).stockEntryId())).toList();
+                .mapToObj(index -> new EntryBookings.Named(FieldPaths.line(index),
+                        lines.get(index).stockEntryId())).toList();
     }
 
     // --- what a line names -------------------------------------------------------------------------------------

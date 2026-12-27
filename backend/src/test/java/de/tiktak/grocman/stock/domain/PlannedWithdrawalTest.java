@@ -34,7 +34,7 @@ class PlannedWithdrawalTest {
 
     private @Nullable String entered(PlannedWithdrawal.Portion portion) {
         Mockito.when(entry.getContent()).thenReturn(new EntryContent(new BigDecimal("99999999999"), null, null, null,
-                null, null, null, false, null, null, null, null));
+                null, null, null, false, null, null, null, null, null, null));
         EnteredAmount entered = ((EntryChange.Change) portion.toChange()).entered();
         return entered == null ? null : entered.amount().toPlainString();
     }

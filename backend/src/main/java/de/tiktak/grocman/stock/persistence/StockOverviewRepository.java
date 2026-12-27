@@ -16,8 +16,8 @@ public interface StockOverviewRepository extends Repository<StockEntry, Long> {
 
     /** Every entry in stock. */
     @Query("select new de.tiktak.grocman.stock.domain.OpenEntry(e.id, e.product.id, e.content.state.id, l.id, l.type, "
-            + "l.normalizedName, e.store.id, e.content.amount, e.content.dueDate, e.content.chillFrom, "
-            + "e.content.opened, e.content.pricePerUnit, e.productBarcodeId) "
+            + "l.normalizedName, e.content.store.id, e.content.amount, e.content.dueDate, e.content.chillFrom, "
+            + "e.content.opened, e.content.pricePerUnit, e.content.productBarcodeId) "
             + "from StockEntry e join e.content.location l where e.closedAt is null")
     List<OpenEntry> findOpenEntries();
 

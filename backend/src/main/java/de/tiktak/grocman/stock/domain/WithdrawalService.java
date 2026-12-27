@@ -2,13 +2,9 @@ package de.tiktak.grocman.stock.domain;
 
 import de.tiktak.grocman.common.error.ErrorCodes;
 import de.tiktak.grocman.common.error.FieldViolation;
-import de.tiktak.grocman.key.domain.BookingKeyService;
-import de.tiktak.grocman.key.domain.BookingTypeService;
-import de.tiktak.grocman.key.domain.KeyTag;
 import de.tiktak.grocman.masterdata.domain.Product;
 import de.tiktak.grocman.masterdata.domain.RecordReferences;
 import de.tiktak.grocman.stock.persistence.StockEntryRepository;
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -51,13 +47,11 @@ public class WithdrawalService {
     private final RequestedAmounts amounts;
     private final WithdrawalPreviews previews;
     private final BookingHeads heads;
-    private final BookingTypeService bookingTypes;
-    private final BookingKeyService keys;
     private final StockViews views;
 
     WithdrawalService(StockLedger ledger, StockEntryRepository entries, RecordReferences references,
             WithdrawalPlanner planner, RequestedAmounts amounts, WithdrawalPreviews previews, BookingHeads heads,
-            BookingTypeService bookingTypes, BookingKeyService keys, StockViews views) {
+            StockViews views) {
         this.ledger = ledger;
         this.entries = entries;
         this.references = references;
@@ -65,8 +59,6 @@ public class WithdrawalService {
         this.amounts = amounts;
         this.previews = previews;
         this.heads = heads;
-        this.bookingTypes = bookingTypes;
-        this.keys = keys;
         this.views = views;
     }
 
@@ -96,17 +88,10 @@ public class WithdrawalService {
     @Transactional(readOnly = true)
     public WithdrawalPreview preview(WithdrawalDraft draft) {
         List<FieldViolation> violations = new ArrayList<>();
-        BookingHead head = draft.head();
         reference(draft, violations);
-        if (head.keyId() != null) {
-            heads.checkKey(draft.type(), head.keyId(), violations);
-        }
-        Instant occurredAt = heads.occurredAt(head, violations);
+        PreviewHead head = heads.preview(draft.type(), draft.head(), violations);
         RequestedAmounts.Plan plan = planner.plan(draft.lines(), read(draft.lines()), false, violations);
-        KeyTag key = heads.proposedKey(draft.type(), head)
-                .flatMap(id -> keys.findTags(List.of(id)).stream().findFirst()).orElse(null);
-        return new WithdrawalPreview(occurredAt, key, bookingTypes.setup(draft.type()).required(),
-                previews.lines(plan));
+        return new WithdrawalPreview(head.occurredAt(), head.key(), head.keyRequired(), previews.lines(plan));
     }
 
     // --- reading ------------------------------------------------------------------------------------------------

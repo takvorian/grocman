@@ -4,6 +4,7 @@ import de.tiktak.grocman.common.error.BusinessRuleException;
 import de.tiktak.grocman.common.error.ErrorCodes;
 import de.tiktak.grocman.common.error.FieldViolation;
 import de.tiktak.grocman.stock.domain.CorrectionDraft;
+import de.tiktak.grocman.stock.domain.FieldPaths;
 import de.tiktak.grocman.stock.domain.PurchaseDraft;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -31,7 +32,7 @@ final class CorrectionLines {
      */
     static List<CorrectionDraft.Line> toDraft(List<CorrectionLineRequest> lines, LineNames names) {
         List<List<FieldViolation>> violations = IntStream.range(0, lines.size())
-                .mapToObj(index -> violationsOf(lines.get(index), "lines[" + index + "].")).toList();
+                .mapToObj(index -> violationsOf(lines.get(index), FieldPaths.line(index))).toList();
         boolean valid = violations.stream().allMatch(List::isEmpty);
         Iterator<CorrectionDraft.Line> found = valid ? found(lines, names).iterator() : Collections.emptyIterator();
         List<CorrectionDraft.Line> drafts = new ArrayList<>();

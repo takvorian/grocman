@@ -89,4 +89,25 @@ class StockUsesIT {
         return keys.findShipped(ShippedKey.PURCHASE_KIND_SINGLE_PURCHASE).filter(found -> found.id() == key)
                 .orElseThrow().usageCount();
     }
+
+    @Test // FM-BK-14: entries count once; a store its entry has given up counts by the rows that still name it
+    void storeOfAMergedEntry_isCountedByItsRows() throws Exception {
+        JsonNode store = stock.store();
+        JsonNode product = stock.product();
+        JsonNode bought = stock.purchase("productId", id(product), "amount", 500, "unit", "g", "storeId", id(store));
+        JsonNode elsewhere = stock.purchase("productId", id(product), "amount", 1, "unit", "g");
+        assertThat(usesOfStore(store)).isEqualTo(1); // the entry
+
+        JsonNode merged = stock.expect(stock.post(TransitionClient.MERGES, TransitionClient.merge(
+                bought.at("/entries/0"), elsewhere.at("/entries/0")), newKey(), stock.user()), 200);
+        assertThat(merged.at("/entries/0").has("store")).isFalse();
+        assertThat(usesOfStore(store)).isEqualTo(2); // the rows of the purchase and of the merge
+
+        stock.expect(stock.reverse(id(merged.get("transaction"))), 200);
+        assertThat(usesOfStore(store)).isEqualTo(1); // the entry has it again, whatever its three rows say
+    }
+
+    private int usesOfStore(JsonNode store) throws Exception {
+        return stock.master("/api/v1/stores/" + id(store)).at("/usage/total").asInt();
+    }
 }

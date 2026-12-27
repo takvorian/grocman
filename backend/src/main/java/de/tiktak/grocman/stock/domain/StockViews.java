@@ -91,11 +91,13 @@ class StockViews {
     private static StockTransactionView.Row row(StockBooking row) {
         EntryContent before = row.getBefore();
         EntryContent after = row.getAfter();
+        EntryContent held = row.isEntryCreated() ? null : before; // a created entry only comes from the other one
         return new StockTransactionView.Row(row.getId(), row.getStockEntry().getId(), RecordRef.of(row.getProduct()),
-                row.isEntryCreated(), row.getAmount(), before == null || row.isEntryCreated() ? null : before.amount(),
+                row.isEntryCreated(), row.getAmount(), held == null ? null : held.amount(),
                 after.amount(), UnitSummary.of(row.getUnit()), row.getEnteredAmount(),
                 row.getEnteredUnit() == null ? null : UnitSummary.of(row.getEnteredUnit()),
-                EntryPrice.shown(after.pricePerUnit()), EntryPrice.value(after.pricePerUnit(), row.getAmount()),
+                EntryPrice.shown(after.pricePerUnit()), EntryPrice.valueChange(held == null ? null
+                        : EntryPrice.Share.of(held), EntryPrice.Share.of(after)),
                 before == null ? null : location(before.location()), location(after.location()),
                 before == null ? null : StateView.of(before.state()), StateView.of(after.state()),
                 before == null ? null : before.dueDate(), after.dueDate(),

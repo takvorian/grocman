@@ -1,6 +1,6 @@
 import {
   PERMISSIONS, type ActionResponse, type BookingTypeResponse, type ConversionResponse, type ConversionStepResponse,
-  type KeyTypeResponse, type LabelFormatResponse, type LocationResponse, type LookupSourceResponse,
+  type KeyTypeResponse, type LabelFormatResponse, type LocationResponse, type LookupSourceResponse, type MergeRequest,
   type NutritionWarningResponse,
   type PermissionAreaResponse, type PermissionEntryResponse, type ProductPriceResponse, type ProductResponse,
   type ProviderPathResponse, type ProviderTestResponse, type StatusCountResponse, type SuggestedNutritionResponse,
@@ -160,6 +160,13 @@ type MissingDueMode = Exclude<TransitionResponse['dueMode'], (typeof TRANSITION_
 const everyDueModeListed: [MissingDueMode] extends [never] ? true : never = true;
 void everyDueModeListed;
 
+/** FM-BK-14: which due date a mixture gets; the type check fails when the contract gains or loses one. */
+const MERGE_DUE_DATE_RULES = ['EARLIEST', 'LATEST'] as const satisfies
+  readonly NonNullable<MergeRequest['dueDateRule']>[];
+type MissingMergeRule = Exclude<NonNullable<MergeRequest['dueDateRule']>, (typeof MERGE_DUE_DATE_RULES)[number]>;
+const everyMergeRuleListed: [MissingMergeRule] extends [never] ? true : never = true;
+void everyMergeRuleListed;
+
 /** D34 (b): what was taken over from a service; the type check fails when the contract gains or loses one. */
 const LOOKUP_PARTS = ['DATA', 'PICTURE'] as const satisfies readonly LookupSourceResponse['part'][];
 type MissingLookupPart = Exclude<LookupSourceResponse['part'], (typeof LOOKUP_PARTS)[number]>;
@@ -207,6 +214,7 @@ export const DECLARED_ENUMS = {
   PriceSource: PRICE_SOURCES,
   TransitionDueMode: TRANSITION_DUE_MODES,
   LookupPart: LOOKUP_PARTS,
+  MergeDueDateRule: MERGE_DUE_DATE_RULES,
   /** `shopping.priceHistoryPeriod`. */
   PriceHistoryPeriod: ['SIX_MONTHS', 'ONE_YEAR', 'ALL'],
   /** `user.unsubscribedNotifications`. */

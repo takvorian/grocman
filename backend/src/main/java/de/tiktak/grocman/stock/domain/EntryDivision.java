@@ -7,9 +7,9 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * The one place where a part of a stock entry becomes an entry of its own (FM-BK-10, FM-BK-11, FM-BK-13). The whole
- * amount taken at once changes the entry itself; a part reduces it and creates an entry, which inherits product,
- * barcode, store and note, but not the number of an import: that names the entry imported. What else a part keeps is
- * in its content, which the booking type makes from that of the entry.
+ * amount taken at once changes the entry itself; a part reduces it and creates an entry, which inherits product and
+ * note, but not the number of an import: that names the entry imported. What else a part keeps is in its content, which
+ * the booking type makes from that of the entry.
  *
  * <p>The content of a part has an amount of its own, so a state change (FM-ST-4) hands over its yield, state and price
  * without anything to add here. A result that can round to 0 is checked by its booking type, which answers with an
@@ -61,8 +61,7 @@ record EntryDivision(StockEntry entry, List<Part> parts, EntryContent kept) {
         List<EntryChange> changes = new ArrayList<>();
         changes.add(new EntryChange.Change(entry, kept.withAmount(rest()), null));
         parts.forEach(part -> changes.add(new EntryChange.Create(new NewStockEntry(entry.getProduct(), part.content(),
-                entry.getStore(), entry.getProductBarcodeId(), entry.getNote(), null), entry.getContent(),
-                part.entered())));
+                entry.getNote(), null), entry.getContent(), part.entered())));
         return changes;
     }
 }

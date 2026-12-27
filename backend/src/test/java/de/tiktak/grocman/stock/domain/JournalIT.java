@@ -18,6 +18,7 @@ import de.tiktak.grocman.security.domain.Permission;
 import de.tiktak.grocman.security.domain.UserAdministrationService;
 import de.tiktak.grocman.stock.api.DivisionClient;
 import de.tiktak.grocman.stock.api.StockClient;
+import de.tiktak.grocman.stock.api.TransitionClient;
 import de.tiktak.grocman.testsupport.IntegrationTest;
 import de.tiktak.grocman.testsupport.TestUsers;
 import jakarta.persistence.EntityManager;
@@ -213,6 +214,39 @@ class JournalIT {
 
     private static String plain(JsonNode number) {
         return decimal(number).stripTrailingZeros().toPlainString();
+    }
+
+    /**
+     * FM-BK-18, FM-BK-14, FM-ST-4: the journal shows what a merge and a state change moved in value, together nothing,
+     * and they count in no sum: that of what was bought and consumed stays right.
+     */
+    @Test
+    void mergeAndStateChange_moveValueAndCountInNoSum() throws Exception {
+        DivisionClient divisions = new DivisionClient(mvc, json, units, users);
+        TransitionClient transitions = new TransitionClient(divisions);
+        JsonNode large = buyAt("2026-02-01T09:00:00Z", "amount", 500, "price", new BigDecimal("1.99"));
+        JsonNode small = buyAt("2026-02-01T09:00:00Z", "amount", 100, "price", 7);
+        long merge = transactionOf(divisions.book(TransitionClient.MERGES, TransitionClient.merge(
+                large.at("/entries/0"), small.at("/entries/0"))));
+        long change = transactionOf(divisions.book(TransitionClient.STATE_CHANGES, DivisionClient.at("lines",
+                List.of(TransitionClient.line(large.at("/entries/0"), transitions.transition(product, "yieldFactor",
+                        2))))));
+        actions.consume(entryOf(large), "600"); // half of what there is now
+
+        Map<Long, List<String>> values = new TreeMap<>();
+        page(ofProduct() + "&sort=id,asc").get("content").forEach(row -> values.computeIfAbsent(
+                row.get("transactionId").asLong(), _ -> new ArrayList<>()).add(plain(row.at("/booking/value"))));
+        assertThat(values.get(merge)).containsExactly("7", "-7");
+        assertThat(values.get(change)).containsExactly("0");
+        assertThat(rowsOf(export(ofProduct() + "&type=MERGE&sort=id,asc", "en")))
+                .extracting(row -> new BigDecimal(cell(row, JournalColumn.VALUE)).stripTrailingZeros().toPlainString())
+                .containsExactly("7", "-7");
+        JsonNode totals = totals(ofProduct());
+        assertTotal(totals.get("receipts"), "600", "8.99", 0);
+        assertTotal(totals.get("consumption"), "600", "4.495", 0);
+        assertThat(totals.at("/corrections/increase/amounts")).isEmpty();
+        assertThat(totals.at("/corrections/decrease/amounts")).isEmpty();
+        assertThat(totals(ofProduct() + "&type=MERGE").at("/receipts/amounts")).isEmpty();
     }
 
     private String ofProductAfter(long transactionId) {

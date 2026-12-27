@@ -63,6 +63,10 @@ class StockJournalImpl implements StockJournal {
         return entityManager.createQuery(query).getSingleResult();
     }
 
+    /**
+     * The value of a row is what {@code EntryPrice.valueChange} says: amount times price, because no booking type that
+     * counts changes the price per unit. Those that do (merge, state change) only move value and count nowhere.
+     */
     @Override
     public List<JournalSum> sumRows(JournalFilter filter) {
         CriteriaBuilder builder = entityManager.getCriteriaBuilder();

@@ -46,7 +46,8 @@ class StockLedger {
             "fk_stock_entry_store", "fk_stock_entry_container_type", "fk_stock_transaction_key",
             "fk_stock_booking_unit", "fk_stock_booking_entered_unit", "fk_stock_booking_state_from",
             "fk_stock_booking_state_to", "fk_stock_booking_location_from", "fk_stock_booking_location_to",
-            "fk_stock_booking_container_type_old", "fk_stock_booking_container_type_new");
+            "fk_stock_booking_container_type_old", "fk_stock_booking_container_type_new",
+            "fk_stock_booking_store_old", "fk_stock_booking_store_new");
 
     private final StockEntryRepository entries;
     private final StockTransactionRepository transactions;

@@ -3,6 +3,7 @@ package de.tiktak.grocman.stock.api;
 import de.tiktak.grocman.masterdata.domain.RecordKind;
 import de.tiktak.grocman.masterdata.domain.RecordName;
 import de.tiktak.grocman.masterdata.domain.RecordNames;
+import de.tiktak.grocman.stock.domain.FieldPaths;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -36,7 +37,7 @@ class LineNames {
     record Given(String path, LineOfRecords records) {
 
         static Given at(int index, LineOfRecords records) {
-            return new Given("lines[" + index + "].", records);
+            return new Given(FieldPaths.line(index), records);
         }
     }
 

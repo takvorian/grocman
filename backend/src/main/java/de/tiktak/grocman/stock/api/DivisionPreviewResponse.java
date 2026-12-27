@@ -10,10 +10,9 @@ import org.jspecify.annotations.Nullable;
 
 /** An opening, a transfer or a split as it would be booked. */
 public record DivisionPreviewResponse(Instant occurredAt,
-        @Schema(description = "The key asked for, else the default key (FM-BK-4). Only a proposal: a booking without "
-                + "keyId gets no key.")
+        @Schema(description = StockApi.PROPOSED_KEY)
         @Nullable BookingKeyRef key,
-        @Schema(description = "The booking is refused without a key.") Boolean keyRequired,
+        @Schema(description = StockApi.KEY_REQUIRED) Boolean keyRequired,
         @Schema(description = "One per entry of the request, in their order.")
         List<DivisionPreviewLineResponse> lines) {
 

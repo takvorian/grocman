@@ -1,17 +1,13 @@
 package de.tiktak.grocman.stock.domain;
 
 import de.tiktak.grocman.common.error.FieldViolation;
-import de.tiktak.grocman.key.domain.BookingKeyService;
 import de.tiktak.grocman.key.domain.BookingType;
-import de.tiktak.grocman.key.domain.BookingTypeService;
-import de.tiktak.grocman.key.domain.KeyTag;
 import de.tiktak.grocman.masterdata.domain.PriceProposal;
 import de.tiktak.grocman.masterdata.domain.Product;
 import de.tiktak.grocman.masterdata.domain.PurchasePrices;
 import de.tiktak.grocman.masterdata.domain.RecordRef;
 import de.tiktak.grocman.masterdata.domain.RecordReferences;
 import de.tiktak.grocman.masterdata.domain.UnitSummary;
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Iterator;
@@ -30,22 +26,17 @@ public class PurchaseService {
     private final RecordReferences references;
     private final PurchasePlanner planner;
     private final BookingHeads heads;
-    private final BookingTypeService bookingTypes;
-    private final BookingKeyService keys;
     private final StockAmounts amounts;
     private final StockViews views;
     private final PurchaseLinePrices prices;
     private final PurchasePrices priceEntries;
 
     PurchaseService(StockLedger ledger, RecordReferences references, PurchasePlanner planner, BookingHeads heads,
-            BookingTypeService bookingTypes, BookingKeyService keys, StockAmounts amounts, StockViews views,
-            PurchaseLinePrices prices, PurchasePrices priceEntries) {
+            StockAmounts amounts, StockViews views, PurchaseLinePrices prices, PurchasePrices priceEntries) {
         this.ledger = ledger;
         this.references = references;
         this.planner = planner;
         this.heads = heads;
-        this.bookingTypes = bookingTypes;
-        this.keys = keys;
         this.amounts = amounts;
         this.views = views;
         this.prices = prices;
@@ -76,18 +67,11 @@ public class PurchaseService {
     @Transactional(readOnly = true)
     public PurchasePreview preview(PurchaseDraft draft) {
         List<FieldViolation> violations = new ArrayList<>();
-        BookingHead head = draft.head();
-        if (head.keyId() != null) {
-            heads.checkKey(BookingType.PURCHASE, head.keyId(), violations);
-        }
-        Instant occurredAt = heads.occurredAt(head, violations);
-        List<PlannedPurchaseLine> lines = planner.plan(draft, references.findProducts(productIds(draft)), occurredAt,
-                false, violations);
-        KeyTag key = heads.proposedKey(BookingType.PURCHASE, head)
-                .flatMap(id -> keys.findTags(List.of(id)).stream().findFirst()).orElse(null);
-        return new PurchasePreview(occurredAt, key, bookingTypes.setup(BookingType.PURCHASE).required(),
-                previewLines(lines, draft.useDefaults() ? prices.propose(lines)
-                        : Collections.nCopies(lines.size(), null)));
+        PreviewHead head = heads.preview(BookingType.PURCHASE, draft.head(), violations);
+        List<PlannedPurchaseLine> lines = planner.plan(draft, references.findProducts(productIds(draft)),
+                head.occurredAt(), false, violations);
+        return new PurchasePreview(head.occurredAt(), head.key(), head.keyRequired(), previewLines(lines,
+                draft.useDefaults() ? prices.propose(lines) : Collections.nCopies(lines.size(), null)));
     }
 
     private static List<Long> productIds(PurchaseDraft draft) {
