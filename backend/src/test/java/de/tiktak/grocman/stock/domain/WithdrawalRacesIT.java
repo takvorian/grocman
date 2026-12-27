@@ -18,12 +18,13 @@ import de.tiktak.grocman.testsupport.TestUsers;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.Callable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -82,7 +83,8 @@ class WithdrawalRacesIT {
 
     private void buy(String amount) {
         purchases.book(new PurchaseDraft(HEAD, List.of(new PurchaseDraft.Line(id(product), null,
-                new BigDecimal(amount), "g", null, null, null, null, null, null, false, null, null, null, false)), true));
+                new BigDecimal(amount), "g", null, null, null, null, null, null, false, null, null, null, false)),
+                true));
     }
 
     private static void assertRefused(Runnable action, String code) {
@@ -143,22 +145,57 @@ class WithdrawalRacesIT {
         withdrawals.assertAmount(entry, "90");
     }
 
-    @Test // FM-BK-8, Q-NF-2: many at once, over several entries and products named in any order, without a deadlock
+    /**
+     * FM-BK-8, Q-NF-2: many consumptions of the same products. Two at once: a booking waits at most 3 s for the lock of
+     * a product ({@code StoreRepository.LOCK_TIMEOUT_MILLIS}); in a longer queue the waits add up and a slow machine
+     * alone could reach the limit.
+     */
+    @Test
     void manyConsumptions_addUp() throws Exception {
         withdrawals.entry(product, 50);
         JsonNode other = stock.product();
         long otherEntry = withdrawals.entry(other, 1000);
-        List<Callable<Boolean>> requests = new ArrayList<>();
-        for (int index = 0; index < 4; index++) {
-            requests.add(() -> tryConsume(line(product, "30"), line(other, "1")));
-            requests.add(() -> tryConsume(line(other, "1"), line(product, "30")));
-        }
 
-        List<Boolean> booked = ParallelRequests.run(requests);
+        List<Boolean> booked = new ArrayList<>();
+        for (int round = 0; round < 3; round++) {
+            booked.addAll(ParallelRequests.run(List.of(
+                    () -> tryConsume(line(product, "30"), line(other, "1")),
+                    () -> tryConsume(line(other, "1"), line(product, "30")))));
+        }
 
         assertThat(booked).filteredOn(done -> done).hasSize(5);
         assertThat(available()).isZero();
         withdrawals.assertAmount(otherEntry, "995");
+    }
+
+    /**
+     * FM-BK-8, Q-NF-2: the order of the lines does not decide the order of the locks. The first transaction has
+     * consumed the first product and goes on with the second one, the order of every booking, once the consumption that
+     * names them the other way round waits for it: one that locked them as named would hold the second product by then,
+     * and neither could go on.
+     */
+    @Test
+    void consumptionsOfTheSameProductsInOppositeOrder_doNotDeadlock() throws Exception {
+        JsonNode other = stock.product();
+        long otherEntry = withdrawals.entry(other, 100);
+
+        held.race(() -> {
+            consume("60");
+            whenWaitedFor(() -> consume(line(other, "60")));
+        }, () -> consume(line(other, "40"), line(product, "40")));
+
+        withdrawals.assertAmount(entry, "0");
+        withdrawals.assertAmount(otherEntry, "0");
+    }
+
+    /** What the first transaction still does once the second one waits for it. */
+    private static void whenWaitedFor(Runnable action) {
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void beforeCommit(boolean readOnly) {
+                action.run();
+            }
+        });
     }
 
     private boolean tryConsume(WithdrawalDraft.Line... lines) {
