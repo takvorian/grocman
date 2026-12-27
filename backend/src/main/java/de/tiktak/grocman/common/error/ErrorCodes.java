@@ -408,6 +408,19 @@ public final class ErrorCodes {
     public static final String FIELD_NOT_FREEZABLE = "NOT_FREEZABLE";
     /** Field: a transfer to the location where the stock already is (FM-BK-11). */
     public static final String FIELD_SAME_LOCATION = "SAME_LOCATION";
+    // M2-B3b: merge, state change (their refusals name the fields, too).
+    /** 422: the entries to be merged differ in product or state (FM-BK-14). */
+    public static final String MERGE_NOT_POSSIBLE = "MERGE_NOT_POSSIBLE";
+    /** Field of a {@link #MERGE_NOT_POSSIBLE}: the target is of another product, {0}. */
+    public static final String FIELD_MERGE_PRODUCT_DIFFERS = "MERGE_PRODUCT_DIFFERS";
+    /** Field of a {@link #MERGE_NOT_POSSIBLE}: the target is in another state. */
+    public static final String FIELD_MERGE_STATE_DIFFERS = "MERGE_STATE_DIFFERS";
+    /** Field: the target of a merge is not one of its entries (FM-BK-14). */
+    public static final String FIELD_MERGE_TARGET_UNKNOWN = "MERGE_TARGET_UNKNOWN";
+    /** 422, also field: the product {0} has no such action in the present state of the entry (FM-ST-3). */
+    public static final String STATE_CHANGE_NOT_POSSIBLE = "STATE_CHANGE_NOT_POSSIBLE";
+    /** Field: the amount that comes out is 0 after rounding, or too large to be stored (FM-BK-14, FM-ST-4). */
+    public static final String FIELD_RESULT_AMOUNT_OUT_OF_RANGE = "RESULT_AMOUNT_OUT_OF_RANGE";
 
     // --- mail and its settings (M2-B7a: FM-N-4, W23.2, Q-SEC-9) ----------------------------------------------------
     /** 422: no mail server or no sender address is set (W23.2). */
