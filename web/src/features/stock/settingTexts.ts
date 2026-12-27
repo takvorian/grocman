@@ -9,4 +9,13 @@ export const SETTING_TEXTS: SettingTexts = {
   'stock.defaultLocationId': {
     label: textKey('web.settings.stock.defaultLocationId.label'), help: textKey('web.settings.stock.defaultLocationId.help'),
   },
+  'stock.bestBeforeLeadDays': {
+    label: textKey('web.settings.stock.bestBeforeLeadDays.label'), help: textKey('web.settings.stock.bestBeforeLeadDays.help'),
+  },
+  'stock.useByLeadDays': {
+    label: textKey('web.settings.stock.useByLeadDays.label'), help: textKey('web.settings.stock.useByLeadDays.help'),
+  },
+  'stock.chillLeadDays': {
+    label: textKey('web.settings.stock.chillLeadDays.label'), help: textKey('web.settings.stock.chillLeadDays.help'),
+  },
 };

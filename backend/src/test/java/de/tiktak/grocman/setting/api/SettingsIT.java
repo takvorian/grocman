@@ -95,7 +95,8 @@ class SettingsIT {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[*].key").value(contains("general.colorScheme", "general.currency",
                         "general.timeZone", "general.weekStart", "labels.defaultFormatId",
-                        "shopping.priceHistoryPeriod", "stock.defaultLocationId", "stock.defaultUnitId")))
+                        "shopping.priceHistoryPeriod", "stock.bestBeforeLeadDays", "stock.chillLeadDays",
+                        "stock.defaultLocationId", "stock.defaultUnitId", "stock.useByLeadDays")))
                 .andExpect(jsonPath("$[2].type").value("TIME_ZONE"))
                 .andExpect(absent("$[2]", "value"))
                 .andExpect(jsonPath("$[2].defaultValue").value("Europe/Berlin"))
