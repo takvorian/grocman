@@ -1,0 +1,42 @@
+# Indexes of the journal (FM-BK-18): StockJournalImpl finds, counts and adds up booking rows by their transactions. The
+# database chooses by selectivity: a filter that most transactions match is answered without its index.
+#
+# - Period: ix_stock_transaction_occurred_at (001), on PostgreSQL also for the order "latest first".
+# - Booking types, alone or within a period; also the sums of a period, which count only some types:
+#   ix_stock_transaction_type.
+# - Source and user, alone or within a period: ix_stock_transaction_source, ix_stock_transaction_user (for a user with a
+#   small share of the bookings).
+# - Key, and "reversed": ix_stock_transaction_key, ix_stock_transaction_reversed_by (001); "is a reversal":
+#   uk_stock_transaction_reverses (001).
+# - Product and location: ix_stock_booking_product, ix_stock_booking_location_from, ix_stock_booking_location_to (001).
+# - From a transaction to its rows: uk_stock_booking_transaction_entry (001).
+databaseChangeLog:
+  - changeSet:
+      id: stock-004-1
+      author: grocman
+      comment: Filters of the journal (FM-BK-18)
+      changes:
+        - createIndex:
+            indexName: ix_stock_transaction_type
+            tableName: stock_transaction
+            columns:
+              - column:
+                  name: booking_type
+              - column:
+                  name: occurred_at
+        - createIndex:
+            indexName: ix_stock_transaction_user
+            tableName: stock_transaction
+            columns:
+              - column:
+                  name: user_id
+              - column:
+                  name: occurred_at
+        - createIndex:
+            indexName: ix_stock_transaction_source
+            tableName: stock_transaction
+            columns:
+              - column:
+                  name: source
+              - column:
+                  name: occurred_at
