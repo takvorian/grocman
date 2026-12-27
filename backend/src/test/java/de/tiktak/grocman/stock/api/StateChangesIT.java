@@ -180,6 +180,24 @@ class StateChangesIT {
         assertThat(decimal(rows.at("/1/enteredAmount"))).isEqualByComparingTo("0.5");
     }
 
+    @Test // FM-ST-4, FM-BK-1: each created row keeps the result in the unit of its own line
+    void resultsInDifferentUnits_keepTheUnitOfTheirLine() throws Exception {
+        JsonNode product = stock.product();
+        JsonNode transition = transitions.transition(product);
+
+        JsonNode rows = client.book(STATE_CHANGES, request(List.of(
+                line(client.entry(product), transition, "amount", 100, "unit", "g", "resultAmount",
+                        body("amount", 90, "unit", "g")),
+                line(client.entry(product), transition, "amount", 200, "unit", "g", "resultAmount",
+                        body("amount", 0.18, "unit", "kg"))))).at("/transaction/rows");
+
+        assertThat(rows.valueStream().filter(row -> row.get("entryCreated").asBoolean())
+                .map(row -> decimal(row.get("amountNew")).stripTrailingZeros().toPlainString() + " = "
+                        + decimal(row.get("enteredAmount")).stripTrailingZeros().toPlainString() + " "
+                        + row.at("/enteredUnit/abbreviation").asString()))
+                .containsExactly("90 = 90 g", "180 = 0.18 kg");
+    }
+
     @Test // FM-ST-4: what the user weighed counts, in any unit that converts; the value stays that of what went in
     void resultAmount_canBeGiven() throws Exception {
         JsonNode product = stock.product();

@@ -1,13 +1,13 @@
 package de.tiktak.grocman.stock.domain;
 
 /** How the fields of the lines of a booking request are named in its field errors (API-C-5). */
-final class FieldPaths {
+public final class FieldPaths {
 
     private FieldPaths() {
     }
 
     /** What stands before the fields of a line, e.g. {@code lines[2].}. */
-    static String line(int index) {
+    public static String line(int index) {
         return element("lines", index);
     }
 

@@ -254,8 +254,8 @@ class CorrectionPlanner {
                 .collect(Collectors.toSet()));
         List<@Nullable State> states = new ArrayList<>();
         for (int position = 0; position < lines.size(); position++) {
-            states.add(references.state(FieldPaths.line(indexes.get(position)) + "stateId", lines.get(position).stateId(),
-                    violations));
+            states.add(references.state(FieldPaths.line(indexes.get(position)) + "stateId",
+                    lines.get(position).stateId(), violations));
         }
         return states;
     }

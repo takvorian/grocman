@@ -47,7 +47,7 @@ final class EntryPrice {
             if (share.pricePerUnit() == null) {
                 return null;
             }
-            value = value.add(share.pricePerUnit().multiply(share.amount()));
+            value = value.add(unrounded(share.pricePerUnit(), share.amount()));
             amount = amount.add(share.amount());
         }
         return perUnit(value, amount);
@@ -58,7 +58,7 @@ final class EntryPrice {
      * It may be too large to be stored ({@link #isStorable}).
      */
     static @Nullable BigDecimal ofResult(@Nullable BigDecimal pricePerUnit, BigDecimal taken, BigDecimal result) {
-        return pricePerUnit == null ? null : perUnit(pricePerUnit.multiply(taken), result);
+        return pricePerUnit == null ? null : perUnit(unrounded(pricePerUnit, taken), result);
     }
 
     static boolean isStorable(@Nullable BigDecimal pricePerUnit) {
@@ -86,9 +86,9 @@ final class EntryPrice {
         if (after.pricePerUnit() == null || before != null && before.pricePerUnit() == null) {
             return null;
         }
-        BigDecimal valueAfter = after.pricePerUnit().multiply(after.amount());
+        BigDecimal valueAfter = unrounded(after.pricePerUnit(), after.amount());
         return shown(before == null ? valueAfter
-                : valueAfter.subtract(before.pricePerUnit().multiply(before.amount())));
+                : valueAfter.subtract(unrounded(before.pricePerUnit(), before.amount())));
     }
 
     /** A price as users see it. */

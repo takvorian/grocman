@@ -2949,7 +2949,7 @@ export type StockBookingResponse = {
      */
     unit: UnitRef;
     /**
-     * What the booking added to the value of the entry, negative for what it took, rounded once to 4 places: what amount is worth, unless the price changed with it (MERGE, STATE_CHANGE). The rows of a merge or a state change add up to 0, but for rounding. Absent: no price before or afterwards.
+     * What the booking added to the value of the entry, negative for what it took, rounded once to 4 places: what amount is worth, unless the price changed with it (MERGE, STATE_CHANGE). If all entries of a merge or a state change have a price, its rows add up to 0, but for rounding. Absent: no price before or afterwards.
      */
     value?: number;
 };

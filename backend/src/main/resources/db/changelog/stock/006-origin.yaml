@@ -1,8 +1,8 @@
 # Store and barcode belong to the content of an entry a booking can change: a merge empties what its entries do not
 # agree on (FM-BK-14), and a reversal restores it (FM-BK-3).
-# Rows booked before this change keep the columns empty: the stock tables exist in no released version, so there is no data
-# to carry over. In a database of a development version the reversal of such a row would empty store and barcode of its
-# entry; set it up anew.
+# Rows booked before this change keep the columns empty: the stock tables exist in no released version, so there is no
+# data to carry over. In a database of a development version the reversal of such a row would empty store and barcode of
+# its entry; set it up anew.
 databaseChangeLog:
   - changeSet:
       id: stock-006-1

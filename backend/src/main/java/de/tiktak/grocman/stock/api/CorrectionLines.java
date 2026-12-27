@@ -3,6 +3,7 @@ package de.tiktak.grocman.stock.api;
 import de.tiktak.grocman.common.error.ErrorCodes;
 import de.tiktak.grocman.common.error.FieldViolation;
 import de.tiktak.grocman.stock.domain.CorrectionDraft;
+import de.tiktak.grocman.stock.domain.FieldPaths;
 import de.tiktak.grocman.stock.domain.PurchaseDraft;
 import java.util.ArrayList;
 import java.util.List;
@@ -27,7 +28,7 @@ final class CorrectionLines {
     static List<CorrectionDraft.Line> toDraft(List<CorrectionLineRequest> lines) {
         List<CorrectionDraft.Line> drafts = new ArrayList<>();
         for (CorrectionLineRequest line : lines) {
-            List<FieldViolation> violations = violationsOf(line, "lines[" + drafts.size() + "].");
+            List<FieldViolation> violations = violationsOf(line, FieldPaths.line(drafts.size()));
             if (violations.isEmpty()) {
                 drafts.add(line.stockEntryId() == null ? found(line) : ofEntry(line));
             } else {
