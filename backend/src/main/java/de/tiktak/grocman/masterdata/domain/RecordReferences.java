@@ -73,6 +73,11 @@ public class RecordReferences {
         return byId(products.findAllById(Set.copyOf(ids)));
     }
 
+    /** The states by id, also inactive ones: stock in a state that is no longer offered is still there (FM-ST-2). */
+    public Map<Long, State> findStates(Collection<Long> ids) {
+        return byId(states.findAllById(Set.copyOf(ids)));
+    }
+
     /**
      * Reads the records named by {@code ids} and those the products refer to with one query per kind, however many
      * there are; the methods below then need none.
@@ -125,8 +130,8 @@ public class RecordReferences {
         return barcode;
     }
 
-    private static Map<Long, Product> byId(List<Product> found) {
-        return found.stream().collect(Collectors.toMap(Product::getId, Function.identity()));
+    private static <T extends BaseEntity> Map<Long, T> byId(List<T> found) {
+        return found.stream().collect(Collectors.toMap(BaseEntity::getId, Function.identity()));
     }
 
     private static Set<Long> referenced(Collection<Product> products,

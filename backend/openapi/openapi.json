@@ -573,6 +573,81 @@
         "required" : [ "bookingType", "keys", "required" ],
         "type" : "object"
       },
+      "ConsumptionLineRequest" : {
+        "properties" : {
+          "amount" : {
+            "description" : "Together with unit. With stockEntryId both may be absent: the whole entry. With productId only a preview may leave it out: it shows what there is.",
+            "exclusiveMinimum" : 0,
+            "type" : "number"
+          },
+          "productBarcodeId" : {
+            "description" : "Only with productId: a barcode of the product, whose package counts for the conversion of the amount. It does not restrict the choice of the entries.",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "productId" : {
+            "description" : "The product, when the entries are to be chosen, wherever they are stored: opened ones first, then by due date (none last; expired ones are taken without a hint), purchase date (unknown last) and id, as many as it takes. Either this or stockEntryId (REQUIRED, INVALID).",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "stateId" : {
+            "description" : "Only with productId: takes from stock in this state. Absent: only from stock without a state (fresh).",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "stockEntryId" : {
+            "description" : "The entry to take from, and only from it. Its own package counts for the conversion.",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "unit" : {
+            "description" : "Id (digits only) or abbreviation; every unit that converts for the product.",
+            "maxLength" : 100,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "ConsumptionRequest" : {
+        "properties" : {
+          "keyId" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "lines" : {
+            "items" : {
+              "$ref" : "#/components/schemas/ConsumptionLineRequest"
+            },
+            "maxItems" : 200,
+            "minItems" : 0,
+            "type" : "array"
+          },
+          "note" : {
+            "maxLength" : 500,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "occurredAt" : {
+            "description" : "When it happened; absent: now. Up to 5 minutes ahead (a fast clock) counts as now, later is DATE_IN_FUTURE.",
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "referenceId" : {
+            "description" : "Id of the record of referenceType.",
+            "exclusiveMinimum" : 0,
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "referenceType" : {
+            "description" : "What it belongs to, together with referenceId: only RECIPE_STEP or COOKING for now, INVALID otherwise. It is only stored, not checked.",
+            "enum" : [ "RECIPE_STEP", "COOKING", "SHOPPING_ITEM", "STOCKTAKING" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "lines" ],
+        "type" : "object"
+      },
       "ContainerTypeCreateRequest" : {
         "properties" : {
           "active" : {
@@ -3781,6 +3856,13 @@
             "description" : "Path of the request.",
             "type" : "string"
           },
+          "shortages" : {
+            "description" : "The amounts that are not there: for INSUFFICIENT_STOCK and STOCK_AMOUNT_EXCEEDED, one per amount concerned.",
+            "items" : {
+              "$ref" : "#/components/schemas/Shortage"
+            },
+            "type" : "array"
+          },
           "status" : {
             "description" : "HTTP status code.",
             "format" : "int32",
@@ -5541,6 +5623,33 @@
         "required" : [ "settings" ],
         "type" : "object"
       },
+      "Shortage" : {
+        "description" : "An amount of the request that is not there.",
+        "properties" : {
+          "available" : {
+            "$ref" : "#/components/schemas/UnitAmount",
+            "description" : "What the line can take at most, in the stock unit, exactly; 0 when there is nothing. What lines served before it take is not counted again. Book this amount to take all there is."
+          },
+          "availableAsEntered" : {
+            "$ref" : "#/components/schemas/UnitAmount",
+            "description" : "available in the unit of the line, rounded to 4 places: for display only. What is missing is never computed from it: it is requested minus available, exactly, in the stock unit (missing in a preview). Absent when the line names no unit or the amount cannot be shown in it."
+          },
+          "field" : {
+            "description" : "Path of the amount, as in errors, e.g. lines[0].amount.",
+            "type" : "string"
+          },
+          "inOtherStates" : {
+            "$ref" : "#/components/schemas/UnitAmount",
+            "description" : "Only for a line with productId: what is in stock of the product in states the line does not take from (fresh stock counts as one) and no line of the request takes, in the stock unit. Absent when there is none."
+          },
+          "requested" : {
+            "$ref" : "#/components/schemas/UnitAmount",
+            "description" : "The amount asked for, in the stock unit."
+          }
+        },
+        "required" : [ "available", "field", "requested" ],
+        "type" : "object"
+      },
       "SplitContainerRequest" : {
         "properties" : {
           "containerTypeId" : {
@@ -5660,6 +5769,66 @@
             "type" : "boolean"
           }
         },
+        "type" : "object"
+      },
+      "SpoilageLineRequest" : {
+        "properties" : {
+          "amount" : {
+            "description" : "Together with unit; both absent: the whole entry.",
+            "exclusiveMinimum" : 0,
+            "type" : "number"
+          },
+          "stockEntryId" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "unit" : {
+            "description" : "Id (digits only) or abbreviation; every unit that converts for the product.",
+            "maxLength" : 100,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "required" : [ "stockEntryId" ],
+        "type" : "object"
+      },
+      "SpoilageRequest" : {
+        "properties" : {
+          "keyId" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "lines" : {
+            "items" : {
+              "$ref" : "#/components/schemas/SpoilageLineRequest"
+            },
+            "maxItems" : 200,
+            "minItems" : 0,
+            "type" : "array"
+          },
+          "note" : {
+            "maxLength" : 500,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "occurredAt" : {
+            "description" : "When it happened; absent: now. Up to 5 minutes ahead (a fast clock) counts as now, later is DATE_IN_FUTURE.",
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "referenceId" : {
+            "description" : "Id of the record of referenceType.",
+            "exclusiveMinimum" : 0,
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "referenceType" : {
+            "description" : "What it belongs to, together with referenceId: only RECIPE_STEP or COOKING for now, INVALID otherwise. It is only stored, not checked.",
+            "enum" : [ "RECIPE_STEP", "COOKING", "SHOPPING_ITEM", "STOCKTAKING" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "lines" ],
         "type" : "object"
       },
       "StateCreateRequest" : {
@@ -6742,6 +6911,18 @@
         "required" : [ "actionId", "dueMode", "toStateId", "yieldFactor" ],
         "type" : "object"
       },
+      "UnitAmount" : {
+        "properties" : {
+          "amount" : {
+            "type" : "number"
+          },
+          "unit" : {
+            "$ref" : "#/components/schemas/UnitRef"
+          }
+        },
+        "required" : [ "amount", "unit" ],
+        "type" : "object"
+      },
       "UnitCreateRequest" : {
         "properties" : {
           "abbreviation" : {
@@ -7056,6 +7237,125 @@
           }
         },
         "required" : [ "viewKey" ],
+        "type" : "object"
+      },
+      "WithdrawalPreviewEntryResponse" : {
+        "properties" : {
+          "entry" : {
+            "$ref" : "#/components/schemas/StockEntryResponse",
+            "description" : "As it is now."
+          },
+          "rest" : {
+            "$ref" : "#/components/schemas/StockAmountResponse",
+            "description" : "What stays in the entry after all lines of the request."
+          },
+          "taken" : {
+            "$ref" : "#/components/schemas/StockAmountResponse",
+            "description" : "Absent: the line does not need this entry."
+          },
+          "value" : {
+            "description" : "What taken is worth, rounded once to 4 places. Absent without a price.",
+            "type" : "number"
+          }
+        },
+        "required" : [ "entry", "rest" ],
+        "type" : "object"
+      },
+      "WithdrawalPreviewLineResponse" : {
+        "properties" : {
+          "amount" : {
+            "description" : "As entered.",
+            "type" : "number"
+          },
+          "available" : {
+            "$ref" : "#/components/schemas/UnitAmount",
+            "description" : "What the line can take at most, in the stock unit, exactly; 0 when there is nothing. What lines served before it take is not counted again. Book this amount to take all there is."
+          },
+          "availableAsEntered" : {
+            "$ref" : "#/components/schemas/UnitAmount",
+            "description" : "available in the unit of the line, rounded to 4 places: for display only. What is missing is never computed from it: it is requested minus available, exactly, in the stock unit (missing in a preview). Absent when the line names no unit or the amount cannot be shown in it."
+          },
+          "entries" : {
+            "description" : "Every entry the line may take from, in the order in which they are to be used (FM-S-4), also those it does not need. Expired ones are not left out: compare their dueDate.",
+            "items" : {
+              "$ref" : "#/components/schemas/WithdrawalPreviewEntryResponse"
+            },
+            "type" : "array"
+          },
+          "inOtherStates" : {
+            "$ref" : "#/components/schemas/UnitAmount",
+            "description" : "Only for a line with productId: what is in stock of the product in states the line does not take from (fresh stock counts as one) and no line of the request takes, in the stock unit. Absent when there is none."
+          },
+          "missing" : {
+            "$ref" : "#/components/schemas/UnitAmount",
+            "description" : "What is not there, in the stock unit, exactly: the booking would be refused. Absent: the stock suffices. Never compute it from availableAsEntered, which is rounded."
+          },
+          "product" : {
+            "$ref" : "#/components/schemas/Ref"
+          },
+          "requested" : {
+            "$ref" : "#/components/schemas/UnitAmount",
+            "description" : "The amount asked for, in the stock unit. Absent as long as none is given."
+          },
+          "state" : {
+            "$ref" : "#/components/schemas/StockStateRef",
+            "description" : "The state it takes from. Absent: fresh."
+          },
+          "stockEntryId" : {
+            "description" : "The entry the line names.",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "unit" : {
+            "$ref" : "#/components/schemas/UnitRef"
+          }
+        },
+        "required" : [ "available", "entries", "product" ],
+        "type" : "object"
+      },
+      "WithdrawalPreviewResponse" : {
+        "properties" : {
+          "key" : {
+            "$ref" : "#/components/schemas/BookingKeyRef",
+            "description" : "The key asked for, else the default key (FM-BK-4). Only a proposal: a booking without keyId gets no key."
+          },
+          "keyRequired" : {
+            "description" : "The booking is refused without a key.",
+            "type" : "boolean"
+          },
+          "lines" : {
+            "items" : {
+              "$ref" : "#/components/schemas/WithdrawalPreviewLineResponse"
+            },
+            "type" : "array"
+          },
+          "occurredAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          }
+        },
+        "required" : [ "keyRequired", "lines", "occurredAt" ],
+        "type" : "object"
+      },
+      "WithdrawalResponse" : {
+        "properties" : {
+          "entries" : {
+            "description" : "The entries taken from as they are now, in the order of the rows; a used up one has closedAt. Empty in a preview.",
+            "items" : {
+              "$ref" : "#/components/schemas/StockEntryResponse"
+            },
+            "type" : "array"
+          },
+          "preview" : {
+            "$ref" : "#/components/schemas/WithdrawalPreviewResponse",
+            "description" : "Only with preview=true."
+          },
+          "transaction" : {
+            "$ref" : "#/components/schemas/StockTransactionResponse",
+            "description" : "One row per entry taken from; two lines that take from the same entry share its row. enteredAmount is the share of the entry in the amount entered; absent for a whole entry, for lines in different units and for a share below 0.0001. Absent in a preview."
+          }
+        },
+        "required" : [ "entries" ],
         "type" : "object"
       }
     },
@@ -15942,6 +16242,81 @@
         "x-required-permission" : "STOCK_REVERSE"
       }
     },
+    "/api/v1/stock/consumptions" : {
+      "post" : {
+        "description" : "All lines or none. Lines that name an entry are served before those that name a product; two lines that name the same entry add up. 400 names every violated rule on lines[i].…: REQUIRED (also keyId when the key type requires one), UNKNOWN_ID, INVALID, UNIT_UNKNOWN, REFERENCE_INACTIVE (unit), CONVERSION_NOT_FOUND on unit, CONVERSION_OUT_OF_RANGE on amount. 422 STOCK_ENTRY_CLOSED on stockEntryId (used up), also with preview=true; it is reported before every other rule except the form of the single values (JSON types, digits, amounts above 0, storable text) and the Idempotency-Key. 422 STOCK_AMOUNT_EXCEEDED on amount (the entry named has less; the next one is never taken instead) and INSUFFICIENT_STOCK on amount (there is less of the product without a state; the field has INSUFFICIENT_STOCK_IN_STATE when the line names a state), with the available amount of each line in shortages. Besides, 400 PRODUCT_NOT_STOCK_TRACKED and BARCODE_NOT_OF_PRODUCT. 409 CONCURRENT_MODIFICATION when a record involved was changed or deleted meanwhile.",
+        "operationId" : "bookConsumption",
+        "parameters" : [ {
+          "description" : "true: only show what would be booked, with all proposals; nothing is booked and Idempotency-Key is not needed. A key is not needed either, and what is missing is shown as data, no error.",
+          "in" : "query",
+          "name" : "preview",
+          "required" : false,
+          "schema" : {
+            "default" : false,
+            "type" : "boolean"
+          }
+        }, {
+          "description" : "Not needed with preview=true. A UUID the client makes for this action (FM-BK-6); required, 400 REQUIRED or INVALID on Idempotency-Key otherwise. The same request with the same key by the same user returns the first answer and books nothing; another request with it is refused with 409 IDEMPOTENCY_KEY_REUSED. Keys are kept for 30 days; a refused request leaves none behind, so it can be repeated.",
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : false,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "ANDROID: the booking gets the source ANDROID (FM-BK-1). Sent by the app; it counts only together with an access token, any other value is ignored. Without it the source of a token is API; a web session is always WEB.",
+          "in" : "header",
+          "name" : "X-Grocman-Client",
+          "required" : false,
+          "schema" : {
+            "type" : [ "string", "null" ]
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ConsumptionRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/WithdrawalResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Error as RFC 9457 problem details (API-C-5)."
+          }
+        },
+        "security" : [ {
+          "csrfHeader" : [ ],
+          "sessionCookie" : [ ]
+        }, {
+          "bearerToken" : [ ]
+        } ],
+        "summary" : "Consume stock of products or from chosen stock entries",
+        "tags" : [ "stock-bookings" ],
+        "x-access" : "permission",
+        "x-required-permission" : "STOCK_BOOK"
+      }
+    },
     "/api/v1/stock/corrections" : {
       "post" : {
         "description" : "Books an INVENTORY transaction, all lines or none. A line with stockEntryId says what is there now: the amount, the due date, the day to chill from; the row shows the difference, 0 when only dates change. A line with productId creates an entry by the rules of a purchase. 400 names every violated rule on lines[i].…: REQUIRED (neither stockEntryId nor productId, version, unit beside amount; what a purchase needs), NOT_APPLICABLE (a property of the other kind of line, false included, or a date both given and cleared), UNKNOWN_ID, DUPLICATE (an entry twice), NOTHING_CHANGED, NEVER_EXPIRES, CONVERSION_NOT_FOUND on unit, CONVERSION_OUT_OF_RANGE on amount, and those of a purchase line for stock that was found, which has to be of an active product whose stock is tracked (REFERENCE_INACTIVE, PRODUCT_NOT_STOCK_TRACKED); REQUIRED on keyId. 422 STOCK_ENTRY_CLOSED on lines[i].stockEntryId, before all of these: the entry is used up; reverse the booking that closed it, or enter the stock as found. With preview=true the answer has only preview, and the same is refused but a missing key and NOT_FREEZABLE, which it shows. 409 CONCURRENT_MODIFICATION when a record involved was changed or deleted meanwhile. It names lines[i].version when the entry is not as the user has seen it, also when only its note, container or tare was changed.",
@@ -16019,7 +16394,7 @@
     },
     "/api/v1/stock/openings" : {
       "post" : {
-        "description" : "An opened part becomes an entry of its own. 400 names every violated rule: UNKNOWN_ID, REFERENCE_INACTIVE, UNIT_UNKNOWN, REQUIRED (amount without unit or the other way round), CONVERSION_NOT_FOUND on unit, CONVERSION_OUT_OF_RANGE on amount, NEVER_EXPIRES on dueDate, NOT_FREEZABLE on confirmNotFreezable. 422 STOCK_ENTRY_CLOSED (used up) and STOCK_AMOUNT_EXCEEDED (not that much left), with the fields in errors. Besides, 422 STOCK_ENTRY_OPENED on stockEntryId. 409 CONCURRENT_MODIFICATION when a record involved was changed or deleted meanwhile.",
+        "description" : "An opened part becomes an entry of its own. 400 names every violated rule: UNKNOWN_ID, REFERENCE_INACTIVE, UNIT_UNKNOWN, REQUIRED (amount without unit or the other way round), CONVERSION_NOT_FOUND on unit, CONVERSION_OUT_OF_RANGE on amount, NEVER_EXPIRES on dueDate, NOT_FREEZABLE on confirmNotFreezable. 422 STOCK_ENTRY_CLOSED (used up) and STOCK_AMOUNT_EXCEEDED (not that much left), with the fields in errors and, for STOCK_AMOUNT_EXCEEDED, the available amounts in shortages; also with preview=true. Besides, 422 STOCK_ENTRY_OPENED on stockEntryId. 409 CONCURRENT_MODIFICATION when a record involved was changed or deleted meanwhile.",
         "operationId" : "bookOpening",
         "parameters" : [ {
           "description" : "true: only show what would be booked, with all proposals; nothing is booked and Idempotency-Key is not needed.",
@@ -16169,7 +16544,7 @@
     },
     "/api/v1/stock/splits" : {
       "post" : {
-        "description" : "Every part becomes an entry of its own, the rest stays in the entry. Parts inherit everything they do not name, the note included. 400 names every violated rule: UNKNOWN_ID, REFERENCE_INACTIVE, UNIT_UNKNOWN, REQUIRED (amount without unit or the other way round), CONVERSION_NOT_FOUND on unit, CONVERSION_OUT_OF_RANGE on amount, NEVER_EXPIRES on dueDate, NOT_FREEZABLE on confirmNotFreezable. 422 STOCK_ENTRY_CLOSED (used up) and STOCK_AMOUNT_EXCEEDED (not that much left), with the fields in errors. Besides, 422 SPLIT_NOTHING_LEFT. 409 CONCURRENT_MODIFICATION when a record involved was changed or deleted meanwhile.",
+        "description" : "Every part becomes an entry of its own, the rest stays in the entry. Parts inherit everything they do not name, the note included. 400 names every violated rule: UNKNOWN_ID, REFERENCE_INACTIVE, UNIT_UNKNOWN, REQUIRED (amount without unit or the other way round), CONVERSION_NOT_FOUND on unit, CONVERSION_OUT_OF_RANGE on amount, NEVER_EXPIRES on dueDate, NOT_FREEZABLE on confirmNotFreezable. 422 STOCK_ENTRY_CLOSED (used up) and STOCK_AMOUNT_EXCEEDED (not that much left), with the fields in errors and, for STOCK_AMOUNT_EXCEEDED, the available amounts in shortages; also with preview=true. Besides, 422 SPLIT_NOTHING_LEFT. 409 CONCURRENT_MODIFICATION when a record involved was changed or deleted meanwhile.",
         "operationId" : "bookSplit",
         "parameters" : [ {
           "description" : "true: only show what would be booked, with all proposals; nothing is booked and Idempotency-Key is not needed.",
@@ -16242,9 +16617,84 @@
         "x-required-permission" : "STOCK_BOOK"
       }
     },
+    "/api/v1/stock/spoilages" : {
+      "post" : {
+        "description" : "All lines or none; two lines that name the same entry add up. 400 names every violated rule on lines[i].…: REQUIRED (also keyId when the key type requires one), UNKNOWN_ID, INVALID, UNIT_UNKNOWN, REFERENCE_INACTIVE (unit), CONVERSION_NOT_FOUND on unit, CONVERSION_OUT_OF_RANGE on amount. 422 STOCK_ENTRY_CLOSED on stockEntryId (used up), also with preview=true; it is reported before every other rule except the form of the single values (JSON types, digits, amounts above 0, storable text) and the Idempotency-Key. 422 STOCK_AMOUNT_EXCEEDED on amount (the entry named has less; the next one is never taken instead), with the available amount of each line in shortages. 409 CONCURRENT_MODIFICATION when a record involved was changed or deleted meanwhile.",
+        "operationId" : "bookSpoilage",
+        "parameters" : [ {
+          "description" : "true: only show what would be booked, with all proposals; nothing is booked and Idempotency-Key is not needed. A key is not needed either, and what is missing is shown as data, no error.",
+          "in" : "query",
+          "name" : "preview",
+          "required" : false,
+          "schema" : {
+            "default" : false,
+            "type" : "boolean"
+          }
+        }, {
+          "description" : "Not needed with preview=true. A UUID the client makes for this action (FM-BK-6); required, 400 REQUIRED or INVALID on Idempotency-Key otherwise. The same request with the same key by the same user returns the first answer and books nothing; another request with it is refused with 409 IDEMPOTENCY_KEY_REUSED. Keys are kept for 30 days; a refused request leaves none behind, so it can be repeated.",
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : false,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "ANDROID: the booking gets the source ANDROID (FM-BK-1). Sent by the app; it counts only together with an access token, any other value is ignored. Without it the source of a token is API; a web session is always WEB.",
+          "in" : "header",
+          "name" : "X-Grocman-Client",
+          "required" : false,
+          "schema" : {
+            "type" : [ "string", "null" ]
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/SpoilageRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/WithdrawalResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Error as RFC 9457 problem details (API-C-5)."
+          }
+        },
+        "security" : [ {
+          "csrfHeader" : [ ],
+          "sessionCookie" : [ ]
+        }, {
+          "bearerToken" : [ ]
+        } ],
+        "summary" : "Throw away stock entries or parts of them",
+        "tags" : [ "stock-bookings" ],
+        "x-access" : "permission",
+        "x-required-permission" : "STOCK_BOOK"
+      }
+    },
     "/api/v1/stock/transfers" : {
       "post" : {
-        "description" : "All lines or none. A part becomes an entry of its own; nothing is merged with stock that is there already. 400 names every violated rule: UNKNOWN_ID, REFERENCE_INACTIVE, UNIT_UNKNOWN, REQUIRED (amount without unit or the other way round), CONVERSION_NOT_FOUND on unit, CONVERSION_OUT_OF_RANGE on amount, NEVER_EXPIRES on dueDate, NOT_FREEZABLE on confirmNotFreezable. 422 STOCK_ENTRY_CLOSED (used up) and STOCK_AMOUNT_EXCEEDED (not that much left), with the fields in errors. Besides, 400 SAME_LOCATION on locationId and DUPLICATE on stockEntryId (an entry may be named once). 409 CONCURRENT_MODIFICATION when a record involved was changed or deleted meanwhile.",
+        "description" : "All lines or none. A part becomes an entry of its own; nothing is merged with stock that is there already. 400 names every violated rule: UNKNOWN_ID, REFERENCE_INACTIVE, UNIT_UNKNOWN, REQUIRED (amount without unit or the other way round), CONVERSION_NOT_FOUND on unit, CONVERSION_OUT_OF_RANGE on amount, NEVER_EXPIRES on dueDate, NOT_FREEZABLE on confirmNotFreezable. 422 STOCK_ENTRY_CLOSED (used up) and STOCK_AMOUNT_EXCEEDED (not that much left), with the fields in errors and, for STOCK_AMOUNT_EXCEEDED, the available amounts in shortages; also with preview=true. Besides, 400 SAME_LOCATION on locationId and DUPLICATE on stockEntryId (an entry may be named once). 409 CONCURRENT_MODIFICATION when a record involved was changed or deleted meanwhile.",
         "operationId" : "bookTransfer",
         "parameters" : [ {
           "description" : "true: only show what would be booked, with all proposals; nothing is booked and Idempotency-Key is not needed.",

@@ -53,6 +53,11 @@ public abstract class GrocmanException extends RuntimeException {
         return List.of();
     }
 
+    /** The amounts that are not there, rendered as {@code shortages}; none unless a subclass names them. */
+    public List<Shortage> getShortages() {
+        return List.of();
+    }
+
     /** Additional response headers, e.g. {@code Retry-After}; none unless a subclass overrides this. */
     public HttpHeaders getHeaders() {
         return HttpHeaders.EMPTY;

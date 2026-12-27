@@ -46,6 +46,10 @@ public interface StockEntryRepository extends JpaRepository<StockEntry, Long>, J
     @Query("select distinct e.product.id from StockEntry e where e.id in :ids")
     Set<Long> findProductIds(@Param("ids") Collection<Long> ids);
 
+    /** The entries of the products that are in stock. */
+    @Query("select e.id from StockEntry e where e.closedAt is null and e.product.id in :productIds")
+    Set<Long> findOpenIds(@Param("productIds") Collection<Long> productIds);
+
     /** The entries locked for update, in the order of their ids (so that concurrent bookings cannot deadlock). */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @QueryHints(@QueryHint(name = SpecHints.HINT_SPEC_LOCK_TIMEOUT, value = LOCK_TIMEOUT_MILLIS))
