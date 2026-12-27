@@ -207,8 +207,10 @@ class PurchasePricesIT {
         JsonNode purchase = stock.purchase("productId", id(dish), "amount", 2, "unit", "g", "price", 3);
 
         assertThat(plain(purchase.at("/entries/0/value"))).isEqualTo("3");
-        assertThat(history(dish).get("entries")).isEmpty();
         assertThat(proposal(body("productId", id(dish), "amount", 2, "unit", "g"))).isNull();
+        stock.patchMaster(PRODUCTS, body("products", List.of(body("id", id(dish), "version", dish.get("version"),
+                "kind", "FOOD"))));
+        assertThat(history(dish).get("entries")).as("a dish would only hide an entry").isEmpty();
         reverse(purchase);
     }
 
@@ -382,6 +384,9 @@ class PurchasePricesIT {
 
         reverse(newer);
         assertThat(lastPrice(barcode)).isEqualTo("3");
+        changeBarcode(barcode, 400, 3.33);
+        packs(barcode, 1, 1, DAY);
+        assertThat(lastPrice(barcode)).isEqualTo("3.33");
     }
 
     @Test // FM-P-4, FM-PR-4: an outlier is no last price of the barcode either
