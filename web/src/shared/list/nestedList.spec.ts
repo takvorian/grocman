@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { FEATURES } from '@/app/features/registry';
 import { renderApp, type AppOptions } from '@/test/app';
 import { onPage, pageBecomes } from '@/test/events';
-import { testUser, type FakeServer } from '@/test/fakeServer';
+import { problemResponse, testUser, type FakeServer } from '@/test/fakeServer';
 import { lastQuery } from '@/test/pageActions';
 import { demoFeature } from '@/test/demo/demoFeature';
 import { DEMO_PATH, demoItem, installDemoServer } from '@/test/demo/demoServer';
@@ -90,10 +90,11 @@ describe('marks (W03.4, W03.8)', () => {
 });
 
 describe('buttons, arrangements and filters (W03)', () => {
-  it('W03.3, W00.9: a button of a row names its action and the row, and shows the action to the mouse', async () => {
+  it('W03.3, W00.9: a button of a row names its action and the row, and shows the action beside it', async () => {
     const { user } = await renderNested();
     const button = screen.getByRole('button', { name: 'Edit item: Item 02' });
-    expect(button).toHaveAttribute('title', 'Edit item');
+    button.focus();
+    await pageBecomes(() => expect(document.querySelector('.ui-tooltip')).toHaveTextContent('Edit item'));
     await user.click(button);
     expect(screen.getByTestId('pressed')).toHaveTextContent('Item 02');
   });
@@ -121,6 +122,18 @@ describe('buttons, arrangements and filters (W03)', () => {
     view.unmount();
     await renderNested('/demo/nested', stored('gone'));
     expect(names()).toHaveLength(3);
+  });
+
+  it('W03.2, W00.6: a 400 on a remembered arrangement alone falls back to the default one', async () => {
+    const { server } = await renderNested('/demo/nested', { before: (fake) => {
+      const original = fake.handlerFor('GET', DEMO_PATH);
+      fake.on('GET', DEMO_PATH, (request) => (request.url.includes('group=b')
+        ? problemResponse(400, 'VALIDATION_FAILED', 'No such arrangement') : original(request)));
+      fake.views.set(VIEW, { version: 0, content: { arrangement: 'b' } });
+    } });
+    await pageBecomes(() => expect(names()).toHaveLength(3));
+    expect(lastQuery(server, DEMO_PATH).group).toBe('a');
+    expect(screen.getByRole('radio', { name: 'Order of the store' })).toBeChecked();
   });
 
   it('W03.1: an open filter shows every choice at once and sends all that are chosen', async () => {

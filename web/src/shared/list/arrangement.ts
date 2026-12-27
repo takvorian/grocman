@@ -1,9 +1,11 @@
-import type { TextKey } from '@/shared/i18n';
+import { textKey, type TextKey } from '@/shared/i18n';
 
 /** One way to show the records of a list; `value` is stored and handed to `load`, so it never changes once released. */
 export interface Arrangement {
   value: string;
   label: TextKey;
+  /** What the pager counts then ("Products: {0}"); default: entries. */
+  count?: TextKey;
 }
 
 /**
@@ -22,4 +24,9 @@ export function knownArrangement(arrangements: Arrangements | undefined, value: 
 
 export function defaultArrangement(arrangements: Arrangements | undefined): string | undefined {
   return arrangements?.options[0].value;
+}
+
+/** The text of the number of rows, with the number as `{0}`. */
+export function countTextOf(arrangements: Arrangements | undefined, value: string | undefined): TextKey {
+  return arrangements?.options.find((option) => option.value === value)?.count ?? textKey('web.list.count');
 }

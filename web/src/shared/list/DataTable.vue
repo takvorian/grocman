@@ -150,7 +150,7 @@ function cellClass(column: ListColumn<Row, S>): string | undefined {
               :scope="canMark ? 'col' : undefined">
               <UiCheckbox v-if="canMark" :id="`${id}-mark-all`" class="data-table__mark" label-hidden
                 :label="t('web.list.markAll')" :model-value="list.marks.all.value"
-                :disabled="list.rows.value.length === 0" @update:model-value="list.marks.setAll" />
+                :disabled="status !== 'ready' || list.rows.value.length === 0" @update:model-value="list.marks.setAll" />
             </component>
             <th v-for="column in columns" :key="column.key" scope="col" :class="cellClass(column)"
               :aria-sort="sortOf(column)">

@@ -5,8 +5,8 @@ import { useText } from '@/shared/i18n';
 import { useFormat } from '@/shared/format';
 import { UiButton, UiDecimalField, UiMultiSelect, UiSelectField, UiTextField, type ChoiceOption } from '@/shared/ui';
 import {
-  dateRangeProblem, isOffered, TEXT_FILTER_MAX_LENGTH, numberRangeProblem, type BooleanFilter, type DateRange, type FilterDefinitions, type ListFilter,
-  type MultiChoiceFilter, type NumberRange, type NumberRangeFilter,
+  dateRangeProblem, isOffered, numberRangeProblem, TEXT_FILTER_MAX_LENGTH, type BooleanFilter, type DateRange,
+  type FilterDefinitions, type ListFilter, type MultiChoiceFilter, type NumberRange, type NumberRangeFilter,
 } from './filters';
 import type { FieldMessage } from '@/shared/ui';
 import type { ListView } from './useListView';

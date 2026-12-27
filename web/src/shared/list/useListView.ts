@@ -12,8 +12,8 @@ import { defaultArrangement, knownArrangement, type Arrangements } from './arran
 import { columnType, type ListColumn } from './columns';
 import { csvCell, csvDialect, csvDocument, CSV_MIME_TYPE, downloadText, exportFileName } from './csv';
 import {
-  copyFilterValue, effectiveFilterValue, isEmptyFilterValue, isOffered, type ChoiceFilter, type FilterDefinitions,
-  type FilterValues, type MultiChoiceFilter,
+  copyFilterValue, effectiveFilterValue, isEmptyFilterValue, isOffered, settledOptions, type ChoiceFilter,
+  type FilterDefinitions, type FilterValues, type MultiChoiceFilter,
 } from './filters';
 import { comparisonKey } from './comparisonKey';
 import { useRowMarks, type RowMarks } from './rowMarks';
@@ -258,8 +258,9 @@ export function useListView<Row, F extends FilterDefinitions = Record<string, ne
   const columnChoice = ref<Record<string, boolean>>({});
   const columnSets = shallowRef<readonly ColumnSet[]>([]);
   const arrangement = ref(defaultArrangement(options.arrangements));
-  const marks = useRowMarks(rows, options);
   const status = ref<ListStatus>('starting');
+  /** Rows the table does not show (a failed load keeps them) can be used for nothing. */
+  const marks = useRowMarks(computed(() => (status.value === 'ready' ? rows.value : [])), options);
   /** The server's reason and its language, the page's when the request was sent (Q-I18N-3). */
   const failure = shallowRef<{ detail: string; language: string }>();
   /** The state shown comes from the remembered view and the user has not changed it yet. */
@@ -477,7 +478,7 @@ export function useListView<Row, F extends FilterDefinitions = Record<string, ne
       if (filter.kind !== 'choice' && filter.kind !== 'multiChoice') {
         return false;
       }
-      const choices = filter.options().map((option) => option.value);
+      const choices = settledOptions(filter).map((option) => option.value);
       const chosen = filter.kind === 'choice' ? [values[key]].filter((value) => value !== '')
         : values[key] as readonly string[];
       return choices.length > 0 && chosen.some((value) => !choices.includes(value as string));
@@ -486,7 +487,7 @@ export function useListView<Row, F extends FilterDefinitions = Record<string, ne
       return;
     }
     unknown.forEach(([key, filter]) => {
-      const choices = filter.options().map((option) => option.value);
+      const choices = settledOptions(filter).map((option) => option.value);
       values[key] = filter.kind === 'choice' ? ''
         : choices.filter((value) => (values[key] as readonly string[]).includes(value));
     });
@@ -622,7 +623,11 @@ export function useListView<Row, F extends FilterDefinitions = Record<string, ne
 
   function cellsOf(row: Row, columns: readonly ListColumn<Row, S>[], dialect: ReturnType<typeof csvDialect>): string[] {
     const context = { dialect, timeZone: installationTimeZone.value, yes: t('web.list.yes'), no: t('web.list.no') };
-    return columns.map((column) => csvCell(columnType(column), column.value(row), context));
+    return columns.map((column) => {
+      const value = column.value(row);
+      return value === undefined || value === null ? csvCell('text', column.wordInstead?.(row), context)
+        : csvCell(columnType(column), value, context);
+    });
   }
 
   interface Fetched {

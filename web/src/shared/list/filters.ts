@@ -38,6 +38,8 @@ export interface TextFilter extends FilterBase<'text', string> {
 /** One of several values; `''` = all. Options are read when shown, so they may load later or follow the language. */
 export interface ChoiceFilter extends FilterBase<'choice', string> {
   options: () => readonly ChoiceOption[];
+  /** Whether `options` are all there are (default: yes); until then a chosen value that is not among them is kept. */
+  complete?: () => boolean;
 }
 
 /** Yes, no or either (`null`). */
@@ -51,6 +53,8 @@ export type DateRangeFilter = FilterBase<'dateRange', DateRange>;
 /** Any of several values (`[]` = all), in the order of the options; options as for `choice`. */
 export interface MultiChoiceFilter extends FilterBase<'multiChoice', readonly string[]> {
   options: () => readonly ChoiceOption[];
+  /** Whether `options` are all there are (default: yes); until then a chosen value that is not among them is kept. */
+  complete?: () => boolean;
   /** The few choices stand open side by side on a line of their own (W03.1: the status with its counters), not folded. */
   open?: boolean;
 }
@@ -184,6 +188,11 @@ export function dateRangeProblem(range: DateRange): 'from' | 'to' | 'order' | un
   return isDateRange(range.from, range.to) ? undefined : 'order';
 }
 
+/** The options by which a chosen value is judged: none while they are not all there, so that it is kept. */
+export function settledOptions(filter: ChoiceFilter | MultiChoiceFilter): readonly ChoiceOption[] {
+  return filter.complete?.() === false ? [] : filter.options();
+}
+
 /**
  * A remembered value that still fits the filter, or `undefined` (Q-UX-2: a stored state that no longer fits the dialog
  * is ignored piecewise). A choice is kept while the options are not loaded yet; an unknown value then selects nothing.
@@ -196,7 +205,7 @@ export function restoreFilterValue(filter: ListFilter, stored: unknown): unknown
     case 'text':
       return typeof stored === 'string' && stored.length <= filter.maxLength ? stored : undefined;
     case 'choice': {
-      const options = filter.options();
+      const options = settledOptions(filter);
       const known = options.length === 0 || options.some((option) => option.value === stored);
       return typeof stored === 'string' && known ? stored : undefined;
     }
@@ -208,7 +217,7 @@ export function restoreFilterValue(filter: ListFilter, stored: unknown): unknown
         ? { from: range.from as string, to: range.to as string } : undefined;
     }
     case 'multiChoice':
-      return Array.isArray(stored) ? knownChoices(filter.options(), stored) : undefined;
+      return Array.isArray(stored) ? knownChoices(settledOptions(filter), stored) : undefined;
     case 'numberRange': {
       const range = typeof stored === 'object' && !Array.isArray(stored) ? stored as Partial<NumberRange> | null : null;
       return isNumberRange(range, filter.fractionDigits) ? { min: range.min, max: range.max } : undefined;
