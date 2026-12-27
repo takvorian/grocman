@@ -5661,6 +5661,15 @@
         "required" : [ "databaseProduct", "databaseVersion", "defaultTimeZone", "serverTime", "version" ],
         "type" : "object"
       },
+      "TestMailResponse" : {
+        "properties" : {
+          "address" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "address" ],
+        "type" : "object"
+      },
       "TextAreaResponse" : {
         "properties" : {
           "area" : {
@@ -11042,6 +11051,44 @@
         "summary" : "Store the state of a view (a JSON object of at most 4000 characters, at most 100 views); version null (or no If-Match) when nothing is stored; returned as the same JSON value",
         "tags" : [ "settings" ],
         "x-access" : "authenticated"
+      }
+    },
+    "/api/v1/notifications/test-mail" : {
+      "post" : {
+        "description" : "With the saved settings, in the user's language; answers when the mail server has answered, after at most 25 seconds. 422 with the kind of the failure: MAIL_NOT_CONFIGURED, MAIL_ADDRESS_MISSING (the user has none), MAIL_SERVER_UNREACHABLE, MAIL_ENCRYPTION_FAILED, MAIL_AUTHENTICATION_FAILED, MAIL_SENDER_REFUSED, MAIL_RECIPIENT_REFUSED, MAIL_TEMPORARILY_REFUSED, MAIL_TIMEOUT or MAIL_NOT_SENT.",
+        "operationId" : "sendTestMail",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TestMailResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Error as RFC 9457 problem details (API-C-5)."
+          }
+        },
+        "security" : [ {
+          "csrfHeader" : [ ],
+          "sessionCookie" : [ ]
+        }, {
+          "bearerToken" : [ ]
+        } ],
+        "summary" : "Send a test mail to the signed-in user",
+        "tags" : [ "notifications" ],
+        "x-access" : "permission",
+        "x-required-permission" : "SETTINGS_ADMIN"
       }
     },
     "/api/v1/permissions" : {

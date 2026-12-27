@@ -47,7 +47,8 @@ public class Setting extends BaseEntity {
         // JPA
     }
 
-    private Setting(String settingKey, SettingScope scope, @Nullable Long userId, String settingValue) {
+    private Setting(String settingKey, SettingScope scope, @Nullable Long userId,
+            @Nullable String settingValue) {
         this.settingKey = settingKey;
         this.scope = scope;
         this.userId = userId;
@@ -55,7 +56,7 @@ public class Setting extends BaseEntity {
         this.settingValue = settingValue;
     }
 
-    static Setting global(String key, String value) {
+    static Setting global(String key, @Nullable String value) {
         return new Setting(key, SettingScope.GLOBAL, null, value);
     }
 

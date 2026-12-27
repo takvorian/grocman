@@ -2294,6 +2294,10 @@ export type SystemInfoResponse = {
     version: string;
 };
 
+export type TestMailResponse = {
+    address: string;
+};
+
 export type TextAreaResponse = {
     /**
      * Second key segment, as in the area filter.
@@ -5155,6 +5159,31 @@ export type PutViewResponses = {
 };
 
 export type PutViewResponse = PutViewResponses[keyof PutViewResponses];
+
+export type SendTestMailData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/notifications/test-mail';
+};
+
+export type SendTestMailErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type SendTestMailError = SendTestMailErrors[keyof SendTestMailErrors];
+
+export type SendTestMailResponses = {
+    /**
+     * OK
+     */
+    200: TestMailResponse;
+};
+
+export type SendTestMailResponse = SendTestMailResponses[keyof SendTestMailResponses];
 
 export type ListPermissionsData = {
     body?: never;
