@@ -428,6 +428,8 @@ public final class ErrorCodes {
     public static final String STATE_CHANGE_NOT_POSSIBLE = "STATE_CHANGE_NOT_POSSIBLE";
     /** Field: the amount that comes out is 0 after rounding, or too large to be stored (FM-BK-14, FM-ST-4). */
     public static final String FIELD_RESULT_AMOUNT_OUT_OF_RANGE = "RESULT_AMOUNT_OUT_OF_RANGE";
+    /** Field: the action leads to a state that is inactive and gets no new stock (FM-ST-3). */
+    public static final String FIELD_TARGET_STATE_INACTIVE = "TARGET_STATE_INACTIVE";
 
     // --- mail and its settings (M2-B7a: FM-N-4, W23.2, Q-SEC-9) ----------------------------------------------------
     /** 422: no mail server or no sender address is set (W23.2). */

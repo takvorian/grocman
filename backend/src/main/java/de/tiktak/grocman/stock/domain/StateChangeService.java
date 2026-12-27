@@ -57,6 +57,47 @@ public class StateChangeService {
 
     /** What the result of a line was entered as, and how much that is in the stock unit. */
     private record GivenResult(@Nullable EnteredAmount entered, @Nullable BigDecimal stockAmount) {
+
+        /** The yield factor decides. */
+        static final GivenResult NONE = new GivenResult(null, null);
+    }
+
+    /** A line of a known entry with its transition. */
+    private record Worked(StateChangeDraft.Line line, StateChange change, EntryContent content, GivenResult given) {
+
+        StateChangeDraft.@Nullable Result result() {
+            return line.result();
+        }
+
+        EntryAmounts.Asked asked() {
+            return new EntryAmounts.Asked(change.path(), change.entry(), line.amount(), line.unit());
+        }
+
+        Worked withGiven(GivenResult result) {
+            return new Worked(line, change, content, result);
+        }
+
+        /** @return {@code null} after adding what is wrong with the amount that comes out */
+        @Nullable Plan plan(EntryAmounts.Taken taken, List<FieldViolation> violations) {
+            BigDecimal result = given.stockAmount() == null ? change.yieldOf(taken.stockAmount()) : given.stockAmount();
+            BigDecimal price = result.signum() == 0 ? null
+                    : EntryPrice.ofResult(content.pricePerUnit(), taken.stockAmount(), result);
+            String refusal = refusal(result, price);
+            if (refusal != null) {
+                violations.add(new FieldViolation(change.path() + RESULT_FIELD, refusal));
+                return null;
+            }
+            return new Plan(change.transition(), EntryDivision.of(change.entry(), new EntryDivision.Part(
+                    taken.stockAmount(), taken.entered(), content.withAmount(result).withPricePerUnit(price))),
+                    given.entered());
+        }
+
+        private static @Nullable String refusal(BigDecimal result, @Nullable BigDecimal price) {
+            if (result.signum() == 0 || !EntryContent.isStorable(result)) {
+                return ErrorCodes.FIELD_RESULT_AMOUNT_OUT_OF_RANGE;
+            }
+            return EntryPrice.isStorable(price) ? null : ErrorCodes.FIELD_PRICE_OUT_OF_RANGE;
+        }
     }
 
     /** @param entered the result as the user gave it; {@code null}: by the yield factor */
@@ -123,37 +164,26 @@ public class StateChangeService {
         Map<Integer, ProductTransition> possible = possible(lines, found);
         references.preload(List.of(), new RecordReferences.Ids(lines.stream().map(StateChangeDraft.Line::locationId)
                 .filter(Objects::nonNull).collect(Collectors.toSet()), Set.of(), Set.of(), Set.of()));
-        List<StateChange> changes = new ArrayList<>();
-        List<StateChangeDraft.Line> known = new ArrayList<>();
-        List<EntryAmounts.Asked> asked = new ArrayList<>();
-        List<EntryContent> contents = new ArrayList<>();
-        possible.forEach((index, transition) -> {
-            StateChangeDraft.Line line = lines.get(index);
-            String path = FieldPaths.line(index);
-            StockEntry entry = found.get(line.stockEntryId());
-            requireActive(path, transition, violations);
-            StateChange change = new StateChange(path, entry, transition,
-                    location(path, line, entry, transition, rules, violations), line.dueDate(),
-                    line.freezingConfirmed());
-            changes.add(change);
-            known.add(line);
-            asked.add(new EntryAmounts.Asked(path, entry, line.amount(), line.unit()));
-            contents.add(change.applied(rules, violations));
-        });
-        List<GivenResult> results = results(changes, known, violations);
-        List<EntryAmounts.Taken> taken = amounts.take(asked, violations);
-        List<Plan> plans = new ArrayList<>();
-        for (int index = 0; index < taken.size(); index++) {
-            Plan plan = plan(changes.get(index), contents.get(index), taken.get(index), results.get(index),
-                    violations);
-            if (plan != null) {
-                plans.add(plan);
-            }
-        }
+        List<Worked> worked = withResults(possible.entrySet().stream().map(next -> worked(
+                FieldPaths.line(next.getKey()), lines.get(next.getKey()), found, next.getValue(), rules, violations))
+                .toList(), violations);
+        Iterator<EntryAmounts.Taken> taken = amounts.take(worked.stream().map(Worked::asked).toList(), violations)
+                .iterator();
+        List<Plan> plans = worked.stream().map(line -> line.plan(taken.next(), violations)).filter(Objects::nonNull)
+                .toList();
         if (!violations.isEmpty()) {
             throw new ValidationException(violations);
         }
         return plans;
+    }
+
+    private Worked worked(String path, StateChangeDraft.Line line, Map<Long, StockEntry> found,
+            ProductTransition transition, PartChange.Rules rules, List<FieldViolation> violations) {
+        StockEntry entry = found.get(line.stockEntryId());
+        requireActive(path, transition, violations);
+        StateChange change = new StateChange(path, entry, transition,
+                location(path, line, entry, transition, rules, violations), line.dueDate(), line.freezingConfirmed());
+        return new Worked(line, change, change.applied(rules, violations), GivenResult.NONE);
     }
 
     /** FM-ST-3: per line of a known entry its transition, in the order of the lines. */
@@ -191,8 +221,10 @@ public class StateChangeService {
 
     /** An action or a state that is no longer used gets no new stock. */
     private static void requireActive(String path, ProductTransition transition, List<FieldViolation> violations) {
-        if (!transition.getAction().isActive() || !transition.getToState().isActive()) {
+        if (!transition.getAction().isActive()) {
             violations.add(new FieldViolation(path + ACTION_FIELD, ErrorCodes.FIELD_REFERENCE_INACTIVE));
+        } else if (!transition.getToState().isActive()) {
+            violations.add(new FieldViolation(path + ACTION_FIELD, ErrorCodes.FIELD_TARGET_STATE_INACTIVE));
         }
     }
 
@@ -208,44 +240,17 @@ public class StateChangeService {
 
     // --- amount and value ---------------------------------------------------------------------------------------
 
-    /** The results that are given, in the stock unit; one per line. */
-    private List<GivenResult> results(List<StateChange> changes, List<StateChangeDraft.Line> lines,
-            List<FieldViolation> violations) {
-        ReferencedUnits units = requested.findUnits(lines.stream().map(StateChangeDraft.Line::result)
+    /** The lines with the results that are given, all converted together. */
+    private List<Worked> withResults(List<Worked> lines, List<FieldViolation> violations) {
+        ReferencedUnits units = requested.findUnits(lines.stream().map(Worked::result)
                 .map(result -> result == null ? null : result.unit()));
-        List<PlannedWithdrawal.Asked> given = new ArrayList<>();
-        for (int index = 0; index < lines.size(); index++) {
-            StateChangeDraft.Result result = lines.get(index).result();
-            if (result != null) {
-                StateChange change = changes.get(index);
-                given.add(RequestedAmounts.ofEntry(change.path() + RESULT_FIELD + ".", change.entry(),
-                        result.amount(), result.unit(), units, violations));
-            }
-        }
+        List<PlannedWithdrawal.Asked> given = lines.stream().filter(line -> line.result() != null)
+                .map(line -> RequestedAmounts.ofEntry(line.change().path() + RESULT_FIELD + ".", line.change().entry(),
+                        line.result().amount(), line.result().unit(), units, violations)).toList();
         Iterator<PlannedWithdrawal.Asked> entered = given.iterator();
         Iterator<@Nullable BigDecimal> converted = requested.inStockUnits(given, violations).iterator();
-        return lines.stream().map(line -> line.result() == null ? new GivenResult(null, null)
-                : new GivenResult(new EnteredAmount(line.result().amount(), entered.next().unit()),
-                        converted.next())).toList();
-    }
-
-    /** @return {@code null} after adding what is wrong with the amount that comes out */
-    private static @Nullable Plan plan(StateChange change, EntryContent content, EntryAmounts.Taken taken,
-            GivenResult given, List<FieldViolation> violations) {
-        BigDecimal result = given.stockAmount() == null ? change.yieldOf(taken.stockAmount()) : given.stockAmount();
-        if (result.signum() == 0 || !EntryContent.isStorable(result)) {
-            violations.add(new FieldViolation(change.path() + RESULT_FIELD,
-                    ErrorCodes.FIELD_RESULT_AMOUNT_OUT_OF_RANGE));
-            return null;
-        }
-        BigDecimal price = EntryPrice.ofResult(content.pricePerUnit(), taken.stockAmount(), result);
-        if (!EntryPrice.isStorable(price)) {
-            violations.add(new FieldViolation(change.path() + RESULT_FIELD, ErrorCodes.FIELD_PRICE_OUT_OF_RANGE));
-            return null;
-        }
-        return new Plan(change.transition(), EntryDivision.of(change.entry(), new EntryDivision.Part(
-                taken.stockAmount(), taken.entered(), content.withAmount(result).withPricePerUnit(price))),
-                given.entered());
+        return lines.stream().map(line -> line.result() == null ? line : line.withGiven(new GivenResult(
+                new EnteredAmount(line.result().amount(), entered.next().unit()), converted.next()))).toList();
     }
 
     // --- preview ------------------------------------------------------------------------------------------------
