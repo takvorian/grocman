@@ -28,7 +28,6 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.Callable;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
@@ -38,6 +37,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -145,16 +146,28 @@ class DivisionsIT {
                         ErrorCodes.FIELD_SAME_LOCATION));
     }
 
-    @Test // FM-BK-11, Q-NF-2: locks are taken in the order of the ids, not of the lines
+    /**
+     * FM-BK-11, Q-NF-2: locks are taken in the order of the ids, not of the lines. One transfer against one transaction
+     * that takes the second entry once the transfer waits for it: more transfers in a queue could reach the lock limit
+     * of a product (3 s, {@code StoreRepository.LOCK_TIMEOUT_MILLIS}) on a slow machine without any deadlock.
+     */
+    @Test
     void transfersOfTheSameEntriesInOppositeOrder_doNotDeadlock() throws Exception {
         long other = id(client.entry(stock.product()));
         long there = id(stock.location());
-        Callable<BookingView> forth = () -> move(entry, other, there);
-        Callable<BookingView> back = () -> move(other, entry, there);
 
-        ParallelRequests.run(List.of(forth, back, forth, back, forth, back));
+        held.race(() -> {
+            move(entry, "1", there);
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void beforeCommit(boolean readOnly) {
+                    ledger.lock(List.of(other));
+                }
+            });
+        }, () -> move(other, entry, there));
 
-        assertThat(amount()).isEqualTo("494");
+        assertThat(amount()).isEqualTo("498");
+        assertThat(DivisionClient.amount(stock.entry(other))).isEqualTo("499");
     }
 
     private BookingView move(long first, long second, long locationId) {
