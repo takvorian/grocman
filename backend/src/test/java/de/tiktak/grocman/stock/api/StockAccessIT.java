@@ -142,4 +142,16 @@ class StockAccessIT {
         return stock.expect(mvc.perform(client == null ? purchase : purchase.header("X-Grocman-Client", client)),
                 200).get("transaction");
     }
+
+    @Test // Q-SEC-5, Q-SEC-3, W02, W03: the overview and its lists need STOCK_READ and nothing else, also with a token
+    void overview_needsThePermissionToRead() throws Exception {
+        TestToken token = users.tokenWithPermissions(Permission.STOCK_READ);
+
+        for (String path : List.of("", "/expiring", "/leftovers", "/summary")) {
+            String overview = "/api/v1/stock" + path;
+            stock.assertProblem(stock.getAs(overview, allBut(Permission.STOCK_READ)), 403, "FORBIDDEN");
+            stock.expect(stock.getAs(overview, stock.userWith(Permission.STOCK_READ)), 200);
+            stock.expect(stock.getAs(overview, token), 200);
+        }
+    }
 }

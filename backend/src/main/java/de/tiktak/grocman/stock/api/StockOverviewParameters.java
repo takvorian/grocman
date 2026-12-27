@@ -1,0 +1,38 @@
+package de.tiktak.grocman.stock.api;
+
+import de.tiktak.grocman.masterdata.domain.LocationType;
+import de.tiktak.grocman.stock.domain.StockOverviewFilter;
+import de.tiktak.grocman.stock.domain.StockStatus;
+import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
+import java.util.List;
+import java.util.Set;
+import org.jspecify.annotations.Nullable;
+
+/** The filter parameters of the stock overview (FM-S-5, W03.1); absent means "any", an unknown id matches nothing. */
+public record StockOverviewParameters(
+        @Schema(description = "Part of the product's name, ignoring case and accents, taken literally; or one of its "
+                + "barcodes, complete.")
+        @Size(max = StockOverviewParameters.TEXT_MAX_LENGTH) @Nullable String q,
+        @Schema(description = "Only entries at this location.") @Nullable Long locationId,
+        @Schema(description = "Only entries at locations of this type.") @Nullable LocationType locationType,
+        @Schema(description = "Only products of this product group.") @Nullable Long productGroupId,
+        @Schema(description = "Only entries in this state.") @Nullable Long stateId,
+        @Schema(description = "Only entries bought at this store.") @Nullable Long storeId,
+        @Schema(description = "Only products with at least one of these tags; repeatable.")
+        @Size(max = StockOverviewParameters.TAGS_MAX_SIZE) @Nullable List<@NotNull Long> keyId,
+        @Schema(description = "Only what has at least one of these; repeatable. A status of a product (BELOW_MIN, "
+                + "OUT_OF_STOCK) keeps all its entries. Products without stock are shown only when they have a status "
+                + "named here, and never together with a filter on entries (location, type, state, store).")
+        @Size(max = StockOverviewParameters.STATUS_MAX_SIZE) @Nullable List<@NotNull StockStatus> status) {
+
+    static final int TEXT_MAX_LENGTH = 100;
+    static final int TAGS_MAX_SIZE = 100;
+    static final int STATUS_MAX_SIZE = 20;
+
+    StockOverviewFilter toFilter() {
+        return new StockOverviewFilter(q, locationId, locationType, productGroupId, stateId, storeId,
+                keyId == null ? Set.of() : Set.copyOf(keyId), status == null ? Set.of() : Set.copyOf(status));
+    }
+}
