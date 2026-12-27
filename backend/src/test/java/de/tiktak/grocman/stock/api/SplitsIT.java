@@ -198,6 +198,9 @@ class SplitsIT {
         JsonNode problem = stock.assertProblem(client.refused(SPLITS, split(entry, null, List.of(half, half,
                 body("amount", new BigDecimal("0.0001"), "unit", "g")))), 422, "STOCK_AMOUNT_EXCEEDED");
         assertThat(problem.at("/errors/0/field").asString()).isEqualTo("parts[2].amount");
+        assertThat(problem.get("shortages")).hasSize(1);
+        assertThat(problem.at("/shortages/0/field").asString()).isEqualTo("parts[2].amount");
+        assertThat(decimal(problem.at("/shortages/0/available/amount"))).isZero(); // the other parts have it all
         assertThat(amount(stock.entry(id(entry)))).isEqualTo("500");
     }
 

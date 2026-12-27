@@ -476,10 +476,11 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   `EntryDivision` (the whole amount changes the entry itself; a part inherits content, product, barcode, store, state
   and note, never `externalRef`; a content amount of 0 is an `IllegalArgumentException`, so a booking type whose result
   can round to 0 checks it itself and answers with a field error). A booking type that takes amounts from named entries
-  runs through `EntryBookings` (lock, plan, book or preview) and reads its amounts with `EntryAmounts.take`: amount and
-  unit both absent mean everything there is, and refusals name the line. What changes about a part is a `PartChange`;
-  opening has the same effect in every booking type (a split part marked opened gets what an opening gives, but is not
-  moved to the consume location). A split names only the parts taken out; the rest has no amount.
+  runs through `EntryBookings` (lock, plan, book or preview) and reads its amounts with `EntryAmounts.take`, a thin
+  layer over `RequestedAmounts`: amount and unit both absent mean everything there is, and refusals name the line. What
+  changes about a part is a `PartChange`; opening has the same effect in every booking type (a split part marked opened
+  gets what an opening gives, but is not moved to the consume location). A split names only the parts taken out; the
+  rest has no amount.
 - Dates of divided stock (D57): due dates of opened, frozen and thawed stock come only from `DueDates.proposal`, for
   purchases too, and whether something is frozen or thawed only from `FreezerPassage`. In a freezer opening changes no
   due date; what is open when it is thawed gets the earlier of the thawing limit and day of thawing +
@@ -487,8 +488,24 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   (`ChillDates.following`), else it stays. `useDefaults=false` leaves the due date of an existing entry as it is. The
   day is that of the installation (`BookingDayIT`). Stock that is not freezable gets into a freezer only with
   `confirmNotFreezable` (400 `NOT_FREEZABLE` on it). A preview refuses whatever the booking refuses, except this
-  confirmation (shown as `notFreezable`) and a missing key (`keyRequired`): integration tests send refused requests
-  through `DivisionClient.refused`, which checks both.
+  confirmation (shown as `notFreezable`), a missing key (`keyRequired`) and, for withdrawals only, stock that is not
+  there (shown as data, D58): integration tests send refused requests through `DivisionClient.refused`, which checks
+  both.
+- Withdrawals (`stock`, FM-BK-8, FM-BK-9, D58): consumption and spoilage are one `WithdrawalService`. The order "use
+  first" (FM-S-4) exists once, in `StockChoice.USE_FIRST` (an unknown purchase date comes last). A line for a product
+  takes only stock without a state unless it names one, wherever it is stored; a line for an entry never goes on with
+  the next entry and is served before the lines for products; all lines of a request share one `StockChoice`, so nothing
+  is counted twice. The products are locked first, all at once in the order of their ids; only then are the open entries
+  looked up and locked. An entry has one row per booking: entered amounts of one unit add up, different units give no
+  entered amount. The value withdrawn is not stored: it follows from the row (D50).
+- Amounts taken out of the stock, by whatever booking type, are read, converted, shared among the lines and checked only
+  by `RequestedAmounts`. What is not there is a `StockShortageException`: 422 `INSUFFICIENT_STOCK` for a product
+  (`INSUFFICIENT_STOCK_IN_STATE` on a line that names a state), `STOCK_AMOUNT_EXCEEDED` for an entry, always with
+  `errors` and `shortages`, both from `Availability`, which the preview of a withdrawal uses too. `missing` is exact and
+  in the stock unit; a client never computes it from `availableAsEntered` (rounded, for display). An entry used up is
+  found only by `EntryBookings.requireInStock` and is reported, in a preview too, before every other rule except the
+  form of the single values and the `Idempotency-Key`. A test that counts the statements of bookings takes the smaller
+  of two measurements: ids come in blocks of 50.
 - A race test never lets many requests queue for one product: its lock is waited for at most 3 s
   (`StoreRepository.LOCK_TIMEOUT_MILLIS`), which a slow machine reaches without any deadlock. Use
   `HeldTransactions.race`, at most two requests at once per product, or a product for each request; a test of the lock

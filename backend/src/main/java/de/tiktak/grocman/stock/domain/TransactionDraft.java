@@ -12,6 +12,10 @@ import org.jspecify.annotations.Nullable;
 record TransactionDraft(BookingType type, @Nullable Long keyId, Instant occurredAt, BookingSource source,
         @Nullable String note, @Nullable BookingReference reference, @Nullable StockTransaction reverses) {
 
+    TransactionDraft belongingTo(@Nullable BookingReference record) {
+        return new TransactionDraft(type, keyId, occurredAt, source, note, record, reverses);
+    }
+
     TransactionDraft reversing(StockTransaction original) {
         return new TransactionDraft(type, keyId, occurredAt, source, note, reference, original);
     }

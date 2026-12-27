@@ -115,15 +115,15 @@ class StockOverviewIT {
 
         JsonNode overview = client.overview("grouped=false");
 
-        assertThat(entries(overview)).containsExactly(late, early, third);
+        assertThat(entries(overview)).containsExactly(early, late, third);
         assertThat(products(overview)).containsExactly(id(one), id(one), id(other));
         assertThat(overview.get("totalElements").asLong()).isEqualTo(3);
         assertThat(overview.at("/totals/products").asLong()).isEqualTo(2);
         assertThat(overview.at("/totals/entries").asLong()).isEqualTo(3);
-        assertThat(plain(overview.at("/content/0/stockAmount/amount"))).isEqualTo("5");
+        assertThat(plain(overview.at("/content/0/stockAmount/amount"))).isEqualTo("6");
         assertThat(plain(overview.at("/content/0/totalAmount/amount"))).isEqualTo("11");
-        assertThat(statuses(overview.at("/content/0"))).isEmpty();
-        assertThat(statuses(overview.at("/content/1"))).containsExactly("EXPIRED");
+        assertThat(statuses(overview.at("/content/0"))).containsExactly("EXPIRED");
+        assertThat(statuses(overview.at("/content/1"))).isEmpty();
         assertThat(client.overview("grouped=true").get("totalElements").asLong()).isEqualTo(2);
     }
 

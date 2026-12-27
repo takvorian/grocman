@@ -19,7 +19,7 @@ final class StockApi {
             + "token is API; a web session is always WEB.";
     static final String CONFLICT_RULE = " 409 CONCURRENT_MODIFICATION when a record involved was changed or deleted "
             + "meanwhile.";
-    // Opening, transfer, split and purchase (FM-BK-10 to FM-BK-13).
+    // Withdrawals, opening, transfer, split and purchase (FM-BK-7 to FM-BK-13).
     static final String FREEZER_RULE = "true: the product goes into a freezer although it is not freezable. Without it "
             + "such a booking is refused with NOT_FREEZABLE on this property (FM-BK-12); a preview shows notFreezable. "
             + "Ignored where nothing gets into a freezer.";
@@ -39,7 +39,7 @@ final class StockApi {
             + "UNIT_UNKNOWN, REQUIRED (amount without unit or the other way round), CONVERSION_NOT_FOUND on unit, "
             + "CONVERSION_OUT_OF_RANGE on amount, NEVER_EXPIRES on dueDate, NOT_FREEZABLE on confirmNotFreezable. 422 "
             + "STOCK_ENTRY_CLOSED (used up) and STOCK_AMOUNT_EXCEEDED (not that much left), with the fields in "
-            + "errors. ";
+            + "errors and, for STOCK_AMOUNT_EXCEEDED, the available amounts in shortages; also with preview=true. ";
 
     private StockApi() {
     }

@@ -254,6 +254,51 @@ export type BookingTypeResponse = {
     required: boolean;
 };
 
+export type ConsumptionLineRequest = {
+    /**
+     * Together with unit. With stockEntryId both may be absent: the whole entry. With productId only a preview may leave it out: it shows what there is.
+     */
+    amount?: number;
+    /**
+     * Only with productId: a barcode of the product, whose package counts for the conversion of the amount. It does not restrict the choice of the entries.
+     */
+    productBarcodeId?: number;
+    /**
+     * The product, when the entries are to be chosen, wherever they are stored: opened ones first, then by due date (none last; expired ones are taken without a hint), purchase date (unknown last) and id, as many as it takes. Either this or stockEntryId (REQUIRED, INVALID).
+     */
+    productId?: number;
+    /**
+     * Only with productId: takes from stock in this state. Absent: only from stock without a state (fresh).
+     */
+    stateId?: number;
+    /**
+     * The entry to take from, and only from it. Its own package counts for the conversion.
+     */
+    stockEntryId?: number;
+    /**
+     * Id (digits only) or abbreviation; every unit that converts for the product.
+     */
+    unit?: string;
+};
+
+export type ConsumptionRequest = {
+    keyId?: number;
+    lines: Array<ConsumptionLineRequest>;
+    note?: string;
+    /**
+     * When it happened; absent: now. Up to 5 minutes ahead (a fast clock) counts as now, later is DATE_IN_FUTURE.
+     */
+    occurredAt?: string;
+    /**
+     * Id of the record of referenceType.
+     */
+    referenceId?: number;
+    /**
+     * What it belongs to, together with referenceId: only RECIPE_STEP or COOKING for now, INVALID otherwise. It is only stored, not checked.
+     */
+    referenceType?: 'RECIPE_STEP' | 'COOKING' | 'SHOPPING_ITEM' | 'STOCKTAKING';
+};
+
 export type ContainerTypeCreateRequest = {
     active: boolean;
     capacityAmount?: number;
@@ -1336,6 +1381,10 @@ export type Problem = {
      */
     instance: string;
     /**
+     * The amounts that are not there: for INSUFFICIENT_STOCK and STOCK_AMOUNT_EXCEEDED, one per amount concerned.
+     */
+    shortages?: Array<Shortage>;
+    /**
      * HTTP status code.
      */
     status: number;
@@ -2051,6 +2100,32 @@ export type SettingsUpdateRequest = {
     settings: Array<SettingChangeRequest>;
 };
 
+/**
+ * An amount of the request that is not there.
+ */
+export type Shortage = {
+    /**
+     * What the line can take at most, in the stock unit, exactly; 0 when there is nothing. What lines served before it take is not counted again. Book this amount to take all there is.
+     */
+    available: UnitAmount;
+    /**
+     * available in the unit of the line, rounded to 4 places: for display only. What is missing is never computed from it: it is requested minus available, exactly, in the stock unit (missing in a preview). Absent when the line names no unit or the amount cannot be shown in it.
+     */
+    availableAsEntered?: UnitAmount;
+    /**
+     * Path of the amount, as in errors, e.g. lines[0].amount.
+     */
+    field: string;
+    /**
+     * Only for a line with productId: what is in stock of the product in states the line does not take from (fresh stock counts as one) and no line of the request takes, in the stock unit. Absent when there is none.
+     */
+    inOtherStates?: UnitAmount;
+    /**
+     * The amount asked for, in the stock unit.
+     */
+    requested: UnitAmount;
+};
+
 export type SplitContainerRequest = {
     /**
      * Absent: none.
@@ -2133,6 +2208,36 @@ export type SplitRestRequest = {
      * Absent: as the entry is. true: opened on the day of the booking, unless it was open already, with the due date of an opening (POST /stock/openings). false: not opened, also where the entry is; the due date stays.
      */
     opened?: boolean;
+};
+
+export type SpoilageLineRequest = {
+    /**
+     * Together with unit; both absent: the whole entry.
+     */
+    amount?: number;
+    stockEntryId: number;
+    /**
+     * Id (digits only) or abbreviation; every unit that converts for the product.
+     */
+    unit?: string;
+};
+
+export type SpoilageRequest = {
+    keyId?: number;
+    lines: Array<SpoilageLineRequest>;
+    note?: string;
+    /**
+     * When it happened; absent: now. Up to 5 minutes ahead (a fast clock) counts as now, later is DATE_IN_FUTURE.
+     */
+    occurredAt?: string;
+    /**
+     * Id of the record of referenceType.
+     */
+    referenceId?: number;
+    /**
+     * What it belongs to, together with referenceId: only RECIPE_STEP or COOKING for now, INVALID otherwise. It is only stored, not checked.
+     */
+    referenceType?: 'RECIPE_STEP' | 'COOKING' | 'SHOPPING_ITEM' | 'STOCKTAKING';
 };
 
 export type StateActionResponse = {
@@ -2356,6 +2461,7 @@ export type StockOverviewRowResponse = {
      * By due date. With grouped=false exactly one; empty: there is nothing of the product.
      */
     entries: Array<StockedEntryResponse>;
+    kind: 'FOOD' | 'DISH';
     /**
      * Absent: no minimum stock.
      */
@@ -2367,7 +2473,7 @@ export type StockOverviewRowResponse = {
      */
     statuses: Array<'EXPIRED' | 'EXPIRING' | 'TO_CHILL' | 'OPENED' | 'BELOW_MIN' | 'OUT_OF_STOCK'>;
     /**
-     * Of the entries of this row, in all states.
+     * Of the entries of this row, in all states. The second amount is this sum converted as a whole: in packages of the barcode if all entries have the same one, else as the product converts it. It need not be the sum of the second amounts of the entries, whose packages may differ.
      */
     stockAmount: StockAmountResponse;
     /**
@@ -2455,6 +2561,10 @@ export type StockedEntryResponse = {
      */
     dueType: 'BEST_BEFORE' | 'USE_BY';
     entry: StockEntryResponse;
+    /**
+     * Of the product: FOOD or DISH.
+     */
+    kind: 'FOOD' | 'DISH';
     locationType: 'NORMAL' | 'COOLING' | 'FREEZER';
     /**
      * The actions maintained for the product and the present state of the entry; empty: its state cannot be changed.
@@ -2762,6 +2872,11 @@ export type TransitionUpdateRequest = {
     yieldFactor: number;
 };
 
+export type UnitAmount = {
+    amount: number;
+    unit: UnitRef;
+};
+
 export type UnitCreateRequest = {
     /**
      * The server counts UTF-16 code units (an emoji counts as two or more), not code points as maxLength does, so it may refuse a name within maxLength as too long (NAME_TOO_LONG).
@@ -2893,6 +3008,94 @@ export type ViewStateResponse = {
      */
     version?: number;
     viewKey: string;
+};
+
+export type WithdrawalPreviewEntryResponse = {
+    /**
+     * As it is now.
+     */
+    entry: StockEntryResponse;
+    /**
+     * What stays in the entry after all lines of the request.
+     */
+    rest: StockAmountResponse;
+    /**
+     * Absent: the line does not need this entry.
+     */
+    taken?: StockAmountResponse;
+    /**
+     * What taken is worth, rounded once to 4 places. Absent without a price.
+     */
+    value?: number;
+};
+
+export type WithdrawalPreviewLineResponse = {
+    /**
+     * As entered.
+     */
+    amount?: number;
+    /**
+     * What the line can take at most, in the stock unit, exactly; 0 when there is nothing. What lines served before it take is not counted again. Book this amount to take all there is.
+     */
+    available: UnitAmount;
+    /**
+     * available in the unit of the line, rounded to 4 places: for display only. What is missing is never computed from it: it is requested minus available, exactly, in the stock unit (missing in a preview). Absent when the line names no unit or the amount cannot be shown in it.
+     */
+    availableAsEntered?: UnitAmount;
+    /**
+     * Every entry the line may take from, in the order in which they are to be used (FM-S-4), also those it does not need. Expired ones are not left out: compare their dueDate.
+     */
+    entries: Array<WithdrawalPreviewEntryResponse>;
+    /**
+     * Only for a line with productId: what is in stock of the product in states the line does not take from (fresh stock counts as one) and no line of the request takes, in the stock unit. Absent when there is none.
+     */
+    inOtherStates?: UnitAmount;
+    /**
+     * What is not there, in the stock unit, exactly: the booking would be refused. Absent: the stock suffices. Never compute it from availableAsEntered, which is rounded.
+     */
+    missing?: UnitAmount;
+    product: Ref;
+    /**
+     * The amount asked for, in the stock unit. Absent as long as none is given.
+     */
+    requested?: UnitAmount;
+    /**
+     * The state it takes from. Absent: fresh.
+     */
+    state?: StockStateRef;
+    /**
+     * The entry the line names.
+     */
+    stockEntryId?: number;
+    unit?: UnitRef;
+};
+
+export type WithdrawalPreviewResponse = {
+    /**
+     * The key asked for, else the default key (FM-BK-4). Only a proposal: a booking without keyId gets no key.
+     */
+    key?: BookingKeyRef;
+    /**
+     * The booking is refused without a key.
+     */
+    keyRequired: boolean;
+    lines: Array<WithdrawalPreviewLineResponse>;
+    occurredAt: string;
+};
+
+export type WithdrawalResponse = {
+    /**
+     * The entries taken from as they are now, in the order of the rows; a used up one has closedAt. Empty in a preview.
+     */
+    entries: Array<StockEntryResponse>;
+    /**
+     * Only with preview=true.
+     */
+    preview?: WithdrawalPreviewResponse;
+    /**
+     * One row per entry taken from; two lines that take from the same entry share its row. enteredAmount is the share of the entry in the amount entered; absent for a whole entry, for lines in different units and for a share below 0.0001. Absent in a preview.
+     */
+    transaction?: StockTransactionResponse;
 };
 
 export type ListActionsData = {
@@ -7220,9 +7423,13 @@ export type GetStockOverviewData = {
          */
         productGroupId?: number | null;
         /**
-         * Only entries in this state.
+         * Only entries in one of these states; repeatable.
          */
-        stateId?: number | null;
+        stateId?: Array<number> | null;
+        /**
+         * true: only entries without a state (fresh), which is what recipes and consumption take unless a state is asked for; together with stateId entries without a state or in one of those states. false or absent: no restriction.
+         */
+        withoutState?: boolean | null;
         /**
          * Only entries bought at this store.
          */
@@ -7427,6 +7634,46 @@ export type ReverseStockTransactionResponses = {
 
 export type ReverseStockTransactionResponse = ReverseStockTransactionResponses[keyof ReverseStockTransactionResponses];
 
+export type BookConsumptionData = {
+    body: ConsumptionRequest;
+    headers?: {
+        /**
+         * Not needed with preview=true. A UUID the client makes for this action (FM-BK-6); required, 400 REQUIRED or INVALID on Idempotency-Key otherwise. The same request with the same key by the same user returns the first answer and books nothing; another request with it is refused with 409 IDEMPOTENCY_KEY_REUSED. Keys are kept for 30 days; a refused request leaves none behind, so it can be repeated.
+         */
+        'Idempotency-Key'?: string;
+        /**
+         * ANDROID: the booking gets the source ANDROID (FM-BK-1). Sent by the app; it counts only together with an access token, any other value is ignored. Without it the source of a token is API; a web session is always WEB.
+         */
+        'X-Grocman-Client'?: string | null;
+    };
+    path?: never;
+    query?: {
+        /**
+         * true: only show what would be booked, with all proposals; nothing is booked and Idempotency-Key is not needed. A key is not needed either, and what is missing is shown as data, no error.
+         */
+        preview?: boolean;
+    };
+    url: '/api/v1/stock/consumptions';
+};
+
+export type BookConsumptionErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type BookConsumptionError = BookConsumptionErrors[keyof BookConsumptionErrors];
+
+export type BookConsumptionResponses = {
+    /**
+     * OK
+     */
+    200: WithdrawalResponse;
+};
+
+export type BookConsumptionResponse = BookConsumptionResponses[keyof BookConsumptionResponses];
+
 export type ListExpiringStockData = {
     body?: never;
     path?: never;
@@ -7626,6 +7873,46 @@ export type BookSplitResponses = {
 };
 
 export type BookSplitResponse = BookSplitResponses[keyof BookSplitResponses];
+
+export type BookSpoilageData = {
+    body: SpoilageRequest;
+    headers?: {
+        /**
+         * Not needed with preview=true. A UUID the client makes for this action (FM-BK-6); required, 400 REQUIRED or INVALID on Idempotency-Key otherwise. The same request with the same key by the same user returns the first answer and books nothing; another request with it is refused with 409 IDEMPOTENCY_KEY_REUSED. Keys are kept for 30 days; a refused request leaves none behind, so it can be repeated.
+         */
+        'Idempotency-Key'?: string;
+        /**
+         * ANDROID: the booking gets the source ANDROID (FM-BK-1). Sent by the app; it counts only together with an access token, any other value is ignored. Without it the source of a token is API; a web session is always WEB.
+         */
+        'X-Grocman-Client'?: string | null;
+    };
+    path?: never;
+    query?: {
+        /**
+         * true: only show what would be booked, with all proposals; nothing is booked and Idempotency-Key is not needed. A key is not needed either, and what is missing is shown as data, no error.
+         */
+        preview?: boolean;
+    };
+    url: '/api/v1/stock/spoilages';
+};
+
+export type BookSpoilageErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type BookSpoilageError = BookSpoilageErrors[keyof BookSpoilageErrors];
+
+export type BookSpoilageResponses = {
+    /**
+     * OK
+     */
+    200: WithdrawalResponse;
+};
+
+export type BookSpoilageResponse = BookSpoilageResponses[keyof BookSpoilageResponses];
 
 export type GetStockSummaryData = {
     body?: never;

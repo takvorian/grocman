@@ -5,6 +5,7 @@ import static de.tiktak.grocman.stock.api.DivisionClient.OPENINGS;
 import static de.tiktak.grocman.stock.api.DivisionClient.amount;
 import static de.tiktak.grocman.stock.api.DivisionClient.at;
 import static de.tiktak.grocman.stock.api.DivisionClient.differences;
+import static de.tiktak.grocman.stock.api.StockClient.decimal;
 import static de.tiktak.grocman.stock.api.StockClient.id;
 import static de.tiktak.grocman.stock.api.StockClient.newKey;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -202,8 +203,10 @@ class OpeningsIT {
 
         JsonNode bought = stock.purchase("productId", id(stock.product()), "amount", 1, "unit", "g");
         long unopened = id(bought.at("/entries/0"));
-        stock.assertProblem(client.refused(OPENINGS, at("stockEntryId", unopened, "amount", 1.0001, "unit", "g")), 422,
-                "STOCK_AMOUNT_EXCEEDED");
+        JsonNode exceeded = stock.assertProblem(client.refused(OPENINGS, at("stockEntryId", unopened, "amount", 1.0001,
+                "unit", "g")), 422, "STOCK_AMOUNT_EXCEEDED");
+        assertThat(exceeded.at("/shortages/0/field").asString()).isEqualTo("amount");
+        assertThat(decimal(exceeded.at("/shortages/0/available/amount"))).isEqualByComparingTo("1");
         stock.expect(stock.reverse(id(bought.get("transaction"))), 200);
         stock.assertProblem(client.refused(OPENINGS, at("stockEntryId", unopened)), 422, "STOCK_ENTRY_CLOSED");
     }
