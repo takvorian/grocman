@@ -47,3 +47,23 @@ databaseChangeLog:
               - column:
                   name: typed_after_price_id
                   type: BIGINT
+  # A changeSet of its own: MariaDB commits the columns above by themselves, so a repeated start must not add them again.
+  - changeSet:
+      id: masterdata-007-3
+      author: grocman
+      comment: Every last price from before the prices of purchases was typed in by hand (FM-P-4, FM-BK-3)
+      changes:
+        - update:
+            tableName: product_barcode
+            columns:
+              - column:
+                  name: typed_price
+                  valueComputed: last_price
+              # Nobody knows the day any more: the first one that can be stored, so that every purchase replaces it.
+              - column:
+                  name: typed_price_on
+                  valueDate: "1900-01-01"
+              - column:
+                  name: typed_after_price_id
+                  valueNumeric: 0
+            where: last_price IS NOT NULL
