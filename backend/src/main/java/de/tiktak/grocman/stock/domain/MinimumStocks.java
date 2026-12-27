@@ -34,10 +34,10 @@ class MinimumStocks {
     }
 
     /** By product id; products without a minimum stock are missing. */
-    Map<Long, MinimumStock> of(HouseStock stock) {
+    Map<Long, MinimumStock> of(HouseStock stock, StatusRules rules) {
         List<StockedProduct> products = stock.products().stream().filter(StockedProduct::hasMinimum).toList();
         List<ConvertedSum> available = resolver.sumEach(products.stream()
-                .map(product -> available(product, stock)).toList());
+                .map(product -> available(product, stock, rules)).toList());
         Map<Long, MinimumStock> minimums = new HashMap<>();
         for (int index = 0; index < products.size(); index++) {
             ConvertedSum sum = available.get(index);
@@ -47,22 +47,23 @@ class MinimumStocks {
         return minimums;
     }
 
-    /** The stock of the product and of its child products, as far as it counts. */
-    private static ConversionSum available(StockedProduct product, HouseStock stock) {
+    /**
+     * The stock of the product and of its child products, as far as it counts: in every state, also past a best-before
+     * date, but not what is to be discarded (FM-S-6), which a shopping list has to replace (FM-SH-8).
+     */
+    private static ConversionSum available(StockedProduct product, HouseStock stock, StatusRules rules) {
         Map<Source, BigDecimal> amounts = new LinkedHashMap<>();
         Stream.concat(Stream.of(product), stock.childrenOf(product).stream())
-                .flatMap(owner -> stock.entriesOf(owner).stream().filter(entry -> counts(entry, product))
+                .flatMap(owner -> stock.entriesOf(owner).stream()
+                        .filter(entry -> !rules.isToDiscard(entry, owner.dueType()) && countsOpened(entry, product))
                         .map(entry -> Map.entry(new Source(owner, entry.productBarcodeId()), entry.amount())))
                 .forEach(amount -> amounts.merge(amount.getKey(), amount.getValue(), BigDecimal::add));
         return new ConversionSum(amounts.entrySet().stream()
                 .map(amount -> amount.getKey().part(amount.getValue())).toList(), product.stockUnitId());
     }
 
-    /**
-     * Whether an entry counts towards the minimum stock: in every state, also when it has expired. Whether an opened
-     * one does is decided by the product that has the minimum, also for the stock of its child products.
-     */
-    private static boolean counts(OpenEntry entry, StockedProduct withMinimum) {
+    /** Whether opened stock counts is decided by the product that has the minimum, also for its child products. */
+    private static boolean countsOpened(OpenEntry entry, StockedProduct withMinimum) {
         return !entry.opened() || !withMinimum.openedCountsAsMissing();
     }
 }

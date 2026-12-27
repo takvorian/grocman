@@ -23,6 +23,7 @@ import de.tiktak.grocman.testsupport.MutableClock;
 import de.tiktak.grocman.testsupport.MutableClockConfiguration;
 import de.tiktak.grocman.testsupport.TestUsers;
 import jakarta.persistence.EntityManager;
+import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -340,11 +341,63 @@ class StockStatusIT {
         }
         assertThat(client.row(inactive).get("active").asBoolean()).isFalse();
         assertThat(client.row(untracked).get("stockTracked").asBoolean()).isFalse();
-        JsonNode unusedDish = client.product("kind", "DISH");
         patch(client.product("minStockAmount", 1), Map.of("active", false));
         client.product("stockTracked", false);
         assertThat(OverviewClient.products(client.overview("status=OUT_OF_STOCK&status=BELOW_MIN")))
-                .containsExactly(id(unusedDish));
+                .isEmpty();
+    }
+
+    @Test // FM-CK-9, FM-S-3: only food is out of stock; a dish without stock is shown and counted nowhere (W03.5)
+    void dishesWithoutStock_areNotOutOfStock() throws Exception {
+        client.product("kind", "DISH");
+        JsonNode stocked = client.product("kind", "DISH");
+        client.buy(stocked, 1);
+        assertThat(OverviewClient.counts(client.overview(""))).isEmpty();
+        assertThat(client.overview("status=OUT_OF_STOCK").get("content")).isEmpty();
+
+        JsonNode food = client.product();
+
+        JsonNode outOfStock = client.overview("status=OUT_OF_STOCK");
+        assertThat(OverviewClient.products(outOfStock)).containsExactly(id(food));
+        assertThat(OverviewClient.counts(outOfStock)).isEqualTo(Map.of("OUT_OF_STOCK", 1L));
+        assertThat(OverviewClient.products(client.overview(""))).as("without a status filter only what is in stock")
+                .containsExactly(id(stocked));
+        assertThat(statusesOf(stocked)).isEmpty();
+    }
+
+    @ParameterizedTest // FM-S-3, FM-SH-8, FM-S-6: past its use-by date stock does not count, past best-before it does
+    @CsvSource({"USE_BY, -1, 5", "USE_BY, 0, 15", "BEST_BEFORE, -1, 15"})
+    void minimum_doesNotCountWhatIsToBeDiscarded(String dueType, int daysAhead, String available) throws Exception {
+        long belowBefore = summary().get("belowMinimum").asLong();
+        JsonNode product = client.product("minStockAmount", 15, "dueType", dueType);
+        due(product, daysAhead);
+        client.buy(product, 5);
+        boolean below = "5".equals(available);
+
+        JsonNode row = client.row(product);
+
+        assertThat(decimal(row.at("/minimumStock/available"))).isEqualByComparingTo(available);
+        assertThat(decimal(row.at("/minimumStock/missing"))).isEqualByComparingTo(below ? "10" : "0");
+        assertThat(statuses(row).contains("BELOW_MIN")).isEqualTo(below);
+        assertThat(summary().get("belowMinimum").asLong() - belowBefore).isEqualTo(below ? 1 : 0);
+        assertThat(statusService.belowMinimum().stream().filter(low -> low.product().id() == id(product))
+                .map(low -> low.minimum().missing().intValueExact())).isEqualTo(below ? List.of(10) : List.of());
+    }
+
+    @ParameterizedTest // FM-S-3, FM-P-2: for stock of a child product its own due type decides, not that of the parent
+    @CsvSource({"USE_BY, BEST_BEFORE, 0", "BEST_BEFORE, USE_BY, 10"})
+    void minimum_judgesStockOfChildrenByTheirDueType(String ofChild, String ofParent, String available)
+            throws Exception {
+        JsonNode parent = client.product("minStockAmount", 10, "dueType", ofParent);
+        JsonNode child = client.product("parentProductId", id(parent), "dueType", ofChild);
+        due(child, -1);
+
+        JsonNode low = client.overview("status=BELOW_MIN");
+
+        assertThat(OverviewClient.products(low)).isEqualTo("0".equals(available) ? List.of(id(parent)) : List.of());
+        client.buy(parent, 1);
+        assertThat(decimal(client.row(parent).at("/minimumStock/available")).subtract(BigDecimal.ONE))
+                .isEqualByComparingTo(available);
     }
 
     private void patch(JsonNode product, Map<String, Object> changes) throws Exception {

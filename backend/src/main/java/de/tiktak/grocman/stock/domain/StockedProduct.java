@@ -23,9 +23,9 @@ public record StockedProduct(long id, String nameKey, ProductKind kind, boolean 
         return active && stockTracked;
     }
 
-    /** Whether it is out of stock when there is nothing of it: a dish as well (FM-CK-9). */
+    /** Whether it is out of stock when there is nothing of it: only food, a dish is cooked and not bought (FM-CK-9). */
     boolean canBeOutOfStock() {
-        return isWatched();
+        return isWatched() && kind == ProductKind.FOOD;
     }
 
     /** FM-CK-9: a dish has no minimum stock, whatever is stored. */

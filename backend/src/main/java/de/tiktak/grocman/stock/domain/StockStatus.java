@@ -15,7 +15,7 @@ public enum StockStatus {
     OPENED(false),
     /** There is less of a product than its minimum stock. */
     BELOW_MIN(true),
-    /** There is nothing of a product. */
+    /** There is nothing of a product of kind food (FM-CK-9). */
     OUT_OF_STOCK(true);
 
     private final boolean ofProduct;

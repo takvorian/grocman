@@ -28,7 +28,7 @@ class StockAssessment {
     /** Every product, whether there is anything of it or not. Runs in the transaction of its caller. */
     List<AssessedProduct> products(StatusRules rules) {
         HouseStock stock = new HouseStock(repository.findProducts(), repository.findOpenEntries());
-        Map<Long, MinimumStock> minimums = minimumStocks.of(stock);
+        Map<Long, MinimumStock> minimums = minimumStocks.of(stock, rules);
         return stock.products().stream()
                 .map(product -> assess(product, stock, minimums.get(product.id()), rules)).toList();
     }
