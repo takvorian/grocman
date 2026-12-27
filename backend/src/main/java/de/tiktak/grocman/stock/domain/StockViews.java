@@ -92,7 +92,8 @@ class StockViews {
         EntryContent before = row.getBefore();
         EntryContent after = row.getAfter();
         return new StockTransactionView.Row(row.getId(), row.getStockEntry().getId(), RecordRef.of(row.getProduct()),
-                row.isEntryCreated(), row.getAmount(), UnitSummary.of(row.getUnit()), row.getEnteredAmount(),
+                row.isEntryCreated(), row.getAmount(), before == null || row.isEntryCreated() ? null : before.amount(),
+                after.amount(), UnitSummary.of(row.getUnit()), row.getEnteredAmount(),
                 row.getEnteredUnit() == null ? null : UnitSummary.of(row.getEnteredUnit()),
                 EntryPrice.shown(after.pricePerUnit()), EntryPrice.value(after.pricePerUnit(), row.getAmount()),
                 before == null ? null : location(before.location()), location(after.location()),

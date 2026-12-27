@@ -2,6 +2,7 @@ package de.tiktak.grocman.stock.persistence;
 
 import de.tiktak.grocman.key.domain.BookingType;
 import de.tiktak.grocman.stock.domain.JournalFilter;
+import de.tiktak.grocman.stock.domain.JournalPart;
 import de.tiktak.grocman.stock.domain.JournalSum;
 import de.tiktak.grocman.stock.domain.StockBooking;
 import de.tiktak.grocman.stock.domain.StockTransaction;
@@ -17,7 +18,6 @@ import jakarta.persistence.criteria.Root;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Set;
 import org.springframework.data.domain.Sort;
 
 /** Criteria queries of {@link StockJournal}. The indexes they use are described in {@code stock/004-journal.yaml}. */
@@ -27,9 +27,6 @@ class StockJournalImpl implements StockJournal {
     private static final String BOOKING_TYPE = "bookingType";
     private static final String AFTER = "after";
     private static final String NORMALIZED_NAME = "normalizedName";
-    /** The booking types whose rows always count in a sum. */
-    private static final Set<BookingType> COUNTED = Set.of(BookingType.PURCHASE, BookingType.PRODUCE,
-            BookingType.CONSUME, BookingType.SPOIL);
 
     private final EntityManager entityManager;
 
@@ -73,16 +70,17 @@ class StockJournalImpl implements StockJournal {
         Source source = Source.of(builder, query);
         Root<StockBooking> row = source.row();
         Path<BookingType> type = source.booked().get(BOOKING_TYPE);
+        Path<Boolean> created = row.get("entryCreated");
         Expression<Long> unit = row.get("unit").get(ID);
         Expression<BigDecimal> amount = row.get(AMOUNT);
+        Expression<Integer> sign = builder.sign(amount);
         Expression<BigDecimal> price = row.get(AFTER).get("pricePerUnit");
         List<Predicate> predicates = new ArrayList<>(List.of(matching(source, filter)));
         predicates.add(builder.isNull(source.booked().get(REVERSED_BY)));
-        predicates.add(builder.or(type.in(COUNTED), builder.and(builder.equal(type, BookingType.INVENTORY),
-                builder.isTrue(row.get("entryCreated")))));
-        query.select(builder.construct(JournalSum.class, type, unit, builder.sum(amount),
+        predicates.add(type.in(JournalPart.countedTypes()));
+        query.select(builder.construct(JournalSum.class, type, created, sign, unit, builder.sum(amount),
                         builder.sum(builder.prod(amount, price)), builder.count(row), builder.count(price)))
-                .where(predicates.toArray(Predicate[]::new)).groupBy(type, unit);
+                .where(predicates.toArray(Predicate[]::new)).groupBy(type, created, sign, unit);
         return entityManager.createQuery(query).getResultList();
     }
 

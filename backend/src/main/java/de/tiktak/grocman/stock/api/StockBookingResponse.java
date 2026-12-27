@@ -10,7 +10,11 @@ import org.jspecify.annotations.Nullable;
 /** What a transaction did to one stock entry (FM-BK-1). */
 public record StockBookingResponse(Long id, Long stockEntryId, Ref product,
         @Schema(description = "The row created the entry.") Boolean entryCreated,
-        @Schema(description = "With its sign, in unit.") BigDecimal amount,
+        @Schema(description = "What the booking changed, with its sign, in unit; 0 when the entry was opened, moved "
+                + "or got another date as a whole.") BigDecimal amount,
+        @Schema(description = "What the entry held before, in unit. Absent: the row created it.")
+        @Nullable BigDecimal amountOld,
+        @Schema(description = "What the entry held afterwards, in unit.") BigDecimal amountNew,
         @Schema(description = "The stock unit of the product at the time of the booking.") UnitRef unit,
         @Schema(description = "The amount as it was entered, in enteredUnit; for a correction the "
                 + "amount found, not the difference.") @Nullable BigDecimal enteredAmount,

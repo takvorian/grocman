@@ -2,6 +2,7 @@ package de.tiktak.grocman.stock.api;
 
 import de.tiktak.grocman.stock.domain.JournalRow;
 import de.tiktak.grocman.stock.domain.JournalTotals;
+import de.tiktak.grocman.stock.domain.JournalUser;
 import de.tiktak.grocman.stock.domain.StockTransactionView;
 import org.springframework.stereotype.Component;
 
@@ -22,7 +23,12 @@ public class JournalMapper {
 
     public JournalTotalsResponse toResponse(JournalTotals totals) {
         return new JournalTotalsResponse(toResponse(totals.receipts()), toResponse(totals.consumption()),
-                toResponse(totals.spoilage()));
+                toResponse(totals.spoilage()), new JournalTotalsResponse.JournalCorrectionsResponse(
+                        toResponse(totals.corrections().increase()), toResponse(totals.corrections().decrease())));
+    }
+
+    public JournalUserResponse toResponse(JournalUser user) {
+        return new JournalUserResponse(user.id(), user.name());
     }
 
     private static JournalTotalsResponse.JournalTotalResponse toResponse(JournalTotals.Total total) {

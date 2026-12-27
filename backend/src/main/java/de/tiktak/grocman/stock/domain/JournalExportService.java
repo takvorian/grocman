@@ -27,7 +27,8 @@ public class JournalExportService {
     public static final int MAX_ROWS = 10_000;
     /** How many rows are held as entities at a time. */
     private static final int CHUNK = 500;
-    private static final DateTimeFormatter DATE_TIME = DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm", Locale.ROOT);
+    private static final DateTimeFormatter DATE_TIME = DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm:ss",
+            Locale.ROOT);
 
     private final JournalService journal;
     private final MessageResolver messages;

@@ -14,12 +14,16 @@ import org.jspecify.annotations.Nullable;
 enum JournalColumn {
     TRANSACTION("transaction", StockTransactionView::id),
     OCCURRED_AT("occurredAt", StockTransactionView::occurredAt),
+    /** Unambiguous also in the hour that the local time repeats when summer time ends. */
+    OCCURRED_AT_UTC("occurredAtUtc", view -> view.occurredAt().toString()),
     TYPE("type", StockTransactionView::type),
     KEY("key", view -> name(view.key(), KeyTag::name)),
     PRODUCT("product", (_, row) -> row.product().name()),
     STATE_FROM("stateFrom", (_, row) -> name(row.stateFrom(), StateView::name)),
     STATE_TO("stateTo", (_, row) -> name(row.stateTo(), StateView::name)),
     AMOUNT("amount", (_, row) -> row.amount()),
+    AMOUNT_OLD("amountOld", (_, row) -> row.amountOld()),
+    AMOUNT_NEW("amountNew", (_, row) -> row.amountNew()),
     UNIT("unit", (_, row) -> row.unit().abbreviation()),
     ENTERED_AMOUNT("enteredAmount", (_, row) -> row.enteredAmount()),
     ENTERED_UNIT("enteredUnit", (_, row) -> name(row.enteredUnit(), UnitSummary::abbreviation)),

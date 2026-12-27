@@ -396,7 +396,7 @@ class BookingRacesIT {
         JsonNode other = stock.purchase("productId", id(stock.product()), "amount", 100, "unit", "g");
         entry = id(other.get("entries").get(0));
         held.race(() -> reversals.reverse(id(other.get("transaction")), HEAD),
-                () -> assertRefused(() -> correct("80", 0), ErrorCodes.CONCURRENT_MODIFICATION));
+                () -> assertRefused(() -> correct("80", 0), ErrorCodes.STOCK_ENTRY_CLOSED));
         assertAmount("0");
     }
 

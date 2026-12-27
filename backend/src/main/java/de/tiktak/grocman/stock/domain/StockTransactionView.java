@@ -24,13 +24,16 @@ public record StockTransactionView(long id, BookingType type, @Nullable KeyTag k
      * One row.
      *
      * @param amount signed, in {@code unit}
+     * @param amountOld what the entry held before the booking; {@code null}: the row created it
+     * @param amountNew what it held afterwards; the same as before when it was opened, moved or dated as a whole
      * @param value what the amount is worth, signed like it
      */
     public record Row(long id, long stockEntryId, RecordRef product, boolean entryCreated, BigDecimal amount,
-            UnitSummary unit, @Nullable BigDecimal enteredAmount, @Nullable UnitSummary enteredUnit,
-            @Nullable BigDecimal pricePerUnit, @Nullable BigDecimal value, @Nullable RecordRef locationFrom,
-            RecordRef locationTo, @Nullable StateView stateFrom, @Nullable StateView stateTo,
-            @Nullable LocalDate dueDateOld, @Nullable LocalDate dueDateNew, @Nullable LocalDate chillFromOld,
-            @Nullable LocalDate chillFromNew, @Nullable Boolean openedOld, boolean openedNew) {
+            @Nullable BigDecimal amountOld, BigDecimal amountNew, UnitSummary unit, @Nullable BigDecimal enteredAmount,
+            @Nullable UnitSummary enteredUnit, @Nullable BigDecimal pricePerUnit, @Nullable BigDecimal value,
+            @Nullable RecordRef locationFrom, RecordRef locationTo, @Nullable StateView stateFrom,
+            @Nullable StateView stateTo, @Nullable LocalDate dueDateOld, @Nullable LocalDate dueDateNew,
+            @Nullable LocalDate chillFromOld, @Nullable LocalDate chillFromNew,
+            @Nullable Boolean openedOld, boolean openedNew) {
     }
 }

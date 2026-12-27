@@ -2,10 +2,10 @@
 # database chooses by selectivity: a filter that most transactions match is answered without its index.
 #
 # - Period: ix_stock_transaction_occurred_at (001), on PostgreSQL also for the order "latest first".
-# - Booking types, alone or within a period; also the sums of a period, which count only some types:
+# - Booking types, alone or within a period; also the sums of a period, which read only the types that count:
 #   ix_stock_transaction_type.
 # - Source and user, alone or within a period: ix_stock_transaction_source, ix_stock_transaction_user (for a user with a
-#   small share of the bookings).
+#   small share of the bookings); the users who have booked: ix_stock_transaction_user alone.
 # - Key, and "reversed": ix_stock_transaction_key, ix_stock_transaction_reversed_by (001); "is a reversal":
 #   uk_stock_transaction_reverses (001).
 # - Product and location: ix_stock_booking_product, ix_stock_booking_location_from, ix_stock_booking_location_to (001).

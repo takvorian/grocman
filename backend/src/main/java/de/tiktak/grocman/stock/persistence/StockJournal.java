@@ -1,6 +1,7 @@
 package de.tiktak.grocman.stock.persistence;
 
 import de.tiktak.grocman.stock.domain.JournalFilter;
+import de.tiktak.grocman.stock.domain.JournalPart;
 import de.tiktak.grocman.stock.domain.JournalSum;
 import java.util.List;
 import org.springframework.data.domain.Sort;
@@ -32,8 +33,8 @@ public interface StockJournal {
     long countRows(JournalFilter filter);
 
     /**
-     * What counts as receipt, consumption and spoilage, by booking type and stock unit; rows of reversed transactions
-     * and of reversals count nowhere.
+     * The rows of the types that count in a sum ({@link JournalPart}), by what decides where they count and by stock
+     * unit; without those of reversed transactions.
      */
     List<JournalSum> sumRows(JournalFilter filter);
 }

@@ -239,6 +239,19 @@ class StockStatementCountsIT {
         assertThat(statementsOfJournal(journal, MANY)).isEqualTo(statementsOfJournal(journal, FEW));
     }
 
+    @Test // Q-NF-1, W21.1: the names of all users are read together
+    void journalUsers_loadNothingPerUser() throws Exception {
+        long before = statementsOf(() -> stock.expect(stock.getAs(StockClient.TRANSACTIONS + "/users", stock.user()),
+                200));
+        for (int index = 0; index < 3; index++) {
+            StockClient other = new StockClient(mvc, json, units, users);
+            other.purchaseLines(lines(1, 0));
+        }
+
+        assertThat(statementsOf(() -> stock.expect(stock.getAs(StockClient.TRANSACTIONS + "/users", stock.user()),
+                200))).isEqualTo(before);
+    }
+
     private long statementsOfJournal(String journal, int size) {
         return statementsOf(() -> {
             JsonNode page = stock.expect(stock.getAs(journal + size, stock.user()), 200).get("content");

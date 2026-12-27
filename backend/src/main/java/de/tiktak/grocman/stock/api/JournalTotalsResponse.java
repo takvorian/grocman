@@ -9,7 +9,15 @@ import java.util.List;
 public record JournalTotalsResponse(
         @Schema(description = "Purchases, results of cooking and stock that was found. A corrected amount of an "
                 + "existing entry is no receipt.") JournalTotalResponse receipts,
-        JournalTotalResponse consumption, JournalTotalResponse spoilage) {
+        JournalTotalResponse consumption, JournalTotalResponse spoilage,
+        @Schema(description = "By how much the amounts of existing entries were set right. A correction of dates "
+                + "counts nowhere.") JournalCorrectionsResponse corrections) {
+
+    /** Up and down apart; both not negative. */
+    public record JournalCorrectionsResponse(
+            @Schema(description = "There was more than the books said.") JournalTotalResponse increase,
+            @Schema(description = "There was less than the books said.") JournalTotalResponse decrease) {
+    }
 
     /** One of the sums, not negative. */
     public record JournalTotalResponse(

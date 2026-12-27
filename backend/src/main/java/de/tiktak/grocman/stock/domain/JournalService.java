@@ -4,15 +4,16 @@ import de.tiktak.grocman.common.domain.TimePrecision;
 import de.tiktak.grocman.common.error.ErrorCodes;
 import de.tiktak.grocman.common.error.FieldViolation;
 import de.tiktak.grocman.common.error.ValidationException;
+import de.tiktak.grocman.common.text.UniqueNames;
 import de.tiktak.grocman.key.domain.BookingType;
 import de.tiktak.grocman.masterdata.domain.Unit;
 import de.tiktak.grocman.masterdata.domain.UnitSummary;
 import de.tiktak.grocman.masterdata.domain.UsageCount;
+import de.tiktak.grocman.security.domain.UserDirectory;
 import de.tiktak.grocman.stock.persistence.StockBookingRepository;
 import de.tiktak.grocman.stock.persistence.StockTransactionRepository;
 import java.math.BigDecimal;
 import java.time.Instant;
-import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -20,6 +21,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
@@ -33,23 +35,23 @@ public class JournalService {
 
     static final String FROM_FIELD = "from";
     static final String BEFORE_FIELD = "before";
-    private static final Set<BookingType> CONSUMPTION = Set.of(BookingType.CONSUME);
-    private static final Set<BookingType> SPOILAGE = Set.of(BookingType.SPOIL);
-    /**
-     * What came into the stock: bought, cooked or found. Setting the amount of an entry right moves nothing, up or
-     * down, so {@link StockBookingRepository#sumRows} leaves it out.
-     */
-    private static final Set<BookingType> RECEIPTS = Set.of(BookingType.PURCHASE, BookingType.PRODUCE,
-            BookingType.INVENTORY);
+    private static final Comparator<JournalUser> BY_NAME = Comparator.comparing(
+            (JournalUser user) -> user.name() == null ? null : UniqueNames.comparisonKey(user.name()),
+            Comparator.nullsLast(Comparator.naturalOrder())).thenComparing(JournalUser::id);
+    /** Most users of {@link #users}: far more than a household ever has, deleted ones included. */
+    static final int MAX_USERS = 500;
 
     private final StockBookingRepository bookings;
     private final StockTransactionRepository transactions;
     private final StockViews views;
+    private final UserDirectory users;
 
-    JournalService(StockBookingRepository bookings, StockTransactionRepository transactions, StockViews views) {
+    JournalService(StockBookingRepository bookings, StockTransactionRepository transactions, StockViews views,
+            UserDirectory users) {
         this.bookings = bookings;
         this.transactions = transactions;
         this.views = views;
+        this.users = users;
     }
 
     /**
@@ -68,7 +70,7 @@ public class JournalService {
 
     /**
      * The sums over everything the filter finds. A reversed booking counts as if it had never been made: neither it nor
-     * its reversal is in a sum, whether or not both lie in the period.
+     * its reversal is in a sum, whether or not both lie in the period. {@link JournalPart} says what counts where.
      *
      * @throws ValidationException as for {@link #rows}
      */
@@ -78,8 +80,20 @@ public class JournalService {
         Map<Long, UnitSummary> units = sums.isEmpty() ? Map.of()
                 : bookings.findUnits(sums.stream().map(JournalSum::unitId).collect(Collectors.toSet())).stream()
                         .collect(Collectors.toMap(Unit::getId, UnitSummary::of));
-        return new JournalTotals(total(sums, RECEIPTS, units), total(sums, CONSUMPTION, units),
-                total(sums, SPOILAGE, units));
+        return new JournalTotals(total(sums, JournalPart.RECEIPT, units), total(sums, JournalPart.CONSUMPTION, units),
+                total(sums, JournalPart.SPOILAGE, units), new JournalTotals.Corrections(
+                        total(sums, JournalPart.INCREASE, units), total(sums, JournalPart.DECREASE, units)));
+    }
+
+    /**
+     * The users who have booked anything, for the filter "user" (W21.1), by name; a deleted one has none and stands at
+     * the end. At most {@value #MAX_USERS}, the latest accounts.
+     */
+    @Transactional(readOnly = true)
+    public List<JournalUser> users() {
+        List<Long> ids = transactions.findUserIds(Limit.of(MAX_USERS));
+        Map<Long, String> names = users.displayNames(ids);
+        return ids.stream().map(id -> new JournalUser(id, names.get(id))).sorted(BY_NAME).toList();
     }
 
     /** The ids of the rows the filter finds, at most {@code limit}; for {@link #read}. */
@@ -126,9 +140,8 @@ public class JournalService {
                         && !blocked.contains(row.id()))).toList();
     }
 
-    private static JournalTotals.Total total(List<JournalSum> sums, Collection<BookingType> types,
-            Map<Long, UnitSummary> units) {
-        List<JournalSum> counted = sums.stream().filter(sum -> types.contains(sum.type())).toList();
+    private static JournalTotals.Total total(List<JournalSum> sums, JournalPart part, Map<Long, UnitSummary> units) {
+        List<JournalSum> counted = sums.stream().filter(sum -> sum.part() == part).toList();
         Map<Long, BigDecimal> byUnit = counted.stream().collect(Collectors.groupingBy(JournalSum::unitId,
                 Collectors.reducing(BigDecimal.ZERO, JournalSum::amount, BigDecimal::add)));
         BigDecimal value = counted.stream().map(JournalSum::value).filter(Objects::nonNull)

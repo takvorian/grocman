@@ -41,10 +41,10 @@ public class StockMapper {
 
     static StockBookingResponse toResponse(StockTransactionView.Row row) {
         return new StockBookingResponse(row.id(), row.stockEntryId(), toRef(row.product()), row.entryCreated(),
-                row.amount(), toRef(row.unit()), row.enteredAmount(), toRef(row.enteredUnit()), row.pricePerUnit(),
-                row.value(), toRef(row.locationFrom()), toRef(row.locationTo()), toRef(row.stateFrom()),
-                toRef(row.stateTo()), row.dueDateOld(), row.dueDateNew(), row.chillFromOld(), row.chillFromNew(),
-                row.openedOld(), row.openedNew());
+                row.amount(), row.amountOld(), row.amountNew(), toRef(row.unit()), row.enteredAmount(),
+                toRef(row.enteredUnit()), row.pricePerUnit(), row.value(), toRef(row.locationFrom()),
+                toRef(row.locationTo()), toRef(row.stateFrom()), toRef(row.stateTo()), row.dueDateOld(),
+                row.dueDateNew(), row.chillFromOld(), row.chillFromNew(), row.openedOld(), row.openedNew());
     }
 
     public StockEntryChanges toChanges(StockEntryPatchRequest request) {

@@ -160,7 +160,7 @@ class StockAccessIT {
         stock.expect(stock.post(CorrectionController.PATH, correction, newKey(),
                 stock.userWith(Permission.STOCK_BOOK)), 200);
 
-        for (String path : List.of("?size=1", "/totals", "/export?productId=" + Long.MAX_VALUE)) {
+        for (String path : List.of("?size=1", "/totals", "/users", "/export?productId=" + Long.MAX_VALUE)) {
             stock.assertProblem(stock.getAs(TRANSACTIONS + path, allBut(Permission.STOCK_READ,
                     Permission.JOURNAL_READ)), 403, "FORBIDDEN");
             for (Permission either : List.of(Permission.STOCK_READ, Permission.JOURNAL_READ)) {
