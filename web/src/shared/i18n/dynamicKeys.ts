@@ -174,7 +174,7 @@ const everyLookupPartListed: [MissingLookupPart] extends [never] ? true : never 
 void everyLookupPartListed;
 
 /** FM-S-3, FM-CH-2: the status of stock, in the order of the contract; the type check fails when it changes. */
-const STOCK_STATUSES = [
+export const STOCK_STATUSES = [
   'EXPIRED', 'EXPIRING', 'TO_CHILL', 'OPENED', 'BELOW_MIN', 'OUT_OF_STOCK',
 ] as const satisfies readonly StatusCountResponse['status'][];
 type MissingStockStatus = Exclude<StatusCountResponse['status'], (typeof STOCK_STATUSES)[number]>;
