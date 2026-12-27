@@ -52,9 +52,11 @@ class OpeningsIT {
         assertThat(client.content(id(entry))).isEqualTo(before);
         JsonNode booked = client.book(OPENINGS, request);
         JsonNode after = booked.get("entries").get(booked.get("entries").size() - 1);
-        for (String property : List.of("dueDate", "opened", "openedOn", "frozenOn", "location", "stockAmount")) {
+        for (String property : List.of("dueDate", "opened", "openedOn", "frozenOn", "location", "stockAmount",
+                "chillFrom")) {
             assertThat(part.get(property)).as(property).isEqualTo(after.get(property));
         }
+        assertThat(part.get("chillFromOld")).isEqualTo(before.get("chillFrom"));
         assertThat(booked.at("/transaction/type").asString()).isEqualTo("OPEN");
         assertThat(after.get("opened").asBoolean()).isTrue();
         assertThat(after.get("openedOn").asString()).isEqualTo(DAY.toString());
@@ -93,6 +95,18 @@ class OpeningsIT {
                 .isEqualTo("2026-06-01");
     }
 
+    @Test // FM-CH-1, FM-BK-10, FM-BK-3: with the date that opening shortens, not with one that stays
+    void chillFrom_followsTheShortenedDueDate() throws Exception {
+        JsonNode product = stock.product("dueDaysAfterOpen", 5, "chillMode", "DAYS_BEFORE_DUE", "chillDays", 2);
+
+        assertThat(opened(client.entry(product, "dueDate", "2026-06-01")).get("chillFrom").asString())
+                .isEqualTo("2026-03-14");
+        assertThat(opened(client.entry(product, "dueDate", "2026-03-12", "chillFrom", "2026-02-02"))
+                .get("chillFrom").asString()).isEqualTo("2026-02-02");
+        assertThat(opened(client.entry(product, "dueDate", "2026-06-01", "chillFrom", "2026-02-02"), "useDefaults",
+                false).get("chillFrom").asString()).isEqualTo("2026-02-02");
+    }
+
     @Test // FM-BK-10: to the consume location in the same transaction, unless the request says otherwise
     void moveOnOpen_movesToTheConsumeLocation() throws Exception {
         JsonNode fridge = client.location("COOLING");
@@ -106,14 +120,14 @@ class OpeningsIT {
         assertThat(locationOf(opened(entry, "useDefaults", false))).isEqualTo(home);
         assertThat(locationOf(opened(entry, "useDefaults", false, "move", true))).isEqualTo(id(fridge));
         assertThat(locationOf(opened(entry, "locationId", elsewhere))).isEqualTo(elsewhere);
-        stock.assertViolations(client.send(OPENINGS, at("stockEntryId", id(entry), "move", false, "locationId",
+        stock.assertViolations(client.refused(OPENINGS, at("stockEntryId", id(entry), "move", false, "locationId",
                 elsewhere)), "locationId:INVALID");
 
         client.deactivateLocation(fridge);
         assertThat(locationOf(opened(entry))).isEqualTo(home); // no longer proposed
-        stock.assertViolations(client.send(OPENINGS, at("stockEntryId", id(entry), "move", true)),
+        stock.assertViolations(client.refused(OPENINGS, at("stockEntryId", id(entry), "move", true)),
                 "locationId:REQUIRED");
-        stock.assertViolations(client.send(OPENINGS, at("stockEntryId", id(entry), "locationId", id(fridge))),
+        stock.assertViolations(client.refused(OPENINGS, at("stockEntryId", id(entry), "locationId", id(fridge))),
                 "locationId:REFERENCE_INACTIVE");
     }
 
@@ -149,21 +163,49 @@ class OpeningsIT {
         JsonNode frozen = opened(entry, "confirmNotFreezable", true);
         assertThat(dueDate(frozen)).isEqualTo(DAY.plusDays(60).toString());
         assertThat(frozen.get("frozenOn").asString()).isEqualTo(DAY.toString());
+
+        JsonNode withoutDays = stock.product("moveOnOpen", true, "consumeLocationId", id(freezer),
+                "dueDaysAfterOpen", 3);
+        assertThat(dueDate(opened(client.entry(withoutDays, "dueDate", "2026-06-01")))).isEqualTo("2026-06-01");
+    }
+
+    @Test // FM-BK-10, FM-BK-12: what stays frozen keeps its date, until it is thawed
+    void openedInTheFreezer_keepsItsDueDate() throws Exception {
+        JsonNode product = stock.product("dueDaysAfterOpen", 3, "dueDaysAfterThawing", 5, "chillMode",
+                "DAYS_BEFORE_DUE", "chillDays", 2);
+        JsonNode entry = client.entry(product, "locationId", id(client.location("FREEZER")), "dueDate",
+                "2026-12-01");
+
+        JsonNode frozen = opened(entry);
+        assertThat(dueDate(frozen)).isEqualTo("2026-12-01");
+        assertThat(frozen.get("chillFrom").asString()).isEqualTo("2026-11-29");
+        assertThat(frozen.get("frozenOn")).isEqualTo(entry.get("frozenOn"));
+        assertThat(dueDate(opened(client.entry(product, "locationId", locationOf(entry))))).isEqualTo("none");
+
+        client.book(OPENINGS, at("stockEntryId", id(entry)));
+        JsonNode thawed = client.book(DivisionClient.TRANSFERS, DivisionClient.transfer("stockEntryId", id(entry),
+                "locationId", id(stock.location()))).at("/entries/0");
+        assertThat(dueDate(thawed)).isEqualTo("2026-03-14");
+        assertThat(thawed.get("chillFrom").asString()).isEqualTo("2026-03-12");
     }
 
     @Test // FM-BK-10, FM-S-2: refused, with a code of its own for what is open already
     void openedClosedUnknownAndExceeded_areRefused() throws Exception {
         JsonNode entry = client.entry(stock.product(), "opened", true);
-        stock.assertProblem(client.send(OPENINGS, at("stockEntryId", id(entry))), 422, "STOCK_ENTRY_OPENED");
-        stock.assertProblem(client.sendPreview(OPENINGS, at("stockEntryId", id(entry))), 422, "STOCK_ENTRY_OPENED");
-        stock.assertViolations(client.send(OPENINGS, at("stockEntryId", Long.MAX_VALUE)), "stockEntryId:UNKNOWN_ID");
+        JsonNode problem = stock.assertProblem(client.refused(OPENINGS, at("stockEntryId", id(entry))), 422,
+                "STOCK_ENTRY_OPENED");
+        assertThat(problem.get("errors")).hasSize(1);
+        assertThat(problem.at("/errors/0/field").asString()).isEqualTo("stockEntryId");
+        assertThat(problem.at("/errors/0/code").asString()).isEqualTo("STOCK_ENTRY_OPENED");
+        assertThat(problem.at("/errors/0/message").asString()).startsWith("This stock entry has already");
+        stock.assertViolations(client.refused(OPENINGS, at("stockEntryId", Long.MAX_VALUE)), "stockEntryId:UNKNOWN_ID");
 
         JsonNode bought = stock.purchase("productId", id(stock.product()), "amount", 1, "unit", "g");
         long unopened = id(bought.at("/entries/0"));
-        stock.assertProblem(client.send(OPENINGS, at("stockEntryId", unopened, "amount", 1.0001, "unit", "g")), 422,
+        stock.assertProblem(client.refused(OPENINGS, at("stockEntryId", unopened, "amount", 1.0001, "unit", "g")), 422,
                 "STOCK_AMOUNT_EXCEEDED");
         stock.expect(stock.reverse(id(bought.get("transaction"))), 200);
-        stock.assertProblem(client.send(OPENINGS, at("stockEntryId", unopened)), 422, "STOCK_ENTRY_CLOSED");
+        stock.assertProblem(client.refused(OPENINGS, at("stockEntryId", unopened)), 422, "STOCK_ENTRY_CLOSED");
     }
 
     @Test // FM-BK-6, FM-BK-3: once, and blocked by what came later

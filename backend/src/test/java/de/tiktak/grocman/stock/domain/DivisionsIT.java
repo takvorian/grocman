@@ -30,6 +30,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Callable;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Function;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -97,7 +98,11 @@ class DivisionsIT {
     }
 
     private BookingView split(String grams) {
-        return splits.book(new SplitDraft(HEAD, entry, List.of(new SplitDraft.Part(new BigDecimal(grams), "g",
+        return split(entry, grams);
+    }
+
+    private BookingView split(long entryId, String grams) {
+        return splits.book(new SplitDraft(HEAD, entryId, List.of(new SplitDraft.Part(new BigDecimal(grams), "g",
                 new SplitDraft.Changes(null, null, null, null, false))), null, true));
     }
 
@@ -225,6 +230,58 @@ class DivisionsIT {
         assertThat(after.dueDate()).isEqualTo(after.openedOn().plusDays(4));
     }
 
+    // --- what a part inherits ---------------------------------------------------------------------------------------
+
+    /** An entry with a value in every field, as it was imported. */
+    private long fullEntry(boolean opened) throws Exception {
+        LedgerActions actions = new LedgerActions(ledger, entityManager, transactionManager);
+        JsonNode packed = stock.product("purchaseUnitId", id(stock.packageUnit()));
+        long bought = id(client.entry(packed, "opened", !opened, "productBarcodeId", id(stock.barcode(packed, 250))));
+        long full = actions.imported(bought, "17");
+        actions.changeEverything(full, id(stock.state()), id(stock.location()), id(stock.containerType(90)));
+        assertThat(actions.allFields(full)).doesNotContainValue("none").containsEntry("opened", opened);
+        return full;
+    }
+
+    /** Books it with {@code booking} and names the fields in which the part and the rest differ from the origin. */
+    private void assertInherited(boolean opened, Function<Long, BookingView> booking, String... changedOfThePart)
+            throws Exception {
+        LedgerActions actions = new LedgerActions(ledger, entityManager, transactionManager);
+        long origin = fullEntry(opened);
+        Map<String, Object> before = actions.allFields(origin);
+
+        List<StockEntryView> after = booking.apply(origin).entries();
+
+        assertThat(after).hasSize(2);
+        assertThat(after.getFirst().id()).isEqualTo(origin);
+        assertThat(changed(before, actions.allFields(origin))).containsExactly("amount");
+        Map<String, Object> part = actions.allFields(after.get(1).id());
+        assertThat(changed(before, part)).containsExactly(changedOfThePart);
+        assertThat(part).containsEntry("externalRef", "none"); // it names the entry imported, not its parts
+    }
+
+    private static List<String> changed(Map<String, Object> before, Map<String, Object> after) {
+        assertThat(after).hasSameSizeAs(before);
+        return before.keySet().stream().filter(field -> !before.get(field).equals(after.get(field))).toList();
+    }
+
+    @Test // FM-BK-11, FM-CT-4, FM-ST-2: state and everything else but the location
+    void transferredPart_inheritsEveryField() throws Exception {
+        long there = id(stock.location());
+        assertInherited(true, origin -> move(origin, "100", there), "amount", "externalRef", "location");
+    }
+
+    @Test // FM-BK-10, FM-ST-2
+    void openedPart_inheritsEveryField() throws Exception {
+        assertInherited(false, origin -> openings.book(new OpeningDraft(HEAD, origin, new BigDecimal("100"), "g", null,
+                null, null, false, true)), "amount", "externalRef", "opened", "openedOn");
+    }
+
+    @Test // FM-BK-13, FM-ST-2
+    void splitPart_inheritsEveryField() throws Exception {
+        assertInherited(true, origin -> split(origin, "100"), "amount", "externalRef");
+    }
+
     // --- the building block --------------------------------------------------------------------------------------
 
     /** FM-ST-4: x of the entry becomes x × 1.5 in another state, worth the same. */
@@ -259,6 +316,17 @@ class DivisionsIT {
             assertThat(amount()).isEqualTo(whole ? "750" : "300");
             stock.expect(stock.reverse(id(booked)), 200);
             assertThat(client.content(entry)).isEqualTo(before);
+        }
+    }
+
+    @Test // FM-ST-4, FM-S-2: a yield that rounds to 0 is for the state change to refuse; here it is a defect
+    void partWithoutAmount_isRefusedForAPartAndForTheWhole() {
+        for (String taken : List.of("200", "500")) {
+            assertThatThrownBy(() -> new LedgerActions(ledger, entityManager, transactionManager).inTransaction(() -> {
+                StockEntry raw = ledger.lock(List.of(entry)).getFirst();
+                return EntryDivision.of(raw, new EntryDivision.Part(new BigDecimal(taken), null,
+                        raw.getContent().withAmount(BigDecimal.ZERO))).toChanges();
+            })).as(taken).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("amount above 0");
         }
     }
 

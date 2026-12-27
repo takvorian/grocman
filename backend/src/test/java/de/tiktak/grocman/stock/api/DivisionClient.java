@@ -63,6 +63,24 @@ public final class DivisionClient {
         return stock.post(path + "?preview=true", request, null, stock.user());
     }
 
+    /** Books what must be refused; the preview refuses the same, with the same status, code and fields (API-STOCK). */
+    public ResultActions refused(String path, Map<String, Object> request) throws Exception {
+        ResultActions booking = send(path, request);
+        int status = booking.andReturn().getResponse().getStatus();
+        assertThat(status).as("refused").isGreaterThanOrEqualTo(400);
+        JsonNode problem = stock.expect(booking, status);
+        JsonNode preview = stock.expect(sendPreview(path, request), status);
+        assertThat(preview.get("code")).isEqualTo(problem.get("code"));
+        assertThat(preview.get("detail")).isEqualTo(problem.get("detail"));
+        assertThat(errors(preview)).as("errors of the preview").containsExactlyInAnyOrderElementsOf(errors(problem));
+        return booking;
+    }
+
+    /** Their order is that of the checks and, for the annotations of a request, none at all. */
+    private static List<JsonNode> errors(JsonNode problem) {
+        return problem.has("errors") ? List.copyOf(problem.get("errors").values()) : List.of();
+    }
+
     /** What becomes of the first entry of the request. */
     public JsonNode previewLine(String path, Map<String, Object> request) throws Exception {
         JsonNode answer = stock.expect(sendPreview(path, request), 200);

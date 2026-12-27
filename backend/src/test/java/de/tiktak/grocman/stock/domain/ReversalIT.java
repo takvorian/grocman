@@ -9,7 +9,6 @@ import static de.tiktak.grocman.stock.api.StockClient.newKey;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import de.tiktak.grocman.common.domain.BaseEntity;
 import de.tiktak.grocman.common.error.BusinessRuleException;
 import de.tiktak.grocman.key.domain.BookingKeyService;
 import de.tiktak.grocman.key.domain.BookingType;
@@ -20,8 +19,6 @@ import de.tiktak.grocman.stock.api.StockClient;
 import de.tiktak.grocman.testsupport.IntegrationTest;
 import de.tiktak.grocman.testsupport.TestUsers;
 import jakarta.persistence.EntityManager;
-import java.lang.reflect.RecordComponent;
-import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -33,7 +30,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.util.ReflectionUtils;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -253,40 +249,18 @@ class ReversalIT {
                 .asString()).contains(product.get("name").asString());
     }
 
-    /** Every component of the content, references by their ids. */
-    private Map<String, Object> fields(long entryId) {
-        return actions.inTransaction(() -> {
-            EntryContent content = entityManager.find(StockEntry.class, entryId).getContent();
-            Map<String, Object> fields = new TreeMap<>();
-            for (RecordComponent component : EntryContent.class.getRecordComponents()) {
-                fields.put(component.getName(), comparable(ReflectionUtils.invokeMethod(component.getAccessor(),
-                        content)));
-            }
-            return fields;
-        });
-    }
-
-    private static Object comparable(Object value) {
-        return switch (value) {
-            case null -> "none";
-            case BaseEntity record -> record.getId();
-            case BigDecimal number -> number.stripTrailingZeros();
-            default -> value;
-        };
-    }
-
     @Test // FM-BK-3, FM-S-1: every field there is; one added to EntryContent fails here until a booking changes it
     void everyFieldOfTheContent_isRestored() throws Exception {
         long entry = richEntry();
-        Map<String, Object> before = fields(entry);
+        Map<String, Object> before = actions.fields(entry);
 
         long booking = actions.changeEverything(entry, id(stock.state()), id(stock.location()),
                 id(stock.containerType(90)));
 
-        assertThat(fields(entry)).hasSameSizeAs(before)
+        assertThat(actions.fields(entry)).hasSameSizeAs(before)
                 .allSatisfy((field, value) -> assertThat(value).as(field).isNotEqualTo(before.get(field)));
         reverse(booking);
-        assertThat(fields(entry)).isEqualTo(before);
+        assertThat(actions.fields(entry)).isEqualTo(before);
     }
 
     @Test // FM-BK-3, FM-CT-2: container type and tare belong together, also where the tares are equal

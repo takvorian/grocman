@@ -68,7 +68,7 @@ class SplitsIT {
         assertThat(entries).hasSameSizeAs(shown);
         for (int index = 0; index < shown.size(); index++) {
             for (String property : List.of("dueDate", "opened", "openedOn", "frozenOn", "location", "stockAmount",
-                    "containerType", "tareWeight", "value")) {
+                    "containerType", "tareWeight", "value", "chillFrom")) {
                 assertThat(shown.get(index).get(property)).as(property).isEqualTo(entries.get(index).get(property));
             }
         }
@@ -111,7 +111,7 @@ class SplitsIT {
         JsonNode first = entries.get(1);
         assertThat(first.at("/location/id").asLong()).isEqualTo(shelf);
         assertThat(first.get("openedOn").asString()).isEqualTo(DAY.toString());
-        assertThat(first.get("dueDate").asString()).isEqualTo("2026-06-01"); // inherited (FM-BK-13)
+        assertThat(first.get("dueDate").asString()).isEqualTo("2026-03-14"); // FM-BK-10
         assertThat(first.at("/containerType/id").asLong()).isEqualTo(id(jar));
         assertThat(decimal(first.get("tareWeight"))).isEqualByComparingTo("410");
         assertThat(entries.get(2).get("opened").asBoolean()).isFalse();
@@ -122,9 +122,45 @@ class SplitsIT {
         assertThat(entries.get(4).get("dueDate").asString()).isEqualTo("2026-05-05");
     }
 
-    @Test // FM-BK-13: of an opened entry some packages may be unopened; the others keep their day
+    @Test // FM-BK-13, FM-BK-10: opened by a split or by an opening, it is the same afterwards
+    void openedPart_isWhatAnOpeningMakesOfIt() throws Exception {
+        JsonNode product = stock.product("dueDaysAfterOpen", 3, "chillMode", "DAYS_BEFORE_DUE", "chillDays", 2);
+        JsonNode entry = client.entry(product, "dueDate", "2026-06-01");
+        Map<String, Object> part = body("amount", 100, "unit", "g", "opened", true);
+
+        List<JsonNode> entries = after(entry, split(entry, null, List.of(part)));
+        JsonNode opened = client.book(DivisionClient.OPENINGS, at("stockEntryId", id(entry), "amount", 100, "unit",
+                "g")).at("/entries/1");
+
+        assertThat(differences(entries.get(1), opened)).isEmpty();
+        assertThat(opened.get("dueDate").asString()).isEqualTo("2026-03-14");
+        assertThat(opened.get("chillFrom").asString()).isEqualTo("2026-03-12");
+        assertThat(entries.getFirst().get("dueDate").asString()).isEqualTo("2026-06-01");
+    }
+
+    @Test // FM-BK-13, FM-BK-10, FM-BK-12: a date given wins, useDefaults=false keeps it, and so does a freezer
+    void openedPart_canKeepItsDueDate() throws Exception {
+        JsonNode product = stock.product("dueDaysAfterOpen", 3);
+        JsonNode entry = client.entry(product, "dueDate", "2026-06-01");
+        Map<String, Object> part = body("amount", 100, "unit", "g", "opened", true);
+
+        Map<String, Object> kept = split(entry, body("opened", true, "dueDate", "2026-05-05"), List.of(part));
+        kept.put("useDefaults", false);
+        assertThat(after(entry, kept)).extracting(after -> after.get("dueDate").asString())
+                .containsExactly("2026-05-05", "2026-06-01");
+        assertThat(after(entry, split(entry, body("opened", true), List.of(part))))
+                .extracting(after -> after.get("dueDate").asString()).containsExactly("2026-03-14", "2026-03-14");
+
+        JsonNode frozen = client.entry(product, "dueDate", "2026-06-01", "locationId", id(client.location("FREEZER")));
+        JsonNode openedPart = after(frozen, split(frozen, null, List.of(part))).get(1);
+        assertThat(openedPart.get("dueDate").asString()).isEqualTo("2026-06-01");
+        assertThat(openedPart.get("openedOn").asString()).isEqualTo(DAY.toString());
+    }
+
+    @Test // FM-BK-13: of an opened entry some packages may be unopened; the others keep their day and their date
     void openedEntry_canHaveUnopenedParts() throws Exception {
-        JsonNode entry = client.entry(stock.product(), "opened", true);
+        JsonNode entry = client.entry(stock.product("dueDaysAfterOpen", 3), "dueDate", "2026-06-01", "opened",
+                true);
 
         List<JsonNode> entries = after(entry, split(entry, body("opened", true), List.of(
                 body("amount", 100, "unit", "g", "opened", false))));
@@ -132,6 +168,7 @@ class SplitsIT {
         assertThat(entries.getFirst().get("openedOn").asString()).isEqualTo("2026-01-15");
         assertThat(entries.get(1).get("opened").asBoolean()).isFalse();
         assertThat(entries.get(1).has("openedOn")).isFalse();
+        assertThat(entries).extracting(after -> after.get("dueDate").asString()).containsOnly("2026-06-01");
     }
 
     @Test // FM-BK-12, FM-BK-13: for a part and for the rest
@@ -157,10 +194,8 @@ class SplitsIT {
         JsonNode entry = client.entry(stock.product());
         Map<String, Object> half = body("amount", 250, "unit", "g");
 
-        stock.assertProblem(client.send(SPLITS, split(entry, null, List.of(half, half))), 422, "SPLIT_NOTHING_LEFT");
-        stock.assertProblem(client.sendPreview(SPLITS, split(entry, null, List.of(half, half))), 422,
-                "SPLIT_NOTHING_LEFT");
-        JsonNode problem = stock.assertProblem(client.send(SPLITS, split(entry, null, List.of(half, half,
+        stock.assertProblem(client.refused(SPLITS, split(entry, null, List.of(half, half))), 422, "SPLIT_NOTHING_LEFT");
+        JsonNode problem = stock.assertProblem(client.refused(SPLITS, split(entry, null, List.of(half, half,
                 body("amount", new BigDecimal("0.0001"), "unit", "g")))), 422, "STOCK_AMOUNT_EXCEEDED");
         assertThat(problem.at("/errors/0/field").asString()).isEqualTo("parts[2].amount");
         assertThat(amount(stock.entry(id(entry)))).isEqualTo("500");
@@ -171,17 +206,17 @@ class SplitsIT {
         JsonNode entry = client.entry(stock.product("neverExpires", true));
         long unknown = Long.MAX_VALUE;
 
-        stock.assertViolations(client.send(SPLITS, split(entry, body("locationId", unknown, "container",
+        stock.assertViolations(client.refused(SPLITS, split(entry, body("locationId", unknown, "container",
                 body("containerTypeId", unknown)), List.of(body("amount", 1, "unit", "ml", "dueDate", "2026-06-01"),
                 body("amount", 1, "unit", "g", "locationId", unknown)))), "parts[0].unit:CONVERSION_NOT_FOUND",
                 "parts[0].dueDate:NEVER_EXPIRES", "parts[1].locationId:UNKNOWN_ID", "rest.locationId:UNKNOWN_ID",
                 "rest.container.containerTypeId:UNKNOWN_ID");
-        stock.assertViolations(client.send(SPLITS, split(entry, null, List.of(body("amount", 1.00001, "container",
+        stock.assertViolations(client.refused(SPLITS, split(entry, null, List.of(body("amount", 1.00001, "container",
                 body("tareWeight", -1))))), "parts[0].amount:AMOUNT", "parts[0].unit:NOT_NULL",
                 "parts[0].container.tareWeight:POSITIVE_OR_ZERO");
-        stock.assertViolations(client.send(SPLITS, at("stockEntryId", unknown, "parts",
+        stock.assertViolations(client.refused(SPLITS, at("stockEntryId", unknown, "parts",
                 List.of(body("amount", 1, "unit", "g")))), "stockEntryId:UNKNOWN_ID");
-        stock.assertViolations(client.send(SPLITS, split(entry, null, List.of())), "parts:NOT_EMPTY");
+        stock.assertViolations(client.refused(SPLITS, split(entry, null, List.of())), "parts:NOT_EMPTY");
     }
 
     @Test // FM-BK-6, FM-BK-3: once, and blocked by a later booking of a part

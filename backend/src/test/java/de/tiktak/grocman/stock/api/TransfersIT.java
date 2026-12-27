@@ -134,7 +134,11 @@ class TransfersIT {
     }
 
     private JsonNode moved(JsonNode product, JsonNode from, JsonNode to, Object... line) throws Exception {
-        JsonNode entry = client.entry(product, "locationId", id(from), "dueDate", "2026-06-01");
+        return moved(client.entry(product, "locationId", id(from), "dueDate", "2026-06-01"), to, line);
+    }
+
+    /** The entry moved as a whole; the preview promises the same and a reversal undoes it. */
+    private JsonNode moved(JsonNode entry, JsonNode to, Object... line) throws Exception {
         Map<String, JsonNode> before = client.content(id(entry));
         Map<String, Object> request = body("stockEntryId", id(entry), "locationId", id(to));
         request.putAll(body(line));
@@ -144,8 +148,57 @@ class TransfersIT {
         for (String property : List.of("dueDate", "frozenOn", "location", "stockAmount", "chillFrom", "value")) {
             assertThat(part.get(property)).as(property).isEqualTo(after.get(property));
         }
+        assertThat(part.get("dueDateOld")).isEqualTo(before.get("dueDate"));
+        assertThat(part.get("chillFromOld")).isEqualTo(before.get("chillFrom"));
         client.assertReversible(booked, id(entry), before);
         return after;
+    }
+
+    @Test // FM-CH-1, FM-CH-3, FM-BK-12, FM-BK-3: to be chilled so many days before the date it has now
+    void chillFrom_followsAChangedDueDate() throws Exception {
+        JsonNode product = stock.product("dueDaysAfterFreezing", 90, "dueDaysAfterThawing", 5, "chillMode",
+                "DAYS_BEFORE_DUE", "chillDays", 2);
+        JsonNode freezer = client.location("FREEZER");
+        JsonNode shelf = client.location("NORMAL");
+
+        assertThat(chillFrom(moved(product, freezer, shelf))).isEqualTo(DAY.plusDays(3).toString());
+        assertThat(chillFrom(moved(product, shelf, freezer))).isEqualTo(DAY.plusDays(88).toString());
+        assertThat(chillFrom(moved(product, shelf, stock.location(), "dueDate", "2027-01-10")))
+                .isEqualTo("2027-01-08");
+    }
+
+    @Test // FM-CH-1, FM-CH-3: whatever it was, as long as the date stays or the rule does not count from it
+    void chillFrom_staysOtherwise() throws Exception {
+        JsonNode freezer = client.location("FREEZER");
+        JsonNode shelf = client.location("NORMAL");
+        Object[] own = {"locationId", id(freezer), "dueDate", "2026-06-01", "chillFrom", "2026-04-04"};
+
+        JsonNode beforeDue = stock.product("dueDaysAfterThawing", 5, "chillMode", "DAYS_BEFORE_DUE", "chillDays", 2);
+        assertThat(chillFrom(moved(client.entry(beforeDue, own), client.location("FREEZER"))))
+                .isEqualTo("2026-04-04");
+        assertThat(chillFrom(moved(client.entry(beforeDue, own), shelf, "dueDate", "2026-06-01")))
+                .isEqualTo("2026-04-04");
+        JsonNode afterPurchase = stock.product("dueDaysAfterThawing", 5, "chillMode", "DAYS_AFTER_PURCHASE",
+                "chillDays", 2);
+        assertThat(chillFrom(moved(client.entry(afterPurchase, own), shelf))).isEqualTo("2026-04-04");
+        JsonNode without = stock.product("dueDaysAfterThawing", 5);
+        assertThat(chillFrom(moved(client.entry(without, own), shelf))).isEqualTo("2026-04-04");
+    }
+
+    private static String chillFrom(JsonNode entry) {
+        return entry.has("chillFrom") ? entry.get("chillFrom").asString() : "none";
+    }
+
+    @Test // FM-BK-10, FM-BK-12: freezing stopped the clock of what is open; from the thawing on it runs
+    void openedStock_isThawedWithTheEarlierLimit() throws Exception {
+        JsonNode freezer = client.location("FREEZER");
+        JsonNode shelf = client.location("NORMAL");
+        JsonNode product = stock.product("dueDaysAfterOpen", 3, "dueDaysAfterThawing", 5);
+        JsonNode entry = client.entry(product, "locationId", id(freezer), "dueDate", "2026-12-01", "opened", true);
+
+        assertThat(moved(entry, client.location("FREEZER")).get("dueDate").asString()).isEqualTo("2026-12-01");
+        assertThat(moved(entry, shelf).get("dueDate").asString()).isEqualTo(DAY.plusDays(3).toString());
+        assertThat(moved(product, freezer, shelf).get("dueDate").asString()).isEqualTo(DAY.plusDays(5).toString());
     }
 
     @Test // FM-BK-12, FM-BK-3, Q-NF-5: in, out and between, with the day of the booking for the household
@@ -192,7 +245,7 @@ class TransfersIT {
         Map<String, Object> line = body("stockEntryId", id(entry), "locationId", id(freezer), "dueDate",
                 "2027-01-01");
 
-        stock.assertViolations(client.send(TRANSFERS, at("lines", List.of(line))), "lines[0].dueDate:NEVER_EXPIRES");
+        stock.assertViolations(client.refused(TRANSFERS, at("lines", List.of(line))), "lines[0].dueDate:NEVER_EXPIRES");
         line.remove("dueDate");
         assertThat(client.book(TRANSFERS, at("lines", List.of(line))).at("/entries/0").has("dueDate")).isFalse();
 
@@ -235,7 +288,7 @@ class TransfersIT {
         long other = id(client.entry(stock.product()));
         long another = id(client.entry(stock.product()));
 
-        stock.assertViolations(client.send(TRANSFERS, body("lines", List.of(
+        stock.assertViolations(client.refused(TRANSFERS, body("lines", List.of(
                 body("stockEntryId", good, "locationId", shelf),
                 body("stockEntryId", good, "locationId", shelf),
                 body("stockEntryId", Long.MAX_VALUE, "locationId", shelf),
@@ -246,11 +299,11 @@ class TransfersIT {
                 "lines[2].stockEntryId:UNKNOWN_ID", "lines[3].locationId:SAME_LOCATION",
                 "lines[4].locationId:REFERENCE_INACTIVE", "lines[4].unit:CONVERSION_NOT_FOUND",
                 "lines[5].locationId:UNKNOWN_ID", "lines[5].unit:REQUIRED");
-        stock.assertViolations(client.send(TRANSFERS, transfer("stockEntryId", good, "locationId", shelf, "unit",
+        stock.assertViolations(client.refused(TRANSFERS, transfer("stockEntryId", good, "locationId", shelf, "unit",
                 "g")), "lines[0].amount:REQUIRED");
-        stock.assertViolations(client.send(TRANSFERS, transfer("stockEntryId", good, "locationId", shelf, "unit",
+        stock.assertViolations(client.refused(TRANSFERS, transfer("stockEntryId", good, "locationId", shelf, "unit",
                 "no such unit", "amount", 1)), "lines[0].unit:UNIT_UNKNOWN");
-        stock.assertViolations(client.send(TRANSFERS, transfer("stockEntryId", good, "amount", 0, "unit", "g")),
+        stock.assertViolations(client.refused(TRANSFERS, transfer("stockEntryId", good, "amount", 0, "unit", "g")),
                 "lines[0].amount:POSITIVE", "lines[0].locationId:NOT_NULL");
         assertThat(stock.entry(good).at("/location/id").asLong()).isNotEqualTo(shelf);
     }
@@ -264,10 +317,9 @@ class TransfersIT {
                 body("stockEntryId", other, "locationId", shelf),
                 body("stockEntryId", entry, "amount", 500.0001, "unit", "g", "locationId", shelf)));
 
-        JsonNode problem = stock.assertProblem(client.send(TRANSFERS, request), 422, "STOCK_AMOUNT_EXCEEDED");
+        JsonNode problem = stock.assertProblem(client.refused(TRANSFERS, request), 422, "STOCK_AMOUNT_EXCEEDED");
         assertThat(problem.get("errors")).hasSize(1);
         assertThat(problem.at("/errors/0/field").asString()).isEqualTo("lines[1].amount");
-        stock.assertProblem(client.sendPreview(TRANSFERS, request), 422, "STOCK_AMOUNT_EXCEEDED");
         assertThat(stock.entry(other).at("/location/id").asLong()).isNotEqualTo(shelf);
 
         JsonNode almostAll = client.book(TRANSFERS, transfer("stockEntryId", entry, "amount", 499.9999, "unit", "g",
@@ -276,7 +328,7 @@ class TransfersIT {
 
         JsonNode bought = stock.purchase("productId", id(stock.product()), "amount", 1, "unit", "g");
         stock.expect(stock.reverse(id(bought.get("transaction"))), 200);
-        JsonNode closed = stock.assertProblem(client.send(TRANSFERS, transfer("stockEntryId",
+        JsonNode closed = stock.assertProblem(client.refused(TRANSFERS, transfer("stockEntryId",
                 id(bought.at("/entries/0")), "locationId", shelf)), 422, "STOCK_ENTRY_CLOSED");
         assertThat(closed.at("/errors/0/field").asString()).isEqualTo("lines[0].stockEntryId");
     }
@@ -324,6 +376,28 @@ class TransfersIT {
         stock.expect(stock.reverse(id(second.get("transaction"))), 200);
         stock.expect(stock.reverse(id(first.get("transaction"))), 200);
         assertThat(amount(stock.entry(id(entry)))).isEqualTo("500");
+    }
+
+    @Test // FM-BK-6: a key belongs to one action; no body is accepted at two of these endpoints
+    void sameKeyAtAnotherEndpoint_isRefused() throws Exception {
+        long entry = id(client.entry(stock.product()));
+        Map<String, Map<String, Object>> requests = Map.of(
+                TRANSFERS, transfer("stockEntryId", entry, "amount", 100, "unit", "g", "locationId",
+                        id(stock.location())),
+                DivisionClient.OPENINGS, at("stockEntryId", entry, "amount", 100, "unit", "g"),
+                DivisionClient.SPLITS, at("stockEntryId", entry, "parts", List.of(body("amount", 100, "unit", "g"))));
+
+        for (String first : requests.keySet()) {
+            String key = newKey();
+            stock.expect(stock.post(first, requests.get(first), key, stock.user()), 200);
+            for (String other : requests.keySet()) {
+                if (!other.equals(first)) {
+                    stock.assertProblem(stock.post(other, requests.get(other), key, stock.user()), 409,
+                            "IDEMPOTENCY_KEY_REUSED");
+                }
+            }
+        }
+        assertThat(amount(stock.entry(entry))).isEqualTo("200");
     }
 
     @Test // FM-BK-6: the same key and body books once

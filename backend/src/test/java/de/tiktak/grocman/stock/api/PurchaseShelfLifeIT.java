@@ -73,6 +73,8 @@ class PurchaseShelfLifeIT {
 
         assertThat(bought(stock.product("defaultDueDays", 4), "locationId", freezer).get("dueDate").asString())
                 .isEqualTo("2026-03-05"); // no rule for freezing
+        assertThat(bought(stock.product("defaultDueDays", 4, "dueDaysAfterOpen", 1), "locationId", freezer, "opened",
+                true).get("dueDate").asString()).isEqualTo("2026-03-05"); // FM-BK-10: opening does not count there
         JsonNode endless = bought(stock.product("neverExpires", true), "locationId", freezer); // D35
         assertThat(endless.has("dueDate")).isFalse();
         assertThat(endless.get("frozenOn").asString()).isEqualTo(DAY.toString());
