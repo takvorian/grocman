@@ -295,6 +295,12 @@ thead th {
   padding-inline: 0;
 }
 
+/* Up to six of them stand in a row, which has to fit a window of 1280 px beside the columns. */
+.data-table__table--compact .data-table__button {
+  width: 2rem;
+  padding-inline: 0;
+}
+
 .data-table__table--compact thead th {
   white-space: normal;
   vertical-align: bottom;

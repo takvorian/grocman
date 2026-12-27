@@ -5,7 +5,7 @@ import { withBookings } from '@/test/booking/testBookings';
 import { onPage, pageBecomes, removed, routeIs } from '@/test/events';
 import { chooseFrom, closeMenu, openMenu, plain, type User } from '@/test/pageActions';
 import { BOOKER, buttonsOf, heads, named, READER, renderStock, rowOf, table } from '@/test/stock/stockPages';
-import { COOKED, removeEntry, STOCK_PATH } from '@/test/stock/stockServer';
+import { COOKED, GRAM, removeEntry, STOCK_PATH, stockedEntry } from '@/test/stock/stockServer';
 
 /** W03.3, W03.4, W03.7: the actions, whose dialogs stand for those of later packages. */
 const MILK_ENTRY = 'Milk, 1,000 ml, Fridge, purchased 12/14/2026, ALDI, due 12/20/2026';
@@ -131,7 +131,7 @@ describe('what a dialog gets (W03.3)', () => {
 });
 
 describe('merging (W03.4)', () => {
-  const PANTRY = 'Cheese, 200 g, Pantry, due 02/01/2027';
+  const PANTRY = 'Cheese, 200 g, Pantry, due 02/01/2027, chill from 12/26/2026';
   const FRIDGE = 'Cheese, 300 g, Fridge, due 02/03/2027';
 
   it('W03.4: two marked entries of one product in one state can be merged; their marks go with the reload', async () => {
@@ -155,7 +155,7 @@ describe('merging (W03.4)', () => {
       state.products[2]?.entries.forEach((stocked) => Object.assign(stocked.entry, { state: COOKED }));
     } });
     await unfold(user, 'Flour');
-    await mark(user, 'Flour, 250 g, Fridge, cooked, due 01/02/2027');
+    await mark(user, 'Flour, 250 g, Fridge, cooked, due 01/02/2027, chilled');
     await mark(user, 'Flour, 1,250 g, Pantry, purchased 12/01/2026');
     expect(screen.queryByRole('button', { name: /^Merge/ })).toBeNull();
     await unfold(user, 'Cheese');
@@ -243,5 +243,24 @@ describe('after the dialog (W03.3, Q-UX-1)', () => {
     expect(screen.getByText('Stock entries').nextElementSibling).toHaveTextContent('6');
     expect(screen.getByRole('checkbox', { name: 'Expired (0)' })).toBeInTheDocument();
     expect(server.requestsTo('GET', STOCK_PATH)).toHaveLength(reads + 1);
+  });
+});
+
+describe('the names of the entries (W03.2, Q-UX-1)', () => {
+  const EGGS = { id: 40, name: 'Eggs' };
+  const FOUR = { amount: 4, unit: GRAM };
+  const same = { purchasedOn: '2026-12-27', dueDate: '2026-12-29' };
+
+  it('W03.2: two entries that differ only in "chill from" have names of their own', async () => {
+    withBookings(['transfer']);
+    const { user } = await renderStock({ permissions: BOOKER, arrange: (state) => void state.products.push({ product: EGGS,
+      kind: 'FOOD', tags: [], active: true, barcodes: [], unit: GRAM, statuses: [], entries: [
+        stockedEntry(401, EGGS, 'Fridge', FOUR, { ...same, chillFrom: '2026-12-26' }), stockedEntry(402, EGGS, 'Fridge', FOUR, same),
+        stockedEntry(403, EGGS, 'Pantry', FOUR, { ...same, chillFrom: '2026-12-26' }),
+      ] }) });
+    await unfold(user, 'Eggs');
+    const names = screen.getAllByRole('button', { name: /^Move: Eggs/ }).map((button) => plain(button.getAttribute('aria-label')));
+    const inFridge = 'Move: Eggs, 4 g, Fridge, purchased 12/27/2026, due 12/29/2026';
+    expect(names).toEqual([`${inFridge}, chilled`, inFridge, `${inFridge.replace('Fridge', 'Pantry')}, chill from 12/26/2026`]);
   });
 });

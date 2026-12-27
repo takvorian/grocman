@@ -1,7 +1,7 @@
 import { useFormat } from '@/shared/format';
 import { enumKey, useText } from '@/shared/i18n';
 import type { StockAmount, StockStatus } from './stockApi';
-import { amountOf, dueDateOf, type StockLine } from './stockLines';
+import { amountOf, chillFromOf, dueDateOf, isChilled, type StockLine } from './stockLines';
 
 /** How the page words amounts and entries. */
 export function useStockTexts() {
@@ -25,8 +25,17 @@ export function useStockTexts() {
     const dueDate = dueDateOf(line);
     return [product.name, single(amountOf(line)), location.name, state?.name, opened ? status('OPENED') : undefined,
       purchasedOn === undefined ? undefined : t('web.stock.named.purchasedOn', [format.date(purchasedOn)]), store?.name,
-      dueDate === undefined ? undefined : t('web.stock.named.dueDate', [format.date(dueDate)]),
+      dueDate === undefined ? undefined : t('web.stock.named.dueDate', [format.date(dueDate)]), chilling(line),
     ].filter((part) => part !== undefined).join(', ');
+  }
+
+  /** What the column "chill from" shows of an entry. */
+  function chilling(line: StockLine): string | undefined {
+    const chillFrom = chillFromOf(line);
+    if (chillFrom !== undefined) {
+      return t('web.stock.named.chillFrom', [format.date(chillFrom)]);
+    }
+    return line.entry !== undefined && isChilled(line.entry) ? t('web.stock.chilled') : undefined;
   }
 
   const status = (of: StockStatus): string => t(enumKey('StockStatus', of));

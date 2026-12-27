@@ -246,10 +246,13 @@ describe('the filters (W03.1, FM-S-5)', () => {
     } });
     expect(await screen.findByText('These choices of the filters could not be loaded: State.')).toBeInTheDocument();
     expect(values(server, 'stateId')).toEqual(['1']);
-    await user.click(screen.getByRole('button', { name: 'Reset filters' }));
     await user.click(screen.getByText(/^State: /, { selector: 'summary' }));
     await user.click(screen.getByRole('checkbox', { name: 'Without state' }));
     await pageBecomes(() => expect(values(server, 'withoutState')).toEqual(['true']));
+    expect(values(server, 'stateId')).toEqual(['1']);
+    await user.click(screen.getByRole('checkbox', { name: 'Without state' }));
+    await pageBecomes(() => expect(values(server, 'withoutState')).toEqual([]));
+    expect(values(server, 'stateId')).toEqual(['1']);
   });
 
   it('W03.1: choices that could not be loaded are named once, with "try again"', async () => {
@@ -330,9 +333,10 @@ describe('the sums (W03.6)', () => {
 
   it('W03.6: the pager says what it counts, products or stock entries', async () => {
     const { user } = await renderStock();
-    expect(within(table().closest('section') as HTMLElement).getAllByText('Products: 4').length).toBeGreaterThan(0);
+    const said = (text: string) => screen.queryAllByText(text).map((place) => place.closest('[aria-live]') !== null).sort();
+    await pageBecomes(() => expect(said('Products: 4')).toEqual([false, true])); // the pager, and for screen readers
     await user.click(screen.getByRole('radio', { name: 'Single entries' }));
-    await pageBecomes(() => expect(screen.getAllByText('Entries: 7').length).toBeGreaterThan(0));
+    await pageBecomes(() => expect(said('Entries: 7')).toEqual([false, true]));
     expect(screen.queryByText(/^Products: /)).toBeNull();
   });
 });

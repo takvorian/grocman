@@ -79,7 +79,7 @@ describe('labels of marked products (W03.8, W27)', () => {
     const held = holdAnswers('POST', ENTRIES_PATH);
     const { user } = await renderStock({ permissions: BOOKER, before: held.before });
     await user.click(screen.getByRole('button', { name: 'Entries of Cheese' }));
-    await mark(user, 'Cheese, 200 g, Pantry, due 02/01/2027');
+    await mark(user, 'Cheese, 200 g, Pantry, due 02/01/2027, chill from 12/26/2026');
     await mark(user, 'Cheese, 300 g, Fridge, due 02/03/2027');
     const menu = screen.getByRole('button', { name: named('Actions for Cheese, 300 g, Fridge, due 02/03/2027') });
     const split = screen.getByRole('button', { name: named('Split: Cheese, 300 g, Fridge, due 02/03/2027') });

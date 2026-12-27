@@ -146,6 +146,7 @@ function rangeErrors(key: string, end: keyof DateRange): FieldMessage[] {
         class="list-filters__open"
         :label="t(filter.label)"
         :options="filter.options()"
+        :incomplete="filter.complete?.() === false"
         :model-value="chosen(key)"
         @update:model-value="set(key, $event)"
       />
@@ -156,6 +157,7 @@ function rangeErrors(key: string, end: keyof DateRange): FieldMessage[] {
         :label="t(filter.label)"
         :options="filter.options()"
         :summary="multiSummary(key, filter)"
+        :incomplete="filter.complete?.() === false"
         :model-value="chosen(key)"
         @update:model-value="set(key, $event)"
       />

@@ -165,6 +165,10 @@ describe('a narrow window (Q-UX-1)', () => {
     expect(source).toMatch(new RegExp(`\\.data-table__lead \\+ \\* \\{\\s*position: sticky;\\s*left: ${width ?? ''};`));
   });
 
+  it('Q-UX-1, 1280 px: the buttons of a row are narrow in a compact table, so that six of them fit beside the columns', () => {
+    expect(source).toMatch(/\.data-table__table--compact \.data-table__button \{\s*width: 2rem;\s*padding-inline: 0;/);
+  });
+
   it('Q-UX-1, 360 px: only the name stays', () => {
     expect(source).toMatch(/@media \(max-width: 479px\) \{\s*tr > \.data-table__lead:first-child \{\s*position: static;/);
   });
