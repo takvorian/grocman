@@ -1,0 +1,385 @@
+# Notifications (FM-N) and the mails about them.
+#
+# - uk_notification_open_key: one open notification per event and stock entry or product. open_key is set exactly while
+#   the notification is open; NULLs are never equal to each other in a unique constraint, so any number of resolved
+#   ones may exist.
+# - Every reference deletes with the record it names (deleteCascade): a notification never keeps a product or a user from
+#   being deleted. Stock entries are closed, never deleted (FM-S-2).
+# - uk_notification_mail_user_day: at most one collected mail per user and day. uk_mailed_notification_user: a
+#   notification goes to a user with one mail only.
+databaseChangeLog:
+  - changeSet:
+      id: notification-001-1
+      author: grocman
+      comment: Notifications (FM-N-1)
+      changes:
+        - createSequence:
+            sequenceName: notification_seq
+            startValue: 1
+            incrementBy: 50
+        - createTable:
+            tableName: notification
+            columns:
+              - column:
+                  name: id
+                  type: BIGINT
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: version
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: DATETIME(6)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_by
+                  type: BIGINT
+              - column:
+                  name: updated_at
+                  type: DATETIME(6)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_by
+                  type: BIGINT
+              - column:
+                  name: type
+                  type: VARCHAR(30)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: stock_entry_id
+                  type: BIGINT
+                  constraints:
+                    foreignKeyName: fk_notification_stock_entry
+                    references: stock_entry(id)
+                    deleteCascade: true
+              - column:
+                  name: product_id
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+                    foreignKeyName: fk_notification_product
+                    references: product(id)
+                    deleteCascade: true
+              - column:
+                  name: open_key
+                  type: VARCHAR(60)
+              - column:
+                  name: mailed_at
+                  type: DATETIME(6)
+              - column:
+                  name: resolved_at
+                  type: DATETIME(6)
+        - addUniqueConstraint:
+            tableName: notification
+            columnNames: open_key
+            constraintName: uk_notification_open_key
+        - createIndex:
+            tableName: notification
+            indexName: ix_notification_stock_entry_id
+            columns:
+              - column:
+                  name: stock_entry_id
+        - createIndex:
+            tableName: notification
+            indexName: ix_notification_product_id
+            columns:
+              - column:
+                  name: product_id
+        - createIndex:
+            tableName: notification
+            indexName: ix_notification_created_at
+            columns:
+              - column:
+                  name: created_at
+        - createIndex:
+            tableName: notification
+            indexName: ix_notification_resolved_at
+            columns:
+              - column:
+                  name: resolved_at
+  - changeSet:
+      id: notification-001-2
+      author: grocman
+      comment: Who has read a notification (FM-N, W00.5)
+      changes:
+        - createSequence:
+            sequenceName: notification_read_seq
+            startValue: 1
+            incrementBy: 50
+        - createTable:
+            tableName: notification_read
+            columns:
+              - column:
+                  name: id
+                  type: BIGINT
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: version
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: DATETIME(6)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_by
+                  type: BIGINT
+              - column:
+                  name: updated_at
+                  type: DATETIME(6)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_by
+                  type: BIGINT
+              - column:
+                  name: notification_id
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+                    foreignKeyName: fk_notification_read_notification
+                    references: notification(id)
+                    deleteCascade: true
+              - column:
+                  name: user_id
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+                    foreignKeyName: fk_notification_read_user
+                    references: user_account(id)
+                    deleteCascade: true
+              - column:
+                  name: read_at
+                  type: DATETIME(6)
+                  constraints:
+                    nullable: false
+        - addUniqueConstraint:
+            tableName: notification_read
+            columnNames: notification_id, user_id
+            constraintName: uk_notification_read_notification_user
+        - createIndex:
+            tableName: notification_read
+            indexName: ix_notification_read_user_id
+            columns:
+              - column:
+                  name: user_id
+  - changeSet:
+      id: notification-001-3
+      author: grocman
+      comment: Mails about notifications to one user each (FM-N-2)
+      changes:
+        - createSequence:
+            sequenceName: notification_mail_seq
+            startValue: 1
+            incrementBy: 50
+        - createTable:
+            tableName: notification_mail
+            columns:
+              - column:
+                  name: id
+                  type: BIGINT
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: version
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: DATETIME(6)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_by
+                  type: BIGINT
+              - column:
+                  name: updated_at
+                  type: DATETIME(6)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_by
+                  type: BIGINT
+              - column:
+                  name: user_id
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+                    foreignKeyName: fk_notification_mail_user
+                    references: user_account(id)
+                    deleteCascade: true
+              - column:
+                  name: collected_on
+                  type: DATE
+              - column:
+                  name: attempts
+                  type: INT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: next_attempt_at
+                  type: DATETIME(6)
+              - column:
+                  name: sent_at
+                  type: DATETIME(6)
+              - column:
+                  name: given_up
+                  type: BOOLEAN
+                  constraints:
+                    nullable: false
+        - addUniqueConstraint:
+            tableName: notification_mail
+            columnNames: user_id, collected_on
+            constraintName: uk_notification_mail_user_day
+        - createIndex:
+            tableName: notification_mail
+            indexName: ix_notification_mail_next_attempt_at
+            columns:
+              - column:
+                  name: next_attempt_at
+  - changeSet:
+      id: notification-001-4
+      author: grocman
+      comment: What a mail is about (FM-N-2)
+      changes:
+        - createSequence:
+            sequenceName: mailed_notification_seq
+            startValue: 1
+            incrementBy: 50
+        - createTable:
+            tableName: mailed_notification
+            columns:
+              - column:
+                  name: id
+                  type: BIGINT
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: version
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: DATETIME(6)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_by
+                  type: BIGINT
+              - column:
+                  name: updated_at
+                  type: DATETIME(6)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_by
+                  type: BIGINT
+              - column:
+                  name: mail_id
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+                    foreignKeyName: fk_mailed_notification_mail
+                    references: notification_mail(id)
+                    deleteCascade: true
+              - column:
+                  name: user_id
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: notification_id
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+                    foreignKeyName: fk_mailed_notification_notification
+                    references: notification(id)
+                    deleteCascade: true
+        - addUniqueConstraint:
+            tableName: mailed_notification
+            columnNames: user_id, notification_id
+            constraintName: uk_mailed_notification_user
+        - createIndex:
+            tableName: mailed_notification
+            indexName: ix_mailed_notification_mail_id
+            columns:
+              - column:
+                  name: mail_id
+        - createIndex:
+            tableName: mailed_notification
+            indexName: ix_mailed_notification_notification_id
+            columns:
+              - column:
+                  name: notification_id
+  - changeSet:
+      id: notification-001-5
+      author: grocman
+      comment: Its one row is locked by every run, so that runs never overlap (FM-N-1)
+      changes:
+        - createSequence:
+            sequenceName: notification_guard_seq
+            startValue: 1
+            incrementBy: 50
+        - createTable:
+            tableName: notification_guard
+            columns:
+              - column:
+                  name: id
+                  type: BIGINT
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: version
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: DATETIME(6)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_by
+                  type: BIGINT
+              - column:
+                  name: updated_at
+                  type: DATETIME(6)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_by
+                  type: BIGINT
+              - column:
+                  name: collected_on
+                  type: DATE
+        - insert:
+            tableName: notification_guard
+            columns:
+              - column:
+                  name: id
+                  valueSequenceNext: notification_guard_seq
+              - column:
+                  name: version
+                  valueNumeric: 0
+              - column:
+                  name: created_at
+                  valueDate: "2026-12-27T00:00:00"
+              - column:
+                  name: updated_at
+                  valueDate: "2026-12-27T00:00:00"

@@ -61,6 +61,7 @@ public final class SmtpTestServer implements AutoCloseable {
         Thread.ofVirtual().start(this::acceptAll);
     }
 
+    /** @param command the first word of a command, or a whole line such as {@code RCPT TO:<...>} for this one only */
     public SmtpTestServer reply(String command, String reply) {
         replies.put(command, reply);
         return this;
@@ -115,7 +116,7 @@ public final class SmtpTestServer implements AutoCloseable {
         String line = input.readLine();
         while (line != null) {
             commands.add(line);
-            String command = line.equals(".") ? line : line.split(" ")[0].toUpperCase(Locale.ROOT);
+            String command = line.equals(".") || replies.containsKey(line) ? line : line.split(" ")[0].toUpperCase(Locale.ROOT);
             boolean known = replies.containsKey(command) || command.equals("MAIL") || command.equals("RCPT");
             if (known && !answer(client, command)) {
                 return;
