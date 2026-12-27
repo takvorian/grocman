@@ -881,6 +881,22 @@ export type MeResponse = {
     version: number;
 };
 
+export type MinimumStockResponse = {
+    amount: number;
+    /**
+     * What counts towards it, whatever the filter: all states and the stock of child products, without opened entries if the product says so.
+     */
+    available: number;
+    /**
+     * There is stock of a child product that does not convert into the stock unit and is not counted.
+     */
+    incomplete: boolean;
+    /**
+     * 0 when there is enough.
+     */
+    missing: number;
+};
+
 export type NutritionOfAmountResponse = {
     amount: number;
     carbohydrates?: number;
@@ -1116,6 +1132,13 @@ export type PageResponseStateResponse = {
 
 export type PageResponseStockEntryResponse = {
     content: Array<StockEntryResponse>;
+    page: number;
+    size: number;
+    totalElements: number;
+};
+
+export type PageResponseStockedEntryResponse = {
+    content: Array<StockedEntryResponse>;
     page: number;
     size: number;
     totalElements: number;
@@ -2112,6 +2135,20 @@ export type SplitRestRequest = {
     opened?: boolean;
 };
 
+export type StateActionResponse = {
+    icon: 'COOK' | 'BAKE' | 'FRY' | 'GRILL' | 'STEAM' | 'BLANCH' | 'FREEZE' | 'THAW' | 'SOAK' | 'CUT' | 'PEEL' | 'GRATE' | 'MIX' | 'PORTION' | 'MARINATE' | 'PICKLE' | 'FERMENT' | 'DRY' | 'OPEN' | 'OTHER';
+    id: number;
+    name: string;
+};
+
+export type StateAmountResponse = {
+    /**
+     * Absent: fresh.
+     */
+    state?: StockStateRef;
+    stockAmount: StockAmountResponse;
+};
+
 export type StateCreateRequest = {
     active: boolean;
     color: string;
@@ -2151,6 +2188,14 @@ export type StateUsageResponse = {
     stockEntries: number;
     total: number;
     transitions: number;
+};
+
+export type StatusCountResponse = {
+    /**
+     * Products for BELOW_MIN and OUT_OF_STOCK, entries for the others.
+     */
+    count: number;
+    status: 'EXPIRED' | 'EXPIRING' | 'TO_CHILL' | 'OPENED' | 'BELOW_MIN' | 'OUT_OF_STOCK';
 };
 
 export type StockAmountResponse = {
@@ -2278,10 +2323,94 @@ export type StockEntryResponse = {
     version: number;
 };
 
+export type StockOverviewResponse = {
+    content: Array<StockOverviewRowResponse>;
+    page: number;
+    size: number;
+    /**
+     * Every status once, for the other filters: as if no status were chosen.
+     */
+    statusCounts: Array<StatusCountResponse>;
+    totalElements: number;
+    totals: TotalsResponse;
+};
+
+export type StockOverviewRowResponse = {
+    /**
+     * false: the product is no longer used.
+     */
+    active: boolean;
+    /**
+     * stockAmount by state, fresh first.
+     */
+    amountsByState: Array<StateAmountResponse>;
+    /**
+     * The earliest of the entries of this row that lie in a location of type NORMAL.
+     */
+    chillFrom?: string;
+    /**
+     * The earliest of the entries of this row; absent: none expires.
+     */
+    dueDate?: string;
+    /**
+     * By due date. With grouped=false exactly one; empty: there is nothing of the product.
+     */
+    entries: Array<StockedEntryResponse>;
+    /**
+     * Absent: no minimum stock.
+     */
+    minimumStock?: MinimumStockResponse;
+    product: Ref;
+    productGroup?: Ref;
+    /**
+     * Those of the product (BELOW_MIN, OUT_OF_STOCK) and of the entries of this row.
+     */
+    statuses: Array<'EXPIRED' | 'EXPIRING' | 'TO_CHILL' | 'OPENED' | 'BELOW_MIN' | 'OUT_OF_STOCK'>;
+    /**
+     * Of the entries of this row, in all states.
+     */
+    stockAmount: StockAmountResponse;
+    /**
+     * false: no stock is kept of the product any more; it takes no new stock.
+     */
+    stockTracked: boolean;
+    /**
+     * The tags of the product.
+     */
+    tags: Array<BookingKeyRef>;
+    /**
+     * Everything there is of the product, whatever the filter.
+     */
+    totalAmount: StockAmountResponse;
+    /**
+     * What the entries of this row are worth, added up and rounded once to 4 places.
+     */
+    value: number;
+};
+
 export type StockStateRef = {
     color: string;
     id: number;
     name: string;
+};
+
+export type StockSummaryResponse = {
+    /**
+     * Products.
+     */
+    belowMinimum: number;
+    /**
+     * Entries.
+     */
+    expired: number;
+    /**
+     * Entries; none that has expired.
+     */
+    expiring: number;
+    /**
+     * Entries.
+     */
+    toChill: number;
 };
 
 export type StockTransactionResponse = {
@@ -2314,6 +2443,31 @@ export type StockTransactionResponse = {
      * Absent also when the user was deleted.
      */
     userName?: string;
+};
+
+export type StockedEntryResponse = {
+    /**
+     * Past its use-by date: to be thrown away, not usable.
+     */
+    discard: boolean;
+    /**
+     * What the due date means.
+     */
+    dueType: 'BEST_BEFORE' | 'USE_BY';
+    entry: StockEntryResponse;
+    locationType: 'NORMAL' | 'COOLING' | 'FREEZER';
+    /**
+     * The actions maintained for the product and the present state of the entry; empty: its state cannot be changed.
+     */
+    stateActions: Array<StateActionResponse>;
+    /**
+     * Computed for today in the time zone of the installation: EXPIRED, EXPIRING (never both), TO_CHILL, OPENED.
+     */
+    statuses: Array<'EXPIRED' | 'EXPIRING' | 'TO_CHILL' | 'OPENED' | 'BELOW_MIN' | 'OUT_OF_STOCK'>;
+    /**
+     * What it is worth, rounded once to 4 places: entry.value if it has a price, else by the last known price of the product, else 0.
+     */
+    stockValue: number;
 };
 
 export type StoreCreateRequest = {
@@ -2492,6 +2646,18 @@ export type TokenSignInResponse = {
     accessToken: AccessTokenResponse;
     token: string;
     user: MeResponse;
+};
+
+export type TotalsResponse = {
+    entries: number;
+    /**
+     * Different products, those without stock that are shown included.
+     */
+    products: number;
+    /**
+     * Added up exactly, rounded once to 4 places.
+     */
+    value: number;
 };
 
 export type TransferLineRequest = {
@@ -7021,6 +7187,80 @@ export type UpdateStateResponses = {
 
 export type UpdateStateResponse = UpdateStateResponses[keyof UpdateStateResponses];
 
+export type GetStockOverviewData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * 0-based page number.
+         */
+        page?: number;
+        /**
+         * Page size.
+         */
+        size?: number;
+        /**
+         * Sort order field,asc|desc; repeatable.
+         */
+        sort?: Array<string>;
+        /**
+         * Part of the product's name, ignoring case and accents, taken literally; or one of its barcodes, complete.
+         */
+        q?: string | null;
+        /**
+         * Only entries at this location.
+         */
+        locationId?: number | null;
+        /**
+         * Only entries at locations of this type.
+         */
+        locationType?: 'NORMAL' | 'COOLING' | 'FREEZER';
+        /**
+         * Only products of this product group.
+         */
+        productGroupId?: number | null;
+        /**
+         * Only entries in this state.
+         */
+        stateId?: number | null;
+        /**
+         * Only entries bought at this store.
+         */
+        storeId?: number | null;
+        /**
+         * Only products with at least one of these tags; repeatable.
+         */
+        keyId?: Array<number> | null;
+        /**
+         * Only what has at least one of these; repeatable. A status of a product (BELOW_MIN, OUT_OF_STOCK) keeps all its entries. Products without stock are shown only when they have a status named here, and never together with a filter on entries (location, type, state, store).
+         */
+        status?: Array<'EXPIRED' | 'EXPIRING' | 'TO_CHILL' | 'OPENED' | 'BELOW_MIN' | 'OUT_OF_STOCK'> | null;
+        /**
+         * true: one row per product with its entries; false: one row per entry, and one without entry for a product without stock.
+         */
+        grouped?: boolean;
+    };
+    url: '/api/v1/stock';
+};
+
+export type GetStockOverviewErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type GetStockOverviewError = GetStockOverviewErrors[keyof GetStockOverviewErrors];
+
+export type GetStockOverviewResponses = {
+    /**
+     * OK
+     */
+    200: StockOverviewResponse;
+};
+
+export type GetStockOverviewResponse = GetStockOverviewResponses[keyof GetStockOverviewResponses];
+
 export type ListStockEntriesData = {
     body?: never;
     path?: never;
@@ -7187,6 +7427,86 @@ export type ReverseStockTransactionResponses = {
 
 export type ReverseStockTransactionResponse = ReverseStockTransactionResponses[keyof ReverseStockTransactionResponses];
 
+export type ListExpiringStockData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * 0-based page number.
+         */
+        page?: number;
+        /**
+         * Page size.
+         */
+        size?: number;
+        /**
+         * Sort order field,asc|desc; repeatable.
+         */
+        sort?: Array<string>;
+        /**
+         * Entries whose due date is at most this many days ahead, for this answer also their status EXPIRING. Absent: the lead times of the settings, which differ for best-before and use-by dates.
+         */
+        days?: number | null;
+    };
+    url: '/api/v1/stock/expiring';
+};
+
+export type ListExpiringStockErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type ListExpiringStockError = ListExpiringStockErrors[keyof ListExpiringStockErrors];
+
+export type ListExpiringStockResponses = {
+    /**
+     * OK
+     */
+    200: PageResponseStockedEntryResponse;
+};
+
+export type ListExpiringStockResponse = ListExpiringStockResponses[keyof ListExpiringStockResponses];
+
+export type ListLeftoversData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * 0-based page number.
+         */
+        page?: number;
+        /**
+         * Page size.
+         */
+        size?: number;
+        /**
+         * Sort order field,asc|desc; repeatable.
+         */
+        sort?: Array<string>;
+    };
+    url: '/api/v1/stock/leftovers';
+};
+
+export type ListLeftoversErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type ListLeftoversError = ListLeftoversErrors[keyof ListLeftoversErrors];
+
+export type ListLeftoversResponses = {
+    /**
+     * OK
+     */
+    200: PageResponseStockedEntryResponse;
+};
+
+export type ListLeftoversResponse = ListLeftoversResponses[keyof ListLeftoversResponses];
+
 export type BookOpeningData = {
     body: OpeningRequest;
     headers?: {
@@ -7306,6 +7626,31 @@ export type BookSplitResponses = {
 };
 
 export type BookSplitResponse = BookSplitResponses[keyof BookSplitResponses];
+
+export type GetStockSummaryData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/stock/summary';
+};
+
+export type GetStockSummaryErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type GetStockSummaryError = GetStockSummaryErrors[keyof GetStockSummaryErrors];
+
+export type GetStockSummaryResponses = {
+    /**
+     * OK
+     */
+    200: StockSummaryResponse;
+};
+
+export type GetStockSummaryResponse = GetStockSummaryResponses[keyof GetStockSummaryResponses];
 
 export type BookTransferData = {
     body: TransferRequest;
