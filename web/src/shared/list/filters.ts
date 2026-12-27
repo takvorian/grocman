@@ -19,6 +19,15 @@ interface FilterBase<Kind extends string, Value> {
   label: TextKey;
   /** The value meaning "no filter"; a filter with this value is not sent and not remembered. */
   empty: Value;
+  /**
+   * Whether the filter is there (default: yes), for one whose choices need a permission of their own: without it there is no
+   * control, and a remembered value neither narrows the list nor is kept.
+   */
+  offered?: () => boolean;
+}
+
+export function isOffered(filter: ListFilter): boolean {
+  return filter.offered?.() ?? true;
 }
 
 /** Free text, sent after a short pause in typing. */
@@ -42,6 +51,8 @@ export type DateRangeFilter = FilterBase<'dateRange', DateRange>;
 /** Any of several values (`[]` = all), in the order of the options; options as for `choice`. */
 export interface MultiChoiceFilter extends FilterBase<'multiChoice', readonly string[]> {
   options: () => readonly ChoiceOption[];
+  /** The few choices stand open side by side on a line of their own (W03.1: the status with its counters), not folded. */
+  open?: boolean;
 }
 
 /** A range of numbers as canonical decimals (`'1.5'`, typed in the user's language); `''` leaves an end open. */
@@ -80,8 +91,9 @@ export function dateRangeFilter(label: TextKey): DateRangeFilter {
   return { kind: 'dateRange', label, empty: { from: '', to: '' } };
 }
 
-export function multiChoiceFilter(label: TextKey, options: () => readonly ChoiceOption[]): MultiChoiceFilter {
-  return { kind: 'multiChoice', label, empty: [], options };
+export function multiChoiceFilter(label: TextKey, options: () => readonly ChoiceOption[],
+  { open = false }: { open?: boolean } = {}): MultiChoiceFilter {
+  return { kind: 'multiChoice', label, empty: [], options, open };
 }
 
 /** `fractionDigits`: the most decimals the ends take (0 for whole numbers). */
@@ -148,6 +160,9 @@ function knownChoices(options: readonly ChoiceOption[], stored: readonly unknown
  * with `from` after `to` sends nothing (the control shows why); every other kind as it is.
  */
 export function effectiveFilterValue(filter: ListFilter, value: unknown): unknown {
+  if (!isOffered(filter)) {
+    return filter.empty;
+  }
   if (filter.kind === 'dateRange') {
     const range = value as DateRange;
     return isDateRange(range.from, range.to) ? range : filter.empty;
@@ -174,6 +189,9 @@ export function dateRangeProblem(range: DateRange): 'from' | 'to' | 'order' | un
  * is ignored piecewise). A choice is kept while the options are not loaded yet; an unknown value then selects nothing.
  */
 export function restoreFilterValue(filter: ListFilter, stored: unknown): unknown {
+  if (!isOffered(filter)) {
+    return undefined;
+  }
   switch (filter.kind) {
     case 'text':
       return typeof stored === 'string' && stored.length <= filter.maxLength ? stored : undefined;

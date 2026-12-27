@@ -5,7 +5,7 @@ import { useText } from '@/shared/i18n';
 import { useFormat } from '@/shared/format';
 import { UiButton, UiDecimalField, UiMultiSelect, UiSelectField, UiTextField, type ChoiceOption } from '@/shared/ui';
 import {
-  dateRangeProblem, TEXT_FILTER_MAX_LENGTH, numberRangeProblem, type BooleanFilter, type DateRange, type FilterDefinitions, type ListFilter,
+  dateRangeProblem, isOffered, TEXT_FILTER_MAX_LENGTH, numberRangeProblem, type BooleanFilter, type DateRange, type FilterDefinitions, type ListFilter,
   type MultiChoiceFilter, type NumberRange, type NumberRangeFilter,
 } from './filters';
 import type { FieldMessage } from '@/shared/ui';
@@ -27,7 +27,8 @@ const FALSE = 'false';
 const FROM = 'from';
 const TO = 'to';
 
-const entries = computed((): [string, ListFilter][] => Object.entries(props.list.options.filters ?? {}));
+const entries = computed((): [string, ListFilter][] => Object.entries(props.list.options.filters ?? {})
+  .filter(([, filter]) => isOffered(filter)));
 
 function valueOf(key: string): unknown {
   return (props.list.filters as Record<string, unknown>)[key];
@@ -139,6 +140,15 @@ function rangeErrors(key: string, end: keyof DateRange): FieldMessage[] {
           @update:model-value="setBoolean(key, $event)"
         />
       </div>
+      <UiMultiSelect
+        v-else-if="filter.kind === 'multiChoice' && filter.open"
+        :id="`${idPrefix}-filter-${key}`"
+        class="list-filters__open"
+        :label="t(filter.label)"
+        :options="filter.options()"
+        :model-value="chosen(key)"
+        @update:model-value="set(key, $event)"
+      />
       <UiMultiSelect
         v-else-if="filter.kind === 'multiChoice'"
         :id="`${idPrefix}-filter-${key}`"
@@ -257,6 +267,21 @@ function rangeErrors(key: string, end: keyof DateRange): FieldMessage[] {
   background: var(--app-surface);
   border: 1px solid var(--app-border-strong);
   border-radius: 6px;
+}
+
+/* W03.1: choices side by side, on a line of their own. */
+.list-filters__open {
+  width: 100%;
+}
+
+.list-filters__open :deep(fieldset) {
+  flex-flow: row wrap;
+  gap: var(--app-space-2) var(--app-space-4);
+}
+
+.list-filters__open :deep(legend) {
+  font-size: 0.875rem;
+  color: var(--app-text-muted);
 }
 
 .list-filters__reset {

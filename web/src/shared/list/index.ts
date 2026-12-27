@@ -4,6 +4,8 @@
  */
 export { loadAllPages } from './allPages';
 export { default as DataTable } from './DataTable.vue';
+export type { Arrangement, Arrangements } from './arrangement';
+export type { RowMarks } from './rowMarks';
 export {
   alignsEnd, cellText, columnType, listColumns, type CellValue, type ColumnType, type ListColumn,
 } from './columns';
