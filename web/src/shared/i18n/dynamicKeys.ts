@@ -3,8 +3,8 @@ import {
   type KeyTypeResponse, type LabelFormatResponse, type LocationResponse, type LookupSourceResponse,
   type NutritionWarningResponse,
   type PermissionAreaResponse, type PermissionEntryResponse, type ProductPriceResponse, type ProductResponse,
-  type ProviderPathResponse, type ProviderTestResponse, type SuggestedNutritionResponse, type TextResponse, type TransitionResponse,
-  type UnitResponse,
+  type ProviderPathResponse, type ProviderTestResponse, type StatusCountResponse, type SuggestedNutritionResponse,
+  type TextResponse, type TransitionResponse, type UnitResponse,
 } from '@/api';
 import type { TextKey } from './textKey';
 
@@ -166,6 +166,14 @@ type MissingLookupPart = Exclude<LookupSourceResponse['part'], (typeof LOOKUP_PA
 const everyLookupPartListed: [MissingLookupPart] extends [never] ? true : never = true;
 void everyLookupPartListed;
 
+/** FM-S-3, FM-CH-2: the status of stock, in the order of the contract; the type check fails when it changes. */
+const STOCK_STATUSES = [
+  'EXPIRED', 'EXPIRING', 'TO_CHILL', 'OPENED', 'BELOW_MIN', 'OUT_OF_STOCK',
+] as const satisfies readonly StatusCountResponse['status'][];
+type MissingStockStatus = Exclude<StatusCountResponse['status'], (typeof STOCK_STATUSES)[number]>;
+const everyStockStatusListed: [MissingStockStatus] extends [never] ? true : never = true;
+void everyStockStatusListed;
+
 /**
  * Q-I18N-8: enums whose labels the web app shows, with all their values. Enum values are never shown raw; the label key
  * is `common.enum.<EnumName>.<VALUE>`, built only by {@link enumKey}. The key-consistency test checks every key of
@@ -207,6 +215,7 @@ export const DECLARED_ENUMS = {
   NotificationChannel: ['UI', 'EMAIL', 'APP'],
   /** `notifications.smtpSecurity`. */
   SmtpSecurity: ['NONE', 'STARTTLS', 'TLS'],
+  StockStatus: STOCK_STATUSES,
 } as const satisfies Record<string, readonly string[]>;
 
 export type DeclaredEnum = keyof typeof DECLARED_ENUMS;

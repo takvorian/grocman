@@ -2,12 +2,14 @@ package de.tiktak.grocman.stock.config;
 
 import de.tiktak.grocman.masterdata.domain.RecordUse;
 import de.tiktak.grocman.masterdata.domain.RecordUseCounter;
+import de.tiktak.grocman.setting.domain.SettingDefinition;
+import de.tiktak.grocman.stock.domain.StatusSettings;
 import de.tiktak.grocman.stock.persistence.StockBookingRepository;
 import de.tiktak.grocman.stock.persistence.StockEntryRepository;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
-/** What the stock uses of the master data (FM-P-8, W08): a used record is deactivated instead of deleted. */
+/** What the stock uses of the master data (FM-P-8, W08), where a used record is not deleted, and its settings. */
 @Configuration(proxyBeanMethods = false)
 public class StockConfig {
 
@@ -59,5 +61,20 @@ public class StockConfig {
     @Bean
     RecordUseCounter bookingUnitUses(StockBookingRepository bookings) {
         return RecordUseCounter.of(RecordUse.UNIT_OTHER, bookings::countByUnits);
+    }
+
+    @Bean
+    SettingDefinition<Long> bestBeforeLeadDaysSetting() {
+        return StatusSettings.BEST_BEFORE_LEAD_DAYS;
+    }
+
+    @Bean
+    SettingDefinition<Long> useByLeadDaysSetting() {
+        return StatusSettings.USE_BY_LEAD_DAYS;
+    }
+
+    @Bean
+    SettingDefinition<Long> chillLeadDaysSetting() {
+        return StatusSettings.CHILL_LEAD_DAYS;
     }
 }

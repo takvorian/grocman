@@ -184,6 +184,36 @@ public class UnitConversionResolver {
     }
 
     /**
+     * Adds up amounts in different units, e.g. the stock of a product and of its child products (FM-P-2): exactly, so
+     * that three thirds are one and an amount too small to be stored still counts, with one rounding of the sum. One
+     * query per scope however many sums.
+     *
+     * @param sums of units that exist
+     * @return one result per sum, in their order
+     */
+    @Transactional(readOnly = true)
+    public List<ConvertedSum> sumEach(List<ConversionSum> sums) {
+        Map<ConversionContext, UnitConverter> converters = converters(sums.stream()
+                .flatMap(ConversionSum::partsToConvert).map(ConversionSum.Part::context).toList());
+        return sums.stream().map(sum -> converted(sum, converters)).toList();
+    }
+
+    private static ConvertedSum converted(ConversionSum sum, Map<ConversionContext, UnitConverter> converters) {
+        Quotient total = Quotient.ZERO;
+        boolean complete = true;
+        for (ConversionSum.Part part : sum.parts()) {
+            Optional<List<ConversionStep>> path = sum.isToConvert(part)
+                    ? converters.get(part.context()).path(part.unitId(), sum.toUnitId()) : Optional.of(List.of());
+            if (path.isPresent()) {
+                total = total.plus(UnitConverter.followExactly(path.get(), part.amount(), BigDecimal.ONE));
+            } else {
+                complete = false;
+            }
+        }
+        return new ConvertedSum(total.rounded(UnitConverter.AMOUNT_SCALE), complete);
+    }
+
+    /**
      * What a package with one of these barcodes holds, as its own conversion "1 package = content" says (FM-P-4).
      *
      * @return by barcode id; barcodes without such a conversion are missing

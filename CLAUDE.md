@@ -522,6 +522,20 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   installation's time zone with seconds, and in UTC beside them; more than `JournalExportService.MAX_ROWS` rows are 422
   `JOURNAL_EXPORT_TOO_LARGE`. The users of the filter come from `GET /stock-transactions/users`, readable like the
   journal with `STOCK_READ` or `JOURNAL_READ`.
+- Status of stock (`stock`, FM-S-3, FM-S-6, FM-CH-2, D60): what a status is on a day is decided only by `StatusRules`
+  (`StatusCalendar` makes them for the present day of the installation with the lead times of `StatusSettings`); an
+  entry that has expired is not expiring any more, and without a due date nothing expires (D35). `StockAssessment` reads
+  the whole stock in a fixed number of statements (`StockOverviewStatementsIT`) and is the only source of the overview
+  (`GET /stock`, `/expiring`, `/leftovers`, `/summary`), the lists and the counters. Other modules (notifications,
+  shopping, meal plan) ask `StockStatusService` (`entriesWith`, `expiring`, `leftovers`, `belowMinimum`, `summary`) and
+  never compare dates or amounts themselves. The minimum stock is compared only by `MinimumStocks`: the stock of the
+  product and of its child products is added exactly and rounded once (`UnitConversionResolver.sumEach`; `incomplete`
+  when an amount has no conversion path), opened stock counts as the product with the minimum says, and stock past its
+  use-by date never counts, while stock past a best-before date does. Only food has a minimum or can be out of stock
+  (`StockedProduct.hasMinimum`, `canBeOutOfStock`; FM-CK-9); a dish as child still counts for its parent. `OUT_OF_STOCK`
+  means that nothing is there at all: stock to be discarded is still stock. In `GET /stock` several statuses, tags or
+  states mean any of them, a filter of entries leaves out products without stock, and the counters follow the other
+  filters but not the chosen status.
 - A race test never lets many requests queue for one product: its lock is waited for at most 3 s
   (`StoreRepository.LOCK_TIMEOUT_MILLIS`), which a slow machine reaches without any deadlock. Use
   `HeldTransactions.race`, at most two requests at once per product, or a product for each request; a test of the lock
