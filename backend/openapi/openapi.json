@@ -3385,7 +3385,7 @@
             "type" : "string"
           },
           "shortages" : {
-            "description" : "The amounts that are not there: for INSUFFICIENT_STOCK and STOCK_AMOUNT_EXCEEDED of a consumption or spoilage, one per line concerned.",
+            "description" : "The amounts that are not there: for INSUFFICIENT_STOCK and STOCK_AMOUNT_EXCEEDED, one per amount concerned.",
             "items" : {
               "$ref" : "#/components/schemas/Shortage"
             },
@@ -5160,7 +5160,7 @@
           },
           "availableAsEntered" : {
             "$ref" : "#/components/schemas/UnitAmount",
-            "description" : "available in the unit of the line, rounded to 4 places: for display. Absent when the line names no unit or the amount cannot be shown in it."
+            "description" : "available in the unit of the line, rounded to 4 places: for display only. What is missing is never computed from it: it is requested minus available, exactly, in the stock unit (missing in a preview). Absent when the line names no unit or the amount cannot be shown in it."
           },
           "field" : {
             "description" : "Path of the amount, as in errors, e.g. lines[0].amount.",
@@ -6785,7 +6785,7 @@
           },
           "availableAsEntered" : {
             "$ref" : "#/components/schemas/UnitAmount",
-            "description" : "available in the unit of the line, rounded to 4 places: for display. Absent when the line names no unit or the amount cannot be shown in it."
+            "description" : "available in the unit of the line, rounded to 4 places: for display only. What is missing is never computed from it: it is requested minus available, exactly, in the stock unit (missing in a preview). Absent when the line names no unit or the amount cannot be shown in it."
           },
           "entries" : {
             "description" : "Every entry the line may take from, in the order in which they are to be used (FM-S-4), also those it does not need. Expired ones are not left out: compare their dueDate.",
@@ -6800,7 +6800,7 @@
           },
           "missing" : {
             "$ref" : "#/components/schemas/UnitAmount",
-            "description" : "What is not there, in the stock unit: the booking would be refused. Absent: the stock suffices."
+            "description" : "What is not there, in the stock unit, exactly: the booking would be refused. Absent: the stock suffices. Never compute it from availableAsEntered, which is rounded."
           },
           "product" : {
             "$ref" : "#/components/schemas/Ref"
@@ -15213,10 +15213,10 @@
     },
     "/api/v1/stock/consumptions" : {
       "post" : {
-        "description" : "All lines or none. Lines that name an entry are served before those that name a product; two lines that name the same entry add up. 400 names every violated rule on lines[i].…: REQUIRED (also keyId when the key type requires one), UNKNOWN_ID, INVALID, UNIT_UNKNOWN, REFERENCE_INACTIVE (unit), CONVERSION_NOT_FOUND on unit, CONVERSION_OUT_OF_RANGE on amount. 422 STOCK_ENTRY_CLOSED on stockEntryId (used up), also with preview=true and before every 400 that needs the stored data. 422 STOCK_AMOUNT_EXCEEDED on amount (the entry named has less; the next one is never taken instead) and INSUFFICIENT_STOCK on amount (there is less of the product without a state; the field has INSUFFICIENT_STOCK_IN_STATE when the line names a state), with the available amount of each line in shortages. Besides, 400 PRODUCT_NOT_STOCK_TRACKED and BARCODE_NOT_OF_PRODUCT. 409 CONCURRENT_MODIFICATION when a record involved was changed or deleted meanwhile.",
+        "description" : "All lines or none. Lines that name an entry are served before those that name a product; two lines that name the same entry add up. 400 names every violated rule on lines[i].…: REQUIRED (also keyId when the key type requires one), UNKNOWN_ID, INVALID, UNIT_UNKNOWN, REFERENCE_INACTIVE (unit), CONVERSION_NOT_FOUND on unit, CONVERSION_OUT_OF_RANGE on amount. 422 STOCK_ENTRY_CLOSED on stockEntryId (used up), also with preview=true; it is reported before every other rule except the form of the single values (JSON types, digits, amounts above 0, storable text) and the Idempotency-Key. 422 STOCK_AMOUNT_EXCEEDED on amount (the entry named has less; the next one is never taken instead) and INSUFFICIENT_STOCK on amount (there is less of the product without a state; the field has INSUFFICIENT_STOCK_IN_STATE when the line names a state), with the available amount of each line in shortages. Besides, 400 PRODUCT_NOT_STOCK_TRACKED and BARCODE_NOT_OF_PRODUCT. 409 CONCURRENT_MODIFICATION when a record involved was changed or deleted meanwhile.",
         "operationId" : "bookConsumption",
         "parameters" : [ {
-          "description" : "true: only show what would be taken from which entry and what is missing (as data, no error); nothing is booked, and neither key nor Idempotency-Key is needed.",
+          "description" : "true: only show what would be booked, with all proposals; nothing is booked and Idempotency-Key is not needed. A key is not needed either, and what is missing is shown as data, no error.",
           "in" : "query",
           "name" : "preview",
           "required" : false,
@@ -15288,7 +15288,7 @@
     },
     "/api/v1/stock/openings" : {
       "post" : {
-        "description" : "An opened part becomes an entry of its own. 400 names every violated rule: UNKNOWN_ID, REFERENCE_INACTIVE, UNIT_UNKNOWN, REQUIRED (amount without unit or the other way round), CONVERSION_NOT_FOUND on unit, CONVERSION_OUT_OF_RANGE on amount, NEVER_EXPIRES on dueDate, NOT_FREEZABLE on confirmNotFreezable. 422 STOCK_ENTRY_CLOSED (used up) and STOCK_AMOUNT_EXCEEDED (not that much left), with the fields in errors. Besides, 422 STOCK_ENTRY_OPENED on stockEntryId. 409 CONCURRENT_MODIFICATION when a record involved was changed or deleted meanwhile.",
+        "description" : "An opened part becomes an entry of its own. 400 names every violated rule: UNKNOWN_ID, REFERENCE_INACTIVE, UNIT_UNKNOWN, REQUIRED (amount without unit or the other way round), CONVERSION_NOT_FOUND on unit, CONVERSION_OUT_OF_RANGE on amount, NEVER_EXPIRES on dueDate, NOT_FREEZABLE on confirmNotFreezable. 422 STOCK_ENTRY_CLOSED (used up) and STOCK_AMOUNT_EXCEEDED (not that much left), with the fields in errors and, for STOCK_AMOUNT_EXCEEDED, the available amounts in shortages; also with preview=true. Besides, 422 STOCK_ENTRY_OPENED on stockEntryId. 409 CONCURRENT_MODIFICATION when a record involved was changed or deleted meanwhile.",
         "operationId" : "bookOpening",
         "parameters" : [ {
           "description" : "true: only show what would be booked, with all proposals; nothing is booked and Idempotency-Key is not needed.",
@@ -15438,7 +15438,7 @@
     },
     "/api/v1/stock/splits" : {
       "post" : {
-        "description" : "Every part becomes an entry of its own, the rest stays in the entry. Parts inherit everything they do not name, the note included. 400 names every violated rule: UNKNOWN_ID, REFERENCE_INACTIVE, UNIT_UNKNOWN, REQUIRED (amount without unit or the other way round), CONVERSION_NOT_FOUND on unit, CONVERSION_OUT_OF_RANGE on amount, NEVER_EXPIRES on dueDate, NOT_FREEZABLE on confirmNotFreezable. 422 STOCK_ENTRY_CLOSED (used up) and STOCK_AMOUNT_EXCEEDED (not that much left), with the fields in errors. Besides, 422 SPLIT_NOTHING_LEFT. 409 CONCURRENT_MODIFICATION when a record involved was changed or deleted meanwhile.",
+        "description" : "Every part becomes an entry of its own, the rest stays in the entry. Parts inherit everything they do not name, the note included. 400 names every violated rule: UNKNOWN_ID, REFERENCE_INACTIVE, UNIT_UNKNOWN, REQUIRED (amount without unit or the other way round), CONVERSION_NOT_FOUND on unit, CONVERSION_OUT_OF_RANGE on amount, NEVER_EXPIRES on dueDate, NOT_FREEZABLE on confirmNotFreezable. 422 STOCK_ENTRY_CLOSED (used up) and STOCK_AMOUNT_EXCEEDED (not that much left), with the fields in errors and, for STOCK_AMOUNT_EXCEEDED, the available amounts in shortages; also with preview=true. Besides, 422 SPLIT_NOTHING_LEFT. 409 CONCURRENT_MODIFICATION when a record involved was changed or deleted meanwhile.",
         "operationId" : "bookSplit",
         "parameters" : [ {
           "description" : "true: only show what would be booked, with all proposals; nothing is booked and Idempotency-Key is not needed.",
@@ -15513,10 +15513,10 @@
     },
     "/api/v1/stock/spoilages" : {
       "post" : {
-        "description" : "All lines or none; two lines that name the same entry add up. 400 names every violated rule on lines[i].…: REQUIRED (also keyId when the key type requires one), UNKNOWN_ID, INVALID, UNIT_UNKNOWN, REFERENCE_INACTIVE (unit), CONVERSION_NOT_FOUND on unit, CONVERSION_OUT_OF_RANGE on amount. 422 STOCK_ENTRY_CLOSED on stockEntryId (used up), also with preview=true and before every 400 that needs the stored data. 422 STOCK_AMOUNT_EXCEEDED on amount (the entry named has less; the next one is never taken instead), with the available amount of each line in shortages. 409 CONCURRENT_MODIFICATION when a record involved was changed or deleted meanwhile.",
+        "description" : "All lines or none; two lines that name the same entry add up. 400 names every violated rule on lines[i].…: REQUIRED (also keyId when the key type requires one), UNKNOWN_ID, INVALID, UNIT_UNKNOWN, REFERENCE_INACTIVE (unit), CONVERSION_NOT_FOUND on unit, CONVERSION_OUT_OF_RANGE on amount. 422 STOCK_ENTRY_CLOSED on stockEntryId (used up), also with preview=true; it is reported before every other rule except the form of the single values (JSON types, digits, amounts above 0, storable text) and the Idempotency-Key. 422 STOCK_AMOUNT_EXCEEDED on amount (the entry named has less; the next one is never taken instead), with the available amount of each line in shortages. 409 CONCURRENT_MODIFICATION when a record involved was changed or deleted meanwhile.",
         "operationId" : "bookSpoilage",
         "parameters" : [ {
-          "description" : "true: only show what would be taken from which entry and what is missing (as data, no error); nothing is booked, and neither key nor Idempotency-Key is needed.",
+          "description" : "true: only show what would be booked, with all proposals; nothing is booked and Idempotency-Key is not needed. A key is not needed either, and what is missing is shown as data, no error.",
           "in" : "query",
           "name" : "preview",
           "required" : false,
@@ -15588,7 +15588,7 @@
     },
     "/api/v1/stock/transfers" : {
       "post" : {
-        "description" : "All lines or none. A part becomes an entry of its own; nothing is merged with stock that is there already. 400 names every violated rule: UNKNOWN_ID, REFERENCE_INACTIVE, UNIT_UNKNOWN, REQUIRED (amount without unit or the other way round), CONVERSION_NOT_FOUND on unit, CONVERSION_OUT_OF_RANGE on amount, NEVER_EXPIRES on dueDate, NOT_FREEZABLE on confirmNotFreezable. 422 STOCK_ENTRY_CLOSED (used up) and STOCK_AMOUNT_EXCEEDED (not that much left), with the fields in errors. Besides, 400 SAME_LOCATION on locationId and DUPLICATE on stockEntryId (an entry may be named once). 409 CONCURRENT_MODIFICATION when a record involved was changed or deleted meanwhile.",
+        "description" : "All lines or none. A part becomes an entry of its own; nothing is merged with stock that is there already. 400 names every violated rule: UNKNOWN_ID, REFERENCE_INACTIVE, UNIT_UNKNOWN, REQUIRED (amount without unit or the other way round), CONVERSION_NOT_FOUND on unit, CONVERSION_OUT_OF_RANGE on amount, NEVER_EXPIRES on dueDate, NOT_FREEZABLE on confirmNotFreezable. 422 STOCK_ENTRY_CLOSED (used up) and STOCK_AMOUNT_EXCEEDED (not that much left), with the fields in errors and, for STOCK_AMOUNT_EXCEEDED, the available amounts in shortages; also with preview=true. Besides, 400 SAME_LOCATION on locationId and DUPLICATE on stockEntryId (an entry may be named once). 409 CONCURRENT_MODIFICATION when a record involved was changed or deleted meanwhile.",
         "operationId" : "bookTransfer",
         "parameters" : [ {
           "description" : "true: only show what would be booked, with all proposals; nothing is booked and Idempotency-Key is not needed.",

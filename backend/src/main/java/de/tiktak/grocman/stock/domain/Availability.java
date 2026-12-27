@@ -7,8 +7,8 @@ import java.math.BigDecimal;
 import org.jspecify.annotations.Nullable;
 
 /**
- * What a line of a withdrawal asks for and what is there (FM-BK-8): the one source of the shortages of a refusal and
- * of the preview, so that both say the same.
+ * What a line asks for and what is there (FM-BK-8): the one source of the shortages of every refusal and of the preview
+ * of a withdrawal, so that all say the same.
  *
  * @param requested in the stock unit; {@code null} in a preview without an amount
  * @param available in the stock unit

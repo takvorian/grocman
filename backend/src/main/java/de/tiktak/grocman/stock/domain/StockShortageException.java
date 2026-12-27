@@ -7,11 +7,11 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * 422: lines ask for more than there is (FM-BK-8). Each is named in {@code errors} and, with the available amount, in
- * {@code shortages}, however many there are; the code of the problem is that of the first,
+ * 422: lines ask for more than there is (FM-BK-8, FM-S-2). Each is named in {@code errors} and, with the
+ * available amount, in {@code shortages}, however many there are; the code of the problem is that of the first,
  * {@code INSUFFICIENT_STOCK} for a product and {@code STOCK_AMOUNT_EXCEEDED} for an entry.
  */
-class WithdrawalRefusedException extends BusinessRuleException {
+class StockShortageException extends BusinessRuleException {
 
     private static final long serialVersionUID = 1L;
 
@@ -22,7 +22,7 @@ class WithdrawalRefusedException extends BusinessRuleException {
      * @param lines the lines that are short, at least one
      * @param availabilities what is there, one per line
      */
-    WithdrawalRefusedException(List<PlannedWithdrawal> lines, List<Availability> availabilities) {
+    StockShortageException(List<PlannedWithdrawal> lines, List<Availability> availabilities) {
         super(lines.getFirst().shortageCode());
         fieldViolations = lines.stream().map(PlannedWithdrawal::shortage).toList();
         List<Shortage> named = new ArrayList<>();

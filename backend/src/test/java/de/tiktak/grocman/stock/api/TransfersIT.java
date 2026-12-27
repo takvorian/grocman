@@ -320,6 +320,13 @@ class TransfersIT {
         JsonNode problem = stock.assertProblem(client.refused(TRANSFERS, request), 422, "STOCK_AMOUNT_EXCEEDED");
         assertThat(problem.get("errors")).hasSize(1);
         assertThat(problem.at("/errors/0/field").asString()).isEqualTo("lines[1].amount");
+        JsonNode shortage = problem.at("/shortages/0"); // FM-BK-8: the same member at every endpoint
+        assertThat(shortage.get("field").asString()).isEqualTo("lines[1].amount");
+        assertThat(decimal(shortage.at("/requested/amount"))).isEqualByComparingTo("500.0001");
+        assertThat(decimal(shortage.at("/available/amount"))).isEqualByComparingTo("500");
+        assertThat(decimal(shortage.at("/availableAsEntered/amount"))).isEqualByComparingTo("500");
+        assertThat(shortage.at("/availableAsEntered/unit/abbreviation").asString()).isEqualTo("g");
+        assertThat(shortage.has("inOtherStates")).isFalse();
         assertThat(stock.entry(other).at("/location/id").asLong()).isNotEqualTo(shelf);
 
         JsonNode almostAll = client.book(TRANSFERS, transfer("stockEntryId", entry, "amount", 499.9999, "unit", "g",

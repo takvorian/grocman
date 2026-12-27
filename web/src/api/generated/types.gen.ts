@@ -1358,7 +1358,7 @@ export type Problem = {
      */
     instance: string;
     /**
-     * The amounts that are not there: for INSUFFICIENT_STOCK and STOCK_AMOUNT_EXCEEDED of a consumption or spoilage, one per line concerned.
+     * The amounts that are not there: for INSUFFICIENT_STOCK and STOCK_AMOUNT_EXCEEDED, one per amount concerned.
      */
     shortages?: Array<Shortage>;
     /**
@@ -2086,7 +2086,7 @@ export type Shortage = {
      */
     available: UnitAmount;
     /**
-     * available in the unit of the line, rounded to 4 places: for display. Absent when the line names no unit or the amount cannot be shown in it.
+     * available in the unit of the line, rounded to 4 places: for display only. What is missing is never computed from it: it is requested minus available, exactly, in the stock unit (missing in a preview). Absent when the line names no unit or the amount cannot be shown in it.
      */
     availableAsEntered?: UnitAmount;
     /**
@@ -2868,7 +2868,7 @@ export type WithdrawalPreviewLineResponse = {
      */
     available: UnitAmount;
     /**
-     * available in the unit of the line, rounded to 4 places: for display. Absent when the line names no unit or the amount cannot be shown in it.
+     * available in the unit of the line, rounded to 4 places: for display only. What is missing is never computed from it: it is requested minus available, exactly, in the stock unit (missing in a preview). Absent when the line names no unit or the amount cannot be shown in it.
      */
     availableAsEntered?: UnitAmount;
     /**
@@ -2880,7 +2880,7 @@ export type WithdrawalPreviewLineResponse = {
      */
     inOtherStates?: UnitAmount;
     /**
-     * What is not there, in the stock unit: the booking would be refused. Absent: the stock suffices.
+     * What is not there, in the stock unit, exactly: the booking would be refused. Absent: the stock suffices. Never compute it from availableAsEntered, which is rounded.
      */
     missing?: UnitAmount;
     product: Ref;
@@ -7400,7 +7400,7 @@ export type BookConsumptionData = {
     path?: never;
     query?: {
         /**
-         * true: only show what would be taken from which entry and what is missing (as data, no error); nothing is booked, and neither key nor Idempotency-Key is needed.
+         * true: only show what would be booked, with all proposals; nothing is booked and Idempotency-Key is not needed. A key is not needed either, and what is missing is shown as data, no error.
          */
         preview?: boolean;
     };
@@ -7560,7 +7560,7 @@ export type BookSpoilageData = {
     path?: never;
     query?: {
         /**
-         * true: only show what would be taken from which entry and what is missing (as data, no error); nothing is booked, and neither key nor Idempotency-Key is needed.
+         * true: only show what would be booked, with all proposals; nothing is booked and Idempotency-Key is not needed. A key is not needed either, and what is missing is shown as data, no error.
          */
         preview?: boolean;
     };

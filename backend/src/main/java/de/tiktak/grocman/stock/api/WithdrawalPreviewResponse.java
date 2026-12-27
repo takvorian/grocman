@@ -30,8 +30,8 @@ public record WithdrawalPreviewResponse(Instant occurredAt,
             @Nullable UnitAmount requested,
             @Schema(description = Shortage.AVAILABLE) UnitAmount available,
             @Schema(description = Shortage.AVAILABLE_AS_ENTERED) @Nullable UnitAmount availableAsEntered,
-            @Schema(description = "What is not there, in the stock unit: the booking would be refused. Absent: the "
-                    + "stock suffices.")
+            @Schema(description = "What is not there, in the stock unit, exactly: the booking would be refused. "
+                    + "Absent: the stock suffices. Never compute it from availableAsEntered, which is rounded.")
             @Nullable UnitAmount missing,
             @Schema(description = Shortage.IN_OTHER_STATES) @Nullable UnitAmount inOtherStates,
             @Schema(description = "Every entry the line may take from, in the order in which they are to be used "

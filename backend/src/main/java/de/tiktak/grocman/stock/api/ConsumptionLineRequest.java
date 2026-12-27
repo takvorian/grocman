@@ -24,6 +24,6 @@ public record ConsumptionLineRequest(
         @Schema(description = "Together with unit. With stockEntryId both may be absent: the whole entry. With "
                 + "productId only a preview may leave it out: it shows what there is.")
         @Nullable @Positive @Amount BigDecimal amount,
-        @Schema(description = WithdrawalApi.UNIT_RULE)
+        @Schema(description = StockApi.UNIT_RULE)
         @Nullable @Size(max = PurchaseLineRequest.UNIT_MAX_LENGTH) String unit) {
 }

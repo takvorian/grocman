@@ -32,8 +32,9 @@ import org.springframework.transaction.annotation.Transactional;
  *   <li>A line for an entry takes only from it, never from the next one. Such lines are served before those for a
  *       product; two lines for the same entry add up. An entry has one row, without an entered amount if the lines
  *       were entered in different units.</li>
- *   <li>A used up entry refuses booking and preview before anything else is checked: the client shows an old state. An
- *       amount that is not there refuses the booking only; the preview shows it.</li>
+ *   <li>A used up entry refuses booking and preview: the client shows an old state. It is reported before every other
+ *       rule except the form of the single values (JSON types, {@code @Amount}, {@code @Positive}, storable text) and
+ *       the {@code Idempotency-Key}. An amount that is not there refuses the booking only; the preview shows it.</li>
  * </ul>
  */
 @Service
@@ -47,6 +48,7 @@ public class WithdrawalService {
     private final StockEntryRepository entries;
     private final RecordReferences references;
     private final WithdrawalPlanner planner;
+    private final RequestedAmounts amounts;
     private final WithdrawalPreviews previews;
     private final BookingHeads heads;
     private final BookingTypeService bookingTypes;
@@ -54,12 +56,13 @@ public class WithdrawalService {
     private final StockViews views;
 
     WithdrawalService(StockLedger ledger, StockEntryRepository entries, RecordReferences references,
-            WithdrawalPlanner planner, WithdrawalPreviews previews, BookingHeads heads,
+            WithdrawalPlanner planner, RequestedAmounts amounts, WithdrawalPreviews previews, BookingHeads heads,
             BookingTypeService bookingTypes, BookingKeyService keys, StockViews views) {
         this.ledger = ledger;
         this.entries = entries;
         this.references = references;
         this.planner = planner;
+        this.amounts = amounts;
         this.previews = previews;
         this.heads = heads;
         this.bookingTypes = bookingTypes;
@@ -81,8 +84,8 @@ public class WithdrawalService {
         List<FieldViolation> violations = new ArrayList<>();
         BookingReference reference = reference(draft, violations);
         TransactionDraft transaction = heads.check(draft.type(), draft.head(), violations).belongingTo(reference);
-        WithdrawalPlanner.Plan plan = planner.plan(draft.lines(), stock, true, violations);
-        requireInStock(plan);
+        RequestedAmounts.Plan plan = planner.plan(draft.lines(), stock, true, violations);
+        amounts.requireInStock(plan);
         return views.booking(ledger.book(transaction, changes(plan.lines())));
     }
 
@@ -99,7 +102,7 @@ public class WithdrawalService {
             heads.checkKey(draft.type(), head.keyId(), violations);
         }
         Instant occurredAt = heads.occurredAt(head, violations);
-        WithdrawalPlanner.Plan plan = planner.plan(draft.lines(), read(draft.lines()), false, violations);
+        RequestedAmounts.Plan plan = planner.plan(draft.lines(), read(draft.lines()), false, violations);
         KeyTag key = heads.proposedKey(draft.type(), head)
                 .flatMap(id -> keys.findTags(List.of(id)).stream().findFirst()).orElse(null);
         return new WithdrawalPreview(occurredAt, key, bookingTypes.setup(draft.type()).required(),
@@ -146,13 +149,6 @@ public class WithdrawalService {
                     ErrorCodes.FIELD_REQUIRED));
         }
         return type == null || id == null ? null : new BookingReference(type, id);
-    }
-
-    private void requireInStock(WithdrawalPlanner.Plan plan) {
-        List<PlannedWithdrawal> missing = plan.lines().stream().filter(PlannedWithdrawal::isShort).toList();
-        if (!missing.isEmpty()) {
-            throw new WithdrawalRefusedException(missing, planner.availabilities(missing, plan.choice()));
-        }
     }
 
     /** One row per entry (FM-BK-1), in the order of the lines and of FM-S-4. */

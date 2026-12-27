@@ -134,7 +134,7 @@ class EntryBookings {
     }
 
     /** FM-S-2: who names a closed entry has an old state before them, so nothing else is checked. */
-    private static void requireInStock(List<Named> named, Map<Long, StockEntry> found) {
+    static void requireInStock(List<Named> named, Map<Long, StockEntry> found) {
         List<FieldViolation> closed = named.stream()
                 .filter(next -> found.containsKey(next.entryId()) && found.get(next.entryId()).isClosed())
                 .map(next -> new FieldViolation(next.path() + ENTRY_FIELD, ErrorCodes.STOCK_ENTRY_CLOSED)).toList();

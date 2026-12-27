@@ -58,7 +58,7 @@ public class WithdrawalController {
     public BookingAnswer<WithdrawalResponse> consume(@Valid @RequestBody ConsumptionRequest request,
             @Parameter(description = WithdrawalApi.PREVIEW_RULE)
             @RequestParam(defaultValue = "false") boolean preview,
-            @Parameter(description = WithdrawalApi.PREVIEW_KEY_RULE,
+            @Parameter(description = StockApi.PREVIEW_KEY_RULE,
                     schema = @Schema(type = "string", format = StockApi.UUID_FORMAT))
             @RequestHeader(name = StockApi.IDEMPOTENCY_KEY, required = false) @Nullable String idempotencyKey,
             @Parameter(description = StockApi.CLIENT_RULE)
@@ -77,7 +77,7 @@ public class WithdrawalController {
     public BookingAnswer<WithdrawalResponse> spoil(@Valid @RequestBody SpoilageRequest request,
             @Parameter(description = WithdrawalApi.PREVIEW_RULE)
             @RequestParam(defaultValue = "false") boolean preview,
-            @Parameter(description = WithdrawalApi.PREVIEW_KEY_RULE,
+            @Parameter(description = StockApi.PREVIEW_KEY_RULE,
                     schema = @Schema(type = "string", format = StockApi.UUID_FORMAT))
             @RequestHeader(name = StockApi.IDEMPOTENCY_KEY, required = false) @Nullable String idempotencyKey,
             @Parameter(description = StockApi.CLIENT_RULE)

@@ -5,16 +5,14 @@ final class WithdrawalApi {
 
     static final String REFERENCE_RULE = "What it belongs to, together with referenceId: only RECIPE_STEP or "
             + "COOKING for now, INVALID otherwise. It is only stored, not checked.";
-    static final String UNIT_RULE = "Id (digits only) or abbreviation; every unit that converts for the product.";
-    static final String PREVIEW_RULE = "true: only show what would be taken from which entry and what is missing "
-            + "(as data, no error); nothing is booked, and neither key nor Idempotency-Key is needed.";
-    static final String PREVIEW_KEY_RULE = "Not needed with preview=true. " + StockApi.IDEMPOTENCY_RULE;
+    static final String PREVIEW_RULE = StockApi.PREVIEW_RULE + " A key is not needed either, and what is missing is "
+            + "shown as data, no error.";
     static final String ERRORS = "400 names every violated rule on lines[i].…: REQUIRED (also keyId when the key type "
             + "requires one), UNKNOWN_ID, INVALID, UNIT_UNKNOWN, REFERENCE_INACTIVE (unit), CONVERSION_NOT_FOUND on "
             + "unit, CONVERSION_OUT_OF_RANGE on amount. 422 STOCK_ENTRY_CLOSED on stockEntryId (used up), also with "
-            + "preview=true and before every 400 that needs the stored data. 422 "
-            + "STOCK_AMOUNT_EXCEEDED on amount (the entry named has less; the next one is never "
-            + "taken instead)";
+            + "preview=true; it is reported before every other rule except the form of the single values (JSON types, "
+            + "digits, amounts above 0, storable text) and the Idempotency-Key. 422 STOCK_AMOUNT_EXCEEDED "
+            + "on amount (the entry named has less; the next one is never taken instead)";
     static final String SHORTAGES = ", with the available amount of each line in shortages.";
 
     private WithdrawalApi() {

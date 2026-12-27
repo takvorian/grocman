@@ -23,10 +23,5 @@ public record WithdrawalDraft(BookingType type, BookingHead head, @Nullable Book
      */
     public record Line(@Nullable Long stockEntryId, @Nullable Long productId, @Nullable Long stateId,
             @Nullable Long productBarcodeId, @Nullable BigDecimal amount, @Nullable String unit) {
-
-        /** The whole of an entry. */
-        boolean isWhole() {
-            return stockEntryId != null && amount == null;
-        }
     }
 }

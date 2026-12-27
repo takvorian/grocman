@@ -12,7 +12,8 @@ import java.util.List;
 import org.jspecify.annotations.Nullable;
 
 /**
- * A line of a withdrawal with the entries it takes from.
+ * An amount a request takes out of the stock with the entries it takes from: a line of a withdrawal, or a part of an
+ * entry that is opened, moved or split off.
  *
  * @param requested the amount in the stock unit; {@code null} in a preview without an amount
  * @param available what the line could take at most, without what other lines take

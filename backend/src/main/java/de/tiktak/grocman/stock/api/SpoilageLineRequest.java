@@ -13,6 +13,6 @@ public record SpoilageLineRequest(
         @NotNull Long stockEntryId,
         @Schema(description = "Together with unit; both absent: the whole entry.")
         @Nullable @Positive @Amount BigDecimal amount,
-        @Schema(description = WithdrawalApi.UNIT_RULE)
+        @Schema(description = StockApi.UNIT_RULE)
         @Nullable @Size(max = PurchaseLineRequest.UNIT_MAX_LENGTH) String unit) {
 }

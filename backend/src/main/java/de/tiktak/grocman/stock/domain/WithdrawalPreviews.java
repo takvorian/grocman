@@ -13,20 +13,20 @@ import org.springframework.stereotype.Component;
 @Component
 class WithdrawalPreviews {
 
-    private final WithdrawalPlanner planner;
+    private final RequestedAmounts requested;
     private final StockAmounts amounts;
     private final StockViews views;
 
-    WithdrawalPreviews(WithdrawalPlanner planner, StockAmounts amounts, StockViews views) {
-        this.planner = planner;
+    WithdrawalPreviews(RequestedAmounts requested, StockAmounts amounts, StockViews views) {
+        this.requested = requested;
         this.amounts = amounts;
         this.views = views;
     }
 
-    List<WithdrawalPreview.Line> lines(WithdrawalPlanner.Plan plan) {
+    List<WithdrawalPreview.Line> lines(RequestedAmounts.Plan plan) {
         Iterator<StockEntryView> entries = views.entries(plan.lines().stream().flatMap(line -> line.takes().stream())
                 .map(StockChoice.Take::entry).toList()).iterator();
-        Iterator<Availability> availabilities = planner.availabilities(plan.lines(), plan.choice()).iterator();
+        Iterator<Availability> availabilities = requested.availabilities(plan.lines(), plan.choice()).iterator();
         Iterator<StockAmount> described = amounts.describe(plan.lines().stream()
                 .flatMap(line -> amountsOf(line, plan.choice())).toList()).iterator();
         List<WithdrawalPreview.Line> lines = new ArrayList<>();

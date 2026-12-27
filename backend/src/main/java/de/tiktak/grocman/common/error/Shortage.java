@@ -5,8 +5,8 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import org.jspecify.annotations.Nullable;
 
 /**
- * An amount of a request that is not there, as a problem names it in {@code shortages} (FM-BK-8). A preview uses the
- * same names and types.
+ * An amount of a request that is not there, as a problem names it in {@code shortages} (FM-BK-8 to FM-BK-13). A
+ * preview uses the same names and types.
  */
 @Schema(name = "Shortage", description = "An amount of the request that is not there.")
 public record Shortage(
@@ -21,7 +21,9 @@ public record Shortage(
             + "is nothing. What lines served before it take is not counted again. Book this amount to take "
             + "all there is.";
     public static final String AVAILABLE_AS_ENTERED = "available in the unit of the line, rounded to 4 places: for "
-            + "display. Absent when the line names no unit or the amount cannot be shown in it.";
+            + "display only. What is missing is never computed from it: it is requested minus available, exactly, in "
+            + "the stock unit (missing in a preview). Absent when the line names no unit or the amount cannot be shown "
+            + "in it.";
     public static final String IN_OTHER_STATES = "Only for a line with productId: what is in stock of the product in "
             + "states the line does not take from (fresh stock counts as one) and no line of the request takes, in the "
             + "stock unit. Absent when there is none.";
