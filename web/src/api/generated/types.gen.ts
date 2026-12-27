@@ -346,6 +346,188 @@ export type ConversionUpdateRequest = {
     version?: number;
 };
 
+export type CorrectedContentResponse = {
+    chillFrom?: string;
+    containerType?: Ref;
+    dueDate?: string;
+    /**
+     * Absent: the booking needs one.
+     */
+    location?: Ref;
+    opened: boolean;
+    openedOn?: string;
+    /**
+     * Price of one stock unit, rounded for display.
+     */
+    pricePerUnit?: number;
+    purchasedOn?: string;
+    /**
+     * Absent: fresh.
+     */
+    state?: StockStateRef;
+    /**
+     * Absent as long as no amount is given.
+     */
+    stockAmount?: StockAmountResponse;
+    tareWeight?: number;
+    /**
+     * What the whole amount is worth.
+     */
+    value?: number;
+};
+
+export type CorrectionLineRequest = {
+    /**
+     * What is there, not the difference, without the container. With stockEntryId absent means unchanged, and 0 closes the entry; stock that was found has more than 0.
+     */
+    amount?: number;
+    /**
+     * With stockEntryId absent means unchanged, also when the due date changes.
+     */
+    chillFrom?: string;
+    /**
+     * Only with stockEntryId. true: the entry has no day to chill from.
+     */
+    clearChillFrom?: boolean;
+    /**
+     * Only with stockEntryId. true: the entry has no due date.
+     */
+    clearDueDate?: boolean;
+    /**
+     * Proposal: the container type of the product.
+     */
+    containerTypeId?: number;
+    /**
+     * With stockEntryId absent means unchanged. NEVER_EXPIRES for a product without due date.
+     */
+    dueDate?: string;
+    /**
+     * Proposal: the default location of the product.
+     */
+    locationId?: number;
+    /**
+     * Note of the new entry.
+     */
+    note?: string;
+    /**
+     * Absent: false.
+     */
+    opened?: boolean;
+    /**
+     * What the entered amount is worth, not the price of one unit. It makes no entry in the price history.
+     */
+    price?: number;
+    /**
+     * Only with productId, as the following ones. A barcode of the product: its package counts for the conversion of the amount.
+     */
+    productBarcodeId?: number;
+    /**
+     * The product of stock that was found: the line creates an entry. Its proposals are those of a purchase.
+     */
+    productId?: number;
+    /**
+     * Proposal: the day of the booking. Never in the future (DATE_IN_FUTURE).
+     */
+    purchasedOn?: string;
+    /**
+     * Absent: fresh.
+     */
+    stateId?: number;
+    /**
+     * The entry to set right; absent for stock that was found.
+     */
+    stockEntryId?: number;
+    storeId?: number;
+    /**
+     * In grams. Proposal: the tare of the container type, else that of the product.
+     */
+    tareWeight?: number;
+    /**
+     * Id (digits only) or abbreviation. Required beside amount with stockEntryId; for stock that was found the proposal is the purchase unit of the product, else its stock unit.
+     */
+    unit?: string;
+    /**
+     * Required with stockEntryId: the version of the entry the user has seen. Another one is 409 CONCURRENT_MODIFICATION, so an outdated or repeated correction never counts twice.
+     */
+    version?: number;
+};
+
+export type CorrectionPreviewLineResponse = {
+    after: CorrectedContentResponse;
+    /**
+     * Absent: stock that was found.
+     */
+    before?: CorrectedContentResponse;
+    /**
+     * With its sign, in unit; 0 when only dates change. Absent as long as no amount is given for stock that was found.
+     */
+    difference?: number;
+    /**
+     * The same difference in the unit the amount was entered in, rounded to 4 places. Absent without an entered amount, or when it is too small for that unit.
+     */
+    enteredDifference?: number;
+    enteredUnit?: UnitRef;
+    product: Ref;
+    /**
+     * Absent: stock that was found.
+     */
+    stockEntryId?: number;
+    /**
+     * The stock unit.
+     */
+    unit: UnitRef;
+    /**
+     * What the difference is worth, with its sign. Absent: the entry has no price.
+     */
+    value?: number;
+    /**
+     * CLOSES_ENTRY: the amount becomes 0, only a reversal opens the entry again. CHILL_DATE_KEPT: the due date changes, but the day to chill from does not follow the rule of the product. They refuse nothing.
+     */
+    warnings: Array<'CLOSES_ENTRY' | 'CHILL_DATE_KEPT'>;
+};
+
+export type CorrectionPreviewResponse = {
+    /**
+     * The key asked for, else the default key (FM-BK-4). Only a proposal: a booking without keyId gets no key.
+     */
+    key?: BookingKeyRef;
+    /**
+     * The booking is refused without a key.
+     */
+    keyRequired: boolean;
+    lines: Array<CorrectionPreviewLineResponse>;
+    occurredAt: string;
+};
+
+export type CorrectionRequest = {
+    keyId?: number;
+    lines: Array<CorrectionLineRequest>;
+    note?: string;
+    /**
+     * When it was found out; absent: now. Up to 5 minutes ahead (a fast clock) counts as now, later is DATE_IN_FUTURE.
+     */
+    occurredAt?: string;
+    /**
+     * Only for stock that was found. Absent or true: what a line leaves out gets the proposal the preview shows. false: it stays empty.
+     */
+    useDefaults?: boolean;
+};
+
+export type CorrectionResponse = {
+    /**
+     * The entries after the correction, in the order of the lines; empty in a preview.
+     */
+    entries: Array<StockEntryResponse>;
+    /**
+     * Only with preview=true.
+     */
+    preview?: CorrectionPreviewResponse;
+    /**
+     * Absent in a preview.
+     */
+    transaction?: StockTransactionResponse;
+};
+
 /**
  * One invalid field of a VALIDATION_FAILED problem, or the field that caused a conflict.
  */
@@ -391,6 +573,83 @@ export type ImportRowResponse = {
 export type IssuedTokenResponse = {
     accessToken: AccessTokenResponse;
     token: string;
+};
+
+export type JournalAmountResponse = {
+    amount: number;
+    unit: UnitRef;
+};
+
+export type JournalRowResponse = {
+    booking: StockBookingResponse;
+    createdAt: string;
+    /**
+     * Id of the row.
+     */
+    id: number;
+    key?: BookingKeyRef;
+    note?: string;
+    occurredAt: string;
+    referenceId?: number;
+    /**
+     * What it belongs to, together with referenceId.
+     */
+    referenceType?: 'RECIPE_STEP' | 'COOKING' | 'SHOPPING_ITEM' | 'STOCKTAKING';
+    /**
+     * The time of that reversal.
+     */
+    reversedAt?: string;
+    /**
+     * The REVERSAL that undid this transaction.
+     */
+    reversedByTransactionId?: number;
+    /**
+     * The transaction a REVERSAL undid.
+     */
+    reversesTransactionId?: number;
+    /**
+     * Whether the transaction could be reversed when this was read: it is no reversal, not reversed, and no later booking that still counts changed one of its entries.
+     */
+    reversible: boolean;
+    source: 'WEB' | 'ANDROID' | 'API' | 'IMPORT' | 'SYSTEM';
+    transactionId: number;
+    /**
+     * How many rows the transaction has; all of them: getStockTransaction.
+     */
+    transactionRows: number;
+    type: 'PURCHASE' | 'CONSUME' | 'SPOIL' | 'OPEN' | 'TRANSFER' | 'SPLIT' | 'MERGE' | 'STATE_CHANGE' | 'INVENTORY' | 'PRODUCE' | 'REVERSAL';
+    /**
+     * Absent: booked by the system.
+     */
+    userId?: number;
+    /**
+     * Absent also when the user was deleted.
+     */
+    userName?: string;
+};
+
+export type JournalTotalResponse = {
+    /**
+     * One per stock unit; empty without a booking.
+     */
+    amounts: Array<JournalAmountResponse>;
+    /**
+     * Rows without a price, which value leaves out: above 0 it is incomplete.
+     */
+    rowsWithoutPrice: number;
+    /**
+     * What the rows with a price are worth, rounded once to 4 places.
+     */
+    value: number;
+};
+
+export type JournalTotalsResponse = {
+    consumption: JournalTotalResponse;
+    /**
+     * Purchases, results of cooking and stock that was found. A corrected amount of an existing entry is no receipt.
+     */
+    receipts: JournalTotalResponse;
+    spoilage: JournalTotalResponse;
 };
 
 export type KeyCreateRequest = {
@@ -892,6 +1151,13 @@ export type PageResponseContainerTypeResponse = {
 
 export type PageResponseConversionResponse = {
     content: Array<ConversionResponse>;
+    page: number;
+    size: number;
+    totalElements: number;
+};
+
+export type PageResponseJournalRowResponse = {
+    content: Array<JournalRowResponse>;
     page: number;
     size: number;
     totalElements: number;
@@ -1943,10 +2209,12 @@ export type StockBookingResponse = {
      * With its sign, in unit.
      */
     amount: number;
+    chillFromNew?: string;
+    chillFromOld?: string;
     dueDateNew?: string;
     dueDateOld?: string;
     /**
-     * The amount as it was entered, in enteredUnit.
+     * The amount as it was entered, in enteredUnit; for a correction the amount found, not the difference.
      */
     enteredAmount?: number;
     enteredUnit?: UnitRef;
@@ -6858,6 +7126,228 @@ export type PatchStockEntryResponses = {
 
 export type PatchStockEntryResponse = PatchStockEntryResponses[keyof PatchStockEntryResponses];
 
+export type ListStockJournalData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * 0-based page number.
+         */
+        page?: number;
+        /**
+         * Page size.
+         */
+        size?: number;
+        /**
+         * Sort order field,asc|desc; repeatable.
+         */
+        sort?: Array<string>;
+        /**
+         * Only bookings at or after this moment (occurredAt). For a period of days send the first moment of the first day in the time zone of the installation.
+         */
+        from?: string | null;
+        /**
+         * Only bookings before this moment. For a period of days send the first moment of the day after the last one. PERIOD_REVERSED when it lies before from.
+         */
+        before?: string | null;
+        /**
+         * Only bookings of these types; repeatable.
+         */
+        type?: Array<'PURCHASE' | 'CONSUME' | 'SPOIL' | 'OPEN' | 'TRANSFER' | 'SPLIT' | 'MERGE' | 'STATE_CHANGE' | 'INVENTORY' | 'PRODUCE' | 'REVERSAL'> | null;
+        /**
+         * Only bookings with this key.
+         */
+        keyId?: number | null;
+        /**
+         * Only rows of this product.
+         */
+        productId?: number | null;
+        /**
+         * Only rows whose stock was at this location before or after the booking.
+         */
+        locationId?: number | null;
+        /**
+         * Only bookings of this user.
+         */
+        userId?: number | null;
+        /**
+         * Only bookings from this source.
+         */
+        source?: 'WEB' | 'ANDROID' | 'API' | 'IMPORT' | 'SYSTEM';
+        /**
+         * Only bookings that were (true) or were not (false) reversed.
+         */
+        reversed?: boolean | null;
+        /**
+         * Only reversals (true), or none of them (false). Together with reversed=false: only what counts.
+         */
+        reversal?: boolean | null;
+    };
+    url: '/api/v1/stock-transactions';
+};
+
+export type ListStockJournalErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type ListStockJournalError = ListStockJournalErrors[keyof ListStockJournalErrors];
+
+export type ListStockJournalResponses = {
+    /**
+     * OK
+     */
+    200: PageResponseJournalRowResponse;
+};
+
+export type ListStockJournalResponse = ListStockJournalResponses[keyof ListStockJournalResponses];
+
+export type ExportStockJournalData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * 0-based page number.
+         */
+        page?: number;
+        /**
+         * Page size.
+         */
+        size?: number;
+        /**
+         * Sort order field,asc|desc; repeatable.
+         */
+        sort?: Array<string>;
+        /**
+         * Only bookings at or after this moment (occurredAt). For a period of days send the first moment of the first day in the time zone of the installation.
+         */
+        from?: string | null;
+        /**
+         * Only bookings before this moment. For a period of days send the first moment of the day after the last one. PERIOD_REVERSED when it lies before from.
+         */
+        before?: string | null;
+        /**
+         * Only bookings of these types; repeatable.
+         */
+        type?: Array<'PURCHASE' | 'CONSUME' | 'SPOIL' | 'OPEN' | 'TRANSFER' | 'SPLIT' | 'MERGE' | 'STATE_CHANGE' | 'INVENTORY' | 'PRODUCE' | 'REVERSAL'> | null;
+        /**
+         * Only bookings with this key.
+         */
+        keyId?: number | null;
+        /**
+         * Only rows of this product.
+         */
+        productId?: number | null;
+        /**
+         * Only rows whose stock was at this location before or after the booking.
+         */
+        locationId?: number | null;
+        /**
+         * Only bookings of this user.
+         */
+        userId?: number | null;
+        /**
+         * Only bookings from this source.
+         */
+        source?: 'WEB' | 'ANDROID' | 'API' | 'IMPORT' | 'SYSTEM';
+        /**
+         * Only bookings that were (true) or were not (false) reversed.
+         */
+        reversed?: boolean | null;
+        /**
+         * Only reversals (true), or none of them (false). Together with reversed=false: only what counts.
+         */
+        reversal?: boolean | null;
+    };
+    url: '/api/v1/stock-transactions/export';
+};
+
+export type ExportStockJournalErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type ExportStockJournalError = ExportStockJournalErrors[keyof ExportStockJournalErrors];
+
+export type ExportStockJournalResponses = {
+    /**
+     * The file, see the description of the operation.
+     */
+    200: string;
+};
+
+export type ExportStockJournalResponse = ExportStockJournalResponses[keyof ExportStockJournalResponses];
+
+export type GetStockJournalTotalsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Only bookings at or after this moment (occurredAt). For a period of days send the first moment of the first day in the time zone of the installation.
+         */
+        from?: string | null;
+        /**
+         * Only bookings before this moment. For a period of days send the first moment of the day after the last one. PERIOD_REVERSED when it lies before from.
+         */
+        before?: string | null;
+        /**
+         * Only bookings of these types; repeatable.
+         */
+        type?: Array<'PURCHASE' | 'CONSUME' | 'SPOIL' | 'OPEN' | 'TRANSFER' | 'SPLIT' | 'MERGE' | 'STATE_CHANGE' | 'INVENTORY' | 'PRODUCE' | 'REVERSAL'> | null;
+        /**
+         * Only bookings with this key.
+         */
+        keyId?: number | null;
+        /**
+         * Only rows of this product.
+         */
+        productId?: number | null;
+        /**
+         * Only rows whose stock was at this location before or after the booking.
+         */
+        locationId?: number | null;
+        /**
+         * Only bookings of this user.
+         */
+        userId?: number | null;
+        /**
+         * Only bookings from this source.
+         */
+        source?: 'WEB' | 'ANDROID' | 'API' | 'IMPORT' | 'SYSTEM';
+        /**
+         * Only bookings that were (true) or were not (false) reversed.
+         */
+        reversed?: boolean | null;
+        /**
+         * Only reversals (true), or none of them (false). Together with reversed=false: only what counts.
+         */
+        reversal?: boolean | null;
+    };
+    url: '/api/v1/stock-transactions/totals';
+};
+
+export type GetStockJournalTotalsErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type GetStockJournalTotalsError = GetStockJournalTotalsErrors[keyof GetStockJournalTotalsErrors];
+
+export type GetStockJournalTotalsResponses = {
+    /**
+     * OK
+     */
+    200: JournalTotalsResponse;
+};
+
+export type GetStockJournalTotalsResponse = GetStockJournalTotalsResponses[keyof GetStockJournalTotalsResponses];
+
 export type GetStockTransactionData = {
     body?: never;
     path: {
@@ -6921,6 +7411,46 @@ export type ReverseStockTransactionResponses = {
 };
 
 export type ReverseStockTransactionResponse = ReverseStockTransactionResponses[keyof ReverseStockTransactionResponses];
+
+export type BookCorrectionData = {
+    body: CorrectionRequest;
+    headers?: {
+        /**
+         * Not needed with preview=true. A UUID the client makes for this action (FM-BK-6); required, 400 REQUIRED or INVALID on Idempotency-Key otherwise. The same request with the same key by the same user returns the first answer and books nothing; another request with it is refused with 409 IDEMPOTENCY_KEY_REUSED. Keys are kept for 30 days; a refused request leaves none behind, so it can be repeated.
+         */
+        'Idempotency-Key'?: string;
+        /**
+         * ANDROID: the booking gets the source ANDROID (FM-BK-1). Sent by the app; it counts only together with an access token, any other value is ignored. Without it the source of a token is API; a web session is always WEB.
+         */
+        'X-Grocman-Client'?: string | null;
+    };
+    path?: never;
+    query?: {
+        /**
+         * true: only show what would be booked; nothing is booked and Idempotency-Key is not needed.
+         */
+        preview?: boolean;
+    };
+    url: '/api/v1/stock/corrections';
+};
+
+export type BookCorrectionErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type BookCorrectionError = BookCorrectionErrors[keyof BookCorrectionErrors];
+
+export type BookCorrectionResponses = {
+    /**
+     * OK
+     */
+    200: CorrectionResponse;
+};
+
+export type BookCorrectionResponse = BookCorrectionResponses[keyof BookCorrectionResponses];
 
 export type BookPurchaseData = {
     body: PurchaseRequest;
