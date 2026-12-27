@@ -148,6 +148,18 @@ class StockAccessIT {
                 200).get("transaction");
     }
 
+    @Test // Q-SEC-5, Q-SEC-3, W02, W03: the overview and its lists need STOCK_READ and nothing else, also with a token
+    void overview_needsThePermissionToRead() throws Exception {
+        TestToken token = users.tokenWithPermissions(Permission.STOCK_READ);
+
+        for (String path : List.of("", "/expiring", "/leftovers", "/summary")) {
+            String overview = "/api/v1/stock" + path;
+            stock.assertProblem(stock.getAs(overview, allBut(Permission.STOCK_READ)), 403, "FORBIDDEN");
+            stock.expect(stock.getAs(overview, stock.userWith(Permission.STOCK_READ)), 200);
+            stock.expect(stock.getAs(overview, token), 200);
+        }
+    }
+
     @Test // Q-SEC-5, FM-BK-16, FM-BK-18: corrections need the right to book, the journal one of its two
     void correctionsAndJournal_followTheirPermissions() throws Exception {
         long entry = id(stock.entryOf(stock.product(), 5, 1));

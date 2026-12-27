@@ -19,6 +19,8 @@ public record LastPrice(long priceId, LocalDate date, @Nullable RecordRef store,
         BigDecimal packAmount, UnitSummary packUnit, BigDecimal pricePerUnit, UnitSummary unit,
         ExactConversion content, boolean discounted) {
 
+    private static final int STEP_SCALE = 16;
+
     /** What the package holds in {@link #unit}, to be shown: rounded to 10 decimal places, without trailing zeros. */
     public BigDecimal stockAmount() {
         return ProductPrice.withoutTrailingZeros(content.rounded(ProductPrice.STOCK_AMOUNT_SCALE));
@@ -30,5 +32,13 @@ public record LastPrice(long priceId, LocalDate date, @Nullable RecordRef store,
      */
     public BigDecimal priceOf(BigDecimal amount) {
         return content.shareOf(packPrice, amount).rounded(ProductPrice.PRICE_SCALE);
+    }
+
+    /**
+     * Likewise, for a sum that is rounded once at its end: with 16 decimal places a step of a calculation and never to
+     * be shown (FM-S-7).
+     */
+    public BigDecimal unroundedPriceOf(BigDecimal amount) {
+        return content.shareOf(packPrice, amount).rounded(STEP_SCALE);
     }
 }

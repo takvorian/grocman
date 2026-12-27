@@ -67,7 +67,12 @@ final class EntryPrice {
 
     /** What {@code amount} is worth; of a negative amount the negative value. */
     static @Nullable BigDecimal value(@Nullable BigDecimal pricePerUnit, BigDecimal amount) {
-        return pricePerUnit == null ? null : shown(pricePerUnit.multiply(amount));
+        return pricePerUnit == null ? null : shown(unrounded(pricePerUnit, amount));
+    }
+
+    /** What {@code amount} is worth, for a sum that is rounded once at its end. */
+    static BigDecimal unrounded(BigDecimal pricePerUnit, BigDecimal amount) {
+        return pricePerUnit.multiply(amount);
     }
 
     /**
