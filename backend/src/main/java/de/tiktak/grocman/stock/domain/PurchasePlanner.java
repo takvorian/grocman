@@ -30,6 +30,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.function.IntFunction;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
@@ -73,6 +74,16 @@ class PurchasePlanner {
      */
     List<PlannedPurchaseLine> plan(PurchaseDraft draft, Map<Long, Product> products, Instant occurredAt,
             boolean booking, List<FieldViolation> violations) {
+        return plan(draft, index -> "lines[" + index + "].", products, occurredAt, booking, violations);
+    }
+
+    /**
+     * Likewise for lines that stand among others in their request, such as found entries among corrections (FM-BK-16).
+     *
+     * @param paths what stands before the names of the fields of a line, by its index in {@code draft}
+     */
+    List<PlannedPurchaseLine> plan(PurchaseDraft draft, IntFunction<String> paths, Map<Long, Product> products,
+            Instant occurredAt, boolean booking, List<FieldViolation> violations) {
         List<PurchaseDraft.Line> lines = draft.lines();
         references.preload(products.values(), new RecordReferences.Ids(
                 ids(lines, PurchaseDraft.Line::locationId), ids(lines, PurchaseDraft.Line::storeId),
@@ -83,7 +94,7 @@ class PurchasePlanner {
         List<LineAt> planned = new ArrayList<>();
         for (int index = 0; index < lines.size(); index++) {
             PurchaseDraft.Line line = lines.get(index);
-            String path = "lines[" + index + "].";
+            String path = paths.apply(index);
             Product product = products.get(line.productId());
             if (isPurchasable(product, path, violations)) {
                 List<FieldViolation> found = new ArrayList<>();

@@ -394,6 +394,13 @@ public final class ErrorCodes {
     public static final String IDEMPOTENCY_KEY_REUSED = "IDEMPOTENCY_KEY_REUSED";
     /** Field: no stock is kept of this product (FM-P-3). */
     public static final String FIELD_PRODUCT_NOT_STOCK_TRACKED = "PRODUCT_NOT_STOCK_TRACKED";
+    // M2-B4: correction and journal.
+    /** Field: it has no meaning for this kind of line, or beside another field of it (FM-BK-16). */
+    public static final String FIELD_NOT_APPLICABLE = "NOT_APPLICABLE";
+    /** Field: the correction would leave the stock entry as it is (FM-BK-16). */
+    public static final String FIELD_NOTHING_CHANGED = "NOTHING_CHANGED";
+    /** 422: the filter finds more rows than one file can have, {0} (FM-BK-18). */
+    public static final String JOURNAL_EXPORT_TOO_LARGE = "JOURNAL_EXPORT_TOO_LARGE";
 
     // --- mail and its settings (M2-B7a: FM-N-4, W23.2, Q-SEC-9) ----------------------------------------------------
     /** 422: no mail server or no sender address is set (W23.2). */

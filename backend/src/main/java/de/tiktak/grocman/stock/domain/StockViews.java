@@ -10,6 +10,11 @@ import de.tiktak.grocman.masterdata.domain.UnitSummary;
 import de.tiktak.grocman.security.domain.UserDirectory;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
@@ -55,16 +60,32 @@ class StockViews {
     }
 
     StockTransactionView transaction(BookedTransaction booked) {
+        return transactions(List.of(booked)).getFirst();
+    }
+
+    /** One view per transaction, in their order; the keys and the users of all are read together. */
+    List<StockTransactionView> transactions(List<BookedTransaction> booked) {
+        Map<Long, KeyTag> tags = keys.findTags(ids(booked, StockTransaction::getKeyId)).stream()
+                .collect(Collectors.toMap(KeyTag::id, Function.identity()));
+        Map<Long, String> names = users.displayNames(ids(booked, StockTransaction::getUserId));
+        return booked.stream().map(next -> transaction(next, tags, names)).toList();
+    }
+
+    private static Set<Long> ids(List<BookedTransaction> booked, Function<StockTransaction, @Nullable Long> id) {
+        return booked.stream().map(BookedTransaction::transaction).map(id).filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+    }
+
+    private static StockTransactionView transaction(BookedTransaction booked, Map<Long, KeyTag> tags,
+            Map<Long, String> names) {
         StockTransaction transaction = booked.transaction();
         Long keyId = transaction.getKeyId();
-        KeyTag key = keyId == null ? null : keys.findTags(List.of(keyId)).stream().findFirst().orElse(null);
         Long userId = transaction.getUserId();
-        return new StockTransactionView(transaction.getId(), transaction.getBookingType(), key,
-                transaction.getOccurredAt(), transaction.getCreatedAt(), userId,
-                userId == null ? null : users.displayNames(List.of(userId)).get(userId), transaction.getSource(),
-                transaction.getNote(), transaction.getReferenceType(), transaction.getReferenceId(),
-                transaction.getReversesTransactionId(), transaction.getReversedByTransactionId(),
-                booked.rows().stream().map(StockViews::row).toList());
+        return new StockTransactionView(transaction.getId(), transaction.getBookingType(),
+                keyId == null ? null : tags.get(keyId), transaction.getOccurredAt(), transaction.getCreatedAt(), userId,
+                userId == null ? null : names.get(userId), transaction.getSource(), transaction.getNote(),
+                transaction.getReferenceType(), transaction.getReferenceId(), transaction.getReversesTransactionId(),
+                transaction.getReversedByTransactionId(), booked.rows().stream().map(StockViews::row).toList());
     }
 
     private static StockTransactionView.Row row(StockBooking row) {
@@ -77,6 +98,7 @@ class StockViews {
                 before == null ? null : location(before.location()), location(after.location()),
                 before == null ? null : StateView.of(before.state()), StateView.of(after.state()),
                 before == null ? null : before.dueDate(), after.dueDate(),
+                before == null ? null : before.chillFrom(), after.chillFrom(),
                 before == null ? null : before.opened(), after.opened());
     }
 

@@ -30,7 +30,7 @@ public record StockTransactionView(long id, BookingType type, @Nullable KeyTag k
             UnitSummary unit, @Nullable BigDecimal enteredAmount, @Nullable UnitSummary enteredUnit,
             @Nullable BigDecimal pricePerUnit, @Nullable BigDecimal value, @Nullable RecordRef locationFrom,
             RecordRef locationTo, @Nullable StateView stateFrom, @Nullable StateView stateTo,
-            @Nullable LocalDate dueDateOld, @Nullable LocalDate dueDateNew, @Nullable Boolean openedOld,
-            boolean openedNew) {
+            @Nullable LocalDate dueDateOld, @Nullable LocalDate dueDateNew, @Nullable LocalDate chillFromOld,
+            @Nullable LocalDate chillFromNew, @Nullable Boolean openedOld, boolean openedNew) {
     }
 }

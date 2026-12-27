@@ -8,6 +8,7 @@ import de.tiktak.grocman.masterdata.persistence.ContainerTypeRepository;
 import de.tiktak.grocman.masterdata.persistence.LocationRepository;
 import de.tiktak.grocman.masterdata.persistence.ProductBarcodeRepository;
 import de.tiktak.grocman.masterdata.persistence.ProductRepository;
+import de.tiktak.grocman.masterdata.persistence.StateRepository;
 import de.tiktak.grocman.masterdata.persistence.StoreRepository;
 import de.tiktak.grocman.masterdata.persistence.UnitRepository;
 import java.util.Collection;
@@ -38,15 +39,18 @@ public class RecordReferences {
     private final StoreRepository stores;
     private final ContainerTypeRepository containerTypes;
     private final UnitRepository units;
+    private final StateRepository states;
 
     RecordReferences(ProductRepository products, ProductBarcodeRepository barcodes, LocationRepository locations,
-            StoreRepository stores, ContainerTypeRepository containerTypes, UnitRepository units) {
+            StoreRepository stores, ContainerTypeRepository containerTypes, UnitRepository units,
+            StateRepository states) {
         this.products = products;
         this.barcodes = barcodes;
         this.locations = locations;
         this.stores = stores;
         this.containerTypes = containerTypes;
         this.units = units;
+        this.states = states;
     }
 
     /** The ids a request names, to be read together by {@link #preload}. */
@@ -90,6 +94,16 @@ public class RecordReferences {
 
     public @Nullable Store store(String field, @Nullable Long id, List<FieldViolation> violations) {
         return ProductReferenceFinder.find(field, id, stores, NamedRecord::isActive, null,
+                ErrorCodes.FIELD_UNKNOWN_ID, violations);
+    }
+
+    /** Reads the states a request names with one query; {@link #state} then needs none. */
+    public void preloadStates(Set<Long> ids) {
+        states.findAllById(ids);
+    }
+
+    public @Nullable State state(String field, @Nullable Long id, List<FieldViolation> violations) {
+        return ProductReferenceFinder.find(field, id, states, NamedRecord::isActive, null,
                 ErrorCodes.FIELD_UNKNOWN_ID, violations);
     }
 
