@@ -324,18 +324,17 @@ class StockStatusIT {
         assertThat(decimal(client.row(parent).at("/minimumStock/available"))).isEqualByComparingTo(available);
     }
 
-    @Test // FM-P-3, FM-P-8, FM-CK-9: neither below minimum nor out of stock, but what is left of them is shown
+    @Test // FM-P-3, FM-P-8: neither below minimum nor out of stock, but what is left of them is shown
     void productsNobodyRestocks_haveNoStatusOfTheirOwn() throws Exception {
         JsonNode inactive = client.product("minStockAmount", 100);
         JsonNode untracked = client.product();
-        JsonNode dish = client.product("kind", "DISH", "minStockAmount", 100);
-        for (JsonNode product : List.of(inactive, untracked, dish)) {
+        for (JsonNode product : List.of(inactive, untracked)) {
             due(product, -1);
         }
         patch(inactive, Map.of("active", false));
         patch(untracked, Map.of("stockTracked", false));
 
-        for (JsonNode product : List.of(inactive, untracked, dish)) {
+        for (JsonNode product : List.of(inactive, untracked)) {
             assertThat(statusesOf(product)).containsExactly("EXPIRED");
             assertThat(client.row(product).has("minimumStock")).isFalse();
         }
@@ -345,6 +344,20 @@ class StockStatusIT {
         client.product("stockTracked", false);
         assertThat(OverviewClient.products(client.overview("status=OUT_OF_STOCK&status=BELOW_MIN")))
                 .isEmpty();
+    }
+
+    @Test // D60, FM-S-3, FM-CK-9: a minimum stock that somebody set for a dish counts, with and without stock
+    void dishWithMinimumStock_canBeBelowIt() throws Exception {
+        JsonNode dish = client.product("kind", "DISH", "minStockAmount", 3);
+        JsonNode low = client.overview("status=BELOW_MIN");
+        assertThat(OverviewClient.products(low)).containsExactly(id(dish));
+        assertThat(OverviewClient.counts(low)).isEqualTo(Map.of("BELOW_MIN", 1L));
+
+        client.buy(dish, 2);
+        assertThat(statusesOf(dish)).containsExactly("BELOW_MIN");
+        client.buy(dish, 1);
+
+        assertThat(statusesOf(dish)).isEmpty();
     }
 
     @Test // FM-CK-9, FM-S-3: only food is out of stock; a dish without stock is shown and counted nowhere (W03.5)
