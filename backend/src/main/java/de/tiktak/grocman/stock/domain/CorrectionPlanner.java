@@ -93,6 +93,7 @@ class CorrectionPlanner {
      *
      * @throws BusinessRuleException 422 {@code STOCK_ENTRY_CLOSED} on each line whose entry is closed
      * @throws ValidationException 400 for {@link CorrectionDraft.Invalid} lines
+     * @throws BusinessRuleException 422 {@code NAME_NOT_RESOLVED} for {@link CorrectionDraft.Unresolved} lines
      */
     void check(CorrectionDraft draft, Map<Long, StockEntry> entries) {
         List<EntryBookings.Named> named = new ArrayList<>();
@@ -110,13 +111,18 @@ class CorrectionPlanner {
         if (!violations.isEmpty()) {
             throw new ValidationException(violations);
         }
+        for (CorrectionDraft.Line line : draft.lines()) {
+            if (line instanceof CorrectionDraft.Unresolved unresolved) {
+                throw unresolved.refusal();
+            }
+        }
     }
 
     static @Nullable Long entryIdOf(CorrectionDraft.Line line) {
         return switch (line) {
             case CorrectionDraft.OfEntry entry -> entry.stockEntryId();
             case CorrectionDraft.Invalid invalid -> invalid.stockEntryId();
-            case CorrectionDraft.Found _ -> null;
+            case CorrectionDraft.Found _, CorrectionDraft.Unresolved _ -> null;
         };
     }
 

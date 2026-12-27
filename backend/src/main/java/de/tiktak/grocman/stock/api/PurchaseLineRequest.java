@@ -14,6 +14,7 @@ import java.time.LocalDate;
 import org.jspecify.annotations.Nullable;
 
 /** A line of a purchase (FM-BK-7). Amount, unit and location may be missing in a preview only. */
+@RecordsGivenOnce
 public record PurchaseLineRequest(
         @Schema(description = "Required, unless productName is given (NOT_NULL).") @Nullable Long productId,
         @Schema(description = StockApi.NAME_RULE + "productId.")
@@ -51,7 +52,7 @@ public record PurchaseLineRequest(
         @Schema(description = "In grams. Proposal: the tare of the container type, else that of the product.")
         @Nullable @PositiveOrZero @Amount BigDecimal tareWeight,
         @Nullable @Size(max = StockEntry.NOTE_MAX_LENGTH) @StorableText String note,
-        @Schema(description = StockApi.FREEZER_RULE) @Nullable Boolean confirmNotFreezable) {
+        @Schema(description = StockApi.FREEZER_RULE) @Nullable Boolean confirmNotFreezable) implements LineOfRecords {
 
     static final int UNIT_MAX_LENGTH = 100;
 }

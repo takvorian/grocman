@@ -19,6 +19,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -101,6 +102,62 @@ class ScriptNamesIT {
         assertThat(entry.at("/stockAmount/unit/id").asLong()).isEqualTo(id(unit));
     }
 
+    private ResultActions refusedAlike(Object... lines) throws Exception {
+        return new DivisionClient(mvc, json, units, users).refused(CorrectionController.PATH, correctionOf(lines));
+    }
+
+    private Map<String, Object> unknown() {
+        return body("productName", "nothing " + UUID.randomUUID(), "amount", 1);
+    }
+
+    @Test // API-SCRIPT-2, FM-BK-16: a closed entry, then the shape of the lines, then the names, then the rest
+    void corrections_reportNamesAfterClosedEntriesAndTheShape() throws Exception {
+        long open = id(stock.expect(purchase(named()), 200).at("/entries/0"));
+        long closed = id(stock.expect(purchase(named()), 200).at("/entries/0"));
+        stock.expect(correction(body("stockEntryId", closed, "version", 0, "amount", 0, "unit", "gl" + mark)), 200);
+        Map<String, Object> ofClosed = body("stockEntryId", closed, "version", 1, "amount", 1, "unit", "gl" + mark);
+        Map<String, Object> shapeless = body("stockEntryId", open, "amount", 1, "unit", "gl" + mark);
+        Map<String, Object> outdated = body("stockEntryId", open, "version", 77, "amount", 1, "unit", "gl" + mark);
+
+        stock.assertProblem(refusedAlike(ofClosed, unknown()), 422, "STOCK_ENTRY_CLOSED");
+        stock.assertProblem(refusedAlike(unknown(), shapeless, ofClosed), 422, "STOCK_ENTRY_CLOSED");
+        stock.assertViolations(refusedAlike(shapeless, unknown(), named()), "lines[0].version:REQUIRED");
+        assertThat(refused(refusedAlike(outdated, unknown(), named())))
+                .containsOnlyKeys("lines[1].productName:NAME_UNKNOWN");
+        assertThat(entries()).isEqualTo(2);
+    }
+
+    @Test // API-SCRIPT-2, API-C-5: beside the other field errors, and before the key of the booking is asked for
+    void idAndNameRules_areReportedWithTheOtherFieldErrors() throws Exception {
+        Map<String, Object> negative = body("productId", id(product), "amount", -1);
+        Map<String, Object> both = named();
+        both.putAll(body("productId", id(product), "unit", "g", "locationId", id(location), "storeId", id(store)));
+        String[] twice = {"lines[1].productName:NOT_APPLICABLE", "lines[1].unitName:NOT_APPLICABLE",
+            "lines[1].locationName:NOT_APPLICABLE", "lines[1].storeName:NOT_APPLICABLE"};
+
+        stock.assertViolations(stock.post(PURCHASES, body("lines", List.of(body("amount", 1), negative)), null,
+                stock.user()), "lines[0].productId:NOT_NULL", "lines[1].amount:POSITIVE");
+        stock.assertViolations(stock.post(PURCHASES, body("lines", List.of(negative, both)), null, stock.user()),
+                with("lines[0].amount:POSITIVE", twice));
+        stock.assertViolations(stock.post(CorrectionController.PATH, correctionOf(negative, both), null,
+                stock.user()), with("lines[0].amount:POSITIVE_OR_ZERO", twice));
+        stock.assertViolations(refusedAlike(negative, body("productName", " ", "amount", 1)),
+                "lines[0].amount:POSITIVE_OR_ZERO", "lines[1].productName:REQUIRED");
+    }
+
+    private static String[] with(String first, String... others) {
+        return Stream.concat(Stream.of(first), Stream.of(others)).toArray(String[]::new);
+    }
+
+    @Test // API-SCRIPT-2: a typo is no booking, but its answer names what was probably meant
+    void mistypedName_isRefusedWithTheRecordMeant() throws Exception {
+        JsonNode oats = stock.product("name", "Haferflocken " + mark);
+        assertThat(refused(purchase(body("productName", "Haferfloken " + mark, "amount", 1)))
+                .get("lines[0].productName:NAME_UNKNOWN")).startsWith(name(oats));
+        assertThat(refused(purchase(body("productName", "p", "amount", 1)))
+                .get("lines[0].productName:NAME_UNKNOWN")).isEmpty();
+    }
+
     private int entries() throws Exception {
         return stock.expect(stock.getAs(ENTRIES + "?productId=" + id(product), stock.user()), 200)
                 .get("totalElements").asInt();
@@ -160,7 +217,7 @@ class ScriptNamesIT {
             Map<String, List<String>> refused = refused(result);
             assertThat(refused).containsOnlyKeys("lines[0].productName:NAME_UNKNOWN",
                     "lines[0].unitName:NAME_UNKNOWN", "lines[0].locationName:NAME_UNKNOWN");
-            assertThat(refused.get("lines[0].productName:NAME_UNKNOWN")).containsExactly(name(longer), name(product));
+            assertThat(refused.get("lines[0].productName:NAME_UNKNOWN")).containsExactly(name(product), name(longer));
             assertThat(refused.get("lines[0].unitName:NAME_UNKNOWN")).isNotEmpty().hasSizeLessThanOrEqualTo(10);
         }
         assertThat(entries()).isZero();

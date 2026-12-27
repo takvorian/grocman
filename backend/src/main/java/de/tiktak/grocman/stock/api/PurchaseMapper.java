@@ -1,7 +1,5 @@
 package de.tiktak.grocman.stock.api;
 
-import de.tiktak.grocman.common.error.FieldViolation;
-import de.tiktak.grocman.common.error.ValidationException;
 import de.tiktak.grocman.masterdata.domain.PriceProposal;
 import de.tiktak.grocman.stock.domain.BookingHead;
 import de.tiktak.grocman.stock.domain.BookingSource;
@@ -29,25 +27,14 @@ public class PurchaseMapper {
     /**
      * Finds the records the lines name (API-SCRIPT-2); in the transaction of a booking before its locks.
      *
-     * @throws ValidationException 400 for names that are blank or stand beside an id
      * @throws de.tiktak.grocman.common.error.BusinessRuleException 422 {@code NAME_NOT_RESOLVED}
      */
     public PurchaseDraft toDraft(PurchaseRequest request, BookingSource source) {
-        List<LineNames.Given> given = IntStream.range(0, request.lines().size())
-                .mapToObj(index -> given("lines[" + index + "].", request.lines().get(index))).toList();
-        List<FieldViolation> violations = given.stream().map(LineNames::violationsOf).flatMap(List::stream).toList();
-        if (!violations.isEmpty()) {
-            throw new ValidationException(violations);
-        }
-        Iterator<LineNames.Ids> ids = names.resolve(given).iterator();
+        Iterator<LineNames.Ids> ids = names.resolve(IntStream.range(0, request.lines().size())
+                .mapToObj(index -> LineNames.Given.at(index, request.lines().get(index))).toList()).iterator();
         return new PurchaseDraft(new BookingHead(request.keyId(), request.occurredAt(), request.note(), source),
                 request.lines().stream().map(line -> toDraft(line, ids.next())).toList(),
                 !Boolean.FALSE.equals(request.useDefaults()));
-    }
-
-    private static LineNames.Given given(String path, PurchaseLineRequest line) {
-        return new LineNames.Given(path, line.productId(), line.productName(), line.unit(), line.unitName(),
-                line.locationId(), line.locationName(), line.storeId(), line.storeName());
     }
 
     private static PurchaseDraft.Line toDraft(PurchaseLineRequest line, LineNames.Ids ids) {

@@ -22,9 +22,8 @@ public class CorrectionMapper {
     }
 
     /**
-     * Finds the records the lines name (API-SCRIPT-2); in the transaction of a booking before its locks.
-     *
-     * @throws de.tiktak.grocman.common.error.BusinessRuleException 422 {@code NAME_NOT_RESOLVED}
+     * Finds the records the lines name (API-SCRIPT-2) before anything is locked; what is wrong with a line or a name
+     * stands in the draft, because a closed entry is reported before it.
      */
     public CorrectionDraft toDraft(CorrectionRequest request, BookingSource source) {
         return new CorrectionDraft(new BookingHead(request.keyId(), request.occurredAt(), request.note(), source),

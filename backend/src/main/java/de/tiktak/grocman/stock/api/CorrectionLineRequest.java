@@ -16,6 +16,7 @@ import org.jspecify.annotations.Nullable;
  * A line of a correction (FM-BK-16): either an entry that is set right ({@code stockEntryId}) or stock that was found
  * ({@code productId} or {@code productName}). A property of the other kind is refused with {@code NOT_APPLICABLE}.
  */
+@RecordsGivenOnce
 public record CorrectionLineRequest(
         @Schema(description = "The entry to set right; absent for stock that was found.") @Nullable Long stockEntryId,
         @Schema(description = "Required with stockEntryId: the version of the entry the user has seen. Another one is "
@@ -66,5 +67,10 @@ public record CorrectionLineRequest(
         @Nullable @PositiveOrZero @Amount BigDecimal tareWeight,
         @Schema(description = "Note of the new entry.")
         @Nullable @Size(max = StockEntry.NOTE_MAX_LENGTH) @StorableText String note,
-        @Schema(description = StockApi.FREEZER_RULE) @Nullable Boolean confirmNotFreezable) {
+        @Schema(description = StockApi.FREEZER_RULE) @Nullable Boolean confirmNotFreezable) implements LineOfRecords {
+
+    /** Stock that was found, not an entry that is set right. */
+    boolean isFound() {
+        return stockEntryId == null && (productId != null || productName != null);
+    }
 }

@@ -1,12 +1,15 @@
 package de.tiktak.grocman.stock.api;
 
+import de.tiktak.grocman.common.error.BusinessRuleException;
 import de.tiktak.grocman.common.error.ErrorCodes;
 import de.tiktak.grocman.common.error.FieldViolation;
 import de.tiktak.grocman.stock.domain.CorrectionDraft;
 import de.tiktak.grocman.stock.domain.PurchaseDraft;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Iterator;
 import java.util.List;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 
@@ -21,37 +24,40 @@ final class CorrectionLines {
     private CorrectionLines() {
     }
 
-    private static LineNames.Given given(String path, CorrectionLineRequest line) {
-        return new LineNames.Given(path, line.productId(), line.productName(), line.unit(), line.unitName(),
-                line.locationId(), line.locationName(), line.storeId(), line.storeName());
-    }
-
     /**
      * One per line; {@code REQUIRED}, {@code NOT_APPLICABLE} and {@code POSITIVE} make it a
-     * {@link CorrectionDraft.Invalid}, because a closed entry is reported before them.
+     * {@link CorrectionDraft.Invalid}, because a closed entry is reported before them. Names are looked up only when no
+     * line is invalid; one that names no record makes the found stock {@link CorrectionDraft.Unresolved}.
      */
     static List<CorrectionDraft.Line> toDraft(List<CorrectionLineRequest> lines, LineNames names) {
-        List<List<FieldViolation>> violationsOfLines = new ArrayList<>();
-        List<LineNames.Given> found = new ArrayList<>();
-        for (CorrectionLineRequest line : lines) {
-            String path = "lines[" + violationsOfLines.size() + "].";
-            List<FieldViolation> violations = violationsOf(line, path);
-            violationsOfLines.add(violations);
-            if (violations.isEmpty() && line.stockEntryId() == null) {
-                found.add(given(path, line));
-            }
-        }
-        Iterator<LineNames.Ids> ids = names.resolve(found).iterator();
+        List<List<FieldViolation>> violations = IntStream.range(0, lines.size())
+                .mapToObj(index -> violationsOf(lines.get(index), "lines[" + index + "].")).toList();
+        boolean valid = violations.stream().allMatch(List::isEmpty);
+        Iterator<CorrectionDraft.Line> found = valid ? found(lines, names).iterator() : Collections.emptyIterator();
         List<CorrectionDraft.Line> drafts = new ArrayList<>();
         for (CorrectionLineRequest line : lines) {
-            List<FieldViolation> violations = violationsOfLines.get(drafts.size());
-            if (violations.isEmpty()) {
-                drafts.add(line.stockEntryId() == null ? found(line, ids.next()) : ofEntry(line));
+            List<FieldViolation> ofLine = violations.get(drafts.size());
+            if (line.stockEntryId() == null) {
+                drafts.add(valid ? found.next() : new CorrectionDraft.Invalid(null, ofLine));
             } else {
-                drafts.add(new CorrectionDraft.Invalid(line.stockEntryId(), violations));
+                drafts.add(ofLine.isEmpty() ? ofEntry(line)
+                        : new CorrectionDraft.Invalid(line.stockEntryId(), ofLine));
             }
         }
         return drafts;
+    }
+
+    /** The lines of stock that was found, in their order. */
+    private static List<CorrectionDraft.Line> found(List<CorrectionLineRequest> lines, LineNames names) {
+        List<Integer> indexes = IntStream.range(0, lines.size()).filter(index -> lines.get(index).isFound()).boxed()
+                .toList();
+        try {
+            Iterator<LineNames.Ids> ids = names.resolve(indexes.stream()
+                    .map(index -> LineNames.Given.at(index, lines.get(index))).toList()).iterator();
+            return indexes.stream().map(index -> found(lines.get(index), ids.next())).toList();
+        } catch (BusinessRuleException unresolved) {
+            return Collections.nCopies(indexes.size(), new CorrectionDraft.Unresolved(unresolved));
+        }
     }
 
     /** A property of a request with its value. */
@@ -68,8 +74,7 @@ final class CorrectionLines {
             }
             refuse(path, onlyOfFoundStock(line), violations);
             refuse(path, clearedAndGiven(line), violations);
-        } else if (line.productId() != null || line.productName() != null) {
-            violations.addAll(LineNames.violationsOf(given(path, line)));
+        } else if (line.isFound()) {
             if (line.amount() != null && line.amount().signum() == 0) {
                 violations.add(new FieldViolation(path + "amount", NOT_POSITIVE));
             }
