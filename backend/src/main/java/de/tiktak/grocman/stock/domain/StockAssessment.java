@@ -47,7 +47,7 @@ class StockAssessment {
         if (minimum != null && minimum.isBelow()) {
             statuses.add(StockStatus.BELOW_MIN);
         }
-        if (product.isWatched() && !stock.isInStock(product)) {
+        if (product.canBeOutOfStock() && !stock.isInStock(product)) {
             statuses.add(StockStatus.OUT_OF_STOCK);
         }
         return Collections.unmodifiableSet(statuses);

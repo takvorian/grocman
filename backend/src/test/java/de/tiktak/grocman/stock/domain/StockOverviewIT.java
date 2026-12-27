@@ -216,6 +216,44 @@ class StockOverviewIT {
         assertThat(filtered.at("/totals/entries").asLong()).isEqualTo(1);
     }
 
+    @Test // FM-ST-6, FM-S-5, W03.1: without a state, in one of several states, or both; the counters follow
+    void states_areAFilterWithAndWithoutState() throws Exception {
+        JsonNode product = client.product();
+        JsonNode cooked = stock.state();
+        JsonNode frozen = stock.state();
+        long fresh = id(client.buy(product, 10, "opened", true));
+        actions.splitOff(fresh, "2", id(cooked));
+        actions.splitOff(fresh, "3", id(frozen));
+        client.product();
+
+        assertThat(amounts("withoutState=true")).containsExactly("5");
+        assertThat(amounts("stateId=" + id(cooked))).containsExactly("2");
+        assertThat(amounts("stateId=" + id(cooked) + "&stateId=" + id(frozen))).containsExactlyInAnyOrder("2", "3");
+        assertThat(amounts("withoutState=true&stateId=" + id(frozen))).containsExactlyInAnyOrder("5", "3");
+        assertThat(amounts("withoutState=false")).hasSize(3);
+        assertThat(amounts("withoutState=false&stateId=" + id(cooked))).containsExactly("2");
+        assertThat(counts(client.overview("withoutState=true"))).as("no product without stock")
+                .isEqualTo(Map.of("OPENED", 1L));
+        assertThat(client.overview("withoutState=true&status=OUT_OF_STOCK").get("content")).isEmpty();
+    }
+
+    private List<String> amounts(String parameters) throws Exception {
+        return client.overview(parameters + "&grouped=false").get("content").valueStream()
+                .map(row -> plain(row.at("/stockAmount/amount"))).toList();
+    }
+
+    @Test // W03.3, FM-CK-9: the product and its entries say whether it is a dish
+    void rows_nameTheKindOfTheProduct() throws Exception {
+        JsonNode dish = client.product("kind", "DISH");
+        JsonNode food = client.product();
+        client.buy(dish, 1);
+        client.buy(food, 1);
+
+        assertThat(client.row(dish).get("kind").asString()).isEqualTo("DISH");
+        assertThat(client.row(dish).at("/entries/0/kind").asString()).isEqualTo("DISH");
+        assertThat(client.row(food).get("kind").asString()).isEqualTo("FOOD");
+    }
+
     @Test // FM-S-5: the name in part, ignoring case and accents and taken literally; the barcode as a whole
     void search_findsNamesAndBarcodes() throws Exception {
         String mark = StockClient.unique("m").substring(2);
@@ -285,7 +323,8 @@ class StockOverviewIT {
     @ParameterizedTest // API-C-5: never a 500, and the parameter is named
     @CsvSource({"'status=EXPIRED,,OPENED', status", "'status=,', status", "status=expired, status",
         "status=&status=EXPIRED, status", "'keyId=1,,2', keyId", "keyId=x, keyId", "locationType=COLD, locationType",
-        "locationId=x, locationId", "grouped=maybe, grouped", "size=501, size", "sort=note, sort"})
+        "locationId=x, locationId", "grouped=maybe, grouped", "size=501, size",
+        "'stateId=1,,2', stateId", "withoutState=maybe, withoutState", "sort=note, sort"})
     void oddValues_areRefusedAtTheirParameter(String parameters, String field) throws Exception {
         JsonNode problem = stock.assertProblem(client.send(parameters), 400, "VALIDATION_FAILED");
 
@@ -413,10 +452,53 @@ class StockOverviewIT {
         assertThat(sorted("product,desc")).containsExactly(id(early), id(never), id(late));
         assertThat(sorted("id,desc")).containsExactly(id(early), id(never), id(late));
         assertThat(sorted("productGroup")).containsExactly(id(late), id(never), id(early));
-        assertThat(sorted("location")).hasSize(3);
         JsonNode row = client.overview("sort=dueDate").at("/content/0");
         assertThat(row.get("dueDate").asString()).isEqualTo(FAR);
         assertThat(row.get("chillFrom").asString()).isEqualTo("2081-01-01");
+    }
+
+    @Test // API-C-4: names by comparison key, a product by the first of its locations, products without a group last
+    void sorting_byNamesOfLocationsAndGroups() throws Exception {
+        String mark = StockClient.unique("x");
+        long attic = id(stock.createMaster("/api/v1/locations", "name", "Ärmel " + mark, "type", "NORMAL", "active",
+                true));
+        long cellar = id(stock.createMaster("/api/v1/locations", "name", "Bunker " + mark, "type", "NORMAL",
+                "active", true));
+        long shed = id(stock.createMaster("/api/v1/locations", "name", "Carport " + mark, "type", "NORMAL", "active",
+                true));
+        long bakery = id(stock.createMaster("/api/v1/product-groups", "name", "Backwaren " + mark, "active", true));
+        long eggs = id(stock.createMaster("/api/v1/product-groups", "name", "Äpfel " + mark, "active", true));
+        JsonNode one = client.product("name", "1 " + mark, "productGroupId", bakery);
+        JsonNode two = client.product("name", "2 " + mark, "productGroupId", null);
+        JsonNode three = client.product("name", "3 " + mark, "productGroupId", eggs);
+        client.buy(one, 1, "locationId", cellar);
+        client.buy(two, 1, "locationId", shed);
+        client.buy(three, 1, "locationId", shed);
+        client.buy(three, 1, "locationId", attic);
+
+        assertThat(searched(mark, "location")).containsExactly(id(three), id(one), id(two));
+        assertThat(searched(mark, "location,desc")).containsExactly(id(two), id(one), id(three));
+        assertThat(searched(mark, "productGroup")).containsExactly(id(three), id(one), id(two));
+        assertThat(searched(mark, "productGroup,desc")).containsExactly(id(one), id(three), id(two));
+    }
+
+    private List<Long> searched(String mark, String sort) throws Exception {
+        return products(stock.expect(stock.getAs(OverviewClient.OVERVIEW + "?q=" + mark + "&sort=" + sort,
+                stock.user()), 200));
+    }
+
+    @Test // W03.2, API-C-4: the entries of a product by due date in either form, those that never expire last
+    void entriesOfAProduct_areOrderedByDueDate() throws Exception {
+        JsonNode product = client.product();
+        long never = id(client.buy(product, 1));
+        long late = id(client.buy(product, 1, "dueDate", "2091-01-01"));
+        long early = id(client.buy(product, 1, "dueDate", FAR));
+        long alsoEarly = id(client.buy(product, 1, "dueDate", FAR));
+
+        assertThat(entries(client.overview("grouped=false"))).containsExactly(early, alsoEarly, late, never);
+        assertThat(entries(client.overview("grouped=true"))).containsExactly(early, alsoEarly, late, never);
+        assertThat(entries(client.overview("grouped=false&sort=product,desc")))
+                .containsExactly(early, alsoEarly, late, never);
     }
 
     private List<Long> sorted(String sort) throws Exception {
@@ -429,8 +511,8 @@ class StockOverviewIT {
     void pages_haveNoGapsAndNoDuplicates(String parameters, int total) throws Exception {
         for (int index = 0; index < 7; index++) {
             JsonNode product = client.product();
-            client.buy(product, 1, "dueDate", FAR);
-            client.buy(product, 1, "dueDate", FAR);
+            client.buy(product, 1, "dueDate", FAR, "price", 1);
+            client.buy(product, 1, "dueDate", FAR, "price", 2);
         }
         List<Long> seen = new ArrayList<>();
         int page = 0;
@@ -440,6 +522,7 @@ class StockOverviewIT {
             seen.addAll(entries(overview));
             assertThat(overview.get("totalElements").asInt()).isEqualTo(total);
             assertThat(overview.at("/totals/entries").asInt()).as("over all pages").isEqualTo(14);
+            assertThat(plain(overview.at("/totals/value"))).as("W03.6: over all pages").isEqualTo("21");
         } while (!overview.get("content").isEmpty());
 
         assertThat(seen).hasSize(14);

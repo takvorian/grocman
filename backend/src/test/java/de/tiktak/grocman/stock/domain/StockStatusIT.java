@@ -28,6 +28,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -169,6 +170,20 @@ class StockStatusIT {
         assertThat(client.listed(EXPIRING, "days=36500", product)).isEmpty();
     }
 
+    @Test // D35, FM-S-6: a due date already there still counts, and what it means is what the product says now
+    void entryWithDueDate_expiresAlthoughTheProductNeverDoes() throws Exception {
+        JsonNode product = client.product();
+        due(product, -1);
+        patch(product, Map.of("neverExpires", true));
+        assertThat(statusesOf(product)).containsExactly("EXPIRED");
+        assertThat(client.row(product).at("/entries/0/discard").asBoolean()).isFalse();
+
+        patch(stock.master(StockClient.PRODUCTS + "/" + id(product)), Map.of("dueType", "USE_BY"));
+
+        assertThat(statusesOf(product)).containsExactly("EXPIRED");
+        assertThat(client.row(product).at("/entries/0/discard").asBoolean()).isTrue();
+    }
+
     @Test // FM-CH-2, FM-CH-3: cooled or frozen the status goes, back in a normal location it returns
     void toChill_followsTheLocation() throws Exception {
         JsonNode product = client.product();
@@ -249,6 +264,65 @@ class StockStatusIT {
         assertThat(minimum.get("count").asLong()).isZero();
     }
 
+    @Test // FM-S-3, FM-P-2, FM-SH-8: stock of several child products is added up exactly and rounded once
+    void minimum_addsUpChildrenExactly() throws Exception {
+        long packs = id(stock.packageUnit());
+        JsonNode parent = client.product("stockUnitId", packs, "minStockAmount", 1);
+        for (int index = 0; index < 3; index++) {
+            JsonNode child = client.product("parentProductId", id(parent), "purchaseUnitId", packs);
+            client.buy(child, 100, "productBarcodeId", id(stock.barcode(child, 300)));
+        }
+
+        assertEnough(parent);
+    }
+
+    @Test // FM-S-3, FM-P-2, FM-U-3: and so is stock of one child product bought under several barcodes
+    void minimum_addsUpBarcodesExactly() throws Exception {
+        long packs = id(stock.packageUnit());
+        JsonNode parent = client.product("stockUnitId", packs, "minStockAmount", 1);
+        JsonNode child = client.product("parentProductId", id(parent), "purchaseUnitId", packs);
+        for (int index = 0; index < 3; index++) {
+            client.buy(child, 100, "productBarcodeId", id(stock.barcode(child, 300)));
+        }
+
+        assertEnough(parent);
+    }
+
+    private void assertEnough(JsonNode parent) throws Exception {
+        assertThat(client.overview("status=BELOW_MIN").get("content")).isEmpty();
+        assertThat(statusService.belowMinimum()).noneMatch(low -> low.product().id() == id(parent));
+        client.buyPackages(parent, 1);
+        JsonNode minimum = client.row(parent).get("minimumStock");
+        assertThat(decimal(minimum.get("available"))).isEqualByComparingTo("2");
+        assertThat(decimal(minimum.get("missing"))).isEqualByComparingTo("0");
+    }
+
+    @Test // FM-P-2, FM-U-4: an amount that alone would round to nothing converts and counts
+    void minimum_countsTinyAmounts() throws Exception {
+        long packs = id(stock.packageUnit());
+        JsonNode parent = client.product("stockUnitId", packs, "minStockAmount", 2);
+        for (int index = 0; index < 5; index++) {
+            JsonNode child = client.product("parentProductId", id(parent), "purchaseUnitId", packs);
+            client.buy(child, 0.01, "productBarcodeId", id(stock.barcode(child, 1000)));
+        }
+
+        JsonNode minimum = client.row(parent).get("minimumStock");
+
+        assertThat(decimal(minimum.get("available"))).as("5 x 0.00001").isEqualByComparingTo("0.0001");
+        assertThat(minimum.get("incomplete").asBoolean()).isFalse();
+    }
+
+    @ParameterizedTest // FM-S-3, FM-P-2: the product with the minimum decides about opened stock, not its child
+    @CsvSource({"true, false, 0", "false, true, 10"})
+    void openedStockOfChildren_countsAsTheParentSays(boolean parentIgnoresOpened, boolean childIgnoresOpened,
+            String available) throws Exception {
+        JsonNode parent = client.product("minStockAmount", 100, "openedCountsAsMissing", parentIgnoresOpened);
+        JsonNode child = client.product("parentProductId", id(parent), "openedCountsAsMissing", childIgnoresOpened);
+        client.buy(child, 10, "opened", true);
+
+        assertThat(decimal(client.row(parent).at("/minimumStock/available"))).isEqualByComparingTo(available);
+    }
+
     @Test // FM-P-3, FM-P-8, FM-CK-9: neither below minimum nor out of stock, but what is left of them is shown
     void productsNobodyRestocks_haveNoStatusOfTheirOwn() throws Exception {
         JsonNode inactive = client.product("minStockAmount", 100);
@@ -257,8 +331,8 @@ class StockStatusIT {
         for (JsonNode product : List.of(inactive, untracked, dish)) {
             due(product, -1);
         }
-        patch(inactive, "active", false);
-        patch(untracked, "stockTracked", false);
+        patch(inactive, Map.of("active", false));
+        patch(untracked, Map.of("stockTracked", false));
 
         for (JsonNode product : List.of(inactive, untracked, dish)) {
             assertThat(statusesOf(product)).containsExactly("EXPIRED");
@@ -267,15 +341,16 @@ class StockStatusIT {
         assertThat(client.row(inactive).get("active").asBoolean()).isFalse();
         assertThat(client.row(untracked).get("stockTracked").asBoolean()).isFalse();
         JsonNode unusedDish = client.product("kind", "DISH");
-        patch(client.product("minStockAmount", 1), "active", false);
+        patch(client.product("minStockAmount", 1), Map.of("active", false));
         client.product("stockTracked", false);
         assertThat(OverviewClient.products(client.overview("status=OUT_OF_STOCK&status=BELOW_MIN")))
                 .containsExactly(id(unusedDish));
     }
 
-    private void patch(JsonNode product, String name, Object value) throws Exception {
-        stock.patchMaster(StockClient.PRODUCTS, body("products", List.of(body("id", id(product), "version",
-                product.get("version"), name, value))));
+    private void patch(JsonNode product, Map<String, Object> changes) throws Exception {
+        Map<String, Object> request = body("id", id(product), "version", product.get("version"));
+        request.putAll(changes);
+        stock.patchMaster(StockClient.PRODUCTS, body("products", List.of(request)));
     }
 
     // --- lists and counters --------------------------------------------------------------------------------------
@@ -338,18 +413,26 @@ class StockStatusIT {
     @Test // W02.1: entries, and products below their minimum; the same numbers as the counters of the overview
     void summary_countsWhatTheOverviewCounts() throws Exception {
         JsonNode before = summary();
+        for (int index = 0; index < 4; index++) {
+            JsonNode product = client.product("minStockAmount", 1000);
+            due(product, -1);
+            due(product, 1);
+        }
         JsonNode product = client.product("minStockAmount", 1000);
-        due(product, -1);
-        due(product, -2);
-        due(product, 1);
+        due(product, 1, "chillFrom", TODAY.toString());
         client.buy(product, 1, "chillFrom", TODAY.toString());
+        client.buy(product, 1, "chillFrom", TODAY.toString());
+        due(product, 1);
+        due(product, 1);
 
         JsonNode after = summary();
 
         assertThat(List.of("expired", "expiring", "toChill", "belowMinimum")).extracting(name ->
-                after.get(name).asLong() - before.get(name).asLong()).containsExactly(2L, 1L, 1L, 1L);
+                after.get(name).asLong() - before.get(name).asLong()).containsExactly(4L, 7L, 3L, 5L);
         JsonNode all = stock.expect(stock.getAs(OverviewClient.OVERVIEW + "?size=1", stock.user()), 200);
         assertThat(OverviewClient.counts(all)).containsEntry("EXPIRED", after.get("expired").asLong())
+                .containsEntry("EXPIRING", after.get("expiring").asLong())
+                .containsEntry("TO_CHILL", after.get("toChill").asLong())
                 .containsEntry("BELOW_MIN", after.get("belowMinimum").asLong());
     }
 

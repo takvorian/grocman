@@ -2,6 +2,7 @@ package de.tiktak.grocman.stock.api;
 
 import de.tiktak.grocman.masterdata.domain.DueType;
 import de.tiktak.grocman.masterdata.domain.LocationType;
+import de.tiktak.grocman.masterdata.domain.ProductKind;
 import de.tiktak.grocman.stock.domain.StockStatus;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.math.BigDecimal;
@@ -9,6 +10,7 @@ import java.util.List;
 
 /** An entry in stock as the overview and the lists show it (W03.2, FM-S-6). */
 public record StockedEntryResponse(StockEntryResponse entry,
+        @Schema(description = "Of the product: FOOD or DISH.") ProductKind kind,
         @Schema(description = "What the due date means.") DueType dueType, LocationType locationType,
         @Schema(description = "Computed for today in the time zone of the installation: EXPIRED, EXPIRING "
                 + "(never both), TO_CHILL, OPENED.") List<StockStatus> statuses,

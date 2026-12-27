@@ -1,6 +1,7 @@
 package de.tiktak.grocman.stock.domain;
 
 import de.tiktak.grocman.key.domain.KeyTag;
+import de.tiktak.grocman.masterdata.domain.ProductKind;
 import de.tiktak.grocman.masterdata.domain.RecordRef;
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -21,7 +22,7 @@ import org.jspecify.annotations.Nullable;
  * @param chillFrom the earliest of the entries shown that are not cooled
  * @param value of the entries shown (FM-S-7), rounded once
  */
-public record StockOverviewRow(RecordRef product, @Nullable RecordRef productGroup, List<KeyTag> tags,
+public record StockOverviewRow(RecordRef product, ProductKind kind, @Nullable RecordRef productGroup, List<KeyTag> tags,
         boolean active, boolean stockTracked, Set<StockStatus> statuses, StockAmount amount,
         List<StateAmount> amountsByState, StockAmount totalAmount, @Nullable MinimumStock minimum,
         @Nullable LocalDate dueDate, @Nullable LocalDate chillFrom, BigDecimal value,

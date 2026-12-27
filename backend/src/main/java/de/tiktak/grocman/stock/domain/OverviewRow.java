@@ -65,7 +65,10 @@ record OverviewRow(AssessedProduct product, List<AssessedEntry> entries, BigDeci
         return entries.isEmpty() ? 0 : entries.getFirst().entry().id();
     }
 
-    /** One page; rows without a value of a sort property come last, and equal ones in the order of their ids. */
+    /**
+     * One page; rows without a value of a sort property come last, equal ones in the order of the ids of the products,
+     * and the entries of one product by due date.
+     */
     static Page<OverviewRow> page(List<OverviewRow> rows, Pageable pageable) {
         List<OverviewRow> sorted = rows.stream().sorted(order(pageable.getSort())).toList();
         List<OverviewRow> content = pageable.isUnpaged() ? sorted
@@ -79,7 +82,8 @@ record OverviewRow(AssessedProduct product, List<AssessedEntry> entries, BigDeci
             order = order.thenComparing(SORT_KEYS.get(property.getProperty()), Comparator.nullsLast(
                     direction(property)));
         }
-        return order.thenComparing(OverviewRow::firstEntryId);
+        return order.thenComparing(OverviewRow::dueDate, Comparator.nullsLast(Comparator.naturalOrder()))
+                .thenComparing(OverviewRow::firstEntryId);
     }
 
     /** Both values are of the same sort property, so they compare with each other. */

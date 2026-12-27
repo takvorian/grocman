@@ -36,7 +36,9 @@ final class OverviewClient {
     /** A product of the group, in grams. */
     JsonNode product(Object... namesAndValues) throws Exception {
         Map<String, Object> product = StockClient.body(namesAndValues);
-        product.putIfAbsent("productGroupId", groupId);
+        if (!product.containsKey("productGroupId")) {
+            product.put("productGroupId", groupId);
+        }
         return stock.product(product.entrySet().stream()
                 .flatMap(entry -> Stream.of(entry.getKey(), entry.getValue())).toArray());
     }
@@ -51,6 +53,12 @@ final class OverviewClient {
         Map<String, Object> line = StockClient.body("productId", id(product), "amount", amount, "unit", "g");
         line.putAll(StockClient.body(more));
         return stock.purchaseLines(List.of(line)).at("/entries/0");
+    }
+
+    /** Some of a product that is kept in packages. */
+    JsonNode buyPackages(JsonNode product, Object amount) throws Exception {
+        return stock.purchaseLines(List.of(StockClient.body("productId", id(product), "amount", amount, "unit",
+                product.at("/stockUnit/id").asString()))).at("/entries/0");
     }
 
     ResultActions send(String parameters) throws Exception {

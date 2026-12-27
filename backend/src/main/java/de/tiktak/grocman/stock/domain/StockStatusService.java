@@ -49,10 +49,14 @@ public class StockStatusService {
     /**
      * Every entry in stock with this status, by due date.
      *
-     * @param status one of entries; for products see {@link #belowMinimum}
+     * @param status one of entries
+     * @throws IllegalArgumentException for a status of products, see {@link #belowMinimum}
      */
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public List<StockedEntryView> entriesWith(StockStatus status) {
+        if (status.isOfProduct()) {
+            throw new IllegalArgumentException("No entry has the status " + status);
+        }
         return page(calendar.rules(), entry -> entry.statuses().contains(status), ALL_BY_DUE_DATE).getContent();
     }
 

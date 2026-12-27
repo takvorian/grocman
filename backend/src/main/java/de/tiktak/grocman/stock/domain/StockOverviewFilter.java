@@ -9,26 +9,36 @@ import org.jspecify.annotations.Nullable;
  * nothing.
  *
  * @param text part of the name of the product, or its barcode
+ * @param stateIds entries in one of these states
+ * @param withoutState entries without a state (FM-ST-6), together with {@code stateIds} in addition to those
  * @param storeId where the entry was bought
  * @param keyIds products with at least one of these tags (FM-K-4)
  * @param statuses products and entries with at least one of these
  */
 public record StockOverviewFilter(@Nullable String text, @Nullable Long locationId,
-        @Nullable LocationType locationType, @Nullable Long productGroupId, @Nullable Long stateId,
-        @Nullable Long storeId, Set<Long> keyIds, Set<StockStatus> statuses) {
+        @Nullable LocationType locationType, @Nullable Long productGroupId, Set<Long> stateIds,
+        boolean withoutState, @Nullable Long storeId, Set<Long> keyIds, Set<StockStatus> statuses) {
 
     /** Everything in stock. */
-    static final StockOverviewFilter ALL = new StockOverviewFilter(null, null, null, null, null, null, Set.of(),
-            Set.of());
+    static final StockOverviewFilter ALL = new StockOverviewFilter(null, null, null, null, Set.of(), false, null,
+            Set.of(), Set.of());
 
     /** Whether it asks for something only an entry has: then products without stock match nothing. */
     boolean concernsEntries() {
-        return locationId != null || locationType != null || stateId != null || storeId != null;
+        return locationId != null || locationType != null || hasStateFilter() || storeId != null;
     }
 
     boolean matches(OpenEntry entry) {
         return matches(locationId, entry.locationId()) && matches(locationType, entry.locationType())
-                && matches(stateId, entry.stateId()) && matches(storeId, entry.storeId());
+                && matchesState(entry.stateId()) && matches(storeId, entry.storeId());
+    }
+
+    private boolean hasStateFilter() {
+        return withoutState || !stateIds.isEmpty();
+    }
+
+    private boolean matchesState(@Nullable Long stateId) {
+        return !hasStateFilter() || (stateId == null ? withoutState : stateIds.contains(stateId));
     }
 
     boolean matchesGroup(StockedProduct product) {

@@ -42,7 +42,8 @@ class StockedEntryViews {
                 .collect(Collectors.groupingBy(StateAction::productId));
         return assessed.stream().map(entry -> {
             OpenEntry open = entry.entry();
-            return new StockedEntryView(read.get(open.id()), entry.product().dueType(), open.locationType(),
+            return new StockedEntryView(read.get(open.id()), entry.product().kind(),
+                    entry.product().dueType(), open.locationType(),
                     entry.statuses(), entry.discard(), EntryPrice.shown(values.get(open.id())),
                     actions.getOrDefault(open.productId(), List.of()).stream()
                             .filter(action -> Objects.equals(action.fromStateId(), open.stateId())).toList());

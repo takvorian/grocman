@@ -30,7 +30,8 @@ public class StockOverviewMapper {
     }
 
     private StockOverviewRowResponse toResponse(StockOverviewRow row) {
-        return new StockOverviewRowResponse(StockMapper.toRef(row.product()), StockMapper.toRef(row.productGroup()),
+        return new StockOverviewRowResponse(StockMapper.toRef(row.product()), row.kind(),
+                StockMapper.toRef(row.productGroup()),
                 row.tags().stream().map(StockMapper::toRef).toList(), row.active(), row.stockTracked(),
                 List.copyOf(row.statuses()), StockMapper.toResponse(row.amount()),
                 row.amountsByState().stream().map(amount -> new StockOverviewRowResponse.StateAmountResponse(
@@ -45,7 +46,8 @@ public class StockOverviewMapper {
     }
 
     public StockedEntryResponse toResponse(StockedEntryView entry) {
-        return new StockedEntryResponse(stock.toResponse(entry.entry()), entry.dueType(), entry.locationType(),
+        return new StockedEntryResponse(stock.toResponse(entry.entry()), entry.kind(), entry.dueType(),
+                entry.locationType(),
                 List.copyOf(entry.statuses()), entry.discard(), entry.stockValue(),
                 entry.stateActions().stream().map(StockOverviewMapper::toResponse).toList());
     }

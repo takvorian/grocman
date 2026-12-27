@@ -18,21 +18,29 @@ public record StockOverviewParameters(
         @Schema(description = "Only entries at this location.") @Nullable Long locationId,
         @Schema(description = "Only entries at locations of this type.") @Nullable LocationType locationType,
         @Schema(description = "Only products of this product group.") @Nullable Long productGroupId,
-        @Schema(description = "Only entries in this state.") @Nullable Long stateId,
+        @Schema(description = "Only entries in one of these states; repeatable.")
+        @Size(max = StockOverviewParameters.IDS_MAX_SIZE) @Nullable List<@NotNull Long> stateId,
+        @Schema(description = "true: only entries without a state (fresh), which is what recipes and consumption take "
+                + "unless a state is asked for; together with stateId entries without a state or in one of those "
+                + "states. false or absent: no restriction.") @Nullable Boolean withoutState,
         @Schema(description = "Only entries bought at this store.") @Nullable Long storeId,
         @Schema(description = "Only products with at least one of these tags; repeatable.")
-        @Size(max = StockOverviewParameters.TAGS_MAX_SIZE) @Nullable List<@NotNull Long> keyId,
+        @Size(max = StockOverviewParameters.IDS_MAX_SIZE) @Nullable List<@NotNull Long> keyId,
         @Schema(description = "Only what has at least one of these; repeatable. A status of a product (BELOW_MIN, "
                 + "OUT_OF_STOCK) keeps all its entries. Products without stock are shown only when they have a status "
                 + "named here, and never together with a filter on entries (location, type, state, store).")
         @Size(max = StockOverviewParameters.STATUS_MAX_SIZE) @Nullable List<@NotNull StockStatus> status) {
 
     static final int TEXT_MAX_LENGTH = 100;
-    static final int TAGS_MAX_SIZE = 100;
+    static final int IDS_MAX_SIZE = 100;
     static final int STATUS_MAX_SIZE = 20;
 
     StockOverviewFilter toFilter() {
-        return new StockOverviewFilter(q, locationId, locationType, productGroupId, stateId, storeId,
-                keyId == null ? Set.of() : Set.copyOf(keyId), status == null ? Set.of() : Set.copyOf(status));
+        return new StockOverviewFilter(q, locationId, locationType, productGroupId, setOf(stateId),
+                Boolean.TRUE.equals(withoutState), storeId, setOf(keyId), setOf(status));
+    }
+
+    private static <T> Set<T> setOf(@Nullable List<T> values) {
+        return values == null ? Set.of() : Set.copyOf(values);
     }
 }

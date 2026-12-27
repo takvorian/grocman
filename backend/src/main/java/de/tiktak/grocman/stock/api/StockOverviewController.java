@@ -52,8 +52,9 @@ public class StockOverviewController {
     @RequiresPermission(Permission.STOCK_READ)
     @Operation(operationId = "getStockOverview", summary = "Stock overview",
             description = "What is in stock, per product or per entry, with sums and counters. Without sort parameter "
-                    + "by the name of the product. A product with several entries is sorted by the first of its "
-                    + "locations, its earliest dates and the sums of its entries; id is that of the product."
+                    + "by the name of the product, and the entries of one product by due date. "
+                    + "A product with several entries is sorted by the first of its locations, its earliest dates "
+                    + "and the sums of its entries; id is that of the product."
                     + NULLS_LAST)
     @SortableFields({PRODUCT, "productGroup", LOCATION, "amount", DUE_DATE, "chillFrom", "value", "id"})
     public StockOverviewResponse overview(@ParameterObject PageQuery query,
