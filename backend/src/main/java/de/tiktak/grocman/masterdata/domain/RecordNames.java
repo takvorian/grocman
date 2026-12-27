@@ -101,26 +101,22 @@ public class RecordNames {
     }
 
     private NamesNotResolvedException refusal(List<Unresolved> unresolved) {
-        Map<RecordKind, List<NamedKey>> active = new EnumMap<>(RecordKind.class);
+        Map<RecordKind, List<SimilarNameService.Candidate>> active = new EnumMap<>(RecordKind.class);
         unresolved.stream().filter(next -> next.active().isEmpty()).map(next -> next.name().kind()).distinct()
-                .forEach(kind -> active.put(kind, activeOf(kind)));
+                .forEach(kind -> active.put(kind, SimilarNameService.prepare(activeOf(kind))));
         return new NamesNotResolvedException(unresolved.stream().map(Unresolved::violation).toList(),
-                unresolved.stream().map(next -> new NameCandidates(next.name().field(), candidates(
-                        next.active().isEmpty() ? similar(next.name(), active.get(next.name().kind()))
-                                : next.active().stream().sorted(Comparator.comparing(NamedKey::id))))).toList());
+                unresolved.stream().map(next -> new NameCandidates(next.name().field(), candidates(next,
+                        active.get(next.name().kind())))).toList());
     }
 
-    private static List<NameCandidates.NameCandidate> candidates(Stream<NamedKey> records) {
-        return records.map(named -> new NameCandidates.NameCandidate(named.id(), named.name())).distinct()
-                .limit(MAX_CANDIDATES).toList();
-    }
-
-    /** Records whose name contains the given one or is a part of it; the closest in length first. */
-    private static Stream<NamedKey> similar(RecordName name, List<NamedKey> active) {
-        String key = UniqueNames.comparisonKey(name.name());
-        return active.stream().filter(named -> named.key().contains(key) || key.contains(named.key()))
-                .sorted(Comparator.comparingInt((NamedKey named) -> Math.abs(named.key().length() - key.length()))
-                        .thenComparing(NamedKey::key).thenComparing(NamedKey::id));
+    /** What an ambiguous name names, else what is called similarly. */
+    private static List<NameCandidates.NameCandidate> candidates(Unresolved unresolved,
+            List<SimilarNameService.Candidate> active) {
+        return unresolved.active().isEmpty()
+                ? SimilarNameService.mostSimilar(List.of(unresolved.name().name()), active, MAX_CANDIDATES).stream()
+                        .map(record -> new NameCandidates.NameCandidate(record.id(), record.name())).toList()
+                : unresolved.active().stream().sorted(Comparator.comparing(NamedKey::id)).limit(MAX_CANDIDATES)
+                        .map(named -> new NameCandidates.NameCandidate(named.id(), named.name())).toList();
     }
 
     private List<NamedKey> withKeys(RecordKind kind, Set<String> keys) {
@@ -128,8 +124,8 @@ public class RecordNames {
                 : repository(kind).findByNameKeys(keys);
     }
 
-    private List<NamedKey> activeOf(RecordKind kind) {
-        return kind == RecordKind.UNIT ? units.findActiveNameKeys() : repository(kind).findActiveNameKeys();
+    private List<RecordRef> activeOf(RecordKind kind) {
+        return kind == RecordKind.UNIT ? units.findActiveNames() : repository(kind).findActiveNames();
     }
 
     private static List<NamedKey> union(Collection<NamedKey> first, Collection<NamedKey> second) {

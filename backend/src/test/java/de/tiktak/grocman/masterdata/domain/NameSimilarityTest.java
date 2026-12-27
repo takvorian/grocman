@@ -13,14 +13,16 @@ class NameSimilarityTest {
 
     @ParameterizedTest
     @CsvSource({"Schokoladen, Schokolade", "MILCH, Haltbare Milch 1.5 %", "Käse, kase", "Milch und Käse, Käse",
-            "Coca-Cola, Coca Cola 0.33 l"})
+            "Coca-Cola, Coca Cola 0.33 l", "Haferfloken, Haferflocken",
+            "Joghurt natur, Naturjoghurt"})
     void likeNames_areSimilar(String one, String other) {
         assertThat(NameSimilarity.of(one, other)).isGreaterThan(SIMILAR)
                 .isEqualTo(NameSimilarity.of(other, one));
     }
 
     @ParameterizedTest
-    @CsvSource({"Milch, Milchreis", "Butter, Brot", "Tee und Kaffee, Obst und Gemüse", "500 g, 500 ml", "'', Milch"})
+    @CsvSource({"Milch, Milchreis", "Butter, Brot", "Tee und Kaffee, Obst und Gemüse", "500 g, 500 ml", "'', Milch",
+            "p, Pfeffer", "Rindfleisch, Fleischwurst"})
     void otherNames_areNot(String one, String other) {
         assertThat(NameSimilarity.of(one, other)).isLessThan(SIMILAR);
     }

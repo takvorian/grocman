@@ -1,6 +1,7 @@
 package de.tiktak.grocman.masterdata.persistence;
 
 import de.tiktak.grocman.masterdata.domain.NamedKey;
+import de.tiktak.grocman.masterdata.domain.RecordRef;
 import de.tiktak.grocman.masterdata.domain.ShippedUnit;
 import de.tiktak.grocman.masterdata.domain.Unit;
 import java.util.Collection;
@@ -38,8 +39,7 @@ public interface UnitRepository extends JpaRepository<Unit, Long>, JpaSpecificat
             + "from Unit u where u.normalizedAbbreviation in :keys")
     List<NamedKey> findByAbbreviationKeys(@Param("keys") Collection<String> keys);
 
-    /** Every active unit with the comparison key of its name. */
-    @Query("select new de.tiktak.grocman.masterdata.domain.NamedKey(u.id, u.name, u.normalizedName, u.active) "
-            + "from Unit u where u.active = true")
-    List<NamedKey> findActiveNameKeys();
+    /** Number and name of every active unit. */
+    @Query("select new de.tiktak.grocman.masterdata.domain.RecordRef(u.id, u.name) from Unit u where u.active = true")
+    List<RecordRef> findActiveNames();
 }

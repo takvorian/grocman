@@ -13,7 +13,8 @@ import java.util.regex.Pattern;
  * <p>Two words match when they share most of their pairs of neighbouring letters (Dice coefficient of at least
  * {@value #SAME_WORD}): "Schokoladen" matches "Schokolade", "Milchreis" does not match "Milch". Names match by the
  * share of the words of the shorter name found in the longer one, so "Milch" is found in "Haltbare Milch 1,5 %";
- * numbers and filling words are ignored.
+ * numbers and filling words are ignored. Names whose words run together, in whatever order, have all words in common
+ * ("Joghurt natur" and "Naturjoghurt").
  */
 final class NameSimilarity {
 
@@ -29,21 +30,39 @@ final class NameSimilarity {
     private NameSimilarity() {
     }
 
+    /**
+     * A name prepared for being compared with many others.
+     *
+     * @param words the pairs of letters of each of its words
+     * @param whole those of the words with a space between them
+     * @param joined those of the words without one
+     */
+    record Name(List<Set<String>> words, Set<String> whole, Set<String> joined) {
+    }
+
+    static Name prepare(String name) {
+        List<String> words = words(name);
+        return new Name(words.stream().map(NameSimilarity::pairs).toList(), pairs(String.join(" ", words)),
+                pairs(String.join("", words)));
+    }
+
     /** 1 for names with the same words, 0 for names without a common word. */
     static double of(String first, String second) {
-        List<String> firstWords = words(first);
-        List<String> secondWords = words(second);
-        boolean firstIsShorter = firstWords.size() <= secondWords.size();
-        List<String> shorter = firstIsShorter ? firstWords : secondWords;
-        List<String> longer = firstIsShorter ? secondWords : firstWords;
+        return of(prepare(first), prepare(second));
+    }
+
+    static double of(Name first, Name second) {
+        boolean firstIsShorter = first.words().size() <= second.words().size();
+        List<Set<String>> shorter = firstIsShorter ? first.words() : second.words();
+        List<Set<String>> longer = firstIsShorter ? second.words() : first.words();
         if (shorter.isEmpty()) {
             return 0;
         }
-        long found = shorter.stream().filter(word -> longer.stream().anyMatch(other -> dice(word, other) >= SAME_WORD))
-                .count();
+        long found = dice(first.joined(), second.joined()) >= SAME_WORD ? shorter.size()
+                : shorter.stream().filter(word -> longer.stream().anyMatch(other -> dice(word, other) >= SAME_WORD))
+                        .count();
         double words = (double) found / shorter.size();
-        double whole = dice(String.join(" ", firstWords), String.join(" ", secondWords));
-        return words * (1 - WEIGHT_OF_WHOLE) + whole * WEIGHT_OF_WHOLE;
+        return words * (1 - WEIGHT_OF_WHOLE) + dice(first.whole(), second.whole()) * WEIGHT_OF_WHOLE;
     }
 
     private static List<String> words(String name) {
@@ -53,12 +72,9 @@ final class NameSimilarity {
                 .distinct().toList();
     }
 
-    private static double dice(String first, String second) {
-        Set<String> firstPairs = pairs(first);
-        Set<String> secondPairs = pairs(second);
-        Set<String> common = new HashSet<>(firstPairs);
-        common.retainAll(secondPairs);
-        return 2.0 * common.size() / (firstPairs.size() + secondPairs.size());
+    private static double dice(Set<String> first, Set<String> second) {
+        long common = first.stream().filter(second::contains).count();
+        return 2.0 * common / (first.size() + second.size());
     }
 
     private static Set<String> pairs(String text) {

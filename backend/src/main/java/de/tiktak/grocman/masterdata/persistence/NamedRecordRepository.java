@@ -29,9 +29,4 @@ public interface NamedRecordRepository<T extends NamedRecord> extends JpaReposit
     @Query("select new de.tiktak.grocman.masterdata.domain.NamedKey(r.id, r.name, r.normalizedName, r.active) "
             + "from #{#entityName} r where r.normalizedName in :keys")
     List<NamedKey> findByNameKeys(@Param("keys") Collection<String> keys);
-
-    /** Every active record with its comparison key. */
-    @Query("select new de.tiktak.grocman.masterdata.domain.NamedKey(r.id, r.name, r.normalizedName, r.active) "
-            + "from #{#entityName} r where r.active = true")
-    List<NamedKey> findActiveNameKeys();
 }
