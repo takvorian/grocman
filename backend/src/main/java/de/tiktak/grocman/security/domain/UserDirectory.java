@@ -2,14 +2,20 @@ package de.tiktak.grocman.security.domain;
 
 import de.tiktak.grocman.security.persistence.UserAccountRepository;
 import java.util.Collection;
+import java.util.Comparator;
+import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Users for other modules: their display names (Q-SEC-10), and a lock for changes of the data that is theirs. */
+/**
+ * Users for other modules, whoever is signed in: their display names (Q-SEC-10), how to reach them, and a lock for
+ * changes of the data that is theirs. Not for an endpoint without a check of its own.
+ */
 @Service
 public class UserDirectory {
 
@@ -21,9 +27,21 @@ public class UserDirectory {
 
     /** The display names by user id; users that no longer exist are missing. */
     @Transactional(readOnly = true)
-    public Map<Long, String> find(Collection<Long> userIds) {
+    public Map<Long, String> displayNames(Collection<Long> userIds) {
         return userIds.isEmpty() ? Map.of() : users.findAllById(Set.copyOf(userIds)).stream()
                 .collect(Collectors.toMap(UserAccount::getId, UserAccount::getDisplayName));
+    }
+
+    @Transactional(readOnly = true)
+    public Optional<UserContact> contact(long userId) {
+        return users.findById(userId).map(UserContact::of);
+    }
+
+    /** The users with these ids, active or not, ordered by id; ids that name no user are left out. */
+    @Transactional(readOnly = true)
+    public List<UserContact> contacts(Collection<Long> userIds) {
+        return userIds.isEmpty() ? List.of() : users.findAllById(Set.copyOf(userIds)).stream().map(UserContact::of)
+                .sorted(Comparator.comparing(UserContact::id)).toList();
     }
 
     /**

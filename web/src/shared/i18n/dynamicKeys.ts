@@ -201,6 +201,12 @@ export const DECLARED_ENUMS = {
   LookupPart: LOOKUP_PARTS,
   /** `shopping.priceHistoryPeriod`. */
   PriceHistoryPeriod: ['SIX_MONTHS', 'ONE_YEAR', 'ALL'],
+  /** `user.unsubscribedNotifications`. */
+  NotificationType: ['TO_CHILL', 'EXPIRING', 'EXPIRED', 'BELOW_MIN', 'UNMAPPED_INGREDIENTS'],
+  /** `notifications.toChillChannels` and the channels of the other events. */
+  NotificationChannel: ['UI', 'EMAIL', 'APP'],
+  /** `notifications.smtpSecurity`. */
+  SmtpSecurity: ['NONE', 'STARTTLS', 'TLS'],
 } as const satisfies Record<string, readonly string[]>;
 
 export type DeclaredEnum = keyof typeof DECLARED_ENUMS;

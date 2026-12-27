@@ -37,6 +37,9 @@ dependencies {
     // outbound requests (module barcode): the JDK's client cannot check the address a name resolves to before it
     // connects, this one takes a resolver of its own
     implementation("org.apache.httpcomponents.client5:httpclient5")
+    // mails (module notification.domain.SmtpClient): only the SMTP client, because the server is a setting and Spring's
+    // JavaMailSender has no time limit for a whole mail (EPL-2.0, GPL-2.0 with Classpath Exception or BSD-3-Clause)
+    implementation("org.eclipse.angus:angus-mail")
     // compiled against in one place only (file.persistence.MariaDbBinaryUploads reads the URL with the driver's own
     // parser, ArchitectureTest), shipped like the other drivers
     compileOnly("org.mariadb.jdbc:mariadb-java-client")
@@ -51,6 +54,11 @@ dependencies {
     testImplementation("org.testcontainers:testcontainers-mariadb")
     testImplementation("org.testcontainers:testcontainers-postgresql")
     testImplementation(libs.archunit.junit5)
+    // an SMTP server inside the JVM (Apache-2.0)
+    testImplementation(libs.greenmail) {
+        exclude(group = "org.eclipse.angus", module = "jakarta.mail") // the same classes as angus-mail
+        exclude(group = "junit") // its JUnit 4 rule is not used
+    }
     // the ArchitectureTest fixture that depends on the drivers' own classes
     testCompileOnly("org.mariadb.jdbc:mariadb-java-client")
     testCompileOnly("org.postgresql:postgresql")

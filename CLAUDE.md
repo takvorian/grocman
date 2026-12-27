@@ -445,6 +445,62 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   of the data are taken over by `LookupTakeoverService` from what the service itself said (cache, or asked again), never
   from an address a client sent; the origin (D34 b) is recorded by `LookupSourceService` and goes along when a product
   is copied.
+- Stock (`stock`, FM-S, FM-BK): `StockLedger` is the only writer of stock entries, transactions and rows (exception:
+  `StockEntryDetails` for note, container type and tare). Each booking type is a service of its own on top of it, in
+  files of its own, in one `READ_COMMITTED` transaction: it locks the products, then the entries, each in the order of
+  their ids (`RecordReferences.lockProducts`, `StockLedger.lock`, which also loads what the entries refer to, so nothing
+  is loaded per line: `StockStatementCountsIT`), checks the head with `BookingHeads`, describes one `EntryChange` per
+  entry, calls `StockLedger.book` and answers through `StockViews`. A new entry has an amount above 0; the amount 0
+  closes an entry. Every row records the content of its entry before and after (`EntryContent`): a new field of an entry
+  goes into `EntryContent` and its `restored` (`ReversalIT` fails otherwise), and `ReversalService` works from the rows
+  alone, so a new booking type needs no code there. Container type and tare are restored together. New foreign keys of
+  stock tables go into `StockLedger.REFERENCE_FOREIGN_KEYS`.
+- Booking requests (FM-BK-6, D54): every booking `POST` requires `Idempotency-Key` (a UUID) and runs through
+  `BookingRequests.once(key, operation, request, booking)` outside any transaction, returning its `BookingAnswer`: the
+  first and every repeated answer are the same stored bytes, so the controller names the response class with
+  `@ApiResponse`; the operation is part of the fingerprint; with `preview=true` nothing is booked and no key is needed;
+  the answer is 200. The records go with their user (`deleteCascade`) and after 30 days (`IdempotencyCleanUp`, daily,
+  user by user, taking `UserDirectory.lock(userId)` first as the deletion of a user does; whoever changes records in
+  bulk that go with their user does the same, before any other lock). The app sends `X-Grocman-Client: ANDROID`; nothing
+  but the display depends on it. Tests that book use a user that exists in the database: `TestUsers.existing(…)`, not
+  `withPermissions(…)`.
+- Amounts, times and prices of bookings: `occurredAt` up to `BookingHeads.CLOCK_TOLERANCE` ahead counts as now, later is
+  400 `DATE_IN_FUTURE` (D52). The units of all lines are read once with `UnitService.findReferenced` and checked with
+  `EnteredUnits.find`; an amount that does not convert is a field error of its line (`EnteredUnits.stockAmount`:
+  `CONVERSION_NOT_FOUND` on `unit`, `CONVERSION_OUT_OF_RANGE` on `amount`), reported with all others. The price per
+  stock unit of an entry has 16 decimals (`EntryPrice`, D50): never calculate with the `pricePerUnit` of a response, and
+  a second amount comes only from `StockAmounts`. A product with stock entries or bookings keeps its stock unit
+  (`STOCK_UNIT_IN_USE` on `stockUnitId`, checked in `ProductRules` for the single save, the bulk change and the CSV
+  import) until M2-B5 converts the stock (FM-U-6, D53).
+- Scheduling is switched on in `GrocmanApplication`: a `@Scheduled` method takes the time from the `Clock` and works in
+  transactions of its own, never in that of a request. Hibernate sends writes in JDBC batches, ordered by entity
+  (`application.yaml`): a test that counts statements sees one per batch, not one per row; `common.domain.JdbcBatchIT`
+  protects version checks and constraint names in batches and follows the configured batch size.
+- Mails and notification settings (`notification`, FM-N, D56): other modules send mail only through
+  `notification.domain.MailService.send(userId, MailContent)`: subject and paragraphs are `MailText`s (key + arguments:
+  numbers as `BigDecimal`, dates as `LocalDate` in the installation's time zone, no other date or time type, never
+  formatted beforehand), resolved in the recipient's language. Call it outside any transaction (it refuses to run inside
+  one); it waits for the mail server, at most 25 s. What prevents a mail is a `MailResult`, never an exception:
+  `isTemporary()` says whether trying again later can help (a mistyped host counts too, so limit the retries),
+  `mayHaveArrived()` whether the mail server may have accepted the mail without answering; only a mail that failed
+  temporarily and has certainly not arrived is sent again. Nothing the server said is logged or returned:
+  `SmtpClient.SILENCED` drops the library's log at every level, and a newly used part of the library adds its logger
+  there. Who gets a mail for an event is answered only by `NotificationRecipients` (`mailRecipients(type)`,
+  `isEnabled(type, channel)`, `hasUnsubscribed(userId, type)`). A new `NotificationType` needs its channel setting
+  (`NotificationSettings`, bean in `NotificationConfig`), texts, and its entry in `dynamicKeys.ts`. The mail server may
+  have any address (an administrator chose it); `MailHosts` checks only its text. `GROCMAN_SMTP_HOST` / `_PORT` /
+  `_SECURITY` are only defaults of the settings, `GROCMAN_SMTP_TRUSTED_CERTIFICATES_FILE` adds trusted certificates for
+  the mail server only; an invalid one stops the start and the message names the variable. Tests send only to GreenMail
+  or `SmtpTestServer` on localhost.
+- Users for other modules: `security.domain.UserDirectory` (`displayNames(ids)`, `contact(id)` and `contacts(ids)` with
+  language and address, `lock(id)`); never a repository of `security`. A secret that is sent to a configurable server
+  names the settings of its destination: `SettingDefinition.secret(…).sentTo(host, port, …)`. Changing one of them while
+  the secret is stored is 400 `STORED_SECRET_BOUND`, unless the same request sets or deletes the secret; such a change
+  always writes the row of the secret too (created without value, or its version raised), so that a secret stored at the
+  same moment, or with the version of before, is answered with 409.
+- No test asks a name server or an outside address: connections go to a loopback address or `localhost`, other names
+  appear only as stored values, and validation never resolves a name. Liquibase's usage analytics stay off
+  (`spring.liquibase.analytics-enabled: false`); a new library is checked for calls home before it is added.
 - The test JVMs of the backend run with 1 GB of heap (`backend/build.gradle.kts`); a test that needs more is wrong. They
   keep at most 12 Spring contexts (`spring.test.context.cache.maxSize`): a test that needs another clock imports
   `testsupport.MutableClockConfiguration` (one shared context; set the time absolutely before every test) instead of a
