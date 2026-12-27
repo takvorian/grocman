@@ -472,6 +472,28 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   a second amount comes only from `StockAmounts`. A product with stock entries or bookings keeps its stock unit
   (`STOCK_UNIT_IN_USE` on `stockUnitId`, checked in `ProductRules` for the single save, the bulk change and the CSV
   import) until M2-B5 converts the stock (FM-U-6, D53).
+- Dividing stock (`stock`, FM-BK-10 to FM-BK-13, D57): a part of an entry becomes an entry of its own only through
+  `EntryDivision` (the whole amount changes the entry itself; a part inherits content, product, barcode, store, state
+  and note, never `externalRef`; a content amount of 0 is an `IllegalArgumentException`, so a booking type whose result
+  can round to 0 checks it itself and answers with a field error). A booking type that takes amounts from named entries
+  runs through `EntryBookings` (lock, plan, book or preview) and reads its amounts with `EntryAmounts.take`: amount and
+  unit both absent mean everything there is, and refusals name the line. What changes about a part is a `PartChange`;
+  opening has the same effect in every booking type (a split part marked opened gets what an opening gives, but is not
+  moved to the consume location). A split names only the parts taken out; the rest has no amount.
+- Dates of divided stock (D57): due dates of opened, frozen and thawed stock come only from `DueDates.proposal`, for
+  purchases too, and whether something is frozen or thawed only from `FreezerPassage`. In a freezer opening changes no
+  due date; what is open when it is thawed gets the earlier of the thawing limit and day of thawing +
+  `dueDaysAfterOpen`. `chillFrom` follows a due date changed by the booking only with `DAYS_BEFORE_DUE`
+  (`ChillDates.following`), else it stays. `useDefaults=false` leaves the due date of an existing entry as it is. The
+  day is that of the installation (`BookingDayIT`). Stock that is not freezable gets into a freezer only with
+  `confirmNotFreezable` (400 `NOT_FREEZABLE` on it). A preview refuses whatever the booking refuses, except this
+  confirmation (shown as `notFreezable`) and a missing key (`keyRequired`): integration tests send refused requests
+  through `DivisionClient.refused`, which checks both.
+- A race test never lets many requests queue for one product: its lock is waited for at most 3 s
+  (`StoreRepository.LOCK_TIMEOUT_MILLIS`), which a slow machine reaches without any deadlock. Use
+  `HeldTransactions.race`, at most two requests at once per product, or a product for each request; a test of the lock
+  order must fail with a real deadlock on MariaDB and PostgreSQL when the order is wrong. `IdempotencyCleanUp` limits a
+  run by the records it removes, gives every user a turn and starts with the oldest record.
 - Scheduling is switched on in `GrocmanApplication`: a `@Scheduled` method takes the time from the `Clock` and works in
   transactions of its own, never in that of a request. Hibernate sends writes in JDBC batches, ordered by entity
   (`application.yaml`): a test that counts statements sees one per batch, not one per row; `common.domain.JdbcBatchIT`
