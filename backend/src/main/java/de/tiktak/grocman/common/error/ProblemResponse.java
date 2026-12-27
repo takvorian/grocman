@@ -22,7 +22,10 @@ public record ProblemResponse(
         @Nullable List<FieldErrorResponse> errors,
         @Schema(description = "The records that stand in the way: for REVERSAL_BLOCKED the later stock transactions, "
                 + "oldest first.")
-        @Nullable List<BlockingRecord> blockedBy) {
+        @Nullable List<BlockingRecord> blockedBy,
+        @Schema(description = "The amounts that are not there: for INSUFFICIENT_STOCK and STOCK_AMOUNT_EXCEEDED, one "
+                + "per amount concerned.")
+        @Nullable List<Shortage> shortages) {
 
     /** Problem type used for all problems; clients distinguish problems by {@code code}. */
     public static final String TYPE = "about:blank";

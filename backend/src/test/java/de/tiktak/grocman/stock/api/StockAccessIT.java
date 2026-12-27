@@ -142,4 +142,22 @@ class StockAccessIT {
         return stock.expect(mvc.perform(client == null ? purchase : purchase.header("X-Grocman-Client", client)),
                 200).get("transaction");
     }
+
+    @Test // Q-SEC-5, FM-BK-8, FM-BK-9: STOCK_BOOK is needed and enough, for the preview too
+    void withdrawals_needThePermissionToBook() throws Exception {
+        JsonNode product = stock.product();
+        long entry = id(stock.entryOf(product, 5, 1));
+        Map<String, Object> line = body("stockEntryId", entry, "amount", 1, "unit", "g");
+        for (String path : List.of(WithdrawalClient.CONSUMPTIONS, WithdrawalClient.SPOILAGES)) {
+            String preview = path + WithdrawalClient.PREVIEW;
+            stock.assertProblem(stock.post(path, body("lines", List.of(line)), newKey(),
+                    allBut(Permission.STOCK_BOOK)), 403, "FORBIDDEN");
+            stock.assertProblem(stock.post(preview, body("lines", List.of(line)), null,
+                    allBut(Permission.STOCK_BOOK)), 403, "FORBIDDEN");
+            stock.expect(stock.post(preview, body("lines", List.of(line)), null,
+                    stock.userWith(Permission.STOCK_BOOK)), 200);
+        }
+        stock.expect(stock.post(WithdrawalClient.CONSUMPTIONS, body("lines", List.of(line)), newKey(),
+                stock.userWith(Permission.STOCK_BOOK)), 200);
+    }
 }
