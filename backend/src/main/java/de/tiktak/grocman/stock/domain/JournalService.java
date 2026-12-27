@@ -91,7 +91,13 @@ public class JournalService {
      */
     @Transactional(readOnly = true)
     public List<JournalUser> users() {
-        List<Long> ids = transactions.findUserIds(Limit.of(MAX_USERS));
+        return users(MAX_USERS);
+    }
+
+    /** Likewise, at most {@code limit}. */
+    @Transactional(readOnly = true)
+    List<JournalUser> users(int limit) {
+        List<Long> ids = transactions.findUserIds(Limit.of(limit));
         Map<Long, String> names = users.displayNames(ids);
         return ids.stream().map(id -> new JournalUser(id, names.get(id))).sorted(BY_NAME).toList();
     }

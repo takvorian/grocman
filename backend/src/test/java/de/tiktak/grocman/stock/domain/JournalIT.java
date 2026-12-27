@@ -62,6 +62,8 @@ class JournalIT {
     @Autowired
     private UserAdministrationService administration;
     @Autowired
+    private JournalService journal;
+    @Autowired
     private StockLedger ledger;
     @Autowired
     private EntityManager entityManager;
@@ -366,6 +368,9 @@ class JournalIT {
                     "type=PURCHASE&type=NOTHING", "type=PURCHASE&type=PURCHASE,OPEN")) {
                 assertInvalid(path + "?" + query, "type");
             }
+            for (String query : List.of("!type=PURCHASE,", "!type=PURCHASE,,OPEN")) { // Spring's "default" marker
+                assertInvalid(path + "?" + query, "type");
+            }
         }
         assertThat(transactions(ofProduct() + "&type=PURCHASE&type=PURCHASE")).isEmpty();
     }
@@ -405,6 +410,27 @@ class JournalIT {
         assertThat(first.get("name").asString()).isEqualTo("aa" + suffix);
         assertThat(shown.get(order.indexOf(gone.userId())).has("name")).isFalse();
         assertThat(order.indexOf(gone.userId())).isGreaterThan(order.indexOf(ids.get("Zz")));
+    }
+
+    @Test // W21.1: beyond the bound the latest accounts stay, a deleted one among them still at the end
+    void users_areTheLatestAccounts() throws Exception {
+        List<Long> ids = new ArrayList<>();
+        for (String name : List.of("aa", "Zz", "MM", "gone")) {
+            StockClient other = new StockClient(mvc, json, units, users);
+            ids.add(other.userId());
+            other.purchase("productId", id(product), "amount", 1, "unit", "g");
+            JsonNode me = other.expect(other.getAs("/api/v1/me", other.user()), 200);
+            other.expect(other.patchJson("/api/v1/me", body("version", me.get("version"), "displayName", name),
+                    other.user()), 200);
+        }
+        long gone = ids.get(3);
+        JsonNode account = stock.expect(stock.getAs("/api/v1/users/" + gone,
+                TestUsers.withPermissions(Permission.USER_ADMIN)), 200);
+        administration.delete(gone, account.get("version").asLong());
+
+        assertThat(journal.users(3)).containsExactly(new JournalUser(ids.get(2), "MM"),
+                new JournalUser(ids.get(1), "Zz"), new JournalUser(gone, null));
+        assertThat(JournalService.MAX_USERS).isEqualTo(500);
     }
 
     @Test // FM-BK-18: a period that ends before it begins, moments no database stores, values no enum has

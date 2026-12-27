@@ -13,6 +13,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 
@@ -25,7 +26,7 @@ public record JournalListFilter(
                 + "after the last one. PERIOD_REVERSED when it lies before from.")
         @Nullable Instant before,
         @Schema(description = "Only bookings of these types; repeatable, or one value with commas between them.")
-        @Nullable List<BookingType> type,
+        @Nullable List<@Nullable BookingType> type,
         @Schema(description = "Only bookings with this key.") @Nullable Long keyId,
         @Schema(description = "Only rows of this product.") @Nullable Long productId,
         @Schema(description = "Only rows whose stock was at this location before or after the booking.")
@@ -65,7 +66,11 @@ public record JournalListFilter(
                 : given.length == 1 && values.noneMatch(String::isBlank);
     }
 
+    /** Refuses a type without a value as well: Spring makes one of parameters such as {@code !type=PURCHASE,}. */
     JournalFilter toFilter() {
+        if (type != null && type.stream().anyMatch(Objects::isNull)) {
+            throw new ValidationException(new FieldViolation("type", ErrorCodes.FIELD_INVALID));
+        }
         return new JournalFilter(from, before, type == null ? List.of() : type, keyId, productId, locationId, userId,
                 source, reversed, reversal);
     }
