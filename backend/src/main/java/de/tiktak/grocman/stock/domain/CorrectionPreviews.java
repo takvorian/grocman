@@ -74,7 +74,9 @@ class CorrectionPreviews {
                     next.isEntered() ? enteredDifference(differences.next()) : null,
                     next.isEntered() ? UnitSummary.of(next.entered().unit()) : null,
                     next.difference() == null ? null
-                            : EntryPrice.value(next.after().pricePerUnit(), next.difference()), warnings(next)));
+                            : EntryPrice.value(next.after().pricePerUnit(), next.difference()),
+                    next.before() == null && FreezerPassage.between(null, next.after().location())
+                            .isUnsuitableFor(next.product()), warnings(next)));
         }
         return lines;
     }
@@ -98,7 +100,8 @@ class CorrectionPreviews {
                 StockViews.location(content.location()), content.dueDate(), content.chillFrom(), content.purchasedOn(),
                 EntryPrice.shown(content.pricePerUnit()),
                 amount == null ? null : EntryPrice.value(content.pricePerUnit(), amount), content.opened(),
-                content.openedOn(), StockViews.containerType(content.containerType()), content.tareWeight());
+                content.openedOn(), content.frozenOn(), StockViews.containerType(content.containerType()),
+                content.tareWeight());
     }
 
     private static List<CorrectionWarning> warnings(Planned planned) {

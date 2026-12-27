@@ -53,5 +53,6 @@ public record CorrectionLineRequest(
         @Schema(description = "In grams. Proposal: the tare of the container type, else that of the product.")
         @Nullable @PositiveOrZero @Amount BigDecimal tareWeight,
         @Schema(description = "Note of the new entry.")
-        @Nullable @Size(max = StockEntry.NOTE_MAX_LENGTH) @StorableText String note) {
+        @Nullable @Size(max = StockEntry.NOTE_MAX_LENGTH) @StorableText String note,
+        @Schema(description = StockApi.FREEZER_RULE) @Nullable Boolean confirmNotFreezable) {
 }

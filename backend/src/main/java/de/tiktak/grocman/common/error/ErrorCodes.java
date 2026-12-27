@@ -401,6 +401,15 @@ public final class ErrorCodes {
     public static final String FIELD_NOTHING_CHANGED = "NOTHING_CHANGED";
     /** 422: the filter finds more rows than one file can have, {0} (FM-BK-18). */
     public static final String JOURNAL_EXPORT_TOO_LARGE = "JOURNAL_EXPORT_TOO_LARGE";
+    // M2-B3a: opening, transfer, split (refusals of an entry or its amount name their fields, too).
+    /** 422: the stock entry is open already (FM-BK-10). */
+    public static final String STOCK_ENTRY_OPENED = "STOCK_ENTRY_OPENED";
+    /** 422: the parts are the whole entry, nothing stays in it; what stays is not named as a part (FM-BK-13). */
+    public static final String SPLIT_NOTHING_LEFT = "SPLIT_NOTHING_LEFT";
+    /** Field: {0} is not meant for a freezer; the request has to confirm that it goes there (FM-BK-12). */
+    public static final String FIELD_NOT_FREEZABLE = "NOT_FREEZABLE";
+    /** Field: a transfer to the location where the stock already is (FM-BK-11). */
+    public static final String FIELD_SAME_LOCATION = "SAME_LOCATION";
 
     // --- mail and its settings (M2-B7a: FM-N-4, W23.2, Q-SEC-9) ----------------------------------------------------
     /** 422: no mail server or no sender address is set (W23.2). */

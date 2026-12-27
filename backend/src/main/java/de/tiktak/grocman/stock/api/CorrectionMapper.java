@@ -40,7 +40,7 @@ public class CorrectionMapper {
         return new CorrectionPreviewResponse.CorrectionPreviewLineResponse(line.stockEntryId(),
                 StockMapper.toRef(line.product()), toResponse(line.before()), toResponse(line.after()),
                 line.difference(), StockMapper.toRef(line.unit()), line.enteredDifference(),
-                StockMapper.toRef(line.enteredUnit()), line.value(), line.warnings());
+                StockMapper.toRef(line.enteredUnit()), line.value(), line.notFreezable(), line.warnings());
     }
 
     private static CorrectionPreviewResponse.@Nullable CorrectedContentResponse toResponse(
@@ -49,6 +49,7 @@ public class CorrectionMapper {
                 content.amount() == null ? null : StockMapper.toResponse(content.amount()),
                 StockMapper.toRef(content.state()), StockMapper.toRef(content.location()), content.dueDate(),
                 content.chillFrom(), content.purchasedOn(), content.pricePerUnit(), content.value(), content.opened(),
-                content.openedOn(), StockMapper.toRef(content.containerType()), content.tareWeight());
+                content.openedOn(), content.frozenOn(), StockMapper.toRef(content.containerType()),
+                content.tareWeight());
     }
 }

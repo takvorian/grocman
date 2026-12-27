@@ -1,6 +1,5 @@
 package de.tiktak.grocman.stock.domain;
 
-import de.tiktak.grocman.common.domain.TimePrecision;
 import de.tiktak.grocman.common.error.ErrorCodes;
 import de.tiktak.grocman.common.error.FieldViolation;
 import de.tiktak.grocman.common.error.ValidationException;
@@ -37,11 +36,10 @@ import org.springframework.stereotype.Component;
 
 /**
  * Turns the lines of a purchase into what is booked: checks them, fills in the proposals of the product (FM-BK-7,
- * FM-CH-1, FM-CT-2) and converts the amounts (FM-U-5). The preview shows the same plan, so it never promises anything
- * else than the booking does. The number of queries does not depend on the number of lines.
+ * FM-BK-12, FM-CH-1, FM-CT-2) and converts the amounts (FM-U-5). The preview shows the same plan, so it never promises
+ * anything else than the booking does. The number of queries does not depend on the number of lines.
  *
- * <p>Places for later rules: a purchase straight into a freezer (FM-BK-12) changes the dates in {@link #dates}; a price
- * proposal (FM-PR-5) belongs where {@link #plan} takes over the price.
+ * <p>Place for a later rule: a price proposal (FM-PR-5) belongs where {@link #plan} takes over the price.
  */
 @Component
 class PurchasePlanner {
@@ -166,12 +164,15 @@ class PurchasePlanner {
             require(path + UNIT_FIELD, line.unit() == null ? unit : line.unit(), violations);
             require(path + "locationId", line.locationId() == null ? chosen : line.locationId(), violations);
         }
-        Dates dates = dates(line, product.getShelfLife(), path, rules, violations);
+        FreezerPassage passage = FreezerPassage.between(null, chosen);
+        PartChange.requireConfirmation(product, passage, path, rules.booking() && !line.freezingConfirmed(),
+                violations);
+        Dates dates = dates(line, product.getShelfLife(), passage, path, rules, violations);
         Container container = container(line, product, path, rules, violations);
         return new PlannedPurchaseLine(product, barcode, line.amount(), unit, null, chosen, dates.dueDate(),
                 dates.chillFrom(), dates.purchasedOn(), line.price(),
-                references.store(path + "storeId", line.storeId(), violations), line.opened() ? rules.day() : null,
-                container.type(), container.tareWeight(), line.note());
+                references.store(path + "storeId", line.storeId(), violations), dates.openedOn(),
+                passage.frozenOn(null, rules.day()), container.type(), container.tareWeight(), line.note());
     }
 
     private static void require(String field, @Nullable Object value, List<FieldViolation> violations) {
@@ -185,10 +186,11 @@ class PurchasePlanner {
     }
 
     private record Dates(@Nullable LocalDate purchasedOn, @Nullable LocalDate dueDate,
-            @Nullable LocalDate chillFrom) {
+            @Nullable LocalDate chillFrom, @Nullable LocalDate openedOn) {
     }
 
-    private Dates dates(PurchaseDraft.Line line, ShelfLife shelfLife, String path, Rules rules,
+    /** What is bought opened was opened on the day it was bought (FM-BK-10). */
+    private Dates dates(PurchaseDraft.Line line, ShelfLife shelfLife, FreezerPassage passage, String path, Rules rules,
             List<FieldViolation> violations) {
         LocalDate purchasedOn = rules.orDefault(line.purchasedOn(), rules.day());
         if (line.purchasedOn() != null && line.purchasedOn().isAfter(calendar.today())) {
@@ -197,17 +199,16 @@ class PurchasePlanner {
         if (line.dueDate() != null && shelfLife.neverExpires()) {
             violations.add(new FieldViolation(path + "dueDate", ErrorCodes.FIELD_NEVER_EXPIRES)); // D35
         }
+        LocalDate opened = purchasedOn == null ? rules.day() : purchasedOn;
+        LocalDate openedOn = line.opened() ? opened : null;
+        LocalDate usual = shelfLife.defaultDueDays() == null || shelfLife.neverExpires() || purchasedOn == null ? null
+                : purchasedOn.plusDays(shelfLife.defaultDueDays());
         LocalDate dueDate = rules.orDefault(line.dueDate(),
-                shelfLife.defaultDueDays() == null || shelfLife.neverExpires() || purchasedOn == null ? null
-                        : purchasedOn.plusDays(shelfLife.defaultDueDays()));
+                DueDates.proposal(shelfLife, usual, passage, line.opened(), openedOn,
+                        rules.day()));
         LocalDate chillFrom = rules.orDefault(line.chillFrom(),
                 ChillDates.chillFrom(shelfLife, dueDate, purchasedOn));
-        return new Dates(purchasedOn, dueDate, storable(chillFrom));
-    }
-
-    /** A due date at the very edge of the calendar has no day to chill from. */
-    private static @Nullable LocalDate storable(@Nullable LocalDate date) {
-        return date == null || TimePrecision.isStorable(date) ? date : null;
+        return new Dates(purchasedOn, dueDate, chillFrom, openedOn);
     }
 
     private record Container(@Nullable ContainerType type, @Nullable BigDecimal tareWeight) {

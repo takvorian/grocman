@@ -99,6 +99,7 @@ public class PurchaseService {
                 StockViews.location(line.location()), line.dueDate(), line.chillFrom(), line.purchasedOn(),
                 line.price(), EntryPrice.shown(line.pricePerUnit()), StockViews.store(line.store()),
                 line.openedOn() != null, StockViews.containerType(line.containerType()), line.tareWeight(),
-                line.note());
+                line.note(), line.openedOn(), line.frozenOn(),
+                FreezerPassage.between(null, line.location()).isUnsuitableFor(line.product()));
     }
 }

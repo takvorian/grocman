@@ -32,6 +32,7 @@ public record CorrectionPreviewResponse(Instant occurredAt,
             @Nullable BigDecimal enteredDifference, @Nullable UnitRef enteredUnit,
             @Schema(description = "What the difference is worth, with its sign. Absent: the entry has no price.")
             @Nullable BigDecimal value,
+            @Schema(description = "Only stock that was found: " + StockApi.NOT_FREEZABLE) Boolean notFreezable,
             @Schema(description = "CLOSES_ENTRY: the amount becomes 0, only a reversal opens the entry again. "
                     + "CHILL_DATE_KEPT: the due date changes, but the day to chill from does not follow the rule of "
                     + "the product. They refuse nothing.")
@@ -46,6 +47,7 @@ public record CorrectionPreviewResponse(Instant occurredAt,
             @Nullable LocalDate dueDate, @Nullable LocalDate chillFrom, @Nullable LocalDate purchasedOn,
             @Schema(description = "Price of one stock unit, rounded for display.") @Nullable BigDecimal pricePerUnit,
             @Schema(description = "What the whole amount is worth.") @Nullable BigDecimal value, Boolean opened,
-            @Nullable LocalDate openedOn, @Nullable Ref containerType, @Nullable BigDecimal tareWeight) {
+            @Nullable LocalDate openedOn, @Nullable LocalDate frozenOn, @Nullable Ref containerType,
+            @Nullable BigDecimal tareWeight) {
     }
 }

@@ -82,7 +82,8 @@ final class CorrectionLines {
                 new Property("price", line.price()), new Property("storeId", line.storeId()),
                 new Property("purchasedOn", line.purchasedOn()), new Property("opened", line.opened()),
                 new Property("containerTypeId", line.containerTypeId()),
-                new Property("tareWeight", line.tareWeight()), new Property("note", line.note()));
+                new Property("tareWeight", line.tareWeight()), new Property("note", line.note()),
+                new Property("confirmNotFreezable", line.confirmNotFreezable()));
     }
 
     private static Stream<Property> onlyOfEntries(CorrectionLineRequest line) {
@@ -109,6 +110,6 @@ final class CorrectionLines {
         return new CorrectionDraft.Found(new PurchaseDraft.Line(line.productId(), line.productBarcodeId(),
                 line.amount(), line.unit(), line.locationId(), line.dueDate(), line.chillFrom(), line.price(),
                 line.storeId(), line.purchasedOn(), isTrue(line.opened()), line.containerTypeId(), line.tareWeight(),
-                line.note()), line.stateId());
+                line.note(), isTrue(line.confirmNotFreezable())), line.stateId());
     }
 }

@@ -47,8 +47,8 @@ public class CorrectionController {
     @Operation(operationId = "bookCorrection", summary = "Set stock entries right, or enter stock that was found",
             description = "Books an INVENTORY transaction, all lines or none. A line with stockEntryId says what is "
                     + "there now: the amount, the due date, the day to chill from; the row shows the difference, 0 "
-                    + "when only dates change. A line with productId creates an entry by the rules of a purchase. 400 names "
-                    + "every violated rule on lines[i].…: REQUIRED (neither stockEntryId nor productId, version, unit "
+                    + "when only dates change. A line with productId creates an entry by the rules of a purchase. 400 "
+                    + "names every violated rule on lines[i].…: REQUIRED (neither stockEntryId nor productId, version, unit "
                     + "beside amount; what a purchase needs), NOT_APPLICABLE (a property of the other kind of line, or "
                     + "a date both given and cleared), UNKNOWN_ID, DUPLICATE (an entry twice), NOTHING_CHANGED, "
                     + "NEVER_EXPIRES, CONVERSION_NOT_FOUND on unit, CONVERSION_OUT_OF_RANGE on amount, and those of a "

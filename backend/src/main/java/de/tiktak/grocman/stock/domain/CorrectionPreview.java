@@ -27,16 +27,20 @@ public record CorrectionPreview(Instant occurredAt, @Nullable KeyTag key, boolea
      * @param enteredDifference the difference in the unit the amount was entered in; {@code null} without an amount, or
      *     when the difference cannot be written in that unit
      * @param value what the difference is worth, signed like it; {@code null} without a price
+     * @param notFreezable stock that was found is in a freezer the product is not meant for: the booking needs the
+     *     confirmation (FM-BK-12)
      */
     public record Line(@Nullable Long stockEntryId, RecordRef product, @Nullable Content before, Content after,
             @Nullable BigDecimal difference, UnitSummary unit, @Nullable BigDecimal enteredDifference,
-            @Nullable UnitSummary enteredUnit, @Nullable BigDecimal value, List<CorrectionWarning> warnings) {
+            @Nullable UnitSummary enteredUnit, @Nullable BigDecimal value, boolean notFreezable,
+            List<CorrectionWarning> warnings) {
     }
 
     /** The entry at one moment; what a found entry still needs is {@code null}. */
     public record Content(@Nullable StockAmount amount, @Nullable StateView state, @Nullable RecordRef location,
             @Nullable LocalDate dueDate, @Nullable LocalDate chillFrom, @Nullable LocalDate purchasedOn,
             @Nullable BigDecimal pricePerUnit, @Nullable BigDecimal value, boolean opened,
-            @Nullable LocalDate openedOn, @Nullable RecordRef containerType, @Nullable BigDecimal tareWeight) {
+            @Nullable LocalDate openedOn, @Nullable LocalDate frozenOn, @Nullable RecordRef containerType,
+            @Nullable BigDecimal tareWeight) {
     }
 }

@@ -26,6 +26,7 @@ public record PurchasePreviewResponse(Instant occurredAt,
             @Nullable BigDecimal price,
             @Schema(description = "Price of one stock unit, rounded for display.") @Nullable BigDecimal pricePerUnit,
             @Nullable Ref store, Boolean opened, @Nullable Ref containerType, @Nullable BigDecimal tareWeight,
-            @Nullable String note) {
+            @Nullable String note, @Nullable LocalDate openedOn, @Nullable LocalDate frozenOn,
+            @Schema(description = StockApi.NOT_FREEZABLE) Boolean notFreezable) {
     }
 }

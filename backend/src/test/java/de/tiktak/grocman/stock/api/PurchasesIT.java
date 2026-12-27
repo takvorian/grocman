@@ -87,7 +87,7 @@ class PurchasesIT {
         assertThat(entry.get("chillFrom").asString()).isEqualTo("2030-01-01");
         assertThat(entry.get("purchasedOn").asString()).isEqualTo(BOUGHT.toString());
         assertThat(entry.get("opened").asBoolean()).isTrue();
-        assertThat(entry.get("openedOn").asString()).isEqualTo(calendar.today().toString());
+        assertThat(entry.get("openedOn").asString()).isEqualTo(BOUGHT.toString()); // FM-BK-10
         assertThat(decimal(entry.get("tareWeight"))).isEqualByComparingTo("250");
         assertThat(entry.get("note").asString()).isEqualTo("from the market");
         assertThat(entry.has("state")).isFalse(); // FM-ST-2: fresh
