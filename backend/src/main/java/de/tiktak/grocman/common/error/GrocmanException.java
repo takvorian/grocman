@@ -58,6 +58,11 @@ public abstract class GrocmanException extends RuntimeException {
         return List.of();
     }
 
+    /** What names of the request may have meant, rendered as {@code candidates}; none unless a subclass has some. */
+    public List<NameCandidates> getCandidates() {
+        return List.of();
+    }
+
     /** Additional response headers, e.g. {@code Retry-After}; none unless a subclass overrides this. */
     public HttpHeaders getHeaders() {
         return HttpHeaders.EMPTY;
