@@ -16,6 +16,7 @@ import de.tiktak.grocman.testsupport.TestSession;
 import de.tiktak.grocman.testsupport.TestToken;
 import de.tiktak.grocman.testsupport.TestUsers;
 import java.util.EnumSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
@@ -159,5 +160,27 @@ class StockAccessIT {
         }
         stock.expect(stock.post(WithdrawalClient.CONSUMPTIONS, body("lines", List.of(line)), newKey(),
                 stock.userWith(Permission.STOCK_BOOK)), 200);
+    }
+
+    @Test // Q-SEC-5, FM-BK-14, FM-BK-15: STOCK_BOOK is needed and enough, for the preview too
+    void mergesAndStateChanges_needThePermissionToBook() throws Exception {
+        TransitionClient transitions = new TransitionClient(new DivisionClient(mvc, json, units, users));
+        JsonNode product = stock.product();
+        JsonNode transition = transitions.transition(product);
+        JsonNode one = stock.entryOf(product, 5, 1);
+        JsonNode other = stock.entryOf(product, 5, 1);
+        Map<String, Map<String, Object>> requests = new LinkedHashMap<>();
+        requests.put(TransitionClient.MERGES, TransitionClient.merge(one, other));
+        requests.put(TransitionClient.STATE_CHANGES, body("lines", List.of(TransitionClient.line(one, transition))));
+        for (Map.Entry<String, Map<String, Object>> request : requests.entrySet()) {
+            String preview = request.getKey() + "?preview=true";
+            stock.assertProblem(stock.post(request.getKey(), request.getValue(), newKey(),
+                    allBut(Permission.STOCK_BOOK)), 403, "FORBIDDEN");
+            stock.assertProblem(stock.post(preview, request.getValue(), null, allBut(Permission.STOCK_BOOK)), 403,
+                    "FORBIDDEN");
+            stock.expect(stock.post(preview, request.getValue(), null, stock.userWith(Permission.STOCK_BOOK)), 200);
+            stock.expect(stock.post(request.getKey(), request.getValue(), newKey(),
+                    stock.userWith(Permission.STOCK_BOOK)), 200);
+        }
     }
 }

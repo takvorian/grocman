@@ -260,4 +260,45 @@ class StockStatementCountsIT {
         assertThat(statementsOfConsumption(consumptionOf(MANY, 2), true)).isEqualTo(few);
         assertThat(statementsOfConsumption(consumptionOf(FEW, MANY), true)).isEqualTo(few);
     }
+
+    /** Entries of one product, each with a place, a store and a container of its own. */
+    private Map<String, Object> mergeOf(int count) throws Exception {
+        List<Map<String, Object>> bought = new ArrayList<>();
+        JsonNode product = stock.product("purchaseUnitId", id(pack));
+        for (int index = 0; index < count; index++) {
+            bought.add(body("productId", id(product), "amount", 1, "unit", "g", "price", 2, "locationId",
+                    id(stock.location()), "storeId", id(stock.store()), "containerTypeId",
+                    id(stock.containerType(index)), "productBarcodeId", id(stock.barcode(product, 100))));
+        }
+        return TransitionClient.merge(stock.purchaseLines(bought).get("entries").valueStream()
+                .toArray(JsonNode[]::new));
+    }
+
+    @Test // Q-NF-1, FM-BK-14
+    void merge_loadsNothingPerEntry() throws Exception {
+        assertNothingPerLine(count -> statementsOfDivision(TransitionClient.MERGES, mergeOf(count + 1), false));
+        assertThat(statementsOfDivision(TransitionClient.MERGES, mergeOf(MANY), true))
+                .isEqualTo(statementsOfDivision(TransitionClient.MERGES, mergeOf(FEW), true));
+    }
+
+    /** Every line another product, action, state and place; every second one takes a part. */
+    private Map<String, Object> stateChangeOf(int count) throws Exception {
+        TransitionClient transitions = new TransitionClient(new DivisionClient(mvc, json, units, users));
+        List<Map<String, Object>> changed = new ArrayList<>();
+        for (JsonNode entry : stock.purchaseLines(lines(count, 0)).get("entries")) {
+            JsonNode transition = transitions.transition(entry.get("product"), "targetLocationId",
+                    id(stock.location()));
+            changed.add(TransitionClient.line(entry, transition, changed.size() % 2 == 0 ? new Object[0]
+                    : new Object[] {"amount", 10, "unit", "g", "resultAmount", body("amount", 9, "unit", "g")}));
+        }
+        return body("lines", changed);
+    }
+
+    @Test // Q-NF-1, FM-BK-15
+    void stateChange_loadsNothingPerLine() throws Exception {
+        assertNothingPerLine(count -> statementsOfDivision(TransitionClient.STATE_CHANGES, stateChangeOf(count),
+                false));
+        assertThat(statementsOfDivision(TransitionClient.STATE_CHANGES, stateChangeOf(MANY), true))
+                .isEqualTo(statementsOfDivision(TransitionClient.STATE_CHANGES, stateChangeOf(FEW), true));
+    }
 }
