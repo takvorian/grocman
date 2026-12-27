@@ -18,6 +18,9 @@ import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -31,7 +34,8 @@ import org.springframework.transaction.annotation.Transactional;
  *       creates entries. Products come first, then entries, both in the order of their ids. Nothing the booking
  *       decides on is read before.</li>
  *   <li>decide: check the request and work out one {@link EntryChange} per entry.</li>
- *   <li>{@link #book}: writes the transaction, the entries and one row per change.</li>
+ *   <li>{@link #book}: writes the transaction, the entries and one row per change, and publishes {@link StockBooked}
+ *       for other modules.</li>
  * </ol>
  *
  * A row holds the content of its entry before and after ({@link EntryContent}), so {@link ReversalService} undoes every
@@ -55,9 +59,11 @@ class StockLedger {
     private final CurrentUser currentUser;
     private final EntityManager entityManager;
     private final Clock clock;
+    private final ApplicationEventPublisher events;
 
     StockLedger(StockEntryRepository entries, StockTransactionRepository transactions, StockBookingRepository bookings,
-            RecordReferences references, CurrentUser currentUser, EntityManager entityManager, Clock clock) {
+            RecordReferences references, CurrentUser currentUser, EntityManager entityManager, Clock clock,
+            ApplicationEventPublisher events) {
         this.entries = entries;
         this.transactions = transactions;
         this.bookings = bookings;
@@ -65,6 +71,7 @@ class StockLedger {
         this.currentUser = currentUser;
         this.entityManager = entityManager;
         this.clock = clock;
+        this.events = events;
     }
 
     /**
@@ -141,7 +148,13 @@ class StockLedger {
             transactions.save(draft.reverses());
         }
         bookings.flush();
+        events.publishEvent(new StockBooked(transaction.getId(), ids(rows, row -> row.getProduct().getId()),
+                ids(rows, row -> row.getStockEntry().getId())));
         return new BookedTransaction(transaction, rows);
+    }
+
+    private static Set<Long> ids(List<StockBooking> rows, Function<StockBooking, Long> id) {
+        return rows.stream().map(id).collect(Collectors.toUnmodifiableSet());
     }
 
     private StockBooking row(StockTransaction transaction, EntryChange change, Instant now) {
