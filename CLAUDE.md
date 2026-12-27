@@ -476,6 +476,31 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   transactions of its own, never in that of a request. Hibernate sends writes in JDBC batches, ordered by entity
   (`application.yaml`): a test that counts statements sees one per batch, not one per row; `common.domain.JdbcBatchIT`
   protects version checks and constraint names in batches and follows the configured batch size.
+- Mails and notification settings (`notification`, FM-N, D56): other modules send mail only through
+  `notification.domain.MailService.send(userId, MailContent)`: subject and paragraphs are `MailText`s (key + arguments:
+  numbers as `BigDecimal`, dates as `LocalDate` in the installation's time zone, no other date or time type, never
+  formatted beforehand), resolved in the recipient's language. Call it outside any transaction (it refuses to run inside
+  one); it waits for the mail server, at most 25 s. What prevents a mail is a `MailResult`, never an exception:
+  `isTemporary()` says whether trying again later can help (a mistyped host counts too, so limit the retries),
+  `mayHaveArrived()` whether the mail server may have accepted the mail without answering; only a mail that failed
+  temporarily and has certainly not arrived is sent again. Nothing the server said is logged or returned:
+  `SmtpClient.SILENCED` drops the library's log at every level, and a newly used part of the library adds its logger
+  there. Who gets a mail for an event is answered only by `NotificationRecipients` (`mailRecipients(type)`,
+  `isEnabled(type, channel)`, `hasUnsubscribed(userId, type)`). A new `NotificationType` needs its channel setting
+  (`NotificationSettings`, bean in `NotificationConfig`), texts, and its entry in `dynamicKeys.ts`. The mail server may
+  have any address (an administrator chose it); `MailHosts` checks only its text. `GROCMAN_SMTP_HOST` / `_PORT` /
+  `_SECURITY` are only defaults of the settings, `GROCMAN_SMTP_TRUSTED_CERTIFICATES_FILE` adds trusted certificates for
+  the mail server only; an invalid one stops the start and the message names the variable. Tests send only to GreenMail
+  or `SmtpTestServer` on localhost.
+- Users for other modules: `security.domain.UserDirectory` (`displayNames(ids)`, `contact(id)` and `contacts(ids)` with
+  language and address, `lock(id)`); never a repository of `security`. A secret that is sent to a configurable server
+  names the settings of its destination: `SettingDefinition.secret(…).sentTo(host, port, …)`. Changing one of them while
+  the secret is stored is 400 `STORED_SECRET_BOUND`, unless the same request sets or deletes the secret; such a change
+  always writes the row of the secret too (created without value, or its version raised), so that a secret stored at the
+  same moment, or with the version of before, is answered with 409.
+- No test asks a name server or an outside address: connections go to a loopback address or `localhost`, other names
+  appear only as stored values, and validation never resolves a name. Liquibase's usage analytics stay off
+  (`spring.liquibase.analytics-enabled: false`); a new library is checked for calls home before it is added.
 - The test JVMs of the backend run with 1 GB of heap (`backend/build.gradle.kts`); a test that needs more is wrong. They
   keep at most 12 Spring contexts (`spring.test.context.cache.maxSize`): a test that needs another clock imports
   `testsupport.MutableClockConfiguration` (one shared context; set the time absolutely before every test) instead of a
