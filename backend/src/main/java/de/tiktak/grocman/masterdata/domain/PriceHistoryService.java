@@ -173,17 +173,45 @@ public class PriceHistoryService {
         if (productIds.isEmpty() || storeIds.isEmpty()) {
             return Map.of();
         }
-        LastPrices<StoreProduct> latest = lastOf(latestAtStores(productIds, storeIds),
-                PriceHistoryService::storeProduct);
+        return withEarlier(latestAtStores(productIds, storeIds), PriceHistoryService::storeProduct);
+    }
+
+    /**
+     * The last prices of many barcodes at each of these stores: prices recorded with the barcode, whoever recorded
+     * them. Otherwise like {@link #lastPricesAtStores}.
+     */
+    @Transactional(readOnly = true)
+    public Map<StoreBarcode, LastPrice> lastPricesOfBarcodes(Collection<Long> barcodeIds, Collection<Long> storeIds) {
+        if (barcodeIds.isEmpty() || storeIds.isEmpty()) {
+            return Map.of();
+        }
+        return withEarlier(latestOfBarcodes(barcodeIds, storeIds), PriceHistoryService::storeBarcode);
+    }
+
+    /**
+     * The last price by each key; every price of a product is read only where its latest cannot be converted.
+     *
+     * @param keyOf {@code null} for a price without the key
+     */
+    private <K> Map<K, LastPrice> withEarlier(List<ProductPrice> candidates, Function<ProductPrice, @Nullable K> keyOf) {
+        LastPrices<K> latest = lastOf(candidates, keyOf);
         if (latest.passedOver().isEmpty()) {
             return latest.found();
         }
-        Map<StoreProduct, LastPrice> last = new HashMap<>(latest.found());
-        last.putAll(lastOf(prices.findCounting(latest.passedOver().stream().map(StoreProduct::productId)
-                .collect(Collectors.toSet()), null).stream()
-                .filter(price -> price.getStore() != null && latest.passedOver().contains(storeProduct(price)))
-                .toList(), PriceHistoryService::storeProduct).found());
+        Set<Long> products = candidates.stream().filter(price -> latest.passedOver().contains(keyOf.apply(price)))
+                .map(PriceHistoryService::productId).collect(Collectors.toSet());
+        Map<K, LastPrice> last = new HashMap<>(latest.found());
+        last.putAll(lastOf(prices.findCounting(products, null).stream()
+                .filter(price -> latest.passedOver().contains(keyOf.apply(price))).toList(), keyOf).found());
         return last;
+    }
+
+    private List<ProductPrice> latestOfBarcodes(Collection<Long> barcodeIds, Collection<Long> storeIds) {
+        Set<StoreBarcodeDay> days = new HashSet<>(prices.findLatestDaysOfBarcodesAtStores(barcodeIds, storeIds));
+        return days.isEmpty() ? List.of() : prices.findOfBarcodesAtStoresOnDays(barcodeIds, storeIds,
+                days.stream().map(StoreBarcodeDay::date).collect(Collectors.toSet())).stream()
+                .filter(price -> days.contains(new StoreBarcodeDay(price.getProductBarcode().getId(),
+                        price.getStore().getId(), price.getUnit().getId(), price.getPriceDate()))).toList();
     }
 
     private List<ProductPrice> latestAtStores(Collection<Long> productIds, Collection<Long> storeIds) {
@@ -198,8 +226,13 @@ public class PriceHistoryService {
         return price.getProduct().getId();
     }
 
-    private static StoreProduct storeProduct(ProductPrice price) {
-        return new StoreProduct(price.getStore().getId(), productId(price));
+    private static @Nullable StoreProduct storeProduct(ProductPrice price) {
+        return price.getStore() == null ? null : new StoreProduct(price.getStore().getId(), productId(price));
+    }
+
+    private static @Nullable StoreBarcode storeBarcode(ProductPrice price) {
+        return price.getStore() == null || price.getProductBarcode() == null ? null
+                : new StoreBarcode(price.getStore().getId(), price.getProductBarcode().getId());
     }
 
     /**

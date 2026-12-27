@@ -43,7 +43,7 @@ public class PurchasePrices {
         List<ProductPrice> entries = prepare(observed).stream()
                 .map(price -> ProductPrice.ofPurchase(stockTransactionId, price)).toList();
         if (!entries.isEmpty()) {
-            barcodePrices.added(ReferenceDeletions.translate(() -> prices.saveAllAndFlush(entries),
+            barcodePrices.follow(ReferenceDeletions.translate(() -> prices.saveAllAndFlush(entries),
                     ProductPriceService.REFERENCE_FOREIGN_KEYS));
         }
     }
@@ -74,7 +74,7 @@ public class PurchasePrices {
         if (!withdrawn.isEmpty()) {
             prices.deleteAll(withdrawn);
             prices.flush();
-            barcodePrices.removed(withdrawn);
+            barcodePrices.follow(withdrawn);
         }
     }
 }

@@ -13,8 +13,10 @@ import de.tiktak.grocman.common.error.FieldViolation;
 import de.tiktak.grocman.common.error.NotFoundException;
 import de.tiktak.grocman.common.error.ValidationException;
 import de.tiktak.grocman.masterdata.persistence.ProductPriceRepository;
+import de.tiktak.grocman.masterdata.persistence.ProductRepository;
 import de.tiktak.grocman.testsupport.HeldTransactions;
 import de.tiktak.grocman.testsupport.IntegrationTest;
+import de.tiktak.grocman.testsupport.RejectedChanges;
 import de.tiktak.grocman.testsupport.TestDatabaseInitializer;
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -46,6 +48,12 @@ class PriceRecordingIT {
 
     @Autowired
     private ProductPriceRepository rows;
+
+    @Autowired
+    private ProductRepository productRows;
+
+    @Autowired
+    private PurchasePrices purchasePrices;
 
     @Autowired
     private ProductService products;
@@ -495,5 +503,15 @@ class PriceRecordingIT {
         assertThatThrownBy(change::run).satisfies(refused -> assertThat(refused instanceof ConflictException conflict
                 ? conflict.getCode() : ConcurrencyFailures.classify(refused)
                         .map(lost -> ErrorCodes.CONCURRENT_MODIFICATION).orElse("no conflict")).isEqualTo(code));
+    }
+
+    @Test // FM-PR-2, FM-BK-3: a price names a booking that exists, by the foreign key and not only by the service
+    void priceOfAnUnknownBooking_isRefusedByTheDatabase() {
+        RejectedChanges.assertViolates(() -> caller.executeWithoutResult(status -> {
+            Product bought = productRows.findById(product.id()).orElseThrow();
+            purchasePrices.record(Long.MAX_VALUE, List.of(new ObservedPrice(bought, DAY, null, BigDecimal.TWO,
+                    BigDecimal.ONE, bought.getStockUnit(), null)));
+        }), "fk_product_price_stock_transaction");
+        assertThat(rows.findByProductId(product.id())).isEmpty();
     }
 }

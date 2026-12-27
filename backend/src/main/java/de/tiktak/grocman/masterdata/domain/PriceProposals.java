@@ -16,8 +16,9 @@ import org.springframework.transaction.annotation.Transactional;
  * Proposes prices for amounts that are bought (FM-BK-7, FM-PR-5). The first of these that is known wins:
  *
  * <ol>
+ *   <li>the last price of the barcode at the store: packages of another size have another price per unit,</li>
  *   <li>the last price of the product at the store,</li>
- *   <li>for whole packages of a barcode, the last price of that package: it is about this size of package,</li>
+ *   <li>for whole packages of a barcode, the last price of that package,</li>
  *   <li>the last price of the product at any store.</li>
  * </ol>
  *
@@ -44,8 +45,12 @@ public class PriceProposals {
             return List.of();
         }
         Set<Long> products = amounts.stream().map(bought -> bought.product().getId()).collect(Collectors.toSet());
-        Map<StoreProduct, LastPrice> atStores = histories.lastPricesAtStores(products, amounts.stream()
-                .map(BoughtAmount::store).filter(Objects::nonNull).map(Store::getId).collect(Collectors.toSet()));
+        Set<Long> stores = amounts.stream().map(BoughtAmount::store).filter(Objects::nonNull).map(Store::getId)
+                .collect(Collectors.toSet());
+        Map<StoreBarcode, LastPrice> barcodesAtStores = histories.lastPricesOfBarcodes(amounts.stream()
+                .map(BoughtAmount::barcode).filter(Objects::nonNull).map(ProductBarcode::getId)
+                .collect(Collectors.toSet()), stores);
+        Map<StoreProduct, LastPrice> atStores = histories.lastPricesAtStores(products, stores);
         Map<Long, LastPrice> anywhere = histories.lastPrices(products, null);
         List<Optional<BigDecimal>> ofBarcodes = barcodePrices.ofWholePackages(amounts);
         List<Optional<BigDecimal>> inStockUnit = conversions.inStockUnit(amounts);
@@ -56,11 +61,17 @@ public class PriceProposals {
             Optional<PriceProposal> ofBarcode = ofBarcodes.get(index)
                     .map(price -> new PriceProposal(price, null, null));
             proposals.add(bought.product().getKind() == ProductKind.DISH ? Optional.empty()
-                    : proposal(atStore(bought, atStores), amount).or(() -> ofBarcode)
+                    : proposal(ofBarcodeAtStore(bought, barcodesAtStores), amount)
+                            .or(() -> proposal(atStore(bought, atStores), amount)).or(() -> ofBarcode)
                             .or(() -> proposal(anywhere.get(bought.product().getId()), amount))
                             .filter(proposal -> ProductPrice.isStorablePrice(proposal.price())));
         }
         return proposals;
+    }
+
+    private static @Nullable LastPrice ofBarcodeAtStore(BoughtAmount bought, Map<StoreBarcode, LastPrice> atStores) {
+        return bought.store() == null || bought.barcode() == null ? null
+                : atStores.get(new StoreBarcode(bought.store().getId(), bought.barcode().getId()));
     }
 
     private static @Nullable LastPrice atStore(BoughtAmount bought, Map<StoreProduct, LastPrice> atStores) {

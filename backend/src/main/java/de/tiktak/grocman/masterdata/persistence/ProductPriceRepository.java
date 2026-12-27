@@ -4,6 +4,7 @@ import de.tiktak.grocman.masterdata.domain.BarcodePriceDay;
 import de.tiktak.grocman.masterdata.domain.LatestPrice;
 import de.tiktak.grocman.masterdata.domain.PriceDay;
 import de.tiktak.grocman.masterdata.domain.ProductPrice;
+import de.tiktak.grocman.masterdata.domain.StoreBarcodeDay;
 import de.tiktak.grocman.masterdata.domain.StorePriceDay;
 import de.tiktak.grocman.masterdata.domain.UsageCount;
 import java.time.LocalDate;
@@ -74,6 +75,20 @@ public interface ProductPriceRepository extends JpaRepository<ProductPrice, Long
     List<ProductPrice> findAtStoresOnDays(@Param("productIds") Collection<Long> productIds,
             @Param("storeIds") Collection<Long> storeIds, @Param("dates") Collection<LocalDate> dates);
 
+    /** FM-PR-5: like {@link #findLatestDaysAtStores}, of some barcodes instead of whole products. */
+    @Query("select new de.tiktak.grocman.masterdata.domain.StoreBarcodeDay(p.productBarcode.id, p.store.id, "
+            + "p.unit.id, max(p.priceDate)) from ProductPrice p join p.product product "
+            + "where p.productBarcode.id in :barcodeIds and p.store.id in :storeIds " + NO_OUTLIERS
+            + "group by p.productBarcode.id, p.store.id, p.unit.id")
+    List<StoreBarcodeDay> findLatestDaysOfBarcodesAtStores(@Param("barcodeIds") Collection<Long> barcodeIds,
+            @Param("storeIds") Collection<Long> storeIds);
+
+    /** The prices that count of some barcodes at some stores on some days. */
+    @Query(WITH_REFERENCES + "where p.productBarcode.id in :barcodeIds and p.store.id in :storeIds "
+            + "and p.priceDate in :dates " + NO_OUTLIERS)
+    List<ProductPrice> findOfBarcodesAtStoresOnDays(@Param("barcodeIds") Collection<Long> barcodeIds,
+            @Param("storeIds") Collection<Long> storeIds, @Param("dates") Collection<LocalDate> dates);
+
     /** The prices recorded by a purchase (FM-PR-2). */
     @EntityGraph(attributePaths = "productBarcode")
     List<ProductPrice> findByStockTransactionId(long stockTransactionId);
@@ -83,6 +98,10 @@ public interface ProductPriceRepository extends JpaRepository<ProductPrice, Long
             + "from ProductPrice p where p.productBarcode.id in :barcodeIds and p.barcodePrice is not null "
             + "and p.excluded = false group by p.productBarcode.id")
     List<BarcodePriceDay> findLatestDaysOfBarcodes(@Param("barcodeIds") Collection<Long> barcodeIds);
+
+    /** The entry of a barcode recorded last, excluded or not; 0 without one. */
+    @Query("select coalesce(max(p.id), 0) from ProductPrice p where p.productBarcode.id = :barcodeId")
+    long findLastIdOfBarcode(@Param("barcodeId") long barcodeId);
 
     /** The purchases of the barcodes on some days, likewise. */
     @Query("select p from ProductPrice p where p.productBarcode.id in :barcodeIds and p.barcodePrice is not null "

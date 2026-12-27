@@ -8,7 +8,10 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tiktak.grocman.common.error.ErrorCodes;
 import de.tiktak.grocman.common.error.GrocmanException;
+import de.tiktak.grocman.masterdata.domain.BarcodeDraft;
+import de.tiktak.grocman.masterdata.domain.InstallationCalendar;
 import de.tiktak.grocman.masterdata.domain.PriceDraft;
+import de.tiktak.grocman.masterdata.domain.ProductBarcodeService;
 import de.tiktak.grocman.masterdata.domain.ProductPriceService;
 import de.tiktak.grocman.masterdata.domain.PurchasePrices;
 import de.tiktak.grocman.masterdata.domain.ShippedUnit;
@@ -52,6 +55,10 @@ class PurchasePriceRacesIT {
     @Autowired
     private ProductPriceService prices;
     @Autowired
+    private ProductBarcodeService barcodes;
+    @Autowired
+    private InstallationCalendar calendar;
+    @Autowired
     private PurchasePrices purchasePrices;
     @Autowired
     private PlatformTransactionManager transactionManager;
@@ -71,8 +78,12 @@ class PurchasePriceRacesIT {
 
     /** One package at {@code price}; returns the transaction. */
     private long buy(String price) {
+        return buy(price, DAY);
+    }
+
+    private long buy(String price, LocalDate day) {
         return purchases.book(new PurchaseDraft(HEAD, List.of(new PurchaseDraft.Line(id(product), id(barcode),
-                BigDecimal.ONE, null, null, null, null, new BigDecimal(price), null, DAY, false, null, null, null,
+                BigDecimal.ONE, null, null, null, null, new BigDecimal(price), null, day, false, null, null, null,
                 false)), true)).transaction().id();
     }
 
@@ -107,6 +118,34 @@ class PurchasePriceRacesIT {
                                 .isEqualTo(ErrorCodes.ALREADY_REVERSED)));
 
         assertThat(prices()).isEqualTo("[1] 1");
+    }
+
+    @Test // FM-P-4: both are booked; the one that waited is recorded last, and its price stays
+    void twoPurchasesOfABarcode_leaveThePriceOfTheSecond() throws Exception {
+        held.race(() -> buy("1"), () -> buy("2"));
+        assertThat(prices()).isEqualTo("[1, 2] 2");
+    }
+
+    /** Another last price, typed in by somebody who has seen the barcode before the race. */
+    private void typePrice(String price) {
+        barcodes.update(id(product), id(barcode), barcode.get("version").asLong(), new BarcodeDraft(
+                barcode.get("barcode").asString(), new BigDecimal(100), stock.unit(ShippedUnit.GRAM), null,
+                new BigDecimal(price), null));
+    }
+
+    @Test // FM-P-4, Q-NF-2: an edit that waited for a purchase is outdated (409); a purchase that waited is booked
+    void purchaseAndAnEditOfItsBarcode_loseNothing() throws Exception {
+        held.race(() -> buy("1", calendar.today()), () -> assertThatThrownBy(() -> typePrice("7"))
+                .isInstanceOfSatisfying(GrocmanException.class, refused -> assertThat(refused.getCode())
+                        .isEqualTo(ErrorCodes.CONCURRENT_MODIFICATION)));
+        assertThat(prices()).isEqualTo("[1] 1");
+
+        barcode = stock.master(PRODUCTS + "/" + id(product) + "/barcodes").at("/content/0");
+        long[] bought = new long[1];
+        held.race(() -> typePrice("7"), () -> bought[0] = buy("2", calendar.today()));
+        assertThat(prices()).isEqualTo("[1, 2] 2");
+        reversals.reverse(bought[0], HEAD);
+        assertThat(prices()).isEqualTo("[1] 7");
     }
 
     @Test // FM-PR-2, FM-PR-3: a price entered by hand and a purchase of the same product

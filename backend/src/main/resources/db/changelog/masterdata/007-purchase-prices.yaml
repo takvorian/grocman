@@ -26,3 +26,24 @@ databaseChangeLog:
             columns:
               - column:
                   name: stock_transaction_id
+  - changeSet:
+      id: masterdata-007-2
+      author: grocman
+      comment: What somebody typed in as last price of a barcode, and when (FM-P-4)
+      changes:
+        - addColumn:
+            tableName: product_barcode
+            columns:
+              # Null with a day: the price was cleared by hand.
+              - column:
+                  name: typed_price
+                  type: DECIMAL(12,4)
+              # The day of the installation; null: no last price was ever typed in.
+              - column:
+                  name: typed_price_on
+                  type: DATE
+              # The price entry of the barcode recorded last by then, 0 without one. No foreign key: the entry may be
+              # deleted, its number only separates what was recorded before from what came after.
+              - column:
+                  name: typed_after_price_id
+                  type: BIGINT

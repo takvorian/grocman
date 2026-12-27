@@ -17,7 +17,8 @@ import org.jspecify.annotations.Nullable;
  *
  * @param amount content of the package, together with {@code unitId}; absent: unknown
  * @param storeId where the package is sold
- * @param lastPrice last price of the package, in the currency of the installation (FM-PR-5)
+ * @param lastPrice last price of the package, in the currency of the installation (FM-PR-5); a purchase of this day or
+ *     later that is recorded afterwards replaces it, and it comes back when that purchase is reversed
  * @param version the version read; alternatively as {@code If-Match} header (API-C-6)
  */
 public record BarcodeUpdateRequest(

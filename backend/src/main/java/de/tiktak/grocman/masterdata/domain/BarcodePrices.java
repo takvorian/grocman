@@ -18,8 +18,9 @@ import org.springframework.stereotype.Component;
  * latest purchase of the barcode that is not excluded, by its date and then in the order of recording. One package is
  * the content of the barcode; without a content, one of the unit that stands for it ({@link BarcodeConversions}).
  *
- * <p>A price typed in at the barcode stays until the next purchase: a reversal only takes back what the reversed
- * purchase left there. The callers hold the locks of the products.
+ * <p>A price typed in at the barcode ({@link TypedPrice}) stays until a purchase that was made on the same day or later
+ * is recorded after it, and comes back when the purchases after it no longer count. The callers hold the locks of the
+ * products.
  */
 @Component
 class BarcodePrices {
@@ -107,34 +108,18 @@ class BarcodePrices {
         return costs;
     }
 
-    /** These entries count now: they were recorded, or are no longer excluded. */
-    void added(List<ProductPrice> added) {
-        latest(barcodeIds(added)).values().stream().filter(added::contains)
-                .forEach(price -> price.getProductBarcode().setLastPrice(price.getBarcodePrice()));
+    /**
+     * The last prices of the barcodes of these entries follow what counts now: the entries were recorded, deleted,
+     * excluded as outliers or included again (FM-PR-4). They are what they would be had the entries that do not count
+     * never been recorded.
+     */
+    void follow(List<ProductPrice> changed) {
+        Map<Long, ProductBarcode> followed = changed.stream().filter(price -> price.getBarcodePrice() != null)
+                .map(ProductPrice::getProductBarcode)
+                .collect(Collectors.toMap(ProductBarcode::getId, barcode -> barcode, (first, _) -> first));
+        Map<Long, ProductPrice> latest = latest(followed.keySet());
+        followed.forEach((id, barcode) -> barcode.followPurchases(latest.get(id)));
         barcodes.flush();
-    }
-
-    /** These entries no longer count: they were deleted, or excluded as outliers (FM-PR-4). */
-    void removed(List<ProductPrice> removed) {
-        Set<Long> ids = barcodeIds(removed);
-        Map<Long, ProductPrice> latest = latest(ids);
-        for (ProductBarcode barcode : barcodes.findAllById(ids)) {
-            if (removed.stream().anyMatch(price -> isLastPriceOf(barcode, price))) {
-                ProductPrice before = latest.get(barcode.getId());
-                barcode.setLastPrice(before == null ? null : before.getBarcodePrice());
-            }
-        }
-        barcodes.flush();
-    }
-
-    private static boolean isLastPriceOf(ProductBarcode barcode, ProductPrice price) {
-        return barcode.equals(price.getProductBarcode()) && barcode.getLastPrice() != null
-                && price.getBarcodePrice() != null && barcode.getLastPrice().compareTo(price.getBarcodePrice()) == 0;
-    }
-
-    private static Set<Long> barcodeIds(List<ProductPrice> entries) {
-        return entries.stream().filter(price -> price.getBarcodePrice() != null)
-                .map(price -> price.getProductBarcode().getId()).collect(Collectors.toSet());
     }
 
     /** The latest purchase that counts of each barcode, by its id. */

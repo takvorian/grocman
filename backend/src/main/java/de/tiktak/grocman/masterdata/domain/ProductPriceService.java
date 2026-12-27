@@ -139,22 +139,10 @@ public class ProductPriceService {
             requireManual(price);
             changeObservation(product, price, changes);
         }
-        boolean wasExcluded = price.isExcluded();
-        price.setExcluded(changes.excluded().orElse(wasExcluded));
+        price.setExcluded(changes.excluded().orElse(price.isExcluded()));
         ProductPrice saved = save(price);
-        if (saved.isExcluded() != wasExcluded) {
-            followExclusion(saved);
-        }
+        barcodePrices.follow(List.of(saved)); // FM-PR-4: an outlier is not the last price of its barcode either
         return ProductPriceView.of(saved);
-    }
-
-    /** FM-PR-4, FM-P-4: an outlier is not the last price of its barcode either. */
-    private void followExclusion(ProductPrice price) {
-        if (price.isExcluded()) {
-            barcodePrices.removed(List.of(price));
-        } else {
-            barcodePrices.added(List.of(price));
-        }
     }
 
     /**

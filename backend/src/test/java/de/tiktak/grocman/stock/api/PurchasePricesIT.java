@@ -21,6 +21,7 @@ import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 import tools.jackson.databind.JsonNode;
@@ -313,7 +314,7 @@ class PurchasePricesIT {
                 "N-" + newKey(), "lastPrice", 7);
         stock.createMaster("/api/v1/unit-conversions", "productId", id(product), "fromUnitId", id(pack), "toUnitId",
                 stock.unit(ShippedUnit.GRAM), "factor", 250);
-        packs(barcode, 2, 3, DAY);
+        packs(barcode, 2, 3, today());
         assertThat(lastPrice(barcode)).isEqualTo("1.5");
 
         JsonNode weighed = stock.product();
@@ -404,6 +405,151 @@ class PurchasePricesIT {
         assertThat(lastPrice(barcode)).isEqualTo("2");
     }
 
+    /** The day on which every price of these tests is typed in. */
+    private String today() {
+        return calendar.today().toString();
+    }
+
+    private JsonNode barcodeWithTypedPrice(Object lastPrice) throws Exception {
+        JsonNode barcode = stock.barcode(product, 400);
+        changeBarcode(barcode, 400, lastPrice);
+        return barcode;
+    }
+
+    private void reverseTo(JsonNode purchase, JsonNode barcode, String expected) throws Exception {
+        reverse(purchase);
+        assertThat(lastPrice(barcode)).isEqualTo(expected);
+    }
+
+    @Test // FM-P-4, FM-BK-3 (A): the price the barcode was created with
+    void reversal_bringsBackThePriceTypedInAtTheCreation() throws Exception {
+        JsonNode barcode = stock.createMaster(PRODUCTS + "/" + id(product) + "/barcodes", "barcode",
+                "T-" + newKey(), "amount", 400, "unitId", stock.unit(ShippedUnit.GRAM), "lastPrice", 7);
+        JsonNode purchase = packs(barcode, 1, 2, today());
+        assertThat(lastPrice(barcode)).isEqualTo("2");
+
+        reverseTo(purchase, barcode, "7");
+    }
+
+    @Test // FM-P-4, FM-BK-3 (B): not the purchase before the typed price
+    void reversal_bringsBackThePriceTypedInBetween() throws Exception {
+        JsonNode barcode = stock.barcode(product, 400);
+        packs(barcode, 1, 2, today());
+        changeBarcode(barcode, 400, 2.5);
+        JsonNode purchase = packs(barcode, 1, 3, today());
+        assertThat(lastPrice(barcode)).isEqualTo("3");
+
+        reverseTo(purchase, barcode, "2.5");
+    }
+
+    @Test // FM-P-4, FM-BK-3, FM-PR-4 (C, D): a typed price that happens to be that of a purchase is not the purchase
+    void typedPriceEqualToAPurchase_staysWithoutThePurchase() throws Exception {
+        for (boolean reversed : List.of(true, false)) {
+            JsonNode barcode = stock.barcode(product, 400);
+            JsonNode first = packs(barcode, 1, 2, DAY);
+            packs(barcode, 1, 3, LATER);
+            changeBarcode(barcode, 400, 2);
+
+            if (reversed) {
+                reverseTo(first, barcode, "2");
+            } else {
+                exclude(product, entryOf(first), true);
+                assertThat(lastPrice(barcode)).isEqualTo("2");
+                exclude(product, entryOf(first), false);
+                assertThat(lastPrice(barcode)).isEqualTo("2");
+            }
+        }
+    }
+
+    @Test // FM-P-4, FM-BK-3: whatever the order of the reversals, only what still counts counts
+    void reversalsInAnyOrder_leaveWhatWasTypedIn() throws Exception {
+        JsonNode before = barcodeWithTypedPrice(7);
+        JsonNode first = packs(before, 1, 2, today());
+        JsonNode second = packs(before, 1, 3, today());
+        reverseTo(first, before, "3");
+        reverseTo(second, before, "7");
+        first = packs(before, 1, 2, today());
+        second = packs(before, 1, 3, today());
+        reverseTo(second, before, "2");
+        reverseTo(first, before, "7");
+
+        for (boolean firstGoesFirst : List.of(true, false)) {
+            JsonNode between = stock.barcode(product, 400);
+            first = packs(between, 1, 2, today());
+            changeBarcode(between, 400, 2.5);
+            second = packs(between, 1, 3, today());
+            reverseTo(firstGoesFirst ? first : second, between, firstGoesFirst ? "3" : "2.5");
+            reverseTo(firstGoesFirst ? second : first, between, "2.5");
+        }
+    }
+
+    @Test // FM-P-4: no price is something that was typed in, too
+    void clearedPrice_comesBackAsNone() throws Exception {
+        JsonNode barcode = stock.barcode(product, 400);
+        packs(barcode, 1, 2, today());
+        changeBarcode(barcode, 400, null);
+
+        reverseTo(packs(barcode, 1, 3, today()), barcode, "-");
+    }
+
+    @Test // FM-P-4, FM-PR-4: the outlier goes, the typed price comes back, and the entry counts again when included
+    void exclusion_bringsBackTheTypedPrice() throws Exception {
+        JsonNode barcode = barcodeWithTypedPrice(7);
+        JsonNode purchase = packs(barcode, 1, 2, today());
+
+        exclude(product, entryOf(purchase), true);
+        assertThat(lastPrice(barcode)).isEqualTo("7");
+        exclude(product, entryOf(purchase), false);
+        assertThat(lastPrice(barcode)).isEqualTo("2");
+    }
+
+    @Test // FM-P-4: who types a price in knows it that day; a purchase of an earlier day is older, whenever recorded
+    void purchaseOfAnEarlierDay_doesNotReplaceATypedPrice() throws Exception {
+        JsonNode barcode = barcodeWithTypedPrice(7);
+
+        JsonNode late = packs(barcode, 1, 2, calendar.today().minusDays(1).toString());
+        assertThat(lastPrice(barcode)).isEqualTo("7");
+        reverseTo(late, barcode, "7");
+    }
+
+    @Test // FM-P-4, FM-PR-4: a PATCH that excludes nothing changes nothing at the barcode
+    void unchangedExclusion_keepsTheTypedPrice() throws Exception {
+        JsonNode barcode = stock.barcode(product, 400);
+        JsonNode purchase = packs(barcode, 1, 2, today());
+        changeBarcode(barcode, 400, 7);
+
+        exclude(product, entryOf(purchase), false);
+
+        assertThat(lastPrice(barcode)).isEqualTo("7");
+    }
+
+    @Test // FM-P-4, FM-PR-1: 1 kg for 0.01 is a price, but its thousandth part is none
+    void priceOfOnePackageThatRoundsToZero_isNoLastPrice() throws Exception {
+        product = stock.product("stockUnitId", stock.unit(ShippedUnit.KILOGRAM));
+        JsonNode sachet = stock.barcode(product, 1);
+        changeBarcode(sachet, 1, 7);
+
+        stock.purchase("productId", id(product), "productBarcodeId", id(sachet), "amount", 1, "unit", "kg", "price",
+                0.01);
+
+        assertThat(plain(onlyEntry(product).get("pricePerUnit"))).isEqualTo("0.01");
+        assertThat(lastPrice(sachet)).isEqualTo("7");
+    }
+
+    @Test // FM-P-4, FM-PR-5: on purpose, a form opened before the purchase must not put the old price back unseen
+    void purchaseWithAPrice_raisesTheVersionOfItsBarcode() throws Exception {
+        JsonNode barcode = stock.barcode(product, 400);
+        packs(barcode, 1, null, today());
+        packs(barcode, 1, 2, today());
+
+        stock.assertProblem(mvc.perform(MockMvcRequestBuilders.put(PRODUCTS + "/" + id(product) + "/barcodes/"
+                + id(barcode)).with(StockClient.MASTER).contentType(MediaType.APPLICATION_JSON)
+                .content(json.writeValueAsString(body("version", barcode.get("version"), "barcode",
+                        barcode.get("barcode"))))), 409, "CONCURRENT_MODIFICATION");
+        assertThat(stock.master(PRODUCTS + "/" + id(product) + "/barcodes").at("/content/0/version").asLong())
+                .isEqualTo(barcode.get("version").asLong() + 1);
+    }
+
     @Test // FM-PR-8, FM-BK-3: the entry stays without its barcode, and the reversal does not miss it
     void barcodeDeletedMeanwhile_doesNotStopTheReversal() throws Exception {
         JsonNode barcode = stock.barcode(product, 400);
@@ -491,6 +637,60 @@ class PurchasePricesIT {
 
         stock.purchase("productId", id(product), "amount", 400, "unit", "g", "price", 1, "storeId", id(store));
         assertThat(plain(proposal(line).get("price"))).isEqualTo("2");
+    }
+
+    @Test // FM-PR-5: a large package bought later at the same store has a lower price per gram, but is another package
+    void proposal_prefersThePriceOfTheBarcodeAtTheStore() throws Exception {
+        JsonNode store = stock.store();
+        JsonNode small = stock.barcode(product, 500);
+        JsonNode large = stock.barcode(product, 2000);
+        buyAt(store, small, 1.99, DAY);
+        buyAt(store, large, 4.99, LATER);
+        Map<String, Object> line = body("productId", id(product), "productBarcodeId", id(small), "amount", 1,
+                "storeId", id(store));
+
+        JsonNode proposed = proposal(line);
+        assertThat(plain(proposed.get("price"))).isEqualTo("1.99");
+        assertThat(proposed.get("date").asString()).isEqualTo(DAY);
+        assertThat(proposed.at("/store/id").asLong()).isEqualTo(id(store));
+        line.putAll(body("amount", 250, "unit", "g"));
+        assertThat(plain(proposal(line).get("price"))).as("not only whole packages").isEqualTo("0.995");
+        line.remove("productBarcodeId");
+        assertThat(plain(proposal(line).get("price"))).as("without a barcode").isEqualTo("0.6238");
+    }
+
+    private JsonNode buyAt(JsonNode store, JsonNode barcode, Object price, String day) throws Exception {
+        return stock.purchase("productId", id(product), "productBarcodeId", id(barcode), "amount", 1, "price", price,
+                "purchasedOn", day, "storeId", id(store));
+    }
+
+    @Test // FM-PR-5, FM-PR-4: barcode at the store, product at the store, last price of the barcode, product anywhere
+    void proposal_goesDownTheOrder() throws Exception {
+        JsonNode store = stock.store();
+        JsonNode other = stock.store();
+        JsonNode barcode = stock.barcode(product, 400);
+        JsonNode rival = stock.barcode(product, 400);
+        Map<String, Object> line = body("productId", id(product), "productBarcodeId", id(barcode), "amount", 1,
+                "storeId", id(store));
+        buyAt(other, rival, 4, LATER);
+        assertThat(plain(proposal(line).get("price"))).isEqualTo("4");
+        JsonNode elsewhere = buyAt(other, barcode, 3, DAY);
+        assertThat(plain(proposal(line).get("price"))).isEqualTo("3");
+        assertThat(proposal(line).has("store")).isFalse();
+        buyAt(store, rival, 2, DAY);
+        assertThat(plain(proposal(line).get("price"))).isEqualTo("2");
+        JsonNode here = buyAt(store, barcode, 1, "2026-01-01");
+        JsonNode outlier = buyAt(store, barcode, 99, LATER);
+        assertThat(plain(proposal(line).get("price"))).isEqualTo("99");
+
+        exclude(product, entryOf(outlier), true);
+        assertThat(plain(proposal(line).get("price"))).isEqualTo("1");
+        reverse(here);
+        assertThat(plain(proposal(line).get("price"))).isEqualTo("2");
+        line.put("storeId", id(stock.store()));
+        assertThat(plain(proposal(line).get("price"))).isEqualTo("3");
+        reverse(elsewhere);
+        assertThat(plain(proposal(line).get("price"))).isEqualTo("4");
     }
 
     @Test // FM-PR-5, D44 (d): the last price is about packages of the product, the line about one twice as large
