@@ -2,6 +2,7 @@ package de.tiktak.grocman.masterdata.domain;
 
 import de.tiktak.grocman.common.text.UniqueNames;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -13,8 +14,9 @@ import java.util.regex.Pattern;
  * <p>Two words match when they share most of their pairs of neighbouring letters (Dice coefficient of at least
  * {@value #SAME_WORD}): "Schokoladen" matches "Schokolade", "Milchreis" does not match "Milch". Names match by the
  * share of the words of the shorter name found in the longer one, so "Milch" is found in "Haltbare Milch 1,5 %";
- * numbers and filling words are ignored. Names whose words run together, in whatever order, have all words in common
- * ("Joghurt natur" and "Naturjoghurt").
+ * numbers and filling words are ignored. A name that writes the words of the other one together, in whatever order, has
+ * all words in common with it ("Joghurt natur" and "Naturjoghurt"): every word must be there as it is, and at most
+ * {@value #LINKING_LETTERS} letters may be left over ("Schokolade Pudding" and "Schokoladenpudding").
  */
 final class NameSimilarity {
 
@@ -22,6 +24,7 @@ final class NameSimilarity {
     /** What the likeness of the whole names adds, to put the closer of two names first. */
     private static final double WEIGHT_OF_WHOLE = 0.1;
     private static final int SHORTEST_WORD = 3;
+    private static final int LINKING_LETTERS = 2;
     private static final Pattern SEPARATOR = Pattern.compile("[^a-z{}0-9]+");
     private static final Pattern NUMBER = Pattern.compile("[0-9].*");
     private static final Set<String> FILLING_WORDS = Set.of("und", "mit", "ohne", "aus", "von", "der", "die", "das",
@@ -33,17 +36,17 @@ final class NameSimilarity {
     /**
      * A name prepared for being compared with many others.
      *
-     * @param words the pairs of letters of each of its words
+     * @param words its words, the longest first
+     * @param pairs the pairs of letters of each of its words
      * @param whole those of the words with a space between them
-     * @param joined those of the words without one
      */
-    record Name(List<Set<String>> words, Set<String> whole, Set<String> joined) {
+    record Name(List<String> words, List<Set<String>> pairs, Set<String> whole) {
     }
 
     static Name prepare(String name) {
         List<String> words = words(name);
-        return new Name(words.stream().map(NameSimilarity::pairs).toList(), pairs(String.join(" ", words)),
-                pairs(String.join("", words)));
+        return new Name(words.stream().sorted(Comparator.comparingInt(String::length).reversed()).toList(),
+                words.stream().map(NameSimilarity::pairs).toList(), pairs(String.join(" ", words)));
     }
 
     /** 1 for names with the same words, 0 for names without a common word. */
@@ -53,16 +56,35 @@ final class NameSimilarity {
 
     static double of(Name first, Name second) {
         boolean firstIsShorter = first.words().size() <= second.words().size();
-        List<Set<String>> shorter = firstIsShorter ? first.words() : second.words();
-        List<Set<String>> longer = firstIsShorter ? second.words() : first.words();
-        if (shorter.isEmpty()) {
+        Name shorter = firstIsShorter ? first : second;
+        Name longer = firstIsShorter ? second : first;
+        if (shorter.words().isEmpty()) {
             return 0;
         }
-        long found = dice(first.joined(), second.joined()) >= SAME_WORD ? shorter.size()
-                : shorter.stream().filter(word -> longer.stream().anyMatch(other -> dice(word, other) >= SAME_WORD))
-                        .count();
-        double words = (double) found / shorter.size();
+        double words = writesTogether(shorter, longer) ? 1 : shareFound(shorter.pairs(), longer.pairs());
         return words * (1 - WEIGHT_OF_WHOLE) + dice(first.whole(), second.whole()) * WEIGHT_OF_WHOLE;
+    }
+
+    private static double shareFound(List<Set<String>> words, List<Set<String>> others) {
+        long found = words.stream().filter(word -> others.stream().anyMatch(other -> dice(word, other) >= SAME_WORD))
+                .count();
+        return (double) found / words.size();
+    }
+
+    /** Only a name of fewer words can write those of the other one together. */
+    private static boolean writesTogether(Name shorter, Name longer) {
+        if (shorter.words().size() == longer.words().size()) {
+            return false;
+        }
+        String rest = String.join(" ", shorter.words());
+        for (String word : longer.words()) {
+            int start = rest.indexOf(word);
+            if (start < 0) {
+                return false;
+            }
+            rest = rest.substring(0, start) + " " + rest.substring(start + word.length());
+        }
+        return rest.replace(" ", "").length() <= LINKING_LETTERS;
     }
 
     private static List<String> words(String name) {
