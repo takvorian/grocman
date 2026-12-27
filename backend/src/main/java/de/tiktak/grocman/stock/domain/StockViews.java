@@ -61,7 +61,7 @@ class StockViews {
         Long userId = transaction.getUserId();
         return new StockTransactionView(transaction.getId(), transaction.getBookingType(), key,
                 transaction.getOccurredAt(), transaction.getCreatedAt(), userId,
-                userId == null ? null : users.find(List.of(userId)).get(userId), transaction.getSource(),
+                userId == null ? null : users.displayNames(List.of(userId)).get(userId), transaction.getSource(),
                 transaction.getNote(), transaction.getReferenceType(), transaction.getReferenceId(),
                 transaction.getReversesTransactionId(), transaction.getReversedByTransactionId(),
                 booked.rows().stream().map(StockViews::row).toList());

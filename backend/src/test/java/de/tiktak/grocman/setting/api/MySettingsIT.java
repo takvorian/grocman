@@ -69,11 +69,12 @@ class MySettingsIT {
 
         mvc.perform(get(MY_SETTINGS).with(user))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[*].key").value(contains("test.userNumber", "user.colorScheme")))
+                .andExpect(jsonPath("$[*].key").value(contains("test.userNumber", "user.colorScheme",
+                        "user.unsubscribedNotifications")))
                 .andExpect(jsonPath("$[1].type").value("ENUM"))
                 .andExpect(jsonPath("$[1].enumName").value("ColorScheme"))
                 .andExpect(jsonPath("$[1].allowedValues[*]").value(contains("LIGHT", "DARK", "SYSTEM")))
-                .andExpect(jsonPath("$[*].changeable").value(contains(true, true))) // M1-B0 (9): own settings
+                .andExpect(jsonPath("$[*].changeable").value(contains(true, true, true))) // M1-B0 (9): own settings
                 .andExpect(absent("$[1]", "value"))
                 .andExpect(absent("$[1]", "defaultValue"))
                 .andExpect(jsonPath("$[0].defaultValue").value(5));
@@ -283,7 +284,8 @@ class MySettingsIT {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.version").value(0));
         mvc.perform(get(VIEWS + "shopping").with(anna)).andExpect(jsonPath("$.content.a").value(1));
-        mvc.perform(get(MY_SETTINGS).with(anna)).andExpect(jsonPath("$.length()").value(2));
+        mvc.perform(get(MY_SETTINGS).with(anna)).andExpect(jsonPath("$[*].key").value(
+                contains("test.userNumber", "user.colorScheme", "user.unsubscribedNotifications")));
     }
 
     @Test // bounded: key pattern, JSON object only, size

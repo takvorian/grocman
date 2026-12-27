@@ -117,6 +117,10 @@ Variablen von `deploy/docker-compose.yml`. Pflichtvariablen haben keinen Standar
 | `GROCMAN_INSTALL_LANGUAGE` | nein | `en` | Nur beim ersten Start: benennt die dabei angelegten Daten (Einheiten, Rollen, Schlüssel) und wird die Standardsprache der Installation. Ein Tag mit Region wird zur mitgelieferten Sprache (`de-DE` → `de`); eine Sprache ohne mitgelieferte Texte (mitgeliefert: `en`, `de`) wird leer angelegt und zeigt englische Texte, bis sie übersetzt ist. Spätere Änderungen wirken nicht |
 | `GROCMAN_FORWARD_HEADERS_STRATEGY` | nein | `none` | `native` hinter einem Reverse Proxy, siehe unten |
 | `GROCMAN_SECRET_KEY` | ja | – | Schlüssel für verschlüsselte Einstellungen (SMTP-Passwort, Schlüssel externer Dienste), mindestens 32 Zeichen; zufällig erzeugen (z. B. `openssl rand -base64 32`), nie eine Passphrase verwenden, denn die Schlüsselableitung bremst das Raten nicht; ohne ihn startet die Anwendung nicht. Mit einem anderen Schlüssel gelten gespeicherte Geheimnisse als nicht gesetzt (je eine Warnung im Log) und müssen neu eingegeben werden |
+| `GROCMAN_SMTP_HOST` | nein | – | Vorgabe der Einstellung „Mailserver“, siehe [E-Mails](#e-mails); ohne Mailserver werden keine E-Mails versendet |
+| `GROCMAN_SMTP_PORT` | nein | `587` | Vorgabe der Einstellung „Port“ des Mailservers |
+| `GROCMAN_SMTP_SECURITY` | nein | `STARTTLS` | Vorgabe der Einstellung „Verschlüsselung“: `NONE`, `STARTTLS` oder `TLS` |
+| `GROCMAN_SMTP_TRUSTED_CERTIFICATES_FILE` | nein | – | Pfad im Container zu einer PEM-Datei mit Zertifikaten, denen für den Mailserver zusätzlich vertraut wird, siehe [E-Mails](#e-mails) |
 | `GROCMAN_BACKUP_TIME` | nein | `03:00` | Uhrzeit der täglichen Sicherung (`HH:MM`, 00:00 bis 23:59) |
 | `GROCMAN_BACKUP_TIME_ZONE` | nein | `Europe/Berlin` | Zeitzone von `GROCMAN_BACKUP_TIME` und der Dateinamen |
 | `GROCMAN_BACKUP_KEEP_DAYS` | nein | `14` | Anzahl Tage, für die Sicherungen zusätzlich zur heutigen aufbewahrt werden (1 bis 9999), siehe [Sicherung](#sicherung) |
@@ -137,8 +141,9 @@ PostgreSQL ablehnen.
 
 Der Test-Stack `deploy/docker-compose.dev.yml` verwendet feste Entwicklungs-Zugangsdaten. Seine einzigen Variablen
 sind `GROCMAN_DEV_HTTP_PORT` (Standard `18080`), `GROCMAN_DEV_ADMINER_PORT` (`18081`), `GROCMAN_DEV_MAILPIT_PORT`
-(`18025`) und `GROCMAN_INSTALL_LANGUAGE`. Er übergibt der App `GROCMAN_SMTP_HOST` und `GROCMAN_SMTP_PORT` (Mailpit);
-genutzt werden sie ab Meilenstein M2.
+(`18025`) und `GROCMAN_INSTALL_LANGUAGE`. Er übergibt der App `GROCMAN_SMTP_HOST`,
+`GROCMAN_SMTP_PORT` und `GROCMAN_SMTP_SECURITY`, sodass jede E-Mail an Mailpit geht, sobald eine Absenderadresse
+eingetragen ist.
 
 ### Format der Werte
 
@@ -225,6 +230,45 @@ der Server nichts ins Internet senden, deaktiviere alle Dienste: Produkte werden
 und bei einem übernommenen Bild; eine Kopie des Produkts behält die Herkunft ihrer Daten. Innerhalb des Haushalts ist
 sonst nichts nötig. Wenn du Daten oder Bilder veröffentlichst, nenne die Quelle und behalte die Lizenz bei. Für eigene
 Dienste gelten deren Nutzungsbedingungen; prüfe, ob sie das Speichern der Daten erlauben.
+
+### E-Mails
+
+GrocMan versendet E-Mails über einen Mailserver (SMTP) deiner Wahl, etwa den deines Mailanbieters. Die Einstellungen
+haben den Vorsatz `notifications.` in der REST-Ressource `/api/v1/settings` und verlangen das Recht, Einstellungen zu
+ändern.
+
+- **Nötig:** Mailserver (`smtpHost`) und Absenderadresse (`senderAddress`). Ohne sie werden keine E-Mails versendet.
+- **Verschlüsselung** (`smtpSecurity`): `STARTTLS` (meist Port 587) oder `TLS` (meist Port 465). Bietet der Server die
+  gewählte Verschlüsselung nicht an, wird nichts gesendet, auch nicht das Passwort. Das Zertifikat muss von einer
+  öffentlichen Zertifizierungsstelle oder aus der unten beschriebenen Datei stammen und den Server so nennen, wie du ihn
+  eingetragen hast. Mit `NONE` gehen Passwort und E-Mails unverschlüsselt über das Netz und sind unterwegs lesbar: Verwende
+  es nur für einen Server neben GrocMan.
+- **Mailserver mit eigenem Zertifikat** (selbst signiert oder von einer privaten Zertifizierungsstelle): Exportiere das
+  Zertifikat, zum Beispiel mit
+  `openssl s_client -connect mail.example.org:587 -starttls smtp -showcerts </dev/null | openssl x509 > mail-server.pem`
+  (Port 465: ohne `-starttls smtp`), und vergleiche seinen Fingerabdruck (`openssl x509 -in mail-server.pem -noout -fingerprint -sha256`)
+  mit dem, den der Mailserver selbst anzeigt. Bei einer privaten Zertifizierungsstelle nimm stattdessen deren Zertifikat.
+  Binde die Datei nur lesbar in den Container `grocman-app` ein (auskommentiertes Beispiel in `deploy/docker-compose.yml`)
+  und setze `GROCMAN_SMTP_TRUSTED_CERTIFICATES_FILE` auf ihren Pfad im Container, etwa `/app/mail-server.pem`. Sie darf
+  mehrere Zertifikate hintereinander enthalten, aber nur Zertifikate, keinen privaten Schlüssel. Ihnen wird zusätzlich zu den öffentlichen vertraut und nur für den
+  Mailserver; der Name wird weiterhin geprüft. Die Datei wird beim Start gelesen: Starte GrocMan nach einer Änderung neu.
+- **Anmeldung:** Benutzername (`smtpUsername`) und Passwort (`smtpPassword`); ohne Benutzernamen meldet sich GrocMan nicht
+  an. Das Passwort wird mit `GROCMAN_SECRET_KEY` verschlüsselt gespeichert und nie angezeigt. Es gehört zu seinem Server:
+  Änderst du Server, Port oder Verschlüsselung, gib es im selben Schritt neu ein oder lösche es vorher.
+- **Umgebung:** `GROCMAN_SMTP_HOST`, `GROCMAN_SMTP_PORT` und `GROCMAN_SMTP_SECURITY` sind nur Vorgaben. Ein in den
+  Einstellungen gespeicherter Wert geht vor, eine zurückgesetzte Einstellung kehrt zu ihnen zurück. Mit einem ungültigen
+  Wert, etwa einem Servernamen mit Port oder einer Zertifikatsdatei, die fehlt oder kein Zertifikat enthält, startet
+  GrocMan nicht; das Log nennt die Variable.
+- **Adresse des Servers:** Jede Adresse ist erlaubt, auch im Heimnetz. Im Container ist `localhost` der Container selbst;
+  für einen Mailserver auf demselben Rechner trage dessen Adresse in deinem Netz ein. Wer Einstellungen
+  ändern darf, kann deshalb an der Testmail erkennen, ob ein Port im Netz des Servers offen, geschlossen oder stumm ist:
+  Gib dieses Recht nur Personen, die das wissen dürfen.
+- **Testmail:** `POST /api/v1/notifications/test-mail` sendet mit den gespeicherten Einstellungen eine E-Mail an den
+  angemeldeten Benutzer, dessen Profil eine E-Mail-Adresse braucht, und nennt den Grund, wenn es nicht gelingt. Im Log
+  stehen die Art des Fehlers und der Antwortcode des Mailservers, nie Benutzername, Passwort oder der Text des Servers.
+- **Zeitlimit:** Ein Mailserver hat für alles zusammen 25 Sekunden.
+- **Empfänger:** `mailRecipients` enthält die Nummern der Benutzer, die E-Mails erhalten. Jeder Benutzer kann einzelne
+  Ereignisse abbestellen (`user.unsubscribedNotifications` in `/api/v1/me/settings`).
 
 ## Sicherung
 

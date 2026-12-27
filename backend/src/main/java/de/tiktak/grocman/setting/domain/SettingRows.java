@@ -48,7 +48,13 @@ final class SettingRows {
      *     which of them it was
      */
     static void flush(SettingRepository repository, List<FieldViolation> written) {
+        write(repository, () -> { }, written);
+    }
+
+    /** {@link #flush(SettingRepository, List)} after {@code last}, a write that may meet a concurrent change too. */
+    static void write(SettingRepository repository, Runnable last, List<FieldViolation> written) {
         try {
+            last.run();
             repository.flush();
         } catch (DataAccessException failure) {
             if (isUniqueViolation(failure) || ConcurrencyFailures.classify(failure).isPresent()) {

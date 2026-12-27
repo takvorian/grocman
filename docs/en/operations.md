@@ -112,6 +112,10 @@ Variables of `deploy/docker-compose.yml`. "Required" variables have no default; 
 | `GROCMAN_INSTALL_LANGUAGE` | no | `en` | First start only: names the data created then (units, roles, keys) and becomes the default language of the installation. A regional tag resolves to the shipped language (`de-DE` → `de`); a language without shipped texts (shipped: `en`, `de`) is created empty and shows English texts until it is translated. Later changes have no effect |
 | `GROCMAN_FORWARD_HEADERS_STRATEGY` | no | `none` | `native` behind a reverse proxy, see below |
 | `GROCMAN_SECRET_KEY` | yes | – | Key for encrypted settings (SMTP password, keys of external services), at least 32 characters; generate it randomly (e.g. `openssl rand -base64 32`), never use a passphrase, because the key derivation does not slow down guessing; the application does not start without it. With another key, stored secrets count as not set (one warning each in the log) and must be entered again |
+| `GROCMAN_SMTP_HOST` | no | – | Default of the setting "Mail server", see [Mails](#mails); without a mail server no mails are sent |
+| `GROCMAN_SMTP_PORT` | no | `587` | Default of the setting "Port" of the mail server |
+| `GROCMAN_SMTP_SECURITY` | no | `STARTTLS` | Default of the setting "Encryption": `NONE`, `STARTTLS` or `TLS` |
+| `GROCMAN_SMTP_TRUSTED_CERTIFICATES_FILE` | no | – | Path inside the container of a PEM file with certificates that are also trusted for the mail server, see [Mails](#mails) |
 | `GROCMAN_BACKUP_TIME` | no | `03:00` | Time of the daily dump (`HH:MM`, 00:00 to 23:59) |
 | `GROCMAN_BACKUP_TIME_ZONE` | no | `Europe/Berlin` | Time zone of `GROCMAN_BACKUP_TIME` and of the file names |
 | `GROCMAN_BACKUP_KEEP_DAYS` | no | `14` | Number of days for which dumps are kept besides today's (1 to 9999), see [Backup](#backup) |
@@ -130,8 +134,8 @@ deleted record behind, which MariaDB and PostgreSQL refuse.
 
 The test stack `deploy/docker-compose.dev.yml` uses fixed development credentials. Its only variables are
 `GROCMAN_DEV_HTTP_PORT` (default `18080`), `GROCMAN_DEV_ADMINER_PORT` (`18081`), `GROCMAN_DEV_MAILPIT_PORT`
-(`18025`) and `GROCMAN_INSTALL_LANGUAGE`. It passes `GROCMAN_SMTP_HOST` and `GROCMAN_SMTP_PORT` (Mailpit) to the app;
-they are used from milestone M2.
+(`18025`) and `GROCMAN_INSTALL_LANGUAGE`. It passes `GROCMAN_SMTP_HOST`, `GROCMAN_SMTP_PORT` and
+`GROCMAN_SMTP_SECURITY` to the app, so that every mail goes to Mailpit once a sender address is set.
 
 ### Format of the values
 
@@ -212,6 +216,42 @@ server must not send anything to the internet, deactivate all services: products
 and with a picture taken over; a copy of the product keeps the origin of its data. Within the household nothing else is
 needed. If you publish data or pictures, name the source and keep the licence. For own services, their terms of use
 apply; check whether they allow storing the data.
+
+### Mails
+
+GrocMan sends mails through a mail server (SMTP) of your choice, for example that of your mail provider. The settings
+have the prefix `notifications.` in the REST resource `/api/v1/settings` and need the permission to change settings.
+
+- **Needed:** mail server (`smtpHost`) and sender address (`senderAddress`). Without them no mails are sent.
+- **Encryption** (`smtpSecurity`): `STARTTLS` (usually port 587) or `TLS` (usually port 465). If the server does not offer
+  the chosen encryption, nothing is sent, the password included. The certificate must come from a public authority or
+  from the file described below, and name the server as you entered it. With `NONE`, password and mails travel
+  unencrypted and are readable on the way: use it only for a server beside GrocMan.
+- **Mail server with a certificate of its own** (self-signed or from a private authority): export the certificate, for
+  example with
+  `openssl s_client -connect mail.example.org:587 -starttls smtp -showcerts </dev/null | openssl x509 > mail-server.pem`
+  (port 465: without `-starttls smtp`), and compare its fingerprint (`openssl x509 -in mail-server.pem -noout -fingerprint -sha256`)
+  with the one shown on the mail server itself. With a private authority take the authority's certificate instead. Mount
+  the file read-only into the container `grocman-app` (commented example in `deploy/docker-compose.yml`) and set
+  `GROCMAN_SMTP_TRUSTED_CERTIFICATES_FILE` to its path in the container, such as `/app/mail-server.pem`. It may hold several
+  certificates one after the other, but certificates only, no private key. They are trusted in addition to the public ones and only for the mail server; the
+  name is still checked. The file is read at the start: restart GrocMan after changing it.
+- **Sign-in:** user name (`smtpUsername`) and password (`smtpPassword`); without user name GrocMan does not sign in. The
+  password is stored encrypted with `GROCMAN_SECRET_KEY` and never shown. It belongs to its server: if you change server,
+  port or encryption, enter it again in the same step or delete it first.
+- **Environment:** `GROCMAN_SMTP_HOST`, `GROCMAN_SMTP_PORT` and `GROCMAN_SMTP_SECURITY` are only defaults. A value saved
+  in the settings wins, a setting that is reset returns to them. With an invalid value, such as a server name with a
+  port, or a certificate file that is missing or holds no certificate, GrocMan does not start; the log names the variable.
+- **Address of the server:** every address is allowed, also in the home network. Inside the container `localhost` is the
+  container itself; for a mail server on the same machine enter the address of the machine in your network. Whoever may change
+  settings can therefore tell from the test mail whether a port in the network of the server is open, closed or silent:
+  give this permission only to people who may know that.
+- **Test mail:** `POST /api/v1/notifications/test-mail` sends a mail with the saved settings to the signed-in user, whose
+  profile needs an e-mail address, and names the reason if it fails. The log has the kind of the failure and the reply
+  code of the mail server, never user name, password or the server's text.
+- **Time limit:** a mail server has 25 seconds for everything together.
+- **Recipients:** `mailRecipients` holds the numbers of the users who receive mails. Every user can unsubscribe from
+  single events (`user.unsubscribedNotifications` in `/api/v1/me/settings`).
 
 ## Backup
 
