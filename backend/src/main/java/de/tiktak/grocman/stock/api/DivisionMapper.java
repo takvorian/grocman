@@ -76,7 +76,7 @@ public class DivisionMapper {
                 line.rest() == null ? null : toResponse(line.rest()));
     }
 
-    private static DivisionPreviewResponse.DivisionPreviewPartResponse toResponse(DivisionPreview.Part part) {
+    static DivisionPreviewResponse.DivisionPreviewPartResponse toResponse(DivisionPreview.Part part) {
         return new DivisionPreviewResponse.DivisionPreviewPartResponse(part.newEntry(),
                 StockMapper.toResponse(part.amount()), part.value(), StockMapper.toRef(part.locationFrom()),
                 StockMapper.toRef(part.location()), part.dueDateOld(), part.dueDate(), part.chillFromOld(),

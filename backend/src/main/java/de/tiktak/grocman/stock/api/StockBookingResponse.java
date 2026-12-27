@@ -17,10 +17,14 @@ public record StockBookingResponse(Long id, Long stockEntryId, Ref product,
         @Schema(description = "What the entry held afterwards, in unit.") BigDecimal amountNew,
         @Schema(description = "The stock unit of the product at the time of the booking.") UnitRef unit,
         @Schema(description = "The amount as it was entered, in enteredUnit; for a correction the "
-                + "amount found, not the difference.") @Nullable BigDecimal enteredAmount,
+                + "amount found, not the difference. When a state change turned a whole entry, the amount that went "
+                + "in, not the one that came out (amountNew).") @Nullable BigDecimal enteredAmount,
         @Nullable UnitRef enteredUnit,
         @Schema(description = "Price of one stock unit, rounded for display.") @Nullable BigDecimal pricePerUnit,
-        @Schema(description = "What amount is worth, with its sign, rounded once to 4 places.")
+        @Schema(description = "What the booking added to the value of the entry, negative for what it took, "
+                + "rounded once to 4 places: what amount is worth, unless the price changed with it (MERGE, "
+                + "STATE_CHANGE). If all entries of a merge or a state change have a price, its rows add up to 0, "
+                + "but for rounding. Absent: no price before or afterwards.")
         @Nullable BigDecimal value,
         @Schema(description = "Absent: it came from outside.") @Nullable Ref locationFrom, Ref locationTo,
         @Schema(description = "Absent: fresh, or it came from outside.") @Nullable StockStateRef stateFrom,

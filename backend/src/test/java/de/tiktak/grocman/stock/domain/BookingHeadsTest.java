@@ -87,6 +87,27 @@ class BookingHeadsTest {
         assertThat(heads.proposedKey(BookingType.SPOIL, head(null, null))).isEmpty();
     }
 
+    private List<String> previewViolations(BookingHead head) {
+        List<FieldViolation> violations = new ArrayList<>();
+        heads.preview(BookingType.SPOIL, head, violations);
+        return violations.stream().map(violation -> violation.field() + ":" + violation.code()).toList();
+    }
+
+    @Test // FM-BK-4, FM-BK-5, API-STOCK: a preview shows a missing key, and refuses a wrong one or a time to come
+    void preview_onlyLetsTheKeyBeMissing() {
+        setup(REASONS, true);
+        KeyTag proposed = tag(ACTIVE, REASONS);
+        when(keys.findTags(List.of(ACTIVE))).thenReturn(List.of(proposed));
+
+        PreviewHead head = heads.preview(BookingType.SPOIL, head(null, NOW.minusSeconds(60)), new ArrayList<>());
+
+        assertThat(head).isEqualTo(new PreviewHead(NOW.minusSeconds(60), proposed, true));
+        assertThat(previewViolations(head(null, null))).isEmpty();
+        assertThat(previewViolations(head(INACTIVE, null))).containsExactly("keyId:REFERENCE_INACTIVE");
+        assertThat(previewViolations(head(99L, NOW.plusSeconds(3600))))
+                .containsExactly("keyId:UNKNOWN_ID", "occurredAt:DATE_IN_FUTURE");
+    }
+
     @Test // FM-BK-5: now by default, in the precision that is stored; the past is fine, a clock 5 minutes fast is now
     void time_isNeverInTheFuture() {
         setup(REASONS, false);

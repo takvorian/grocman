@@ -72,7 +72,7 @@ class PurchasePlanner {
      */
     List<PlannedPurchaseLine> plan(PurchaseDraft draft, Map<Long, Product> products, Instant occurredAt,
             boolean booking, List<FieldViolation> violations) {
-        return plan(draft, index -> "lines[" + index + "].", products, occurredAt, booking, violations);
+        return plan(draft, FieldPaths::line, products, occurredAt, booking, violations);
     }
 
     /**

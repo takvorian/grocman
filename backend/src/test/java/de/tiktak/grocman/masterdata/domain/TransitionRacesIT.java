@@ -17,11 +17,13 @@ import de.tiktak.grocman.testsupport.RejectedChanges;
 import de.tiktak.grocman.testsupport.TestDatabaseInitializer;
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Pageable;
+import org.springframework.transaction.IllegalTransactionStateException;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -216,5 +218,28 @@ class TransitionRacesIT {
     private static void assertConflict(Runnable change, String code) {
         assertThatThrownBy(change::run).isInstanceOfSatisfying(ConflictException.class,
                 conflict -> assertThat(conflict.getCode()).isEqualTo(code));
+    }
+
+    @Test // FM-ST-3: what a booking reads: the products and actions named, with everything it needs, inactive or not
+    void findForActions_readsWhatABookingNeeds() {
+        ProductView other = createProduct();
+        ActionView unnamed = actions.create(new ActionDraft(unique("Soak"), ActionIcon.SOAK, null, true));
+        transitions.create(product.id(), from(null));
+        transitions.create(product.id(), from(soaked));
+        transitions.create(product.id(), new TransitionDraft(unnamed.id(), null, cooked, TransitionDueMode.KEEP,
+                null, null, BigDecimal.ONE));
+        transitions.create(other.id(), from(null));
+        actions.update(action.id(), action.version(), new ActionDraft(action.name(), ActionIcon.COOK, null, false));
+
+        List<ProductTransition> found = new TransactionTemplate(transactions).execute(
+                status -> transitions.findForActions(Set.of(product.id()), Set.of(action.id())));
+
+        assertThat(found).hasSize(2).allSatisfy(transition -> {
+            assertThat(transition.getAction().isActive()).isFalse();
+            assertThat(transition.getToState().getName()).startsWith("cooked");
+        }).extracting(transition -> transition.getFromState() == null ? null : transition.getFromState().getId())
+                .containsExactlyInAnyOrder(null, soaked);
+        assertThatThrownBy(() -> transitions.findForActions(Set.of(product.id()), Set.of(action.id())))
+                .isInstanceOf(IllegalTransactionStateException.class);
     }
 }

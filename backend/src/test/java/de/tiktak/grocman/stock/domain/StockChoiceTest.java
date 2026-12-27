@@ -22,7 +22,7 @@ class StockChoiceTest {
     private static StockEntry entry(long id, boolean opened, @Nullable LocalDate dueDate,
             @Nullable LocalDate purchasedOn, String amount) {
         StockEntry entry = new StockEntry(new NewStockEntry(null, new EntryContent(new BigDecimal(amount), null, null,
-                dueDate, null, purchasedOn, null, opened, null, null, null, null), null, null, null, null));
+                dueDate, null, purchasedOn, null, opened, null, null, null, null, null, null), null, null));
         ReflectionTestUtils.setField(entry, "id", id);
         return entry;
     }

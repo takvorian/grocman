@@ -44,8 +44,9 @@ record PlannedPurchaseLine(Product product, @Nullable ProductBarcode barcode, @N
     /** Likewise in a state: only an entry that was found has one (FM-BK-16). */
     EntryChange toChange(@Nullable State state) {
         EntryContent content = new EntryContent(stockAmount, state, location, dueDate, chillFrom, purchasedOn,
-                pricePerUnit(), openedOn != null, openedOn, frozenOn, containerType, tareWeight);
-        return new EntryChange.Create(new NewStockEntry(product, content, store,
-                barcode == null ? null : barcode.getId(), note, null), null, new EnteredAmount(amount, unit));
+                pricePerUnit(), openedOn != null, openedOn, frozenOn, containerType, tareWeight,
+                store, barcode == null ? null : barcode.getId());
+        return new EntryChange.Create(new NewStockEntry(product, content, note, null), null,
+                new EnteredAmount(amount, unit));
     }
 }

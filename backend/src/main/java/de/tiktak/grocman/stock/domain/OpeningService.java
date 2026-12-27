@@ -51,7 +51,7 @@ public class OpeningService {
                 List.of(new EntryBookings.Named("", draft.stockEntryId())));
     }
 
-    private EntryBookings.Planner planner(OpeningDraft draft) {
+    private EntryBookings.Planner<List<EntryDivision>> planner(OpeningDraft draft) {
         return (found, rules, violations) -> plan(draft, found, rules, violations);
     }
 

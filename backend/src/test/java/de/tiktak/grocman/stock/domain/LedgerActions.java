@@ -5,6 +5,7 @@ import de.tiktak.grocman.key.domain.BookingType;
 import de.tiktak.grocman.masterdata.domain.ContainerType;
 import de.tiktak.grocman.masterdata.domain.Location;
 import de.tiktak.grocman.masterdata.domain.State;
+import de.tiktak.grocman.masterdata.domain.Store;
 import jakarta.persistence.EntityManager;
 import java.lang.reflect.RecordComponent;
 import java.math.BigDecimal;
@@ -60,8 +61,8 @@ final class LedgerActions {
     }
 
     private static EntryChange create(StockEntry origin, EntryContent content) {
-        return new EntryChange.Create(new NewStockEntry(origin.getProduct(), content, origin.getStore(),
-                origin.getProductBarcodeId(), origin.getNote(), null), origin.getContent(), null);
+        return new EntryChange.Create(new NewStockEntry(origin.getProduct(), content, origin.getNote(), null),
+                origin.getContent(), null);
     }
 
     private StockEntry lock(long entryId) {
@@ -103,7 +104,7 @@ final class LedgerActions {
             EntryContent old = entry.getContent();
             return book(BookingType.OPEN, change(entry, new EntryContent(old.amount(), old.state(),
                     entityManager.getReference(Location.class, locationId), DAY.plusDays(3), DAY, old.purchasedOn(),
-                    old.pricePerUnit(), true, DAY, DAY, null, null)));
+                    old.pricePerUnit(), true, DAY, DAY, null, null, old.store(), old.productBarcodeId())));
         });
     }
 
@@ -117,7 +118,8 @@ final class LedgerActions {
     }
 
     /** Changes every field of {@link EntryContent}, more than any single booking type will. */
-    long changeEverything(long entryId, long stateId, long locationId, long containerTypeId) {
+    long changeEverything(long entryId, long stateId, long locationId, long containerTypeId, long storeId,
+            long productBarcodeId) {
         return inTransaction(() -> {
             StockEntry entry = lock(entryId);
             EntryContent old = entry.getContent();
@@ -126,7 +128,8 @@ final class LedgerActions {
                     entityManager.getReference(Location.class, locationId), DAY.plusDays(30), DAY.plusDays(20),
                     DAY.minusDays(1), old.pricePerUnit().add(BigDecimal.ONE), !old.opened(), DAY, DAY.plusDays(1),
                     entityManager.getReference(ContainerType.class, containerTypeId),
-                    old.tareWeight().add(BigDecimal.ONE))));
+                    old.tareWeight().add(BigDecimal.ONE), entityManager.getReference(Store.class, storeId),
+                    productBarcodeId)));
         });
     }
 
@@ -146,7 +149,8 @@ final class LedgerActions {
             BigDecimal amount = new BigDecimal(part);
             EntryContent taken = new EntryContent(amount, entityManager.getReference(State.class, stateId),
                     old.location(), DAY.plusDays(9), null, old.purchasedOn(), old.pricePerUnit(), old.opened(),
-                    old.openedOn(), old.frozenOn(), old.containerType(), old.tareWeight());
+                    old.openedOn(), old.frozenOn(), old.containerType(), old.tareWeight(), old.store(),
+                    old.productBarcodeId());
             return book(BookingType.STATE_CHANGE, change(entry, old.withAmount(old.amount().subtract(amount))),
                     create(entry, taken));
         });
@@ -166,7 +170,7 @@ final class LedgerActions {
                     .divide(amount, EntryPrice.SCALE, RoundingMode.HALF_UP);
             return book(BookingType.MERGE, change(target, new EntryContent(amount, into.state(), into.location(),
                     into.dueDate(), into.chillFrom(), into.purchasedOn(), price, into.opened(), into.openedOn(),
-                    into.frozenOn(), into.containerType(), into.tareWeight())),
+                    into.frozenOn(), into.containerType(), into.tareWeight(), into.store(), into.productBarcodeId())),
                     change(source, from.withAmount(BigDecimal.ZERO)));
         });
     }
@@ -175,8 +179,8 @@ final class LedgerActions {
     long imported(long originId, String externalRef) {
         return inTransaction(() -> {
             StockEntry origin = lock(originId);
-            NewStockEntry entry = new NewStockEntry(origin.getProduct(), origin.getContent(), origin.getStore(),
-                    origin.getProductBarcodeId(), origin.getNote(), externalRef);
+            NewStockEntry entry = new NewStockEntry(origin.getProduct(), origin.getContent(), origin.getNote(),
+                    externalRef);
             return ledger.book(draft(BookingType.PURCHASE), List.of(new EntryChange.Create(entry, null, null))).rows()
                     .getFirst().getStockEntry().getId();
         });
@@ -196,14 +200,12 @@ final class LedgerActions {
         return fields;
     }
 
-    /** The {@link #fields} and what no booking changes: product, barcode, store, note and the number of an import. */
+    /** The {@link #fields} and what no booking changes: product, note and the number of an import. */
     Map<String, Object> allFields(long entryId) {
         return inTransaction(() -> {
             StockEntry entry = entityManager.find(StockEntry.class, entryId);
             Map<String, Object> fields = fields(entry);
             fields.put("product", comparable(entry.getProduct()));
-            fields.put("productBarcodeId", comparable(entry.getProductBarcodeId()));
-            fields.put("store", comparable(entry.getStore()));
             fields.put("note", comparable(entry.getNote()));
             fields.put("externalRef", comparable(entry.getExternalRef()));
             return fields;

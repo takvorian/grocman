@@ -8,6 +8,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tiktak.grocman.masterdata.domain.UnitService;
 import de.tiktak.grocman.testsupport.TestUsers;
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
@@ -63,7 +64,10 @@ public final class DivisionClient {
         return stock.post(path + "?preview=true", request, null, stock.user());
     }
 
-    /** Books what must be refused; the preview refuses the same, with the same status, code and fields (API-STOCK). */
+    /**
+     * Books what must be refused; the preview refuses the same, with the same status, code and fields (API-STOCK). The
+     * amounts that are missing are the same, too (FM-BK-8).
+     */
     public ResultActions refused(String path, Map<String, Object> request) throws Exception {
         ResultActions booking = send(path, request);
         int status = booking.andReturn().getResponse().getStatus();
@@ -73,6 +77,7 @@ public final class DivisionClient {
         assertThat(preview.get("code")).isEqualTo(problem.get("code"));
         assertThat(preview.get("detail")).isEqualTo(problem.get("detail"));
         assertThat(errors(preview)).as("errors of the preview").containsExactlyInAnyOrderElementsOf(errors(problem));
+        assertThat(preview.get("shortages")).as("shortages of the preview").isEqualTo(problem.get("shortages"));
         return booking;
     }
 
@@ -96,6 +101,15 @@ public final class DivisionClient {
     public void deactivateLocation(JsonNode location) throws Exception {
         stock.putMaster(LOCATIONS + "/" + id(location), body("version", location.get("version"), "name",
                 location.get("name"), "type", location.get("type"), "active", false));
+    }
+
+    /** The id of a unit that is no longer used, as a request names it. */
+    public String inactiveUnit() throws Exception {
+        JsonNode unit = stock.packageUnit();
+        stock.putMaster("/api/v1/units/" + id(unit), body("version", unit.get("version"), "name", unit.get("name"),
+                "namePlural", unit.get("namePlural"), "abbreviation", unit.get("abbreviation"), "kind",
+                unit.get("kind"), "decimals", unit.get("decimals"), "active", false));
+        return unit.get("id").asString();
     }
 
     /** An entry of 500 g with a value in every field that a part inherits. */
@@ -130,6 +144,12 @@ public final class DivisionClient {
                 assertThat(created.has("closedAt")).isTrue();
             }
         }
+    }
+
+    /** What the rows of a transaction together added to the value of the stock. */
+    public static BigDecimal valueOfRows(JsonNode transaction) {
+        return transaction.get("rows").valueStream().map(row -> StockClient.decimal(row.get("value")))
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
     }
 
     /** What differs between two entries, besides number, version and time. */

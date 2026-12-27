@@ -29,17 +29,17 @@ public interface StockEntryRepository extends JpaRepository<StockEntry, Long>, J
     /** With everything a row of the list shows, so that a page needs no query per entry. */
     @Override
     @EntityGraph(attributePaths = {"product", "product.stockUnit", "product.purchaseUnit", "product.consumeUnit",
-        "content.state", "content.location", "content.containerType", "store"})
+        "content.state", "content.location", "content.containerType", "content.store"})
     Page<StockEntry> findAll(Specification<StockEntry> specification, Pageable pageable);
 
     /** Likewise for one entry. */
     @EntityGraph(attributePaths = {"product", "product.stockUnit", "product.purchaseUnit", "product.consumeUnit",
-        "content.state", "content.location", "content.containerType", "store"})
+        "content.state", "content.location", "content.containerType", "content.store"})
     Optional<StockEntry> findWithReferencesById(long id);
 
     /** Likewise for several; entries already read keep their state and get the records they refer to. */
     @EntityGraph(attributePaths = {"product", "product.stockUnit", "product.purchaseUnit", "product.consumeUnit",
-        "content.state", "content.location", "content.containerType", "store"})
+        "content.state", "content.location", "content.containerType", "content.store"})
     List<StockEntry> findWithReferencesByIdIn(Collection<Long> ids);
 
     /** The products of the entries, which never change. */
@@ -79,7 +79,7 @@ public interface StockEntryRepository extends JpaRepository<StockEntry, Long>, J
     List<UsageCount> countByContainerTypes(@Param("ids") Collection<Long> ids);
 
     /** Entries per store. */
-    @Query("select new de.tiktak.grocman.masterdata.domain.UsageCount(e.store.id, count(e)) from StockEntry e "
-            + "where e.store.id in :ids group by e.store.id")
+    @Query("select new de.tiktak.grocman.masterdata.domain.UsageCount(e.content.store.id, count(e)) "
+            + "from StockEntry e where e.content.store.id in :ids group by e.content.store.id")
     List<UsageCount> countByStores(@Param("ids") Collection<Long> ids);
 }

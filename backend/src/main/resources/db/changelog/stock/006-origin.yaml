@@ -1,0 +1,72 @@
+# Store and barcode belong to the content of an entry a booking can change: a merge empties what its entries do not
+# agree on (FM-BK-14), and a reversal restores it (FM-BK-3).
+# Rows booked before this change keep the columns empty: the stock tables exist in no released version, so there is no
+# data to carry over. In a database of a development version the reversal of such a row would empty store and barcode of
+# its entry; set it up anew.
+databaseChangeLog:
+  - changeSet:
+      id: stock-006-1
+      author: grocman
+      comment: Store and barcode of the entry before and after a booking
+      changes:
+        - addColumn:
+            tableName: stock_booking
+            columns:
+              - column:
+                  name: store_old_id
+                  type: BIGINT
+                  constraints:
+                    foreignKeyName: fk_stock_booking_store_old
+                    references: store(id)
+              - column:
+                  name: store_new_id
+                  type: BIGINT
+                  constraints:
+                    foreignKeyName: fk_stock_booking_store_new
+                    references: store(id)
+              - column:
+                  name: product_barcode_old_id
+                  type: BIGINT
+              - column:
+                  name: product_barcode_new_id
+                  type: BIGINT
+        # Information only, as in stock_entry: emptied when the barcode is deleted (FM-P-4).
+        - addForeignKeyConstraint:
+            constraintName: fk_stock_booking_product_barcode_old
+            baseTableName: stock_booking
+            baseColumnNames: product_barcode_old_id
+            referencedTableName: product_barcode
+            referencedColumnNames: id
+            onDelete: SET NULL
+        # Information only, as in stock_entry: emptied when the barcode is deleted (FM-P-4).
+        - addForeignKeyConstraint:
+            constraintName: fk_stock_booking_product_barcode_new
+            baseTableName: stock_booking
+            baseColumnNames: product_barcode_new_id
+            referencedTableName: product_barcode
+            referencedColumnNames: id
+            onDelete: SET NULL
+        - createIndex:
+            indexName: ix_stock_booking_store_old
+            tableName: stock_booking
+            columns:
+              - column:
+                  name: store_old_id
+        - createIndex:
+            indexName: ix_stock_booking_store_new
+            tableName: stock_booking
+            columns:
+              - column:
+                  name: store_new_id
+        - createIndex:
+            indexName: ix_stock_booking_product_barcode_old
+            tableName: stock_booking
+            columns:
+              - column:
+                  name: product_barcode_old_id
+        - createIndex:
+            indexName: ix_stock_booking_product_barcode_new
+            tableName: stock_booking
+            columns:
+              - column:
+                  name: product_barcode_new_id

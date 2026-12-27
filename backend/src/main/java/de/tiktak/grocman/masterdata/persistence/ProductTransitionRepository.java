@@ -24,6 +24,10 @@ public interface ProductTransitionRepository extends JpaRepository<ProductTransi
 
     List<ProductTransition> findByProductId(long productId);
 
+    /** Those of the products for these actions, with everything but the product. */
+    @EntityGraph(attributePaths = {"action", "fromState", "toState", "targetLocation"})
+    List<ProductTransition> findByProductIdInAndActionIdIn(Collection<Long> productIds, Collection<Long> actionIds);
+
     /** The product of a transition, without loading the transition: its row is locked before that is read. */
     @Query("select t.product.id from ProductTransition t where t.id = :id")
     Optional<Long> findProductIdById(@Param("id") long id);
