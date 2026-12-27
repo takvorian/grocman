@@ -19,6 +19,27 @@ final class StockApi {
             + "token is API; a web session is always WEB.";
     static final String CONFLICT_RULE = " 409 CONCURRENT_MODIFICATION when a record involved was changed or deleted "
             + "meanwhile.";
+    // Opening, transfer, split and purchase (FM-BK-10 to FM-BK-13).
+    static final String FREEZER_RULE = "true: the product goes into a freezer although it is not freezable. Without it "
+            + "such a booking is refused with NOT_FREEZABLE on this property (FM-BK-12); a preview shows notFreezable. "
+            + "Ignored where nothing gets into a freezer.";
+    static final String NOT_FREEZABLE = "It gets into a freezer although the product is not freezable: the booking "
+            + "needs confirmNotFreezable.";
+    static final String OCCURRED_AT_RULE = "When it happened; absent: now. Up to 5 minutes ahead (a fast clock) counts "
+            + "as now, later is DATE_IN_FUTURE.";
+    static final String PREVIEW_RULE = "true: only show what would be booked, with all proposals; nothing is booked "
+            + "and Idempotency-Key is not needed.";
+    static final String PREVIEW_KEY_RULE = "Not needed with preview=true. " + IDEMPOTENCY_RULE;
+    static final String WHOLE_AMOUNT = "Together with unit; both absent: everything there is, which changes the entry "
+            + "itself instead of making a new one.";
+    static final String UNIT_RULE = "Id (digits only) or abbreviation; every unit that converts for the product.";
+    static final String KEEP_DUE_DATE = "Absent or true: a due date that is left out gets the proposal the preview "
+            + "shows. false: it stays as it is, for a form that has shown the proposals already.";
+    static final String DIVISION_ERRORS = "400 names every violated rule: UNKNOWN_ID, REFERENCE_INACTIVE, "
+            + "UNIT_UNKNOWN, REQUIRED (amount without unit or the other way round), CONVERSION_NOT_FOUND on unit, "
+            + "CONVERSION_OUT_OF_RANGE on amount, NEVER_EXPIRES on dueDate, NOT_FREEZABLE on confirmNotFreezable. 422 "
+            + "STOCK_ENTRY_CLOSED (used up) and STOCK_AMOUNT_EXCEEDED (not that much left), with the fields in "
+            + "errors. ";
 
     private StockApi() {
     }

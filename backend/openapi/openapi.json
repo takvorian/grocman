@@ -846,6 +846,152 @@
         "required" : [ "factor", "fromUnitId", "toUnitId" ],
         "type" : "object"
       },
+      "DivisionPreviewLineResponse" : {
+        "properties" : {
+          "parts" : {
+            "items" : {
+              "$ref" : "#/components/schemas/DivisionPreviewPartResponse"
+            },
+            "type" : "array"
+          },
+          "product" : {
+            "$ref" : "#/components/schemas/Ref"
+          },
+          "rest" : {
+            "$ref" : "#/components/schemas/DivisionPreviewPartResponse",
+            "description" : "What stays in the entry. Absent: the only part is the whole entry."
+          },
+          "state" : {
+            "$ref" : "#/components/schemas/StockStateRef",
+            "description" : "Absent: fresh."
+          },
+          "stockEntryId" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "parts", "product", "stockEntryId" ],
+        "type" : "object"
+      },
+      "DivisionPreviewPartResponse" : {
+        "properties" : {
+          "chillFrom" : {
+            "description" : "With the chill mode DAYS_BEFORE_DUE it follows a due date that changes; otherwise it stays.",
+            "format" : "date",
+            "type" : "string"
+          },
+          "chillFromOld" : {
+            "description" : "The present one.",
+            "format" : "date",
+            "type" : "string"
+          },
+          "containerType" : {
+            "$ref" : "#/components/schemas/Ref"
+          },
+          "dueDate" : {
+            "description" : "The one given, else the proposal.",
+            "format" : "date",
+            "type" : "string"
+          },
+          "dueDateOld" : {
+            "description" : "The present one.",
+            "format" : "date",
+            "type" : "string"
+          },
+          "freezing" : {
+            "description" : "It gets into a freezer (FM-BK-12).",
+            "type" : "boolean"
+          },
+          "frozenOn" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "location" : {
+            "$ref" : "#/components/schemas/Ref"
+          },
+          "locationFrom" : {
+            "$ref" : "#/components/schemas/Ref",
+            "description" : "Where it is now."
+          },
+          "newEntry" : {
+            "description" : "It becomes an entry of its own; false: it is the entry itself.",
+            "type" : "boolean"
+          },
+          "notFreezable" : {
+            "description" : "It gets into a freezer although the product is not freezable: the booking needs confirmNotFreezable.",
+            "type" : "boolean"
+          },
+          "opened" : {
+            "type" : "boolean"
+          },
+          "openedOn" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "stockAmount" : {
+            "$ref" : "#/components/schemas/StockAmountResponse"
+          },
+          "tareWeight" : {
+            "type" : "number"
+          },
+          "thawing" : {
+            "description" : "It comes out of a freezer (FM-BK-12).",
+            "type" : "boolean"
+          },
+          "value" : {
+            "description" : "What it is worth, rounded once to 4 places.",
+            "type" : "number"
+          }
+        },
+        "required" : [ "freezing", "location", "locationFrom", "newEntry", "notFreezable", "opened", "stockAmount", "thawing" ],
+        "type" : "object"
+      },
+      "DivisionPreviewResponse" : {
+        "properties" : {
+          "key" : {
+            "$ref" : "#/components/schemas/BookingKeyRef",
+            "description" : "The key asked for, else the default key (FM-BK-4). Only a proposal: a booking without keyId gets no key."
+          },
+          "keyRequired" : {
+            "description" : "The booking is refused without a key.",
+            "type" : "boolean"
+          },
+          "lines" : {
+            "description" : "One per entry of the request, in their order.",
+            "items" : {
+              "$ref" : "#/components/schemas/DivisionPreviewLineResponse"
+            },
+            "type" : "array"
+          },
+          "occurredAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          }
+        },
+        "required" : [ "keyRequired", "lines", "occurredAt" ],
+        "type" : "object"
+      },
+      "DivisionResponse" : {
+        "properties" : {
+          "entries" : {
+            "description" : "The entries as they are now, in the order of the rows: per entry of the request first the entry itself, then the ones made from its parts (entryCreated in the row). Empty in a preview.",
+            "items" : {
+              "$ref" : "#/components/schemas/StockEntryResponse"
+            },
+            "type" : "array"
+          },
+          "preview" : {
+            "$ref" : "#/components/schemas/DivisionPreviewResponse",
+            "description" : "Only with preview=true."
+          },
+          "transaction" : {
+            "$ref" : "#/components/schemas/StockTransactionResponse",
+            "description" : "Absent in a preview."
+          }
+        },
+        "required" : [ "entries" ],
+        "type" : "object"
+      },
       "FieldError" : {
         "description" : "One invalid field of a VALIDATION_FAILED problem, or the field that caused a conflict.",
         "properties" : {
@@ -2169,6 +2315,63 @@
           }
         },
         "required" : [ "code", "field" ],
+        "type" : "object"
+      },
+      "OpeningRequest" : {
+        "properties" : {
+          "amount" : {
+            "description" : "Together with unit; both absent: everything there is, which changes the entry itself instead of making a new one.",
+            "exclusiveMinimum" : 0,
+            "type" : "number"
+          },
+          "confirmNotFreezable" : {
+            "description" : "true: the product goes into a freezer although it is not freezable. Without it such a booking is refused with NOT_FREEZABLE on this property (FM-BK-12); a preview shows notFreezable. Ignored where nothing gets into a freezer.",
+            "type" : "boolean"
+          },
+          "dueDate" : {
+            "description" : "Proposal: the earlier of the present due date and the day of the booking + dueDaysAfterOpen, and where it leaves a freezer also + dueDaysAfterThawing. In a freezer opening changes nothing: the present due date, or as for a transfer where it is moved into one.",
+            "format" : "date",
+            "type" : "string"
+          },
+          "keyId" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "locationId" : {
+            "description" : "Where the opened part goes; absent: as move says. INVALID together with move=false.",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "move" : {
+            "description" : "false: it stays where it is. true: it goes to the consume location of the product (REQUIRED on locationId when it has none that is active). Absent: true if the product is moved when opened (moveOnOpen) and has such a location.",
+            "type" : "boolean"
+          },
+          "note" : {
+            "maxLength" : 500,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "occurredAt" : {
+            "description" : "When it happened; absent: now. Up to 5 minutes ahead (a fast clock) counts as now, later is DATE_IN_FUTURE.",
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "stockEntryId" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "unit" : {
+            "description" : "Id (digits only) or abbreviation; every unit that converts for the product.",
+            "maxLength" : 100,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "useDefaults" : {
+            "description" : "Absent or true: due date and location that are left out get the proposals the preview shows. false: they stay as they are, for a form that has shown the proposals already.",
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "stockEntryId" ],
         "type" : "object"
       },
       "PageResponseAccessTokenResponse" : {
@@ -4304,13 +4507,17 @@
             "format" : "date",
             "type" : "string"
           },
+          "confirmNotFreezable" : {
+            "description" : "true: the product goes into a freezer although it is not freezable. Without it such a booking is refused with NOT_FREEZABLE on this property (FM-BK-12); a preview shows notFreezable. Ignored where nothing gets into a freezer.",
+            "type" : "boolean"
+          },
           "containerTypeId" : {
             "description" : "Proposal: the container type of the product.",
             "format" : "int64",
             "type" : "integer"
           },
           "dueDate" : {
-            "description" : "Proposal: purchase date + defaultDueDays. NEVER_EXPIRES for a product without due date.",
+            "description" : "Proposal: purchase date + defaultDueDays; opened, at most purchase date + dueDaysAfterOpen; in a freezer the day of the booking + dueDaysAfterFreezing instead, opened or not. NEVER_EXPIRES for a product without due date.",
             "format" : "date",
             "type" : "string"
           },
@@ -4325,7 +4532,7 @@
             "type" : "string"
           },
           "opened" : {
-            "description" : "Absent: false. Opened on the day of the booking.",
+            "description" : "Absent: false. Opened on the purchase date, without one on the day of the booking.",
             "type" : "boolean"
           },
           "price" : {
@@ -4382,15 +4589,27 @@
             "format" : "date",
             "type" : "string"
           },
+          "frozenOn" : {
+            "format" : "date",
+            "type" : "string"
+          },
           "location" : {
             "$ref" : "#/components/schemas/Ref",
             "description" : "Absent: the booking needs one."
+          },
+          "notFreezable" : {
+            "description" : "It gets into a freezer although the product is not freezable: the booking needs confirmNotFreezable.",
+            "type" : "boolean"
           },
           "note" : {
             "type" : "string"
           },
           "opened" : {
             "type" : "boolean"
+          },
+          "openedOn" : {
+            "format" : "date",
+            "type" : "string"
           },
           "price" : {
             "type" : "number"
@@ -4424,7 +4643,7 @@
             "$ref" : "#/components/schemas/UnitRef"
           }
         },
-        "required" : [ "opened", "product" ],
+        "required" : [ "notFreezable", "opened", "product" ],
         "type" : "object"
       },
       "PurchasePreviewResponse" : {
@@ -4848,6 +5067,127 @@
           }
         },
         "required" : [ "settings" ],
+        "type" : "object"
+      },
+      "SplitContainerRequest" : {
+        "properties" : {
+          "containerTypeId" : {
+            "description" : "Absent: none.",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "tareWeight" : {
+            "description" : "In grams. Absent: the tare of the container type.",
+            "minimum" : 0,
+            "type" : "number"
+          }
+        },
+        "type" : "object"
+      },
+      "SplitPartRequest" : {
+        "properties" : {
+          "amount" : {
+            "exclusiveMinimum" : 0,
+            "type" : "number"
+          },
+          "confirmNotFreezable" : {
+            "description" : "true: the product goes into a freezer although it is not freezable. Without it such a booking is refused with NOT_FREEZABLE on this property (FM-BK-12); a preview shows notFreezable. Ignored where nothing gets into a freezer.",
+            "type" : "boolean"
+          },
+          "container" : {
+            "$ref" : "#/components/schemas/SplitContainerRequest",
+            "description" : "Absent: container type and tare of the entry. An empty object: in no container."
+          },
+          "dueDate" : {
+            "description" : "Proposal: as for an opening when it is opened, as for a transfer when it gets into or out of a freezer; otherwise that of the entry.",
+            "format" : "date",
+            "type" : "string"
+          },
+          "locationId" : {
+            "description" : "Absent: it stays where it is.",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "opened" : {
+            "description" : "Absent: as the entry is. true: opened on the day of the booking, unless it was open already, with the due date of an opening (POST /stock/openings). false: not opened, also where the entry is; the due date stays.",
+            "type" : "boolean"
+          },
+          "unit" : {
+            "description" : "Id (digits only) or abbreviation; every unit that converts for the product.",
+            "maxLength" : 100,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "required" : [ "amount", "unit" ],
+        "type" : "object"
+      },
+      "SplitRequest" : {
+        "properties" : {
+          "keyId" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "note" : {
+            "maxLength" : 500,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "occurredAt" : {
+            "description" : "When it happened; absent: now. Up to 5 minutes ahead (a fast clock) counts as now, later is DATE_IN_FUTURE.",
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "parts" : {
+            "description" : "The parts taken out: each becomes an entry of its own. What they leave stays in the entry and has no amount here, so nothing gets lost by rounding; something has to stay (SPLIT_NOTHING_LEFT).",
+            "items" : {
+              "$ref" : "#/components/schemas/SplitPartRequest"
+            },
+            "maxItems" : 100,
+            "minItems" : 0,
+            "type" : "array"
+          },
+          "rest" : {
+            "$ref" : "#/components/schemas/SplitRestRequest",
+            "description" : "What changes about the rest; absent: nothing."
+          },
+          "stockEntryId" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "useDefaults" : {
+            "description" : "Absent or true: a due date that is left out gets the proposal the preview shows. false: it stays as it is, for a form that has shown the proposals already.",
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "parts", "stockEntryId" ],
+        "type" : "object"
+      },
+      "SplitRestRequest" : {
+        "properties" : {
+          "confirmNotFreezable" : {
+            "description" : "true: the product goes into a freezer although it is not freezable. Without it such a booking is refused with NOT_FREEZABLE on this property (FM-BK-12); a preview shows notFreezable. Ignored where nothing gets into a freezer.",
+            "type" : "boolean"
+          },
+          "container" : {
+            "$ref" : "#/components/schemas/SplitContainerRequest",
+            "description" : "Absent: container type and tare of the entry. An empty object: in no container."
+          },
+          "dueDate" : {
+            "description" : "Proposal: as for an opening when it is opened, as for a transfer when it gets into or out of a freezer; otherwise that of the entry.",
+            "format" : "date",
+            "type" : "string"
+          },
+          "locationId" : {
+            "description" : "Absent: it stays where it is.",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "opened" : {
+            "description" : "Absent: as the entry is. true: opened on the day of the booking, unless it was open already, with the due date of an opening (POST /stock/openings). false: not opened, also where the entry is; the due date stays.",
+            "type" : "boolean"
+          }
+        },
         "type" : "object"
       },
       "StateCreateRequest" : {
@@ -5691,6 +6031,73 @@
           }
         },
         "required" : [ "accessToken", "token", "user" ],
+        "type" : "object"
+      },
+      "TransferLineRequest" : {
+        "properties" : {
+          "amount" : {
+            "description" : "Together with unit; both absent: everything there is, which changes the entry itself instead of making a new one.",
+            "exclusiveMinimum" : 0,
+            "type" : "number"
+          },
+          "confirmNotFreezable" : {
+            "description" : "true: the product goes into a freezer although it is not freezable. Without it such a booking is refused with NOT_FREEZABLE on this property (FM-BK-12); a preview shows notFreezable. Ignored where nothing gets into a freezer.",
+            "type" : "boolean"
+          },
+          "dueDate" : {
+            "description" : "Proposal: into a freezer the day of the booking + dueDaysAfterFreezing, out of one + dueDaysAfterThawing, opened stock at most + dueDaysAfterOpen; otherwise, and without these days, unchanged.",
+            "format" : "date",
+            "type" : "string"
+          },
+          "locationId" : {
+            "description" : "An active location other than that of the entry (SAME_LOCATION).",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "stockEntryId" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "unit" : {
+            "description" : "Id (digits only) or abbreviation; every unit that converts for the product.",
+            "maxLength" : 100,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "required" : [ "locationId", "stockEntryId" ],
+        "type" : "object"
+      },
+      "TransferRequest" : {
+        "properties" : {
+          "keyId" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "lines" : {
+            "items" : {
+              "$ref" : "#/components/schemas/TransferLineRequest"
+            },
+            "maxItems" : 200,
+            "minItems" : 0,
+            "type" : "array"
+          },
+          "note" : {
+            "maxLength" : 500,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "occurredAt" : {
+            "description" : "When it happened; absent: now. Up to 5 minutes ahead (a fast clock) counts as now, later is DATE_IN_FUTURE.",
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "useDefaults" : {
+            "description" : "Absent or true: a due date that is left out gets the proposal the preview shows. false: it stays as it is, for a form that has shown the proposals already.",
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "lines" ],
         "type" : "object"
       },
       "TransitionCopyRequest" : {
@@ -14504,9 +14911,84 @@
         "x-required-permission" : "STOCK_REVERSE"
       }
     },
+    "/api/v1/stock/openings" : {
+      "post" : {
+        "description" : "An opened part becomes an entry of its own. 400 names every violated rule: UNKNOWN_ID, REFERENCE_INACTIVE, UNIT_UNKNOWN, REQUIRED (amount without unit or the other way round), CONVERSION_NOT_FOUND on unit, CONVERSION_OUT_OF_RANGE on amount, NEVER_EXPIRES on dueDate, NOT_FREEZABLE on confirmNotFreezable. 422 STOCK_ENTRY_CLOSED (used up) and STOCK_AMOUNT_EXCEEDED (not that much left), with the fields in errors. Besides, 422 STOCK_ENTRY_OPENED on stockEntryId. 409 CONCURRENT_MODIFICATION when a record involved was changed or deleted meanwhile.",
+        "operationId" : "bookOpening",
+        "parameters" : [ {
+          "description" : "true: only show what would be booked, with all proposals; nothing is booked and Idempotency-Key is not needed.",
+          "in" : "query",
+          "name" : "preview",
+          "required" : false,
+          "schema" : {
+            "default" : false,
+            "type" : "boolean"
+          }
+        }, {
+          "description" : "Not needed with preview=true. A UUID the client makes for this action (FM-BK-6); required, 400 REQUIRED or INVALID on Idempotency-Key otherwise. The same request with the same key by the same user returns the first answer and books nothing; another request with it is refused with 409 IDEMPOTENCY_KEY_REUSED. Keys are kept for 30 days; a refused request leaves none behind, so it can be repeated.",
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : false,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "ANDROID: the booking gets the source ANDROID (FM-BK-1). Sent by the app; it counts only together with an access token, any other value is ignored. Without it the source of a token is API; a web session is always WEB.",
+          "in" : "header",
+          "name" : "X-Grocman-Client",
+          "required" : false,
+          "schema" : {
+            "type" : [ "string", "null" ]
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/OpeningRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DivisionResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Error as RFC 9457 problem details (API-C-5)."
+          }
+        },
+        "security" : [ {
+          "csrfHeader" : [ ],
+          "sessionCookie" : [ ]
+        }, {
+          "bearerToken" : [ ]
+        } ],
+        "summary" : "Open a stock entry or a part of it",
+        "tags" : [ "stock-bookings" ],
+        "x-access" : "permission",
+        "x-required-permission" : "STOCK_BOOK"
+      }
+    },
     "/api/v1/stock/purchases" : {
       "post" : {
-        "description" : "All lines or none. 400 names every violated rule on lines[i].…: REQUIRED (amount, unit and location without a proposal; keyId when the key type requires one), UNKNOWN_ID, UNIT_UNKNOWN, REFERENCE_INACTIVE, BARCODE_NOT_OF_PRODUCT, PRODUCT_NOT_STOCK_TRACKED, NEVER_EXPIRES, DATE_IN_FUTURE, CONVERSION_NOT_FOUND on unit (it does not convert into the stock unit), CONVERSION_OUT_OF_RANGE on amount (too large or too small in the stock unit). With preview=true the answer has only preview; amount, unit, location and key may then be missing. 409 CONCURRENT_MODIFICATION when a record involved was changed or deleted meanwhile.",
+        "description" : "All lines or none. 400 names every violated rule on lines[i].…: REQUIRED (amount, unit and location without a proposal; keyId when the key type requires one), UNKNOWN_ID, UNIT_UNKNOWN, REFERENCE_INACTIVE, BARCODE_NOT_OF_PRODUCT, PRODUCT_NOT_STOCK_TRACKED, NEVER_EXPIRES, DATE_IN_FUTURE, CONVERSION_NOT_FOUND on unit (it does not convert into the stock unit), CONVERSION_OUT_OF_RANGE on amount (too large or too small in the stock unit), NOT_FREEZABLE on confirmNotFreezable. With preview=true the answer has only preview; amount, unit, location and key may then be missing. 409 CONCURRENT_MODIFICATION when a record involved was changed or deleted meanwhile.",
         "operationId" : "bookPurchase",
         "parameters" : [ {
           "description" : "true: only show what would be booked, with all proposals; nothing is booked and Idempotency-Key is not needed.",
@@ -14574,6 +15056,156 @@
           "bearerToken" : [ ]
         } ],
         "summary" : "Book a purchase: one new stock entry per line",
+        "tags" : [ "stock-bookings" ],
+        "x-access" : "permission",
+        "x-required-permission" : "STOCK_BOOK"
+      }
+    },
+    "/api/v1/stock/splits" : {
+      "post" : {
+        "description" : "Every part becomes an entry of its own, the rest stays in the entry. Parts inherit everything they do not name, the note included. 400 names every violated rule: UNKNOWN_ID, REFERENCE_INACTIVE, UNIT_UNKNOWN, REQUIRED (amount without unit or the other way round), CONVERSION_NOT_FOUND on unit, CONVERSION_OUT_OF_RANGE on amount, NEVER_EXPIRES on dueDate, NOT_FREEZABLE on confirmNotFreezable. 422 STOCK_ENTRY_CLOSED (used up) and STOCK_AMOUNT_EXCEEDED (not that much left), with the fields in errors. Besides, 422 SPLIT_NOTHING_LEFT. 409 CONCURRENT_MODIFICATION when a record involved was changed or deleted meanwhile.",
+        "operationId" : "bookSplit",
+        "parameters" : [ {
+          "description" : "true: only show what would be booked, with all proposals; nothing is booked and Idempotency-Key is not needed.",
+          "in" : "query",
+          "name" : "preview",
+          "required" : false,
+          "schema" : {
+            "default" : false,
+            "type" : "boolean"
+          }
+        }, {
+          "description" : "Not needed with preview=true. A UUID the client makes for this action (FM-BK-6); required, 400 REQUIRED or INVALID on Idempotency-Key otherwise. The same request with the same key by the same user returns the first answer and books nothing; another request with it is refused with 409 IDEMPOTENCY_KEY_REUSED. Keys are kept for 30 days; a refused request leaves none behind, so it can be repeated.",
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : false,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "ANDROID: the booking gets the source ANDROID (FM-BK-1). Sent by the app; it counts only together with an access token, any other value is ignored. Without it the source of a token is API; a web session is always WEB.",
+          "in" : "header",
+          "name" : "X-Grocman-Client",
+          "required" : false,
+          "schema" : {
+            "type" : [ "string", "null" ]
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/SplitRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DivisionResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Error as RFC 9457 problem details (API-C-5)."
+          }
+        },
+        "security" : [ {
+          "csrfHeader" : [ ],
+          "sessionCookie" : [ ]
+        }, {
+          "bearerToken" : [ ]
+        } ],
+        "summary" : "Split a stock entry",
+        "tags" : [ "stock-bookings" ],
+        "x-access" : "permission",
+        "x-required-permission" : "STOCK_BOOK"
+      }
+    },
+    "/api/v1/stock/transfers" : {
+      "post" : {
+        "description" : "All lines or none. A part becomes an entry of its own; nothing is merged with stock that is there already. 400 names every violated rule: UNKNOWN_ID, REFERENCE_INACTIVE, UNIT_UNKNOWN, REQUIRED (amount without unit or the other way round), CONVERSION_NOT_FOUND on unit, CONVERSION_OUT_OF_RANGE on amount, NEVER_EXPIRES on dueDate, NOT_FREEZABLE on confirmNotFreezable. 422 STOCK_ENTRY_CLOSED (used up) and STOCK_AMOUNT_EXCEEDED (not that much left), with the fields in errors. Besides, 400 SAME_LOCATION on locationId and DUPLICATE on stockEntryId (an entry may be named once). 409 CONCURRENT_MODIFICATION when a record involved was changed or deleted meanwhile.",
+        "operationId" : "bookTransfer",
+        "parameters" : [ {
+          "description" : "true: only show what would be booked, with all proposals; nothing is booked and Idempotency-Key is not needed.",
+          "in" : "query",
+          "name" : "preview",
+          "required" : false,
+          "schema" : {
+            "default" : false,
+            "type" : "boolean"
+          }
+        }, {
+          "description" : "Not needed with preview=true. A UUID the client makes for this action (FM-BK-6); required, 400 REQUIRED or INVALID on Idempotency-Key otherwise. The same request with the same key by the same user returns the first answer and books nothing; another request with it is refused with 409 IDEMPOTENCY_KEY_REUSED. Keys are kept for 30 days; a refused request leaves none behind, so it can be repeated.",
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : false,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "ANDROID: the booking gets the source ANDROID (FM-BK-1). Sent by the app; it counts only together with an access token, any other value is ignored. Without it the source of a token is API; a web session is always WEB.",
+          "in" : "header",
+          "name" : "X-Grocman-Client",
+          "required" : false,
+          "schema" : {
+            "type" : [ "string", "null" ]
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/TransferRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DivisionResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Error as RFC 9457 problem details (API-C-5)."
+          }
+        },
+        "security" : [ {
+          "csrfHeader" : [ ],
+          "sessionCookie" : [ ]
+        }, {
+          "bearerToken" : [ ]
+        } ],
+        "summary" : "Move stock entries or parts of them to another location",
         "tags" : [ "stock-bookings" ],
         "x-access" : "permission",
         "x-required-permission" : "STOCK_BOOK"

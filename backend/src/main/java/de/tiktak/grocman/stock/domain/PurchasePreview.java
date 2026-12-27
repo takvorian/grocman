@@ -22,11 +22,13 @@ public record PurchasePreview(Instant occurredAt, @Nullable KeyTag key, boolean 
      *
      * @param stockAmount in the stock unit; {@code null} as long as no amount is given
      * @param location {@code null}: none given and none to propose, the booking needs one
+     * @param notFreezable the product is not meant for the freezer it goes into: the booking needs the confirmation
      */
     public record Line(RecordRef product, @Nullable Long productBarcodeId, @Nullable BigDecimal amount,
             @Nullable UnitSummary unit, @Nullable StockAmount stockAmount, @Nullable RecordRef location,
             @Nullable LocalDate dueDate, @Nullable LocalDate chillFrom, @Nullable LocalDate purchasedOn,
             @Nullable BigDecimal price, @Nullable BigDecimal pricePerUnit, @Nullable RecordRef store, boolean opened,
-            @Nullable RecordRef containerType, @Nullable BigDecimal tareWeight, @Nullable String note) {
+            @Nullable RecordRef containerType, @Nullable BigDecimal tareWeight, @Nullable String note,
+            @Nullable LocalDate openedOn, @Nullable LocalDate frozenOn, boolean notFreezable) {
     }
 }

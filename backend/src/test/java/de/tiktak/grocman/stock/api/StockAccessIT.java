@@ -92,6 +92,28 @@ class StockAccessIT {
                 stock.userWith(Permission.STOCK_REVERSE)), 200);
     }
 
+    @Test // Q-SEC-5, FM-BK-10, FM-BK-11, FM-BK-13: opening, moving and splitting need STOCK_BOOK and nothing else
+    void divisions_needThePermissionToBook() throws Exception {
+        JsonNode entry = stock.purchase("productId", id(stock.product()), "amount", 9, "unit", "g").at("/entries/0");
+        Map<String, Map<String, Object>> requests = Map.of(
+                DivisionClient.OPENINGS, body("stockEntryId", id(entry), "amount", 1, "unit", "g"),
+                DivisionClient.TRANSFERS, body("lines", List.of(body("stockEntryId", id(entry), "amount", 1, "unit",
+                        "g", "locationId", id(stock.location())))),
+                DivisionClient.SPLITS, body("stockEntryId", id(entry), "parts",
+                        List.of(body("amount", 1, "unit", "g"))));
+
+        for (Map.Entry<String, Map<String, Object>> booking : requests.entrySet()) {
+            String path = booking.getKey();
+            stock.assertProblem(stock.post(path, booking.getValue(), newKey(), allBut(Permission.STOCK_BOOK)), 403,
+                    "FORBIDDEN");
+            stock.assertProblem(stock.post(path + "?preview=true", booking.getValue(), null,
+                    allBut(Permission.STOCK_BOOK)), 403, "FORBIDDEN");
+            stock.expect(stock.post(path + "?preview=true", booking.getValue(), null,
+                    stock.userWith(Permission.STOCK_BOOK)), 200);
+            stock.expect(stock.post(path, booking.getValue(), newKey(), stock.userWith(Permission.STOCK_BOOK)), 200);
+        }
+    }
+
     @Test // FM-BK-1: a web session is WEB, whatever the client says; the user is named
     void webSession_isTheSourceWeb() throws Exception {
         TestSession session = users.loginWithPermissions(Permission.STOCK_BOOK);

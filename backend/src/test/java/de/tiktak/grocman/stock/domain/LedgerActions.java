@@ -1,20 +1,25 @@
 package de.tiktak.grocman.stock.domain;
 
+import de.tiktak.grocman.common.domain.BaseEntity;
 import de.tiktak.grocman.key.domain.BookingType;
 import de.tiktak.grocman.masterdata.domain.ContainerType;
 import de.tiktak.grocman.masterdata.domain.Location;
 import de.tiktak.grocman.masterdata.domain.State;
 import jakarta.persistence.EntityManager;
+import java.lang.reflect.RecordComponent;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
 import java.util.function.Supplier;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.util.ReflectionUtils;
 
 /**
  * Bookings as the later booking types will make them (FM-BK-8 to FM-BK-15), so that the ledger and the reversal are
@@ -145,5 +150,53 @@ final class LedgerActions {
                     into.frozenOn(), into.containerType(), into.tareWeight())),
                     change(source, from.withAmount(BigDecimal.ZERO)));
         });
+    }
+
+    /** An entry like {@code originId}, as an import from another system makes it. */
+    long imported(long originId, String externalRef) {
+        return inTransaction(() -> {
+            StockEntry origin = lock(originId);
+            NewStockEntry entry = new NewStockEntry(origin.getProduct(), origin.getContent(), origin.getStore(),
+                    origin.getProductBarcodeId(), origin.getNote(), externalRef);
+            return ledger.book(draft(BookingType.PURCHASE), List.of(new EntryChange.Create(entry, null, null))).rows()
+                    .getFirst().getStockEntry().getId();
+        });
+    }
+
+    /** Every component of the content of an entry, references by their ids. */
+    Map<String, Object> fields(long entryId) {
+        return inTransaction(() -> fields(entityManager.find(StockEntry.class, entryId)));
+    }
+
+    private static Map<String, Object> fields(StockEntry entry) {
+        Map<String, Object> fields = new TreeMap<>();
+        for (RecordComponent component : EntryContent.class.getRecordComponents()) {
+            fields.put(component.getName(), comparable(ReflectionUtils.invokeMethod(component.getAccessor(),
+                    entry.getContent())));
+        }
+        return fields;
+    }
+
+    /** The {@link #fields} and what no booking changes: product, barcode, store, note and the number of an import. */
+    Map<String, Object> allFields(long entryId) {
+        return inTransaction(() -> {
+            StockEntry entry = entityManager.find(StockEntry.class, entryId);
+            Map<String, Object> fields = fields(entry);
+            fields.put("product", comparable(entry.getProduct()));
+            fields.put("productBarcodeId", comparable(entry.getProductBarcodeId()));
+            fields.put("store", comparable(entry.getStore()));
+            fields.put("note", comparable(entry.getNote()));
+            fields.put("externalRef", comparable(entry.getExternalRef()));
+            return fields;
+        });
+    }
+
+    private static Object comparable(Object value) {
+        return switch (value) {
+            case null -> "none";
+            case BaseEntity record -> record.getId();
+            case BigDecimal number -> number.stripTrailingZeros();
+            default -> value;
+        };
     }
 }

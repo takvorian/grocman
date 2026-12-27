@@ -17,11 +17,12 @@ public record PurchaseDraft(BookingHead head, List<Line> lines, boolean useDefau
      *
      * @param unit id or abbreviation (API-C-9)
      * @param price of {@code amount}
+     * @param freezingConfirmed the product goes into a freezer although it is not meant for one (FM-BK-12)
      */
     public record Line(long productId, @Nullable Long productBarcodeId, @Nullable BigDecimal amount,
             @Nullable String unit, @Nullable Long locationId, @Nullable LocalDate dueDate,
             @Nullable LocalDate chillFrom, @Nullable BigDecimal price, @Nullable Long storeId,
             @Nullable LocalDate purchasedOn, boolean opened, @Nullable Long containerTypeId,
-            @Nullable BigDecimal tareWeight, @Nullable String note) {
+            @Nullable BigDecimal tareWeight, @Nullable String note, boolean freezingConfirmed) {
     }
 }
