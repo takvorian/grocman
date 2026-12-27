@@ -11,10 +11,11 @@ final class DueDates {
     }
 
     /**
-     * Freezing stops the clock of an opened package: in a freezer opening changes nothing, and what is open when it is
-     * thawed keeps from that day as long as if it were opened then, if thawing itself allows no less. Elsewhere only
-     * the booking that opens it counts, so that a date given afterwards stays. A rule without days changes nothing, and
-     * a product that never expires has no rules (D35).
+     * Freezing stops the clock of an opened package: in a freezer opening changes nothing. Thawing sets the due date
+     * from its day; without days for that the due date stays. What is open when it is thawed keeps no longer than if it
+     * were opened that day: the earlier of the two counts, so the days after opening alone never put off an earlier due
+     * date. Elsewhere only the booking that opens it counts, so that a date given afterwards stays. A rule without days
+     * changes nothing, and a product that never expires has no rules (D35).
      *
      * @param usual the due date without these rules; {@code null}: none
      * @param open whether it is open after the booking
