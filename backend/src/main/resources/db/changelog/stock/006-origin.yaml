@@ -1,5 +1,8 @@
 # Store and barcode belong to the content of an entry a booking can change: a merge empties what its entries do not
 # agree on (FM-BK-14), and a reversal restores it (FM-BK-3).
+# Rows booked before this change keep the columns empty: the stock tables exist in no released version, so there is no data
+# to carry over. In a database of a development version the reversal of such a row would empty store and barcode of its
+# entry; set it up anew.
 databaseChangeLog:
   - changeSet:
       id: stock-006-1
@@ -67,28 +70,3 @@ databaseChangeLog:
             columns:
               - column:
                   name: product_barcode_new_id
-  - changeSet:
-      id: stock-006-2
-      author: grocman
-      comment: Rows booked before have what their entry has; until now no booking changed it
-      changes:
-        - update:
-            tableName: stock_booking
-            columns:
-              - column:
-                  name: store_new_id
-                  valueComputed: (select e.store_id from stock_entry e where e.id = stock_booking.stock_entry_id)
-              - column:
-                  name: product_barcode_new_id
-                  valueComputed: (select e.product_barcode_id from stock_entry e where e.id = stock_booking.stock_entry_id)
-        # A row without an amount before created its entry from outside.
-        - update:
-            tableName: stock_booking
-            columns:
-              - column:
-                  name: store_old_id
-                  valueComputed: store_new_id
-              - column:
-                  name: product_barcode_old_id
-                  valueComputed: product_barcode_new_id
-            where: amount_old is not null
