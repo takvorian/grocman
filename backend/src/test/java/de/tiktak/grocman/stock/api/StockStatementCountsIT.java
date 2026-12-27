@@ -10,6 +10,7 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 
 import de.tiktak.grocman.key.domain.BookingKeyService;
 import de.tiktak.grocman.key.domain.ShippedKey;
+import de.tiktak.grocman.masterdata.domain.Store;
 import de.tiktak.grocman.masterdata.domain.UnitService;
 import de.tiktak.grocman.testsupport.IntegrationTest;
 import de.tiktak.grocman.testsupport.TestUsers;
@@ -371,5 +372,20 @@ class StockStatementCountsIT {
                     stock.user()), 200).get("transaction"));
             return statementsOf(() -> stock.expect(stock.reverse(merge), 200));
         });
+    }
+
+    /**
+     * Q-NF-1, FM-BK-14: a merge empties the store of one entry only, so a store read on its own would be one statement
+     * however many entries there are, and no comparison of few with many could show it.
+     */
+    @Test
+    void reversalOfAMerge_readsTheStoresWithTheRows() throws Exception {
+        long merge = id(stock.expect(stock.post(TransitionClient.MERGES, mergeOf(FEW), newKey(), stock.user()), 200)
+                .get("transaction"));
+
+        statementsOf(() -> stock.expect(stock.reverse(merge), 200));
+
+        assertThat(entityManagerFactory.unwrap(SessionFactory.class).getStatistics()
+                .getEntityStatistics(Store.class.getName()).getFetchCount()).isZero();
     }
 }
