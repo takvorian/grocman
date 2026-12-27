@@ -6,7 +6,8 @@ import { usePassedAttributes } from './passedAttributes';
 
 /**
  * A labelled check box (D10) with the messages of its field below it (W00.7: `aria-invalid`, `aria-describedby`);
- * `labelHidden`: only screen readers get the label (a box in a table row). `blur` lets a form check it when it is left. `hint`: a short text below it, read with it (why it cannot be changed).
+ * `labelHidden`: only screen readers get the label (a box in a table row). `blur` lets a form check it when it is left.
+ * `hint`: a short text below it, read with it (why it cannot be changed).
  */
 const props = withDefaults(defineProps<{
   id: string;

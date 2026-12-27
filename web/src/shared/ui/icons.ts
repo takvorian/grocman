@@ -64,6 +64,7 @@ import bookingNote from './icons/booking-note.svg?url&no-inline';
 import bookingPurchase from './icons/booking-purchase.svg?url&no-inline';
 import bookingSplit from './icons/booking-split.svg?url&no-inline';
 import bookingStateChange from './icons/booking-state-change.svg?url&no-inline';
+import calculator from '@openvue/openicons/raw-svg/calculator.svg?url&no-inline';
 import camera from './icons/camera.svg?url&no-inline';
 
 /**
@@ -145,7 +146,7 @@ export const ICONS = {
   bookingStateChange,
   bookingSplit,
   bookingMerge,
-  bookingAmount: pencil,
+  bookingAmount: calculator,
   bookingDueDate: calendar,
   bookingChillFrom: snowflake,
   bookingContainer,

@@ -4,6 +4,7 @@ import { computed } from 'vue';
 import Button from 'openvue/button';
 import type { IconName } from './icons';
 import UiIcon from './UiIcon.vue';
+import UiTooltip from './UiTooltip.vue';
 
 /**
  * `primary`: the main action of a form; `secondary`: a side action; `quiet`: without frame (toolbars, links);
@@ -19,7 +20,8 @@ export type ButtonVariant = 'primary' | 'secondary' | 'quiet' | 'danger';
  * `aria-disabled`, also where `disabled` applies as well.
  * `blocked`: like that, but for the action of another button that runs (saving in another way): without the sign of
  * being busy. For a button that may have the focus when the other action starts, as a shortcut starts it from anywhere.
- * `tooltip`: what a button that shows only its icon does, for the mouse (W00.9); it does not replace the `aria-label`.
+ * `tooltip`: what a button that shows only its icon does (W00.9), shown under the mouse and with the keyboard's focus
+ * (`UiTooltip`); it does not replace the `aria-label`.
  */
 const props = withDefaults(defineProps<{
   label?: string;
@@ -59,7 +61,6 @@ function press(event: MouseEvent): void {
     class="ui-button"
     :type="props.type"
     :label="props.label"
-    :title="props.tooltip"
     :loading="props.busy"
     :disabled="props.disabled && !takesNoPress"
     :aria-disabled="takesNoPress || undefined"
@@ -71,6 +72,7 @@ function press(event: MouseEvent): void {
   >
     <template v-if="props.icon !== undefined && !props.busy" #icon>
       <UiIcon :name="props.icon" />
+      <UiTooltip v-if="props.tooltip !== undefined" :text="props.tooltip" />
     </template>
   </Button>
 </template>
