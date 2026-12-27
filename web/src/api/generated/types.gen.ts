@@ -361,7 +361,14 @@ export type DivisionPreviewLineResponse = {
 };
 
 export type DivisionPreviewPartResponse = {
+    /**
+     * With the chill mode DAYS_BEFORE_DUE it follows a due date that changes; otherwise it stays.
+     */
     chillFrom?: string;
+    /**
+     * The present one.
+     */
+    chillFromOld?: string;
     containerType?: Ref;
     /**
      * The one given, else the proposal.
@@ -946,7 +953,7 @@ export type OpeningRequest = {
      */
     confirmNotFreezable?: boolean;
     /**
-     * Proposal: the earlier of the present due date and the day of the booking + dueDaysAfterOpen; where it is moved into or out of a freezer, as for a transfer.
+     * Proposal: the earlier of the present due date and the day of the booking + dueDaysAfterOpen, and where it leaves a freezer also + dueDaysAfterThawing. In a freezer opening changes nothing: the present due date, or as for a transfer where it is moved into one.
      */
     dueDate?: string;
     keyId?: number;
@@ -1762,7 +1769,7 @@ export type PurchaseLineRequest = {
      */
     containerTypeId?: number;
     /**
-     * Proposal: purchase date + defaultDueDays; opened, at most purchase date + dueDaysAfterOpen; in a freezer the day of the booking + dueDaysAfterFreezing instead. NEVER_EXPIRES for a product without due date.
+     * Proposal: purchase date + defaultDueDays; opened, at most purchase date + dueDaysAfterOpen; in a freezer the day of the booking + dueDaysAfterFreezing instead, opened or not. NEVER_EXPIRES for a product without due date.
      */
     dueDate?: string;
     /**
@@ -2043,7 +2050,7 @@ export type SplitPartRequest = {
      */
     container?: SplitContainerRequest;
     /**
-     * Proposal: as for a transfer when it gets into or out of a freezer; otherwise that of the entry.
+     * Proposal: as for an opening when it is opened, as for a transfer when it gets into or out of a freezer; otherwise that of the entry.
      */
     dueDate?: string;
     /**
@@ -2051,7 +2058,7 @@ export type SplitPartRequest = {
      */
     locationId?: number;
     /**
-     * Absent: as the entry is. true: opened on the day of the booking, unless it was open already; the due date stays, only an opening (POST /stock/openings) shortens it.
+     * Absent: as the entry is. true: opened on the day of the booking, unless it was open already, with the due date of an opening (POST /stock/openings). false: not opened, also where the entry is; the due date stays.
      */
     opened?: boolean;
     /**
@@ -2092,7 +2099,7 @@ export type SplitRestRequest = {
      */
     container?: SplitContainerRequest;
     /**
-     * Proposal: as for a transfer when it gets into or out of a freezer; otherwise that of the entry.
+     * Proposal: as for an opening when it is opened, as for a transfer when it gets into or out of a freezer; otherwise that of the entry.
      */
     dueDate?: string;
     /**
@@ -2100,7 +2107,7 @@ export type SplitRestRequest = {
      */
     locationId?: number;
     /**
-     * Absent: as the entry is. true: opened on the day of the booking, unless it was open already; the due date stays, only an opening (POST /stock/openings) shortens it.
+     * Absent: as the entry is. true: opened on the day of the booking, unless it was open already, with the due date of an opening (POST /stock/openings). false: not opened, also where the entry is; the due date stays.
      */
     opened?: boolean;
 };
@@ -2497,7 +2504,7 @@ export type TransferLineRequest = {
      */
     confirmNotFreezable?: boolean;
     /**
-     * Proposal: into a freezer the day of the booking + dueDaysAfterFreezing, out of one + dueDaysAfterThawing; otherwise, and without these days, unchanged.
+     * Proposal: into a freezer the day of the booking + dueDaysAfterFreezing, out of one + dueDaysAfterThawing, opened stock at most + dueDaysAfterOpen; otherwise, and without these days, unchanged.
      */
     dueDate?: string;
     /**

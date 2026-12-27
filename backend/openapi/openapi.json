@@ -876,6 +876,12 @@
       "DivisionPreviewPartResponse" : {
         "properties" : {
           "chillFrom" : {
+            "description" : "With the chill mode DAYS_BEFORE_DUE it follows a due date that changes; otherwise it stays.",
+            "format" : "date",
+            "type" : "string"
+          },
+          "chillFromOld" : {
+            "description" : "The present one.",
             "format" : "date",
             "type" : "string"
           },
@@ -2323,7 +2329,7 @@
             "type" : "boolean"
           },
           "dueDate" : {
-            "description" : "Proposal: the earlier of the present due date and the day of the booking + dueDaysAfterOpen; where it is moved into or out of a freezer, as for a transfer.",
+            "description" : "Proposal: the earlier of the present due date and the day of the booking + dueDaysAfterOpen, and where it leaves a freezer also + dueDaysAfterThawing. In a freezer opening changes nothing: the present due date, or as for a transfer where it is moved into one.",
             "format" : "date",
             "type" : "string"
           },
@@ -4511,7 +4517,7 @@
             "type" : "integer"
           },
           "dueDate" : {
-            "description" : "Proposal: purchase date + defaultDueDays; opened, at most purchase date + dueDaysAfterOpen; in a freezer the day of the booking + dueDaysAfterFreezing instead. NEVER_EXPIRES for a product without due date.",
+            "description" : "Proposal: purchase date + defaultDueDays; opened, at most purchase date + dueDaysAfterOpen; in a freezer the day of the booking + dueDaysAfterFreezing instead, opened or not. NEVER_EXPIRES for a product without due date.",
             "format" : "date",
             "type" : "string"
           },
@@ -5093,7 +5099,7 @@
             "description" : "Absent: container type and tare of the entry. An empty object: in no container."
           },
           "dueDate" : {
-            "description" : "Proposal: as for a transfer when it gets into or out of a freezer; otherwise that of the entry.",
+            "description" : "Proposal: as for an opening when it is opened, as for a transfer when it gets into or out of a freezer; otherwise that of the entry.",
             "format" : "date",
             "type" : "string"
           },
@@ -5103,7 +5109,7 @@
             "type" : "integer"
           },
           "opened" : {
-            "description" : "Absent: as the entry is. true: opened on the day of the booking, unless it was open already; the due date stays, only an opening (POST /stock/openings) shortens it.",
+            "description" : "Absent: as the entry is. true: opened on the day of the booking, unless it was open already, with the due date of an opening (POST /stock/openings). false: not opened, also where the entry is; the due date stays.",
             "type" : "boolean"
           },
           "unit" : {
@@ -5168,7 +5174,7 @@
             "description" : "Absent: container type and tare of the entry. An empty object: in no container."
           },
           "dueDate" : {
-            "description" : "Proposal: as for a transfer when it gets into or out of a freezer; otherwise that of the entry.",
+            "description" : "Proposal: as for an opening when it is opened, as for a transfer when it gets into or out of a freezer; otherwise that of the entry.",
             "format" : "date",
             "type" : "string"
           },
@@ -5178,7 +5184,7 @@
             "type" : "integer"
           },
           "opened" : {
-            "description" : "Absent: as the entry is. true: opened on the day of the booking, unless it was open already; the due date stays, only an opening (POST /stock/openings) shortens it.",
+            "description" : "Absent: as the entry is. true: opened on the day of the booking, unless it was open already, with the due date of an opening (POST /stock/openings). false: not opened, also where the entry is; the due date stays.",
             "type" : "boolean"
           }
         },
@@ -6039,7 +6045,7 @@
             "type" : "boolean"
           },
           "dueDate" : {
-            "description" : "Proposal: into a freezer the day of the booking + dueDaysAfterFreezing, out of one + dueDaysAfterThawing; otherwise, and without these days, unchanged.",
+            "description" : "Proposal: into a freezer the day of the booking + dueDaysAfterFreezing, out of one + dueDaysAfterThawing, opened stock at most + dueDaysAfterOpen; otherwise, and without these days, unchanged.",
             "format" : "date",
             "type" : "string"
           },
@@ -14907,7 +14913,7 @@
     },
     "/api/v1/stock/openings" : {
       "post" : {
-        "description" : "An opened part becomes an entry of its own. 400 names every violated rule: UNKNOWN_ID, REFERENCE_INACTIVE, UNIT_UNKNOWN, REQUIRED (amount without unit or the other way round), CONVERSION_NOT_FOUND on unit, CONVERSION_OUT_OF_RANGE on amount, NEVER_EXPIRES on dueDate, NOT_FREEZABLE on confirmNotFreezable. 422 STOCK_ENTRY_CLOSED (used up) and STOCK_AMOUNT_EXCEEDED (not that much left), with the fields in errors. Besides, 422 STOCK_ENTRY_OPENED. 409 CONCURRENT_MODIFICATION when a record involved was changed or deleted meanwhile.",
+        "description" : "An opened part becomes an entry of its own. 400 names every violated rule: UNKNOWN_ID, REFERENCE_INACTIVE, UNIT_UNKNOWN, REQUIRED (amount without unit or the other way round), CONVERSION_NOT_FOUND on unit, CONVERSION_OUT_OF_RANGE on amount, NEVER_EXPIRES on dueDate, NOT_FREEZABLE on confirmNotFreezable. 422 STOCK_ENTRY_CLOSED (used up) and STOCK_AMOUNT_EXCEEDED (not that much left), with the fields in errors. Besides, 422 STOCK_ENTRY_OPENED on stockEntryId. 409 CONCURRENT_MODIFICATION when a record involved was changed or deleted meanwhile.",
         "operationId" : "bookOpening",
         "parameters" : [ {
           "description" : "true: only show what would be booked, with all proposals; nothing is booked and Idempotency-Key is not needed.",

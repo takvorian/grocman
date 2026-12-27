@@ -2636,7 +2636,7 @@ export const reverseStockTransaction = <ThrowOnError extends boolean = false>(op
 /**
  * Open a stock entry or a part of it
  *
- * An opened part becomes an entry of its own. 400 names every violated rule: UNKNOWN_ID, REFERENCE_INACTIVE, UNIT_UNKNOWN, REQUIRED (amount without unit or the other way round), CONVERSION_NOT_FOUND on unit, CONVERSION_OUT_OF_RANGE on amount, NEVER_EXPIRES on dueDate, NOT_FREEZABLE on confirmNotFreezable. 422 STOCK_ENTRY_CLOSED (used up) and STOCK_AMOUNT_EXCEEDED (not that much left), with the fields in errors. Besides, 422 STOCK_ENTRY_OPENED. 409 CONCURRENT_MODIFICATION when a record involved was changed or deleted meanwhile.
+ * An opened part becomes an entry of its own. 400 names every violated rule: UNKNOWN_ID, REFERENCE_INACTIVE, UNIT_UNKNOWN, REQUIRED (amount without unit or the other way round), CONVERSION_NOT_FOUND on unit, CONVERSION_OUT_OF_RANGE on amount, NEVER_EXPIRES on dueDate, NOT_FREEZABLE on confirmNotFreezable. 422 STOCK_ENTRY_CLOSED (used up) and STOCK_AMOUNT_EXCEEDED (not that much left), with the fields in errors. Besides, 422 STOCK_ENTRY_OPENED on stockEntryId. 409 CONCURRENT_MODIFICATION when a record involved was changed or deleted meanwhile.
  */
 export const bookOpening = <ThrowOnError extends boolean = false>(options: Options<BookOpeningData, ThrowOnError>): RequestResult<BookOpeningResponses, BookOpeningErrors, ThrowOnError> => (options.client ?? client).post<BookOpeningResponses, BookOpeningErrors, ThrowOnError>({
     security: [
