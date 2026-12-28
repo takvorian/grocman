@@ -1,18 +1,18 @@
 import { render, screen } from '@testing-library/vue';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
-import { defineComponent, h, ref } from 'vue';
+import { defineComponent, h, nextTick, ref } from 'vue';
 import UiCheckboxGroup from './UiCheckboxGroup.vue';
 
 const OPTIONS = [{ value: 'a', label: 'First', disabled: true }, { value: 'b', label: 'Second' }, { value: 'c', label: 'Third' }];
 
-function renderGroup() {
+function renderGroup(options = ref(OPTIONS)) {
   const chosen = ref<string[]>(['c']);
   let left = 0;
-  render(defineComponent({ setup: () => () => [h(UiCheckboxGroup<(typeof OPTIONS)[number]>, { id: 'group', label: 'Letters', options: OPTIONS, modelValue: chosen.value,
+  render(defineComponent({ setup: () => () => [h(UiCheckboxGroup<(typeof OPTIONS)[number]>, { id: 'group', label: 'Letters', options: options.value, modelValue: chosen.value,
     'onUpdate:modelValue': (value: string[]) => { chosen.value = value; }, onBlur: () => { left += 1; } }, { option: ({ option }: { option: { label: string } }) => option.label }),
   h('button', 'Next')] }));
-  return { user: userEvent.setup(), chosen, left: () => left };
+  return { user: userEvent.setup(), chosen, options, left: () => left };
 }
 
 describe('several of a few records (W20.3, Q-UX-1)', () => {
@@ -30,5 +30,24 @@ describe('several of a few records (W20.3, Q-UX-1)', () => {
     expect(chosen.value).toEqual(['b']);
     await user.tab();
     expect(left()).toBe(1);
+  });
+
+  it('Q-UX-1: a box that goes, or can no longer be used, hands the focus to the next one, the last to the one before it; elsewhere the focus stays', async () => {
+    const { user, options } = renderGroup(ref(['a', 'b', 'c', 'd'].map((value) => ({ value, label: value, disabled: false }))));
+    const box = (name: string) => screen.getByRole('checkbox', { name });
+    await user.click(box('b'));
+    options.value = options.value.filter(({ value }) => value !== 'b');
+    await nextTick();
+    expect(box('c')).toHaveFocus();
+    options.value = options.value.map((one) => ({ ...one, disabled: one.value === 'c' }));
+    await nextTick();
+    expect(box('d')).toHaveFocus();
+    options.value = options.value.filter(({ value }) => value !== 'd');
+    await nextTick();
+    expect(box('a')).toHaveFocus();
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    options.value = options.value.filter(({ value }) => value !== 'a');
+    await nextTick();
+    expect(screen.getByRole('button', { name: 'Next' })).toHaveFocus();
   });
 });
