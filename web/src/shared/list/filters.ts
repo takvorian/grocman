@@ -26,6 +26,19 @@ interface FilterBase<Kind extends string, Value> {
   offered?: () => boolean;
 }
 
+/** For the filters whose value is the id of a record. */
+interface RecordChoice {
+  /**
+   * Whether the user may read the records to choose from (default: yes). Without it nothing is offered or read, but a record the
+   * address names or that is remembered still narrows the list: it is shown by its number and can be removed.
+   */
+  choosable?: () => boolean;
+}
+
+export function isChoosable(filter: ListFilter): boolean {
+  return (filter.kind !== 'choice' && filter.kind !== 'record') || (filter.choosable?.() ?? true);
+}
+
 export function isOffered(filter: ListFilter): boolean {
   return filter.offered?.() ?? true;
 }
@@ -36,7 +49,7 @@ export interface TextFilter extends FilterBase<'text', string> {
 }
 
 /** One of several values; `''` = all. Options are read when shown, so they may load later or follow the language. */
-export interface ChoiceFilter extends FilterBase<'choice', string> {
+export interface ChoiceFilter extends FilterBase<'choice', string>, RecordChoice {
   options: () => readonly ChoiceOption[];
   /** Whether `options` are all there are (default: yes); until then a chosen value that is not among them is kept. */
   complete?: () => boolean;
@@ -79,7 +92,7 @@ export interface FoundRecords {
  * One record of a kind too numerous for a list of all (a product): found by typing a part of its name; the value is its id,
  * `''` = all. Pass `signal` to the API calls.
  */
-export interface RecordFilter extends FilterBase<'record', string> {
+export interface RecordFilter extends FilterBase<'record', string>, RecordChoice {
   search(text: string, signal: AbortSignal): Promise<FoundRecords>;
   /** The name of a record known only by its id: a remembered or preset one. */
   nameOf(id: string, signal: AbortSignal): Promise<string>;
@@ -232,6 +245,9 @@ export function restoreFilterValue(filter: ListFilter, stored: unknown): unknown
     case 'text':
       return typeof stored === 'string' && stored.length <= filter.maxLength ? stored : undefined;
     case 'choice': {
+      if (!isChoosable(filter)) {
+        return isRecordId(stored) ? stored : undefined;
+      }
       const options = settledOptions(filter);
       const known = options.length === 0 || options.some((option) => option.value === stored);
       return typeof stored === 'string' && known ? stored : undefined;

@@ -5,6 +5,7 @@ import { useFormat } from '@/shared/format';
 import { useText } from '@/shared/i18n';
 import { LAYER, UiButton, UiTextField, usePopupClosing, type ChoiceOption } from '@/shared/ui';
 import { TEXT_FILTER_MAX_LENGTH, type RecordFilter } from './filters';
+import ListChosenRecord from './ListChosenRecord.vue';
 import { SEARCH_DELAY_MS } from './useListView';
 
 /**
@@ -121,14 +122,7 @@ const closing = usePopupClosing({
 <template>
   <div ref="root" class="list-record" @focusout="closing.onFocusout" @keydown="closing.onKeydown"
     @keydown.down="walk($event, 1)" @keydown.up="walk($event, -1)">
-    <div v-if="modelValue !== ''" class="list-record__chosen" role="group" :aria-label="t(filter.label)">
-      <span class="list-record__label" aria-hidden="true">{{ t(filter.label) }}</span>
-      <span class="list-record__value">
-        <span class="list-record__name">{{ name }}</span>
-        <UiButton :id="removeId" variant="quiet" icon="close" :aria-label="t('web.list.record.remove', [name])"
-          :tooltip="t('web.list.record.remove', [name])" @click="remove" />
-      </span>
-    </div>
+    <ListChosenRecord v-if="modelValue !== ''" :label="t(filter.label)" :name="name" :remove-id="removeId" @remove="remove" />
     <template v-else>
       <div @keydown.enter="entered">
         <UiTextField :id="id" v-model="typed" type="search" role="combobox" :aria-expanded="isExpanded ? 'true' : 'false'"
@@ -162,31 +156,9 @@ const closing = usePopupClosing({
   position: relative;
 }
 
-.list-record__chosen {
-  display: flex;
-  flex-direction: column;
-  gap: var(--app-space-1);
-}
-
 .list-record__label {
   font-size: 0.875rem;
   color: var(--app-text-muted);
-}
-
-.list-record__value {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  min-height: 2.5rem;
-  padding-inline-start: var(--app-space-2);
-  border: 1px solid var(--app-border-strong);
-  border-radius: 6px;
-}
-
-.list-record__name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .list-record__list {
