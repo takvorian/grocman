@@ -93,6 +93,7 @@ describe('opening (W19.4, FM-BK-10)', () => {
     await pageBecomes(() => expect(location()).toHaveDisplayValue('Fridge'));
     await user.selectOptions(location(), 'Freezer');
     await said('It is frozen by this');
+    expect(move()).toHaveAccessibleName('Move to another location');
     await user.click(whole());
     await user.type(amount(), '100');
     await said('Opens 100 g');

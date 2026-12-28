@@ -33,7 +33,9 @@ const isFreezingAsked = computed(() => freezer.isAsked(OPENED_PART));
 /** Only what is the place of consumption is called so. */
 const moveLabel = computed(() => {
   const place = details.value?.consumeLocation;
-  return place === undefined ? t('web.bookings.opening.move') : t('web.bookings.opening.moveToConsume', [place.name]);
+  const { move, locationId } = form.values;
+  const isElsewhere = move && locationId !== '' && locationId !== String(place?.id);
+  return place === undefined || isElsewhere ? t('web.bookings.opening.move') : t('web.bookings.opening.moveToConsume', [place.name]);
 });
 
 defineExpose({ confirmDiscard: () => booking.confirmDiscard(), startAnew: () => choose(undefined) });
