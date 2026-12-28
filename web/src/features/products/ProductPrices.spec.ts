@@ -1108,6 +1108,30 @@ describe('recording and changing prices (W04.9, FM-PR-3, FM-PR-4)', () => {
     await expectFocusOnPage();
   });
 
+  it('FM-PR-2, FM-PR-5, W04.9: the price of a purchase counts like the others and leads to its booking in the journal', async () => {
+    const prices = flourPrices();
+    prices[3]!.stockTransactionId = 77;
+    const { user } = await open({ prices, permissions: ['MASTERDATA_READ', 'MASTERDATA_WRITE', 'JOURNAL_READ'] });
+    await perKilogram(user);
+    await figureIs('Lowest price', '€0.90'); // the purchase
+    expect(markers()).toBe(4);
+    const booking = within(table()).getByRole('link', { name: 'Purchase: show the booking in the journal' });
+    expect(booking).toHaveAttribute('href', '/journal?transactionId=77');
+    expect(within(table()).getAllByRole('link')).toHaveLength(1);
+    const menu = await openMenu(user, within(region()).getByRole('button', {
+      name: (text) => plain(text) === `Actions for ${ENTRY_104}` }));
+    expect(within(menu).getAllByRole('menuitem').map(({ textContent }) => textContent?.trim())).toEqual(['Exclude as outlier']);
+  });
+
+  it('FM-PR-2: who may not read the journal sees the source as text; a purchase of before has no booking to show', async () => {
+    const prices = flourPrices();
+    prices[3]!.stockTransactionId = 77;
+    await open({ prices });
+    await shown(4);
+    expect(rows()[0]).toContain('Purchase');
+    expect(within(table()).queryByRole('link')).toBeNull();
+  });
+
   it('W04.9: after a lost answer to an exclusion the prices are read again, once, and the failure is reported', async () => {
     const { server, user } = await open({ arrange: (_state, fake) => {
       const answer = fake.handlerFor('PATCH', `${PATH}/103`);
