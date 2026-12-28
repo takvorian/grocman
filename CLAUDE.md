@@ -503,9 +503,24 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   `EnteredUnits.find`; an amount that does not convert is a field error of its line (`EnteredUnits.stockAmount`:
   `CONVERSION_NOT_FOUND` on `unit`, `CONVERSION_OUT_OF_RANGE` on `amount`), reported with all others. The price per
   stock unit of an entry has 16 decimals (`EntryPrice`, D50): never calculate with the `pricePerUnit` of a response, and
-  a second amount comes only from `StockAmounts`. A product with stock entries or bookings keeps its stock unit
-  (`STOCK_UNIT_IN_USE` on `stockUnitId`, checked in `ProductRules` for the single save, the bulk change and the CSV
-  import) until M2-B5 converts the stock (FM-U-6, D53).
+  a second amount comes only from `StockAmounts`. Changing the stock unit is the next bullet.
+- Changing the stock unit (FM-U-6, D68): `masterdata.domain.StockUnitChanges` alone decides, for the single save, the
+  bulk change and the CSV import; `stock.domain.StockUnitConversion` (hook `StockUnitFollower`) converts the open
+  entries, each with its own barcode, exactly and rounded once, with their value kept, and one without a way refuses the
+  change (`STOCK_UNIT_NOT_CONVERTIBLE`, `STOCK_UNIT_OUT_OF_RANGE` on `stockUnitId`). Used-up entries and bookings keep
+  their unit, are never converted and refuse nothing beside open ones; a product with nothing but a history needs one
+  way (a conversion of the product, or the barcode of one used-up entry). `StockLedger.restate` is the only change of an
+  entry without a row and publishes no `StockBooked`. An amount of the product that is not sent is converted by the
+  product's conversions or refuses the change (`CONVERSION_NOT_FOUND` on it); a new amount of the product in the stock
+  unit goes into `StockUnitChanges` and `NamedAmounts`. The contents of barcodes are not lost by the change: the unit of
+  the package stays (`PACKAGE_UNIT_REQUIRED` on `purchaseUnitId`); a save that changes only the purchase unit is not
+  judged yet (known limit, Javadoc of `lostPackages`). Never read the amount or price of a closed entry in the product's
+  present unit: its `pricePerUnit` and `value` are absent while the units differ, and a reversal of a booking in another
+  unit is 422 `REVERSAL_UNIT_CHANGED`. Initial stock (FM-P-6): `POST /products` books `initialStock` in its own
+  transaction through the hook `InitialStockBooker`, planned and checked by `PurchasePlanner.review` before the product
+  is saved; it needs `STOCK_BOOK` besides `MASTERDATA_WRITE`, and `initialStockBooking` without lines is 400
+  `NOT_APPLICABLE`. There is no `Idempotency-Key`: the unique name prevents a double booking only while a product has
+  that name. The client of a booking is read through `common.api.ClientHeader` and `BookingSource.of`.
 - Dividing stock (`stock`, FM-BK-10 to FM-BK-13, D57): a part of an entry becomes an entry of its own only through
   `EntryDivision` (the whole amount changes the entry itself; a part inherits content, product, barcode, store, state
   and note, never `externalRef`; a content amount of 0 is an `IllegalArgumentException`, so a booking type whose result
