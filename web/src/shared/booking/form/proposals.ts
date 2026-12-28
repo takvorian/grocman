@@ -30,6 +30,11 @@ export interface ProposalOptions<T> {
    * pressed (`useFreezerConfirmations.unconfirmed`).
    */
   demanded?: () => readonly string[];
+  /**
+   * Whether the answer says something beyond the input that the user must have seen before it is booked (a correction that closes the
+   * entry). With it, a booking the server could not be asked about is stopped once also when it proposes nothing.
+   */
+  mustBeSeen?: (answer: T) => boolean;
 }
 
 export interface Proposals {
@@ -49,10 +54,11 @@ export interface Proposals {
  * reads nothing else. So before a booking is sent, the proposals shown must be those for the present input. If they are not yet
  * known, the server is asked first; if that changes anything the user sees, nothing is booked: the form shows the new values, says
  * which (`booking.notice`), and the next press books. If the server cannot be asked, input alone can be booked at once; anything
- * else is said to be unchecked, and a further press with the same input books what is shown.
+ * else is said to be unchecked, and a further press with the same input books what is shown. A booking that proposes nothing but does
+ * more than its input says names that with `mustBeSeen`: the same check then makes sure that it was on the page.
  */
 export function useProposals<V extends BookingHeadValues, T>(booking: BookingForm<V>,
-  preview: Pick<BookingPreview<T>, 'pending' | 'value' | 'answer'>, { proposed, fields, demanded = () => [] }: ProposalOptions<T>): Proposals {
+  preview: Pick<BookingPreview<T>, 'pending' | 'value' | 'answer'>, { proposed, fields, demanded = () => [], mustBeSeen }: ProposalOptions<T>): Proposals {
   const { form } = booking;
   /** What an answer would change about the form as it is shown. */
   const changedBy = (answer: T): FieldProposal[] => proposed(answer)
@@ -73,16 +79,21 @@ export function useProposals<V extends BookingHeadValues, T>(booking: BookingFor
     if (isTold && preview.value.value === undefined) {
       return undefined;
     }
+    // a question that failed is not pending either, but it has told the user nothing
+    const wasShown = !preview.pending.value && preview.value.value !== undefined;
     const answer = await preview.answer();
     if (answer.state === 'answered') {
       const changed = [...changedBy(answer.value).map(({ path }) => path), ...demanded()];
-      return changed.length === 0 ? undefined : { reason: 'changed', fields: changed };
+      if (changed.length > 0) {
+        return { reason: 'changed', fields: changed };
+      }
+      return !wasShown && mustBeSeen?.(answer.value) === true ? { reason: 'effect', fields: [] } : undefined;
     }
-    if (answer.state === 'none' || isTold || fields().every((path) => form.holdsInput(path))) {
+    if (answer.state === 'none' || isTold || (mustBeSeen === undefined && fields().every((path) => form.holdsInput(path)))) {
       return undefined;
     }
     unchecked = input;
-    return { reason: 'unchecked', fields: [] };
+    return { reason: fields().length === 0 ? 'unforeseen' : 'unchecked', fields: [] };
   });
 
   return {

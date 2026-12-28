@@ -26,7 +26,7 @@ const details = computed(() => product.details.value.value);
 
 /** The marks of a proposal; an emptied due date is no proposal: the entry then keeps its own, once there is one. */
 const dueMark = computed(() => (proposals.isProposed('dueDate') ? { class: PREFILLED_FIELD_CLASS, hint: t('web.booking.proposal.hint') }
-  : form.values.dueDate === '' && form.values.stockEntryId !== '' ? { hint: t('web.bookings.opening.dueKept') } : {}));
+  : form.values.dueDate === '' && form.values.stockEntryId !== '' ? { hint: t('web.bookings.dueKept') } : {}));
 const locationMark = computed(() => (proposals.isProposed('locationId')
   ? { class: PREFILLED_FIELD_CLASS, hint: t('web.booking.proposal.hint') } : {}));
 const isFreezingAsked = computed(() => freezer.isAsked(OPENED_PART));
