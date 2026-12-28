@@ -1,5 +1,6 @@
 package de.tiktak.grocman.stock.api;
 
+import de.tiktak.grocman.common.api.ClientHeader;
 import de.tiktak.grocman.security.domain.CurrentUser;
 import de.tiktak.grocman.stock.domain.BookingSource;
 import org.jspecify.annotations.Nullable;
@@ -14,7 +15,7 @@ import org.springframework.stereotype.Component;
 public class BookingSources {
 
     /** The request header with which the app names itself. */
-    static final String CLIENT_HEADER = "X-Grocman-Client";
+    static final String CLIENT_HEADER = ClientHeader.NAME;
 
     private final CurrentUser currentUser;
 
@@ -24,9 +25,6 @@ public class BookingSources {
 
     /** @param client value of the header {@value #CLIENT_HEADER} */
     BookingSource of(@Nullable String client) {
-        if (currentUser.accessTokenId().isEmpty()) {
-            return BookingSource.WEB;
-        }
-        return BookingSource.ANDROID.name().equals(client) ? BookingSource.ANDROID : BookingSource.API;
+        return BookingSource.of(currentUser.accessTokenId().isPresent(), client);
     }
 }

@@ -27,7 +27,6 @@ import java.util.TreeMap;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.PlatformTransactionManager;
 import tools.jackson.databind.JsonNode;
@@ -50,8 +49,6 @@ class ReversalIT {
     private TestUsers users;
     @Autowired
     private BookingKeyService keys;
-    @Autowired
-    private JdbcTemplate jdbc;
     @Autowired
     private StockLedger ledger;
     @Autowired
@@ -241,9 +238,8 @@ class ReversalIT {
     @Test // FM-BK-3, FM-U-6: amounts of another stock unit cannot be put back
     void changedStockUnit_refusesTheReversal() throws Exception {
         long purchase = id(stock.purchase("productId", id(product), "amount", 5, "unit", "g").get("transaction"));
-        // The API refuses this change (FM-U-6); the reversal does not rely on it.
-        jdbc.update("update product set stock_unit_id = ? where id = ?", stock.unit(ShippedUnit.KILOGRAM),
-                id(product));
+        stock.patchMaster(StockClient.PRODUCTS, body("products", List.of(body("id", id(product), "version",
+                product.get("version"), "stockUnitId", stock.unit(ShippedUnit.KILOGRAM)))));
 
         assertThat(stock.assertProblem(stock.reverse(purchase), 422, "REVERSAL_UNIT_CHANGED").get("detail")
                 .asString()).contains(product.get("name").asString());
@@ -300,6 +296,19 @@ class ReversalIT {
         assertThatThrownBy(() -> actions.inTransaction(() -> ledger.book(null, List.of())))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThat(actions.inTransaction(() -> ledger.lock(List.of()))).isEmpty();
+    }
+
+    @Test // FM-U-6, FM-S-2: another unit neither opens nor closes an entry, and only of one that is locked
+    void ledger_restatesOnlyLockedOpenEntries() throws Exception {
+        long open = richEntry();
+        long closed = richEntry();
+        actions.consume(closed, "500");
+
+        assertThatThrownBy(() -> actions.restate(open, true, "0")).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> actions.restate(closed, true, "1")).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> actions.restate(open, false, "1")).isInstanceOf(IllegalStateException.class);
+        actions.restate(open, true, "1");
+        assertThat(decimal(stock.entry(open).at("/stockAmount/amount"))).isEqualByComparingTo("1");
     }
 
     private static void assertRefused(Runnable booking, String code) {

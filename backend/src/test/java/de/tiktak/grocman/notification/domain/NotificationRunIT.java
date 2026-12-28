@@ -6,15 +6,18 @@ import static de.tiktak.grocman.stock.api.StockClient.body;
 import static de.tiktak.grocman.stock.api.StockClient.id;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tiktak.grocman.masterdata.domain.ShippedUnit;
 import de.tiktak.grocman.notification.persistence.NotificationGuardRepository;
 import de.tiktak.grocman.notification.persistence.NotificationRepository;
 import de.tiktak.grocman.notification.persistence.NotificationSpecifications;
+import de.tiktak.grocman.security.domain.Permission;
 import de.tiktak.grocman.stock.api.StockClient;
 import de.tiktak.grocman.testsupport.HeldTransactions;
 import de.tiktak.grocman.testsupport.IntegrationTest;
 import de.tiktak.grocman.testsupport.MutableClockConfiguration;
 import de.tiktak.grocman.testsupport.ParallelRequests;
 import jakarta.persistence.EntityManagerFactory;
+import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -163,6 +166,54 @@ class NotificationRunIT {
         fixture.consume(product, 50);
         fixture.buy(product, 50);
         assertThat(fixture.reported(product)).containsExactly("-BELOW_MIN", "-BELOW_MIN");
+    }
+
+    @Test // FM-P-6, FM-N-1: the initial stock of a new product is a booking like any other
+    void initialStock_isFollowedByTheRunAfterBookings() throws Exception {
+        JsonNode product = stock.expect(stock.post(StockClient.PRODUCTS, body("name", StockClient.unique("Product"),
+                "stockUnitId", stock.unit(ShippedUnit.GRAM), "defaultLocationId", id(stock.location()),
+                "minStockAmount", 200, "initialStock", List.of(body("amount", 100, "chillFrom", TODAY.toString()))),
+                null, stock.userWith(Permission.MASTERDATA_WRITE, Permission.STOCK_BOOK)), 201);
+
+        fixture.runAfterBookings();
+
+        assertThat(fixture.reported(product)).containsExactlyInAnyOrder("TO_CHILL", "BELOW_MIN");
+    }
+
+    /** Changes the stock unit to kilogram; {@code more} are other changes. */
+    private void restock(JsonNode product, Object... more) throws Exception {
+        Map<String, Object> change = body("id", id(product), "version", stock.master(StockClient.PRODUCTS + "/"
+                + id(product)).get("version"), "stockUnitId", stock.unit(ShippedUnit.KILOGRAM));
+        change.putAll(body(more));
+        stock.patchMaster(StockClient.PRODUCTS, body("products", List.of(change)));
+    }
+
+    @Test // FM-U-6, FM-N-1: another stock unit is no booking: what was said stays and is shown in the new unit
+    void changedStockUnit_keepsWhatWasReported() throws Exception {
+        JsonNode product = stock.product("minStockAmount", 200);
+        fixture.buy(product, 100, "chillFrom", TODAY.toString());
+        List<Long> reported = fixture.of(product).stream().map(Notification::getId).toList();
+
+        restock(product);
+        fixture.runAfterBookings();
+        fixture.runAll();
+
+        assertThat(fixture.of(product)).allMatch(Notification::isOpen).extracting(Notification::getId)
+                .isEqualTo(reported);
+        assertThat(views.of(fixture.of(product))).filteredOn(view -> view.lowStock() != null).singleElement()
+                .satisfies(view -> assertThat(view.lowStock().minimum().amount()).isEqualByComparingTo("0.2"));
+    }
+
+    @Test // FM-U-6, FM-N-1: a minimum sent with it is another minimum, which the hourly run compares as ever
+    void changedStockUnitWithAnotherMinimum_isSeenByTheHourlyRun() throws Exception {
+        JsonNode product = stock.product("minStockAmount", 200);
+        fixture.buy(product, 100);
+        restock(product, "minStockAmount", new BigDecimal("0.05"));
+
+        fixture.runAfterBookings();
+        assertThat(fixture.reported(product)).containsExactly("BELOW_MIN");
+        fixture.runAll();
+        assertThat(fixture.reported(product)).containsExactly("-BELOW_MIN");
     }
 
     @Test // FM-P-2, FM-N-1: a booking of a child product also concerns the minimum of its parent

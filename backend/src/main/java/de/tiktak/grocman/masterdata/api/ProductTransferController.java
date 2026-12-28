@@ -87,7 +87,11 @@ public class ProductTransferController {
             answer is always 200 for a readable file, with the changes, the errors and the nutrition warnings \
             (FM-NU-4) of every row; warnings refuse nothing. Otherwise a file with any error is refused: errors names \
             rows[i].<column>, i counting the products from 0, with the status 409 when there are only conflicts, 422 \
-            when there is only STOCK_UNIT_IN_USE, else 400. Codes \
+            when only changes of stock units are refused (PACKAGE_UNIT_REQUIRED, STOCK_UNIT_NOT_CONVERTIBLE, \
+            STOCK_UNIT_OUT_OF_RANGE), else 400. A file that changes stockUnit converts the stock (updateProduct). \
+            Without their columns minStockAmount and quickConsumeAmount are converted too, or refuse the row \
+            (patchProducts); with them the values of the file count in the new unit as they are: an exported file in \
+            which only stockUnit was changed from g to kg makes 1000 g into 1000 kg. Codes \
             besides those of patchProducts: CSV_NUMBER_FORMAT, VALUE_NOT_ALLOWED, INVALID, NAME_UNKNOWN, \
             NAME_AMBIGUOUS, TEXT_TOO_LONG; DUPLICATE on id or name for a product named twice. The import does not \
             notice that a product was changed since the file was exported: dryRun shows what would be overwritten.

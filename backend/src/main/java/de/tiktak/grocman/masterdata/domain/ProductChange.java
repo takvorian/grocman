@@ -8,7 +8,9 @@ import org.jspecify.annotations.Nullable;
  *
  * @param version the version the user read
  * @param newParentId the parent the change chooses, {@code null} when it chooses none: it is locked with the product
+ * @param namedAmounts the amounts in the stock unit that the change names
  * @param change what the change makes of the product as it is stored
  */
-public record ProductChange(long id, long version, @Nullable Long newParentId, UnaryOperator<ProductDraft> change) {
+public record ProductChange(long id, long version, @Nullable Long newParentId, NamedAmounts namedAmounts,
+        UnaryOperator<ProductDraft> change) {
 }

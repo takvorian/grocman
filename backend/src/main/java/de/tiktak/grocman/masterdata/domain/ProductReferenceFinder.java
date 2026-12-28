@@ -35,6 +35,7 @@ class ProductReferenceFinder {
 
     static final String PARENT_FIELD = "parentProductId";
     static final String STOCK_UNIT_FIELD = "stockUnitId";
+    static final String PURCHASE_UNIT_FIELD = "purchaseUnitId";
     static final String KEYS_FIELD = "keyIds";
     static final String NUTRITION_UNIT_FIELD = "nutrition.refUnitId";
 
@@ -118,7 +119,7 @@ class ProductReferenceFinder {
                         Product::getProductGroup, violations),
                 parent(links.parentProductId(), current, hierarchy, violations),
                 stockUnit,
-                unit("purchaseUnitId", links.purchaseUnitId(), current, Product::getPurchaseUnit, violations),
+                unit(PURCHASE_UNIT_FIELD, links.purchaseUnitId(), current, Product::getPurchaseUnit, violations),
                 unit("consumeUnitId", links.consumeUnitId(), current, Product::getConsumeUnit, violations),
                 record("defaultContainerTypeId", links.defaultContainerTypeId(), containerTypes,
                         ContainerType::isActive, current, Product::getDefaultContainerType, violations),

@@ -1,5 +1,6 @@
 package de.tiktak.grocman.stock.api;
 
+import de.tiktak.grocman.common.api.ClientHeader;
 import de.tiktak.grocman.stock.domain.BookingRequests;
 
 /** What the stock endpoints have in common. */
@@ -14,9 +15,7 @@ final class StockApi {
     /** Status and description of a successful booking; it answers {@code BookingAnswer}, which has no schema. */
     static final String OK = "200";
     static final String BOOKED = "OK";
-    static final String CLIENT_RULE = "ANDROID: the booking gets the source ANDROID (FM-BK-1). Sent by the app; it "
-            + "counts only together with an access token, any other value is ignored. Without it the source of a "
-            + "token is API; a web session is always WEB.";
+    static final String CLIENT_RULE = ClientHeader.DESCRIPTION;
     static final String CONFLICT_RULE = " 409 CONCURRENT_MODIFICATION when a record involved was changed or deleted "
             + "meanwhile.";
     // Names in purchases and found stock (API-SCRIPT-2).

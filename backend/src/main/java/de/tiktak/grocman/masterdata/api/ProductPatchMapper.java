@@ -1,5 +1,6 @@
 package de.tiktak.grocman.masterdata.api;
 
+import de.tiktak.grocman.masterdata.domain.NamedAmounts;
 import de.tiktak.grocman.masterdata.domain.NutritionDraft;
 import de.tiktak.grocman.masterdata.domain.NutritionValues;
 import de.tiktak.grocman.masterdata.domain.ProductAmounts;
@@ -21,7 +22,9 @@ public class ProductPatchMapper {
 
     public List<ProductChange> toChanges(ProductsPatchRequest request) {
         return request.products().stream().map(patch -> new ProductChange(patch.id(), patch.version(),
-                patch.parentProductId().orElse(null), product -> apply(patch, product))).toList();
+                patch.parentProductId().orElse(null),
+                new NamedAmounts(patch.quickConsumeAmount().isPresent(), patch.minStockAmount().isPresent()),
+                product -> apply(patch, product))).toList();
     }
 
     private static ProductDraft apply(ProductPatchRequest patch, ProductDraft product) {

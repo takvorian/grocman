@@ -83,6 +83,26 @@ class PurchasePlanner {
      */
     List<PlannedPurchaseLine> plan(PurchaseDraft draft, IntFunction<String> paths, Map<Long, Product> products,
             Instant occurredAt, boolean booking, List<FieldViolation> violations) {
+        List<PlannedPurchaseLine> converted = converted(filled(draft, paths, products, occurredAt, booking,
+                violations), violations);
+        if (!violations.isEmpty()) {
+            throw new ValidationException(violations);
+        }
+        return converted;
+    }
+
+    /**
+     * Adds what a preview of the lines would refuse, but for the conversion of their amounts: that needs a product that
+     * is saved with its barcodes (FM-P-6).
+     */
+    void review(PurchaseDraft draft, IntFunction<String> paths, Map<Long, Product> products, Instant occurredAt,
+            List<FieldViolation> violations) {
+        filled(draft, paths, products, occurredAt, false, violations);
+    }
+
+    /** The lines whose amounts can be converted, with their proposals. */
+    private List<LineAt> filled(PurchaseDraft draft, IntFunction<String> paths, Map<Long, Product> products,
+            Instant occurredAt, boolean booking, List<FieldViolation> violations) {
         List<PurchaseDraft.Line> lines = draft.lines();
         references.preload(products.values(), new RecordReferences.Ids(
                 ids(lines, PurchaseDraft.Line::locationId), ids(lines, PurchaseDraft.Line::storeId),
@@ -104,11 +124,7 @@ class PurchasePlanner {
                 violations.addAll(found);
             }
         }
-        List<PlannedPurchaseLine> converted = converted(planned, violations);
-        if (!violations.isEmpty()) {
-            throw new ValidationException(violations);
-        }
-        return converted;
+        return planned;
     }
 
     private static boolean concernsConversion(FieldViolation violation, String path) {
@@ -135,15 +151,16 @@ class PurchasePlanner {
         return lines.stream().map(id).filter(Objects::nonNull).collect(Collectors.toSet());
     }
 
-    private static boolean isPurchasable(@Nullable Product product, String path, List<FieldViolation> violations) {
-        String refusal = null;
-        if (product == null) {
-            refusal = ErrorCodes.FIELD_UNKNOWN_ID;
-        } else if (!product.isActive()) {
-            refusal = ErrorCodes.FIELD_REFERENCE_INACTIVE;
-        } else if (!product.getBehaviour().stockTracked()) {
-            refusal = ErrorCodes.FIELD_PRODUCT_NOT_STOCK_TRACKED; // FM-P-3
+    /** Why a product takes no new stock, {@code null} when it does. */
+    static @Nullable String refusalOf(Product product) {
+        if (!product.isActive()) {
+            return ErrorCodes.FIELD_REFERENCE_INACTIVE;
         }
+        return product.getBehaviour().stockTracked() ? null : ErrorCodes.FIELD_PRODUCT_NOT_STOCK_TRACKED; // FM-P-3
+    }
+
+    private static boolean isPurchasable(@Nullable Product product, String path, List<FieldViolation> violations) {
+        String refusal = product == null ? ErrorCodes.FIELD_UNKNOWN_ID : refusalOf(product);
         if (refusal != null) {
             violations.add(new FieldViolation(path + "productId", refusal));
         }

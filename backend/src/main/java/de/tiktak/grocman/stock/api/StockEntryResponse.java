@@ -14,7 +14,8 @@ public record StockEntryResponse(Long id, Long version, Ref product,
         @Schema(description = "Absent: never expires.") @Nullable LocalDate dueDate,
         @Schema(description = "Must be chilled from this day on (FM-CH-1).") @Nullable LocalDate chillFrom,
         @Nullable LocalDate purchasedOn,
-        @Schema(description = "Price of one stock unit, rounded for display: never calculate with it, use value.")
+        @Schema(description = "Price of one stock unit, rounded for display: never calculate with it, use value. "
+                + "Absent as well, like value, for a used-up entry from before a change of the stock unit.")
         @Nullable BigDecimal pricePerUnit,
         @Schema(description = "What the whole amount is worth, rounded once to 4 places.") @Nullable BigDecimal value,
         @Nullable Ref store,
