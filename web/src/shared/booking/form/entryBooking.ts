@@ -1,0 +1,114 @@
+import { computed, nextTick, onMounted, shallowRef, watch, type ComputedRef } from 'vue';
+import { api, call, ErrorCode, isApiError, type StockEntryResponse } from '@/api';
+import { isFocusLost } from '@/shared/composables/focusReturn';
+import { useReading, type Reading } from '@/shared/composables/useReading';
+import { useStockRevision } from '../stockRevision';
+import { useBookingForm, type BookingForm, type BookingFormOptions } from './bookingForm';
+import type { BookingHeadValues } from './bookingHead';
+import type { FieldProposal } from './proposals';
+
+/** An entry a page has handed over, as it is now. */
+export interface FollowedEntry {
+  /** As read last; until then, and while it cannot be read, what is known of it. */
+  readonly current: ComputedRef<StockEntryResponse>;
+  /** `closed`: it has been used up; `gone`: there is none (any more). */
+  readonly state: ComputedRef<'open' | 'closed' | 'gone'>;
+  /** For `<ReferenceFailure>`. */
+  readonly reading: Pick<Reading<unknown>, 'failed' | 'loading' | 'load'>;
+}
+
+/**
+ * W03.7: reads the entry by its id when the form opens and whenever the stock has changed: the page that handed it over may show
+ * an older state. Draw it with `<EntrySummary>`.
+ */
+export function useStockEntry(handedOver: StockEntryResponse): FollowedEntry {
+  const current = shallowRef(handedOver);
+  const isGone = shallowRef(false);
+  const reading = useReading(async (signal) => {
+    try {
+      return await call(api.getStockEntry({ path: { id: handedOver.id }, signal }));
+    } catch (error) {
+      if (isApiError(error, ErrorCode.NOT_FOUND)) {
+        return null;
+      }
+      throw error;
+    }
+  });
+  watch(reading.value, (read) => {
+    if (read !== undefined) { // else it could not be read: what was known stays
+      current.value = read ?? current.value;
+      isGone.value = read === null;
+    }
+  }, { flush: 'sync' });
+  watch(useStockRevision(), () => void reading.load(), { immediate: true });
+  return {
+    current: computed(() => current.value), reading,
+    state: computed(() => (isGone.value ? 'gone' : current.value.closedAt === undefined ? 'open' : 'closed')),
+  };
+}
+
+export interface EntryBookingOptions<V extends BookingHeadValues, Body> extends Omit<BookingFormOptions<V, Body>, 'refresh'> {
+  /** The entry the page handed over. */
+  entry: StockEntryResponse;
+  /**
+   * What the fields hold of this state of the entry, by their path, its version among them (`lines[0].version`, as text): no input of
+   * the user. The version belongs to what is entered, so that another one is another booking.
+   */
+  taken: (entry: StockEntryResponse) => readonly FieldProposal[];
+  /** Q-UX-1: the field that has the focus when the form opens. */
+  firstField: string;
+  /** Whether there is anything to book about this state of the entry, as far as is known; without it, always. */
+  isApplicable?: (entry: StockEntryResponse) => boolean;
+}
+
+export interface EntryBooking<V extends BookingHeadValues> {
+  readonly booking: BookingForm<V>;
+  readonly entry: FollowedEntry;
+  /** The entry is there with something to book about it, or something was sent that can still be repeated. Else the form shows no fields. */
+  readonly isBookable: ComputedRef<boolean>;
+}
+
+/**
+ * W03.7, FM-BK-16, D59: a booking form about one entry the page hands over, against the version the user has seen. A form without
+ * input follows the entry. One with input keeps the version it was entered against, so that the server refuses it
+ * (409) when someone else has changed the entry since; "reload" then takes the present state and keeps the input. After a lost
+ * answer nothing changes the version by itself: the same input is the same booking (FM-BK-6).
+ */
+export function useEntryBooking<V extends BookingHeadValues, Body>({ entry: handedOver, taken, firstField, isApplicable = () => true, ...options }:
+  EntryBookingOptions<V, Body>): EntryBooking<V> {
+  const entry = useStockEntry(handedOver);
+  const take = (): void => taken(entry.current.value).forEach(({ path, value }) => booking.form.propose(path, value));
+  const booking: BookingForm<V> = useBookingForm<V, Body>({
+    ...options,
+    refresh: async () => {
+      await entry.reading.load();
+      take();
+      return undefined;
+    },
+  });
+  const { form } = booking;
+  watch(() => (booking.isOpen() && !form.dirty.value ? entry.current.value : undefined), (now) => {
+    if (now !== undefined) {
+      take();
+    }
+  }, { immediate: true });
+
+  const isBookable = computed(() => (entry.state.value === 'open' && isApplicable(entry.current.value)) || form.busy.value || booking.unanswered.value !== undefined
+    || booking.isRepeat());
+
+  async function focus(find: () => HTMLElement | null): Promise<void> {
+    await nextTick();
+    (find() ?? document.getElementById(booking.frameId))?.focus();
+  }
+  onMounted(() => focus(() => document.getElementById(form.idOf(firstField))));
+  /** Q-UX-1: the fields go with the entry; the form keeps the focus. */
+  watch(isBookable, async () => {
+    if (document.getElementById(booking.frameId)?.contains(document.activeElement) === true) {
+      await nextTick();
+      if (isFocusLost()) {
+        await focus(() => null);
+      }
+    }
+  });
+  return { booking, entry, isBookable };
+}

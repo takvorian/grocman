@@ -88,7 +88,7 @@ export interface BookingForm<V extends BookingHeadValues> {
   /** Said beside the button until something is entered or the button is pressed again. */
   readonly notice: Readonly<ShallowRef<BookingNotice | undefined>>;
   dismissNotice(): void;
-  /** What the fields of a notice are called; in a form with several lines with the number of the line. */
+  /** What the fields of a notice are called; in a form with several lines or parts with its number. */
   namesOf(notice: BookingNotice): StoredText[];
   /**
    * For what the user began before the press and what is answered later (a scan): whether nothing has been sent since `mark` was
@@ -109,7 +109,10 @@ export interface BookingForm<V extends BookingHeadValues> {
 }
 
 const BAD_REQUEST = 400;
-const LINE_OF_PATH = /^lines\[(\d+)\]/;
+/** The array a path leads into and the place in it: `parts[1].amount`. */
+const ROW_OF_PATH = /^(\w+)\[(\d+)\]/;
+/** What the rows of an array are called: the parts of a split are no entries yet. */
+const FIELD_OF_ROW: Readonly<Record<string, TextKey>> = { parts: textKey('web.booking.form.fieldOfPart') };
 const HEAD_LABELS = {
   keyId: textKey('web.booking.form.key'), note: textKey('web.booking.form.note'), occurredAt: textKey('web.booking.form.occurredAt'),
 } as const;
@@ -273,10 +276,10 @@ export function useBookingForm<V extends BookingHeadValues, Body>(options: Booki
     beforeSending: (check) => checks.push(check),
     namesOf: ({ fields }) => fields.flatMap((path): StoredText[] => {
       const label = labels[rulePathOf(path)];
-      const line = LINE_OF_PATH.exec(path)?.[1];
-      const lines = (form.values as { lines?: readonly unknown[] }).lines ?? [];
-      return label === undefined ? [] : [line === undefined || lines.length < 2 ? { key: label }
-        : { key: textKey('web.booking.form.fieldOfLine'), args: [{ number: Number(line) + 1 }, { key: label }] }];
+      const [, rows = '', index] = ROW_OF_PATH.exec(path) ?? [];
+      const all = (form.values as Record<string, unknown>)[rows];
+      return label === undefined ? [] : [!Array.isArray(all) || all.length < 2 ? { key: label }
+        : { key: FIELD_OF_ROW[rows] ?? textKey('web.booking.form.fieldOfLine'), args: [{ number: Number(index) + 1 }, { key: label }] }];
     }),
     mark() {
       const before = form.busy.value ? undefined : sent;

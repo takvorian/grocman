@@ -26,8 +26,12 @@ export function useStockTexts() {
   const due = ({ dueDate }: StockEntryResponse): string => (dueDate === undefined ? t('web.booking.stock.neverExpires')
     : t('web.booking.stock.due', [format.date(dueDate)]));
 
+  /** FM-CH-2: the day from which it is to be chilled, if it has one. */
+  const chillFrom = ({ chillFrom: day }: StockEntryResponse): string | undefined => (day === undefined ? undefined
+    : t('web.booking.stock.chillFrom', [format.date(day)]));
+
   /** FM-S-3: past its date, seen from today in the installation's time zone. */
   const isExpired = ({ dueDate }: StockEntryResponse): boolean => dueDate !== undefined && dueDate < format.today();
 
-  return { single, amount, place, due, isExpired };
+  return { single, amount, place, due, chillFrom, isExpired };
 }

@@ -59,6 +59,9 @@ export function bookingHousehold(stock: StockState): BookingState {
       { bookingType: 'SPOIL', keyType: { id: 2, name: 'Reason' }, required: true, keys: [key(95, 'Mould'), key(96, 'Expired')] },
       { bookingType: 'PURCHASE', keyType: { id: 3, name: 'Kind' }, required: false, keys: [key(98, 'Weekly shopping', true), key(99, 'Gift')] },
       { bookingType: 'OPEN', required: false, keys: [] },
+      { bookingType: 'TRANSFER', keyType: { id: 4, name: 'Transfer reason' }, required: false, keys: [key(88, 'Tidying up')] },
+      { bookingType: 'SPLIT', keyType: { id: 4, name: 'Transfer reason' }, required: false, keys: [key(88, 'Tidying up')] },
+      { bookingType: 'INVENTORY', keyType: { id: 5, name: 'Stocktaking reason' }, required: true, keys: [key(85, 'Counted'), key(86, 'Shrinkage')] },
       { bookingType: 'REVERSAL', required: false, keys: [] },
     ],
   };
@@ -221,7 +224,7 @@ function portionsOf(planned: readonly Planned[]): Portion[] {
   return [...portions.values()];
 }
 
-function setAmount(state: BookingState, entry: StockEntryResponse, amount: number): void {
+export function setAmount(state: BookingState, entry: StockEntryResponse, amount: number): void {
   const of = state.stock.products.find(({ entries }) => entries.some((stocked) => stocked.entry.id === entry.id));
   const stocked = of?.entries.find((one) => one.entry.id === entry.id);
   entry.stockAmount = { amount, unit: entry.stockAmount.unit };

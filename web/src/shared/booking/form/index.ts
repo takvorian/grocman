@@ -5,6 +5,8 @@
  * would book, `<ShortageNote>` says what is missing. `useProposals` puts what the preview proposes into the fields without
  * input, `useRecordField` offers locations, stores and container types, `useFreezerConfirmations` with `<FreezerConfirmation>` asks
  * what must be confirmed before something not freezable goes into a freezer.
+ * A booking about one entry the page hands over, against the version the user has seen, is `useEntryBooking` with `<EntrySummary>`
+ * (`useStockEntry` alone follows an entry). What the preview changes is worded with `useChangeTexts` and drawn with `<EffectList>`.
  * `<BookingDialog>` and `<BookingPage>` are the two frames around the same form component. Example: `features/bookings`.
  */
 export { default as AmountFields } from './AmountFields.vue';
@@ -20,8 +22,14 @@ export {
 } from './bookingHead';
 export { default as BookingHeadFields } from './BookingHeadFields.vue';
 export { default as BookingPage } from './BookingPage.vue';
+export { useChangeTexts, type EntryChange } from './changeTexts';
+export { default as EffectList } from './EffectList.vue';
 export { useEntryOptions, useProductEntries, type EntryOption, type UsableEntries } from './entries';
+export {
+  useEntryBooking, useStockEntry, type EntryBooking, type EntryBookingOptions, type FollowedEntry,
+} from './entryBooking';
 export { default as EntryChoice } from './EntryChoice.vue';
+export { default as EntrySummary } from './EntrySummary.vue';
 export { FREEZER_RULE, useFreezerConfirmations, type FreezerConfirmations, type StockTarget } from './freezer';
 export { default as FreezerConfirmation } from './FreezerConfirmation.vue';
 export {

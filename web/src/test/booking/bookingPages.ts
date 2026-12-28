@@ -7,11 +7,12 @@ import { renderApp } from '@/test/app';
 import { onPage, pageBecomes, titleShown } from '@/test/events';
 import { withPermissions, type FakeServer } from '@/test/fakeServer';
 import { household as labelsHousehold, installLabelsServer } from '@/test/labels/labelsServer';
-import { plain, type User } from '@/test/pageActions';
+import { chooseFrom, plain, type User } from '@/test/pageActions';
 import { completeProducts } from '@/test/products/productsServer';
-import { BOOKER, renderStock } from '@/test/stock/stockPages';
+import { BOOKER, named, renderStock } from '@/test/stock/stockPages';
 import { installStockServer, stockHousehold } from '@/test/stock/stockServer';
 import { bookingHousehold, installBookingServer, type BookingState } from './bookingServer';
+import { installEntryServer } from './entryServer';
 import { installStockInServer } from './stockInServer';
 
 /** Test support only: the forms of the bookings in the whole application, as pages and as dialogs. */
@@ -38,6 +39,7 @@ export async function renderBooking(path: string, { permissions = UNDOER, german
       installStockServer(server, state.stock);
       installBookingServer(server, state);
       installStockInServer(server, state);
+      installEntryServer(server, state);
       arrange?.(state, server);
     },
   });
@@ -47,11 +49,12 @@ export async function renderBooking(path: string, { permissions = UNDOER, german
 }
 
 /** The stock page, on which the dialogs open. */
-export async function renderStockForBooking({ permissions = UNDOER, arrange, features }: BookingPageOptions = {}) {
+export async function renderStockForBooking({ permissions = UNDOER, german = false, arrange, features }: BookingPageOptions = {}) {
   let state: BookingState | undefined;
-  const app = await renderStock({ permissions, ...(features === undefined ? {} : { features }), arrange: (stock, server) => {
+  const app = await renderStock({ permissions, german, ...(features === undefined ? {} : { features }), arrange: (stock, server) => {
     state = installBookingServer(server, bookingHousehold(stock));
     installStockInServer(server, state);
+    installEntryServer(server, state);
     arrange?.(state, server);
   } });
   return { ...app, booking: state as BookingState };
@@ -109,3 +112,39 @@ export const confirmation = (text: string | RegExp): Promise<HTMLElement> => onP
     .find((notice) => (typeof text === 'string' ? plain(notice.textContent).includes(text) : text.test(plain(notice.textContent))));
   return found ?? null;
 });
+
+/** A sentence of the form or the page, wherever it stands; an effect also stands in the region that announces it. */
+export const said = (text: string): Promise<HTMLElement> => onPage(() => screen.queryAllByText((_, element) => element !== null
+  && element.children.length === 0 && plain(element.textContent).includes(text))[0] ?? null);
+
+export const pressButton = (user: User, name: string): Promise<void> => user.click(screen.getByRole('button', { name: named(name) }));
+
+/** The sentences of an effect (`<EffectList>`) with this name; none while nothing is known. */
+export const effectOf = (name: string): string[] => {
+  const list = screen.queryByRole('list', { name });
+  return list === null ? [] : within(list).getAllByRole('listitem').map(({ textContent }) => plain(textContent));
+};
+
+/** The stock page with every entry on a line of its own, where the actions of entries are. */
+export async function renderEntries(options: BookingPageOptions = {}) {
+  const app = await renderStockForBooking(options);
+  await app.user.click(screen.getByRole('radio', { name: options.german === true ? 'Einzelne Sätze' : 'Single entries' }));
+  await onPage(() => screen.queryAllByRole('button', { name: /^(Actions for|Aktionen für) / })[0] ?? null);
+  return app;
+}
+
+/** Opens the dialog of an entry from its button: `Move: Flour, 1,250 g, Pantry, purchased 12/01/2026`. */
+export async function openFromButton(user: User, button: string, dialog: string): Promise<HTMLElement> {
+  await user.click(await onPage(() => screen.queryByRole('button', { name: named(button) })));
+  return openedDialog(dialog);
+}
+
+/** Opens a dialog from the menu of an entry (W03.7). */
+export async function openFromMenu(user: User, entry: string, item: string, dialog = item): Promise<HTMLElement> {
+  await chooseFrom(user, await onPage(() => screen.queryByRole('button', { name: named(`Actions for ${entry}`) })), item);
+  return openedDialog(dialog);
+}
+
+/** Gives up what was entered. */
+export const discardInput = async (user: User): Promise<void> =>
+  user.click(within(await onPage(() => screen.queryByRole('alertdialog'))).getByRole('button', { name: /Discard/ }));
