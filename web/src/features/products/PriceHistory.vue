@@ -1,9 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, useId, useTemplateRef, watch } from 'vue';
-import { useRouter } from 'vue-router';
 import { isApiError } from '@/api';
-import { routePermitted } from '@/app/navigation/access';
-import { useSessionStore } from '@/app/stores/session';
+import { useReachable } from '@/app/navigation/reachable';
 import { journalOf } from '@/shared/booking/reversal';
 import { keepingFocus } from '@/shared/composables/focusReturn';
 import { TRY_AGAIN, useStoredMessages } from '@/shared/form';
@@ -94,13 +92,11 @@ const columns = computed(() => listColumns<PriceHistoryEntry>()([
 /** FM-PR-3, D44 (h): every source there is, also those of which this product has no price yet. */
 const sourceOptions = () => PRICE_SOURCES.map((source: Source) => ({ value: source,
   label: t(enumKey('PriceSource', source)) }));
-const router = useRouter();
-const session = useSessionStore();
+const isReachable = useReachable();
 /** FM-PR-2: the booking of a purchase in the journal, for who may read it. */
 function bookingOf({ stockTransactionId }: Price): ReturnType<typeof journalOf> | undefined {
   const target = stockTransactionId === undefined ? undefined : journalOf(stockTransactionId);
-  return target !== undefined && router.hasRoute(target.name)
-    && routePermitted(router.resolve(target), (permissions) => session.holdsAny(permissions)) ? target : undefined;
+  return target !== undefined && isReachable(target.name) ? target : undefined;
 }
 const rowName = ({ entry }: PriceHistoryEntry): string => t('web.products.prices.entryName',
   [format.date(entry.date), storeName(entry), format.price(entry.packPrice)]);
@@ -369,7 +365,7 @@ onMounted(() => props.page.arrived(head.value?.heading ?? null));
       </template>
       <template #cell-source="{ row, text }">
         <RouterLink v-if="bookingOf(row.entry)" :to="bookingOf(row.entry) ?? ''"
-          :aria-label="t('web.products.prices.booking', [text])">
+          :aria-label="t('web.products.prices.booking', [text, rowName(row)])">
           {{ text }}
         </RouterLink>
         <template v-else>{{ text }}</template>

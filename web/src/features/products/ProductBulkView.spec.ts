@@ -474,7 +474,7 @@ describe('bulk editing of products (W06, FM-P-7)', () => {
     } });
     expect(screen.queryByText(/^Products that get another stock unit/)).toBeNull();
     await enter('Flour', 'Stock unit', 'Kilogram');
-    expect(screen.getByText(/^Products that get another stock unit: 1\. Saving converts their stock/)).toBeVisible();
+    expect(screen.getByText(/^Products that get another stock unit: 1\. Saving converts what they still have in stock/)).toBeVisible();
     await enter('Flour', 'Quick consumption', '3');
     await enter('Milk', 'Stock unit', 'Package');
     await save();

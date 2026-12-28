@@ -1,4 +1,5 @@
 import { isApiError, type ProductCreateRequest } from '@/api';
+import { useSessionStore } from '@/app/stores/session';
 import { isAnswerLost } from '@/shared/composables/lostAnswer';
 import { sameValues } from '@/shared/form/equality';
 import { findBarcode } from './barcodesApi';
@@ -6,7 +7,7 @@ import type { Takeover } from './followUps';
 import { findProductNamed } from './lookupApi';
 import { productBody, productValues } from './productForm';
 import { createProduct, loadProduct, type Product } from './productsApi';
-import { findStock, hasStock, type StockOutcome } from './stockOfCreation';
+import { findStock, hasSameStock, hasStock, type StockOutcome } from './stockOfCreation';
 
 /** A request to create a product, with what follows it. */
 interface Sent {
@@ -71,7 +72,15 @@ async function findCreated(body: ProductCreateRequest): Promise<Product | undefi
  * definite answer or with another product. While it lasts, nothing else is sent before the server has said what became of it.
  */
 export function useCreationRequest(): CreationRequest {
+  const session = useSessionStore();
   let lost: Sent | undefined;
+  /** Requests before `lost` that nobody answered and that had not arrived when the server was asked: they may have since. */
+  let undecided: ProductCreateRequest[] = [];
+
+  async function stockOf(product: Product, body: ProductCreateRequest): Promise<StockOutcome> {
+    const outcome = await findStock(product, body, session.user?.id);
+    return outcome === 'booked' && !undecided.every((other) => hasSameStock(other, body)) ? 'unknown' : outcome;
+  }
 
   async function findLost(before: Sent, body: ProductCreateRequest, takeover: Takeover | undefined): Promise<Created | undefined> {
     const product = await findCreated(before.body);
@@ -81,19 +90,27 @@ export function useCreationRequest(): CreationRequest {
     }
     const isEarlier = !sameValues(before.body, body, UNORDERED);
     return { product, takeover: isEarlier ? before.takeover : takeover, isEarlier,
-      stock: hasStock(before.body) ? await findStock(product, before.body) : undefined };
+      stock: hasStock(before.body) ? await stockOf(product, before.body) : undefined };
   }
 
   return {
     async send(body, takeover) {
-      const earlier = lost === undefined ? undefined : await findLost(lost, body, takeover);
-      if (earlier !== undefined) {
-        return earlier;
+      if (lost !== undefined) {
+        const before = lost;
+        const earlier = await findLost(before, body, takeover);
+        if (earlier !== undefined) {
+          undecided = [];
+          return earlier;
+        }
+        undecided.push(before.body);
       }
       try {
-        return { product: await createProduct(body), takeover, isEarlier: false, stock: hasStock(body) ? 'booked' : undefined };
+        const product = await createProduct(body);
+        undecided = [];
+        return { product, takeover, isEarlier: false, stock: hasStock(body) ? 'booked' : undefined };
       } catch (error) {
         if (!isAnswerLost(error)) {
+          undecided = [];
           throw error;
         }
         const sent = { body, takeover };
@@ -105,6 +122,7 @@ export function useCreationRequest(): CreationRequest {
           return undefined; // the server cannot be reached; the next save asks again
         });
         if (created !== undefined) {
+          undecided = [];
           return created;
         }
         lost = sent; // it may still be on its way
@@ -113,6 +131,7 @@ export function useCreationRequest(): CreationRequest {
     },
     forget() {
       lost = undefined;
+      undecided = [];
     },
   };
 }

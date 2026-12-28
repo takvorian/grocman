@@ -1,8 +1,9 @@
 import { computed, onScopeDispose, reactive, shallowRef, watch, type ComputedRef } from 'vue';
 import { isApiError } from '@/api';
-import type { Form, FormRules, StoredArgument, ValidationMessage, Validator } from '@/shared/form';
-import { fromApiNumber } from '@/shared/format';
+import { decimal, type Form, type FormRules, type StoredArgument, type ValidationMessage, type Validator } from '@/shared/form';
+import { fromApiNumber, toApiNumber } from '@/shared/format';
 import { textKey } from '@/shared/i18n';
+import { AMOUNT } from './limits';
 import type { ProductChoices } from './productChoices';
 import {
   CONVERSION_NOT_FOUND, CONVERSION_OUT_OF_RANGE, loadBarcodeConversions, resolveConversion,
@@ -19,7 +20,9 @@ export interface AmountOrigin {
   amount: string;
   unitId: string;
 }
-type State = 'converting' | 'converted' | 'missing' | 'outOfRange' | 'failed';
+/** `leftOut`: the user goes on without it. */
+type State = 'converting' | 'converted' | 'missing' | 'outOfRange' | 'failed' | 'leftOut';
+type OpenState = Exclude<State, 'converted' | 'leftOut'>;
 interface Conversion {
   origin: AmountOrigin;
   state: State;
@@ -33,14 +36,19 @@ const OPEN_TEXTS = {
   missing: textKey('web.products.stockUnit.missing'),
   outOfRange: textKey('web.products.stockUnit.outOfRange'),
   failed: textKey('web.products.stockUnit.failed'),
-} as const satisfies Record<Exclude<State, 'converted'>, unknown>;
+} as const satisfies Record<OpenState, unknown>;
 const ZERO = 0;
+const isAmount = decimal({ ...AMOUNT, min: ZERO });
+/** Whether the field takes it; what it refuses stays as it was typed. */
+const isConvertible = (amount: string): boolean => amount !== '' && isAmount(amount, { values: {} }) === undefined;
 
 export interface StockUnitChange {
   /** The unit saved and the one chosen in its place, by name; `undefined` while it is not changed. */
   readonly changing: ComputedRef<{ from: string; to: string } | undefined>;
   /** The unit of the packages this has entered as the purchase unit, by name. */
   readonly packageUnit: ComputedRef<string | undefined>;
+  /** The unit of the packages would have to stay as the purchase unit, but is inactive and cannot be chosen, by name. */
+  readonly inactivePackageUnit: ComputedRef<string | undefined>;
   /** What a field was converted from, while it holds the result. */
   convertedFrom(field: StockUnitAmount): AmountOrigin | undefined;
   /** The amount before could not be converted, and nothing was entered in its place. */
@@ -69,6 +77,8 @@ export function useStockUnitChange(form: Form<ProductForm, Product>, saved: () =
   choices: ProductChoices): StockUnitChange {
   const conversions = reactive<Partial<Record<StockUnitAmount, Conversion>>>({});
   const proposedUnit = shallowRef<string>();
+  /** The unit in which the barcodes tell their content, once known. */
+  const packageUnitId = shallowRef<string>();
   /** The unit the amounts are in now. */
   let unitId = form.values.stockUnitId;
   let latest = new AbortController();
@@ -100,11 +110,12 @@ export function useStockUnitChange(form: Form<ProductForm, Product>, saved: () =
 
   async function resolved({ amount, unitId: fromUnitId }: AmountOrigin, productId: number, signal: AbortSignal):
     Promise<{ amount: string; state: State }> {
-    if (Number(amount) === ZERO) {
+    const number = toApiNumber(amount) ?? ZERO;
+    if (number === ZERO) {
       return { amount, state: 'converted' }; // nothing is nothing in every unit
     }
     try {
-      const { result } = await resolveConversion({ productId, amount: Number(amount), fromUnitId, toUnitId: unitId }, signal);
+      const { result } = await resolveConversion({ productId, amount: number, fromUnitId, toUnitId: unitId }, signal);
       return { amount: fromApiNumber(result), state: 'converted' };
     } catch (error) {
       if (!isApiError(error)) {
@@ -114,6 +125,10 @@ export function useStockUnitChange(form: Form<ProductForm, Product>, saved: () =
         : isApiError(error, CONVERSION_OUT_OF_RANGE) ? 'outOfRange' : 'failed' };
     }
   }
+
+  /** The form refuses an inactive unit, except where the product has it already. */
+  const isInactive = (id: string): boolean => String(saved()?.purchaseUnit?.id) !== id
+    && choices.lists.units.records.value?.find((unit) => String(unit.id) === id)?.active === false;
 
   /** The content of a package without a purchase unit is told in the stock unit of kind PACKAGE (D40). */
   async function keepPackageUnit(product: Product, signal: AbortSignal): Promise<void> {
@@ -130,7 +145,11 @@ export function useStockUnitChange(form: Form<ProductForm, Product>, saved: () =
       }
       return; // the server refuses the change where the unit is missing, and says which
     }
-    if (isUnitOfPackages && !signal.aborted && form.values.purchaseUnitId === '') {
+    if (!isUnitOfPackages || signal.aborted) {
+      return;
+    }
+    packageUnitId.value = before;
+    if (form.values.purchaseUnitId === '' && !isInactive(before)) {
       proposedUnit.value = before;
       form.set('purchaseUnitId', before);
     }
@@ -142,6 +161,7 @@ export function useStockUnitChange(form: Form<ProductForm, Product>, saved: () =
       form.set('purchaseUnitId', '');
     }
     proposedUnit.value = undefined;
+    packageUnitId.value = undefined;
   }
 
   function changeUnit(product: Product, next: string): void {
@@ -151,12 +171,15 @@ export function useStockUnitChange(form: Form<ProductForm, Product>, saved: () =
     const before = unitId;
     unitId = next;
     for (const field of STOCK_UNIT_AMOUNTS) {
-      const known = isGiven(field) ? conversions[field]?.origin : undefined;
-      const origin = known ?? { amount: form.values[field], unitId: before };
+      const known = isGiven(field) ? conversions[field] : undefined;
+      const origin = known?.origin ?? { amount: form.values[field], unitId: before };
+      if (known?.state === 'leftOut' && origin.unitId !== next) {
+        continue;
+      }
       delete conversions[field];
       if (origin.unitId === next) {
         form.set(field, origin.amount);
-      } else if (origin.amount !== '' && Number.isFinite(Number(origin.amount))) { // what is no number is refused as such
+      } else if (isConvertible(origin.amount)) {
         void convert(field, origin, product.id, signal);
       }
     }
@@ -174,18 +197,20 @@ export function useStockUnitChange(form: Form<ProductForm, Product>, saved: () =
     takeBackPackageUnit();
   }
 
-  watch([() => form.values.stockUnitId, form.loaded], ([next]) => {
+  watch([() => form.values.stockUnitId, form.loaded], ([next, loaded], [, before]) => {
     const product = saved();
-    if (product === undefined || !['stockUnitId', ...STOCK_UNIT_AMOUNTS].some((field) => form.holdsInput(field))) {
+    // an amount that happens to equal the saved one is no sign that the change was given up: only another loaded state is
+    if (product === undefined || (loaded !== before
+      && !['stockUnitId', ...STOCK_UNIT_AMOUNTS].some((field) => form.holdsInput(field)))) {
       forget(); // loaded, saved or given up
     } else if (next !== '' && next !== unitId) {
       changeUnit(product, next);
     }
   });
 
-  const openState = (field: StockUnitAmount): Exclude<State, 'converted'> | undefined => {
+  const openState = (field: StockUnitAmount): OpenState | undefined => {
     const state = conversions[field]?.state;
-    return state === 'converted' || !isGiven(field) ? undefined : state;
+    return state === 'converted' || state === 'leftOut' || !isGiven(field) ? undefined : state;
   };
   return {
     changing: computed(() => {
@@ -194,11 +219,15 @@ export function useStockUnitChange(form: Form<ProductForm, Product>, saved: () =
     }),
     packageUnit: computed(() => (proposedUnit.value !== undefined && proposedUnit.value === form.values.purchaseUnitId
       ? choices.unitName(proposedUnit.value) : undefined)),
+    inactivePackageUnit: computed(() => (packageUnitId.value !== undefined && packageUnitId.value !== form.values.purchaseUnitId
+      && isInactive(packageUnitId.value) ? choices.unitName(packageUnitId.value) : undefined)),
     convertedFrom: (field) => (conversions[field]?.state === 'converted' && isGiven(field) ? conversions[field].origin : undefined),
     isOpen: (field) => ['missing', 'outOfRange', 'failed'].includes(openState(field) ?? ''),
     leaveOut(field) {
-      delete conversions[field];
-      form.set(field, '');
+      const origin = conversions[field]?.origin;
+      if (origin !== undefined) {
+        put(field, '', 'leftOut', origin);
+      }
     },
     problemOf(field, value) {
       const state = openState(field);
@@ -206,7 +235,7 @@ export function useStockUnitChange(form: Form<ProductForm, Product>, saved: () =
       if (value !== '' || state === undefined || origin === undefined) {
         return undefined;
       }
-      const args: StoredArgument[] = [{ number: Number(origin.amount) }, choices.unitName(origin.unitId), choices.unitName(form.values.stockUnitId)];
+      const args: StoredArgument[] = [{ number: toApiNumber(origin.amount) ?? ZERO }, choices.unitName(origin.unitId), choices.unitName(form.values.stockUnitId)];
       return { code: 'STOCK_UNIT_CHANGED', key: OPEN_TEXTS[state], args };
     },
   };

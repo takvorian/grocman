@@ -16,7 +16,7 @@ import { household as shops, installStoresServer, type StoresState } from '@/tes
 import { installBulkChange } from './bulkChangeServer';
 import { installProductFile } from './importServer';
 import {
-  initialStockOf, installCreation, installEntries, stockFormViolations, type CreationExtras, type InitialBooking,
+  bookedRows, initialStockOf, installCreation, installEntries, installFirstBookings, stockFormViolations, type CreationExtras, type InitialBooking,
 } from './initialStock';
 import { refusedStockUnit, stockUnitsOf, type StoredStock } from './stockUnits';
 import { contextOf, follow, pathBetween, storedAmount } from '@/test/units/resolution';
@@ -260,6 +260,7 @@ export function installProductsServer(server: FakeServer, state: ProductsState):
     const { productGroupId, parentProductId, stockUnitId, purchaseUnitId, consumeUnitId, defaultContainerTypeId,
       defaultLocationId, consumeLocationId, defaultStoreId, keyIds, stockEntries, ...own } = entry;
     const children = childrenOf(entry.id).length;
+    const bookings = bookedRows(state, entry.id);
     return {
       ...own, nutrition: nutritionOf(entry, withWarnings),
       keys: state.keys.keys.filter(({ id }) => keyIds.includes(id))
@@ -271,7 +272,7 @@ export function installProductsServer(server: FakeServer, state: ProductsState):
       defaultLocation: ref(state.locations.locations, defaultLocationId),
       consumeLocation: ref(state.locations.locations, consumeLocationId),
       defaultStore: ref(state.stores.stores, defaultStoreId),
-      usage: { bookings: 0, children, recipes: 0, shoppingItems: 0, stockEntries, total: children + stockEntries },
+      usage: { bookings, children, recipes: 0, shoppingItems: 0, stockEntries, total: bookings + children + stockEntries },
     };
   }
 
@@ -345,15 +346,13 @@ export function installProductsServer(server: FakeServer, state: ProductsState):
     ];
   }
 
-  /** The last check before a product is saved: its open entries are converted with the conversions there are until then. */
-
   function refusedAfterName(body: Body, current: StoredProduct | undefined): Response | undefined {
     const found = [...stockUnits.violations(current, body), ...violationsAfterName(body, current),
       ...(current === undefined ? initialStock.check(body, body as CreationExtras) : [])];
     if (found.length > 0) {
       return refusedStockUnit(found) ?? invalid(...found);
     }
-    if (current !== undefined) {
+    if (current !== undefined) { // the last check before it is saved: with the conversions there are until then
       stockUnits.restate(current, body.stockUnitId);
     }
     return undefined;
@@ -399,6 +398,7 @@ export function installProductsServer(server: FakeServer, state: ProductsState):
   });
   installCreation(server, PRODUCTS_PATH, state, initialStock.book);
   installEntries(server, state);
+  installFirstBookings(server, state);
   installPictures(server, state, response, nextId);
   installProductFile(server, PRODUCTS_PATH, state, { defaults: DEFAULTS, violations, violationsAfterName, store: stored, warningsOf, nextId,
     stockUnits, changed: (id) => followProduct(barcodes, id) });

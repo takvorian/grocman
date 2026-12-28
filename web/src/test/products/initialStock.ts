@@ -1,4 +1,6 @@
-import type { BarcodeCreateRequest, InitialStockBookingRequest, InitialStockLineRequest, ProductResponse, StockEntryResponse } from '@/api';
+import type {
+  BarcodeCreateRequest, InitialStockBookingRequest, InitialStockLineRequest, JournalRowResponse, ProductResponse, StockEntryResponse,
+} from '@/api';
 import { dateIn, plainDecimal } from '@/shared/format';
 import type { FakeServer } from '@/test/fakeServer';
 import { invalid, page, problem, tooLong, type Violation } from '@/test/masterData/masterDataServer';
@@ -15,6 +17,7 @@ import type { StoredStock } from './stockUnits';
  * confirmation and amounts that do not convert. The dates and the tare the server proposes are not calculated here.
  */
 export const STOCK_ENTRIES_PATH = '/api/v1/stock-entries';
+export const STOCK_TRANSACTIONS_PATH = '/api/v1/stock-transactions';
 const ZONE = 'Europe/Berlin';
 const CLOCK_TOLERANCE = 300_000;
 const AMOUNT = /^-?\d{1,11}(\.\d{1,4})?$/;
@@ -35,7 +38,14 @@ export interface InitialBooking {
   key: string | undefined;
   note: string | undefined;
   occurredAt: string | undefined;
+  /** How many entries it made; each is a row of the journal. */
+  rows: number;
+  userId: number | undefined;
 }
+
+/** `ProductUsageResponse.bookings`: the rows of the journal about a product. */
+export const bookedRows = ({ initialBookings }: Pick<ProductsState, 'initialBookings'>, id: number): number => initialBookings
+  .filter(({ productId }) => productId === id).reduce((sum, { rows }) => sum + rows, 0);
 
 type Product = Pick<StoredProduct, 'active' | 'stockTracked' | 'freezable' | 'neverExpires' | 'stockUnitId' | 'purchaseUnitId'
   | 'defaultLocationId' | 'defaultContainerTypeId'>;
@@ -108,7 +118,7 @@ export function initialStockOf(state: ProductsState, owners: ConversionOwners) {
   }
 
   /** Stage 2: what needs the saved product. Books, or answers what is wrong. */
-  function book(product: StoredProduct, { initialStock: lines = [], initialStockBooking: booking }: CreationExtras): Violation[] {
+  function book(product: StoredProduct, { initialStock: lines = [], initialStockBooking: booking }: CreationExtras, userId?: number): Violation[] {
     const orDefault = <T>(given: T | undefined, proposal: T | undefined): T | undefined =>
       given ?? (booking?.useDefaults === false ? undefined : proposal);
     const activeOf = <R extends { id: number; active: boolean }>(records: readonly R[], id: number | undefined): R | undefined =>
@@ -143,6 +153,7 @@ export function initialStockOf(state: ProductsState, owners: ConversionOwners) {
       state.stock.push(...entries);
       product.stockEntries = entries.length;
       state.initialBookings.push({ productId: product.id, type: typeOf(booking), note: booking?.note, occurredAt: booking?.occurredAt,
+        rows: entries.length, userId,
         key: state.keys.keys.find(({ id }) => id === keyOf(booking))?.name });
     }
     return [...violations, ...late];
@@ -152,7 +163,7 @@ export function initialStockOf(state: ProductsState, owners: ConversionOwners) {
 
 /** `ProductService.create`: the product, then its barcodes, then its stock; all of it or nothing. */
 export function installCreation(server: FakeServer, path: string, state: ProductsState,
-  book: (product: StoredProduct, extras: CreationExtras) => Violation[]): void {
+  book: (product: StoredProduct, extras: CreationExtras, userId?: number) => Violation[]): void {
   const create = server.handlerFor('POST', path);
   server.on('POST', path, async (request) => {
     const extras = await request.clone().json() as CreationExtras;
@@ -182,7 +193,7 @@ export function installCreation(server: FakeServer, path: string, state: Product
         return new Response(JSON.stringify({ ...refusal, errors }), { status: added.status, headers: added.headers });
       }
     }
-    const refused = book(state.products.find((entry) => entry.id === id) as StoredProduct, extras);
+    const refused = book(state.products.find((entry) => entry.id === id) as StoredProduct, extras, server.user?.id);
     if (refused.length > 0) {
       undo();
       return invalid(...refused);
@@ -192,19 +203,41 @@ export function installCreation(server: FakeServer, path: string, state: Product
   });
 }
 
-/** `GET /stock-entries?productId=`: what the pages of the products read of the stock. */
+const CREATED_AT = '2026-12-28T09:00:00Z';
+
+/** `GET /stock-transactions?productId=`: the rows of the first stock, the oldest first; the page asks for nothing else. */
+export function installFirstBookings(server: FakeServer, state: ProductsState): void {
+  server.on('GET', STOCK_TRANSACTIONS_PATH, (request) => {
+    if (!(['STOCK_READ', 'JOURNAL_READ'] as const).some((permission) => server.user?.permissions.includes(permission))) {
+      return problem(403, 'FORBIDDEN');
+    }
+    const params = new URL(request.url).searchParams;
+    const rows = state.initialBookings.map((booking, index) => ({ ...booking, transactionId: index + 1 }))
+      .filter(({ productId }) => String(productId) === params.get('productId'))
+      .flatMap((booking) => Array.from({ length: booking.rows }, (_row, index) => ({ ...booking, id: booking.transactionId * 100 + index })));
+    return page(rows, params, { createdAt: ({ id }) => id }, ({ id, productId, transactionId, type, userId, rows: transactionRows }):
+      Pick<JournalRowResponse, 'id' | 'transactionId' | 'transactionRows' | 'type' | 'userId' | 'createdAt' | 'occurredAt' | 'source' | 'reversible'>
+      & { booking: Pick<JournalRowResponse['booking'], 'product'> } => ({ id, transactionId, transactionRows, type, userId, createdAt: CREATED_AT,
+        occurredAt: CREATED_AT, source: 'WEB', reversible: true,
+        booking: { product: { id: productId, name: state.products.find((entry) => entry.id === productId)?.name ?? '' } } }));
+  });
+}
+
+/** `GET /stock-entries?productId=`: open entries, the closed ones only for `open=false`. */
 export function installEntries(server: FakeServer, state: ProductsState): void {
   server.on('GET', STOCK_ENTRIES_PATH, (request) => {
     if (server.user?.permissions.includes('STOCK_READ') !== true) {
       return problem(403, 'FORBIDDEN');
     }
     const params = new URL(request.url).searchParams;
-    const entries = state.stock.filter(({ productId }) => params.get('productId') === null || String(productId) === params.get('productId'));
+    const isOpen = params.get('open') !== 'false';
+    const entries = state.stock.filter(({ productId, closed = false }) => closed !== isOpen
+      && (params.get('productId') === null || String(productId) === params.get('productId')));
     return page(entries, params, {}, ({ id, productId, amount, locationId, opened = false, closed }): StockEntryResponse => {
       const product = state.products.find((entry) => entry.id === productId) as StoredProduct;
       const { name, namePlural, abbreviation, decimals } = state.locations.units.units
         .find((unit) => unit.id === product.stockUnitId) as StockEntryResponse['stockAmount']['unit'];
-      return { id, version: 0, createdAt: '2026-12-28T09:00:00Z', product: { id: productId, name: product.name }, opened,
+      return { id, version: 0, createdAt: CREATED_AT, product: { id: productId, name: product.name }, opened,
         location: { id: locationId, name: state.locations.locations.find((entry) => entry.id === locationId)?.name ?? '' },
         stockAmount: { amount, unit: { id: product.stockUnitId, name, namePlural, abbreviation, decimals } },
         ...(closed === true ? { closedAt: '2026-12-28T10:00:00Z' } : {}) };

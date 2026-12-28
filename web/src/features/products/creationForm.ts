@@ -66,7 +66,7 @@ export function creationBody({ barcodes: [entered], initialStock, initialStockBo
   return {
     ...productBody(product), useDefaults: false,
     barcodes: barcode === '' ? undefined : [{ barcode, ...contentBody(entered) }],
-    ...initialStockBody({ initialStock, initialStockBooking }, barcode),
+    ...initialStockBody({ initialStock, initialStockBooking }, { barcode, neverExpires: product.neverExpires }),
   };
 }
 

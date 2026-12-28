@@ -1,9 +1,9 @@
-import { api, call, isApiError, type ProductCreateRequest, type StockEntryResponse } from '@/api';
-import { loadAllPages } from '@/shared/list';
+import { api, call, isApiError, type JournalRowResponse, type ProductCreateRequest } from '@/api';
+import { sameValues } from '@/shared/form/equality';
 import { textKey } from '@/shared/i18n';
 import type { Product } from './productsApi';
 
-/** FM-P-6: what is known of the stock sent with a product: booked, not there, or not to be found out. */
+/** FM-P-6: what is known of the stock sent with a product: booked with it, certainly not booked, or not to be found out. */
 export type StockOutcome = 'booked' | 'missing' | 'unknown';
 
 /** What the notice area says; `{0}` is the product. */
@@ -16,31 +16,35 @@ export const EARLIER_STOCK_TEXTS = {
   unknown: textKey('web.lookup.stock.earlier.unknown'),
 } as const;
 
+const ORDERED: ReadonlySet<string> = new Set();
 export const hasStock = ({ initialStock = [] }: ProductCreateRequest): boolean => initialStock.length > 0;
+export const hasSameStock = (one: ProductCreateRequest, other: ProductCreateRequest): boolean =>
+  sameValues([one.initialStock, one.initialStockBooking], [other.initialStock, other.initialStockBooking], ORDERED);
 
-/** Every line has an entry of its own at its location; amounts are compared where they need no conversion. */
-function isThere(lines: NonNullable<ProductCreateRequest['initialStock']>, entries: readonly StockEntryResponse[], stockUnitId: number): boolean {
-  const left = [...entries];
-  const isExact = ({ unit }: (typeof lines)[number]): boolean => unit === String(stockUnitId);
-  return [...lines].sort((one, other) => Number(isExact(other)) - Number(isExact(one))).every((line) => {
-    const index = left.findIndex(({ location, stockAmount }) => location.id === line.locationId
-      && (!isExact(line) || stockAmount.amount === line.amount));
-    return index >= 0 && left.splice(index, 1).length > 0;
-  });
-}
-
-/**
- * W05.5: a creation has no `Idempotency-Key`, so after a lost answer only the stock itself says whether it was booked. It is
- * never booked again from here, and what cannot be found out is said as such.
- */
-export async function findStock(product: Product, { initialStock = [] }: ProductCreateRequest): Promise<StockOutcome> {
+/** The row of the journal the product began with; `undefined` if the user may not read it, or it cannot be read now. */
+async function firstRowOf(productId: number): Promise<JournalRowResponse | undefined> {
   try {
-    const entries = await loadAllPages((paging) => call(api.listStockEntries({ query: { ...paging, productId: product.id } })));
-    return entries.length === 0 ? 'missing' : isThere(initialStock, entries, product.stockUnit.id) ? 'booked' : 'unknown';
+    return (await call(api.listStockJournal({ query: { productId, sort: ['createdAt,asc'], size: 1 } }))).content[0];
   } catch (error) {
     if (!isApiError(error)) {
       throw error;
     }
-    return 'unknown';
+    return undefined;
   }
+}
+
+/**
+ * W05.5: a creation has no `Idempotency-Key`. The server creates the product and books its stock in one transaction, and no
+ * booking ever leaves the journal: a product that is, in every value, the one sent (`product`) was booked with its stock if
+ * there are bookings, however much of it has been used since, and without any it certainly was not. Only a journal that began
+ * otherwise, by another user or with another booking than the one sent, says that the product may be somebody else's.
+ */
+export async function findStock({ id, usage }: Product, { initialStock = [], initialStockBooking }: ProductCreateRequest,
+  userId: number | undefined): Promise<StockOutcome> {
+  if (usage.bookings === 0) {
+    return 'missing';
+  }
+  const first = await firstRowOf(id);
+  return first === undefined || (first.userId === userId && first.type === (initialStockBooking?.type ?? 'INVENTORY')
+    && first.transactionRows === initialStock.length) ? 'booked' : 'unknown';
 }

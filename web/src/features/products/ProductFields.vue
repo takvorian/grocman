@@ -52,9 +52,10 @@ const noTags = computed(() => props.choices.lists.tags.records.value !== undefin
 const dueDays = computed(() => DUE_DAYS.filter(({ field }) => field === 'defaultDueDays' || shows(field)));
 
 const newStockUnit = computed(() => props.stockUnitChange?.changing.value);
-/** Used-up entries and bookings keep their unit; without either the change concerns nothing but the form. */
+/** The page does not know whether anything is left of the stock: what it says is true of used-up entries as well. */
 const hasStock = computed(() => props.product !== undefined && props.product.usage.stockEntries + props.product.usage.bookings > 0);
 const keptPackageUnit = computed(() => props.stockUnitChange?.packageUnit.value);
+const inactivePackageUnit = computed(() => props.stockUnitChange?.inactivePackageUnit.value);
 
 /** Whether the chill mode fits depends on the due date (D35). */
 function recheckChilling(): void {
@@ -65,6 +66,7 @@ const stockUnitNotes = computed(() => (newStockUnit.value === undefined ? '' : [
   t('web.products.stockUnit.amounts', [newStockUnit.value.to]),
   ...(hasStock.value ? [t('web.products.stockUnit.stock', [newStockUnit.value.from, newStockUnit.value.to])] : []),
   ...(keptPackageUnit.value === undefined ? [] : [t('web.products.stockUnit.package', [keptPackageUnit.value])]),
+  ...(inactivePackageUnit.value === undefined ? [] : [t('web.products.stockUnit.inactivePackage', [inactivePackageUnit.value])]),
 ].join(' ')));
 </script>
 

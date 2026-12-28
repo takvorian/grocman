@@ -158,9 +158,26 @@ describe('the test server when a product is created with stock (FM-P-6, D68)', (
       initialStock: [{ amount: 2, barcode: 'RICE' }, { amount: 1, unit: 'kg', locationId: 2, price: 2.5 }] })).toEqual([201]);
     const [first, second] = state.stock.slice(-2);
     expect([first?.amount, first?.locationId, second?.amount, second?.locationId, second?.price]).toEqual([1000, 1, 1000, 2, 2.5]);
-    expect(state.initialBookings).toEqual([{ productId: first?.productId, type: 'INVENTORY', key: 'Initial stock', note: undefined, occurredAt: undefined }]);
+    expect(state.initialBookings).toEqual([{ productId: first?.productId, type: 'INVENTORY', key: 'Initial stock', note: undefined, occurredAt: undefined,
+      rows: 2, userId: server.user?.id }]);
     const { totalElements } = await (await send('GET', `${STOCK_ENTRIES_PATH}?productId=${first?.productId}`)).json() as { totalElements: number };
     expect(totalElements).toBe(2);
+  });
+
+  it('FM-P-6, FM-S-1: the list holds open entries unless asked otherwise; usage and journal keep the first stock', async () => {
+    expect(await create({ initialStock: [{ amount: 1 }, { amount: 2 }] })).toEqual([201]);
+    const id = state.products.at(-1)?.id;
+    Object.assign(state.stock.at(-1) ?? {}, { closed: true });
+    const read = async (path: string) => await (await send('GET', path)).json() as {
+      content: { stockAmount: { amount: number }; type: string; transactionRows: number; userId?: number }[]; usage: { bookings: number } };
+    const listed = async (query: string) => (await read(`${STOCK_ENTRIES_PATH}?productId=${id}${query}`)).content
+      .map(({ stockAmount }) => stockAmount.amount);
+    expect([await listed(''), await listed('&open=true'), await listed('&open=false')]).toEqual([[1], [1], [2]]);
+    expect((await read(`${PRODUCTS_PATH}/${id}`)).usage).toMatchObject({ stockEntries: 2, bookings: 2 });
+    const journal = await read(`/api/v1/stock-transactions?productId=${id}&sort=createdAt,asc&size=1`);
+    expect(journal.content).toMatchObject([{ type: 'INVENTORY', transactionRows: 2, userId: server.user?.id }]);
+    signedIn('STOCK_BOOK');
+    expect(await said(await send('GET', `/api/v1/stock-transactions?productId=${id}`))).toEqual([403, 'FORBIDDEN']);
   });
 
   it('FM-P-6, FM-BK-4: a key sent stays; without its shipped key a stocktaking needs one, a purchase none', async () => {

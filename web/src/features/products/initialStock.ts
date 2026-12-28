@@ -93,7 +93,6 @@ export const INITIAL_STOCK_LABELS: Readonly<Record<string, TextKey>> = {
   'initialStock[].locationId': textKey('web.booking.record.location'),
   'initialStock[].storeId': textKey('web.booking.record.store'),
   'initialStock[].containerTypeId': textKey('web.booking.record.containerType'),
-  'initialStock[].dueDate': textKey('web.booking.date.due'),
   'initialStock[].chillFrom': textKey('web.booking.date.chillFrom'),
   'initialStock[].purchasedOn': textKey('web.bookings.purchase.purchasedOn'),
   'initialStock[].tareWeight': textKey('web.booking.record.tareWeight'),
@@ -107,14 +106,21 @@ export const INITIAL_STOCK_LABELS: Readonly<Record<string, TextKey>> = {
   'initialStockBooking.occurredAt': textKey('web.booking.form.occurredAt'),
 };
 
-/** FM-P-6: nothing of it is sent without a line. `barcode`: the one the product is created with, `''` for none. */
+/** What the product says about its stock, and the barcode it is created with (`''`: none). */
+export interface StockedCreation {
+  barcode: string;
+  /** D35: then there is no due date, and its field is not on the page. */
+  neverExpires: boolean;
+}
+
+/** FM-P-6: nothing of it is sent without a line, and of a line only what is on the page. */
 export function initialStockBody({ initialStock, initialStockBooking: { type, useDefaults, ...head } }: InitialStockForm,
-  barcode: string): Pick<ProductCreateRequest, 'initialStock' | 'initialStockBooking'> {
+  { barcode, neverExpires }: StockedCreation): Pick<ProductCreateRequest, 'initialStock' | 'initialStockBooking'> {
   return initialStock.length === 0 ? {} : {
     initialStock: initialStock.map((line) => present<InitialStockLineRequest>({
       amount: numberOf(line.amount, AMOUNT) ?? 0, unit: textOf(line.unit), barcode: line.isOfPackage ? textOf(barcode) : undefined,
       locationId: idOf(line.locationId), storeId: idOf(line.storeId), containerTypeId: idOf(line.containerTypeId),
-      dueDate: dateOf(line.dueDate), chillFrom: dateOf(line.chillFrom), purchasedOn: dateOf(line.purchasedOn),
+      dueDate: neverExpires ? undefined : dateOf(line.dueDate), chillFrom: dateOf(line.chillFrom), purchasedOn: dateOf(line.purchasedOn),
       opened: line.opened ? true : undefined, tareWeight: numberOf(line.tareWeight, TARE), price: numberOf(line.price, STOCK_PRICE),
       note: textOf(line.note), confirmNotFreezable: line.confirmNotFreezable ? true : undefined,
     })),

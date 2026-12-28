@@ -1115,7 +1115,7 @@ describe('recording and changing prices (W04.9, FM-PR-3, FM-PR-4)', () => {
     await perKilogram(user);
     await figureIs('Lowest price', '€0.90'); // the purchase
     expect(markers()).toBe(4);
-    const booking = within(table()).getByRole('link', { name: 'Purchase: show the booking in the journal' });
+    const booking = within(table()).getByRole('link', { name: (text) => plain(text) === `Purchase (${ENTRY_104}): show the booking in the journal` });
     expect(booking).toHaveAttribute('href', '/journal?transactionId=77');
     expect(within(table()).getAllByRole('link')).toHaveLength(1);
     const menu = await openMenu(user, within(region()).getByRole('button', {
