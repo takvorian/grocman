@@ -3869,7 +3869,7 @@ export type UsedAmountResponse = {
      */
     amount?: UnitAmount;
     /**
-     * What was booked in an earlier stock unit without conversion into the present one, by unit. It is not part of amount: show it beside it. Empty: amount is complete.
+     * What was booked in an earlier stock unit, by unit, if it has no conversion into the present one or if all of it together would be rounded to 0 there. It is not part of amount: show it beside it. Empty: amount is complete.
      */
     notConverted: Array<UnitAmount>;
 };
