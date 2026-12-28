@@ -20,6 +20,11 @@ export const isEntered = (form: FormOfProposals, path: string): boolean => shown
 /** The user has emptied the field: it stays empty and is booked empty, whatever the server proposes. */
 export const isEmptied = (form: FormOfProposals, path: string): boolean => shownIn(form, path) === '' && form.holdsInput(path);
 
+/** Takes back what was entered in a field because it is about nothing any more: it holds what was proposed last, and takes the next proposal. */
+export function withdrawInput(form: Pick<Form<object, unknown>, 'set' | 'loaded'>, path: string): void {
+  form.set(path, valueAt(form.loaded.value, path));
+}
+
 export interface ProposalOptions<T> {
   /** What an answer proposes. Asked again when the form changes, so it may depend on it (nothing for a field whose basis is empty). */
   proposed: (answer: T) => readonly FieldProposal[];

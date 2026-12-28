@@ -17,6 +17,20 @@ const kept = new Set<number>();
 let nextId = 1;
 
 /**
+ * What the confirmation names. The rows of a merge are what was poured from one entry into another, and that of an entry which has changed its
+ * state as a whole is the difference between what went in and what came out: neither is what the user has booked. Named is what there is
+ * afterwards, which the confirmation says of a row without an amount.
+ */
+function named(kind: BookingKind, result: BookingResult): BookingResult {
+  const { transaction } = result;
+  if (transaction === undefined || (kind !== 'merge' && kind !== 'stateChange')) {
+    return result;
+  }
+  const rows = kind === 'merge' ? transaction.rows.slice(0, 1) : transaction.rows;
+  return { transaction: { ...transaction, rows: rows.map((row) => (row.enteredAmount === undefined ? { ...row, amount: 0 } : row)) } };
+}
+
+/**
  * W00.8, Q-UX-5: something was booked. Tells every page that the stock has changed and shows the confirmation with "undo" in
  * the notice area. The host calls it for every dialog that reports `booked`; a page that books calls it itself. The
  * confirmation belongs to no page: it stays when the user goes on. A new one takes the place of the last, unless that is
@@ -24,7 +38,7 @@ let nextId = 1;
  */
 export function bookingDone(kind: BookingKind, result: BookingResult, subject?: string): void {
   stockChanged();
-  notices.value = [...notices.value.filter(({ id }) => kept.has(id)), { id: nextId, kind, result, subject }];
+  notices.value = [...notices.value.filter(({ id }) => kept.has(id)), { id: nextId, kind, result: named(kind, result), subject }];
   nextId += 1;
 }
 

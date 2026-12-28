@@ -12,6 +12,7 @@ export { default as UiBadge, type BadgeTone } from './UiBadge.vue';
 export { default as UiButton, type ButtonVariant } from './UiButton.vue';
 export { default as UiChartMarker } from './UiChartMarker.vue';
 export { default as UiCheckbox } from './UiCheckbox.vue';
+export { default as UiCheckboxGroup } from './UiCheckboxGroup.vue';
 export { default as UiColorField } from './UiColorField.vue';
 export { default as UiColorMarker } from './UiColorMarker.vue';
 export { default as UiComboField } from './UiComboField.vue';
