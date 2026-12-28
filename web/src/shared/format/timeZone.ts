@@ -11,6 +11,9 @@ const zone = ref(DEFAULT_TIME_ZONE);
  */
 export const installationTimeZone: Readonly<Ref<string>> = readonly(zone);
 
+/** The time zone of this device: only to say that it is another one; nothing is shown or read in it. */
+export const browserTimeZone = (): string => new Intl.DateTimeFormat().resolvedOptions().timeZone;
+
 /** Sets the installation's time zone (from the settings, once they are loaded). */
 export function setInstallationTimeZone(timeZone: string): void {
   zone.value = timeZone;

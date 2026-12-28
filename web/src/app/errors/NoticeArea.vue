@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { nextTick, onMounted, onUnmounted, ref } from 'vue';
+import { defineAsyncComponent, nextTick, onMounted, onUnmounted, ref } from 'vue';
 import { useNoticeStore } from '@/app/stores/notices';
+import { bookedNotices } from '@/shared/booking/confirmation';
 import { dismissPageNotice, pageNotices, type PageMessage } from '@/shared/composables/pageNotices';
 import { useStoredArguments } from '@/shared/form/storedArguments';
 import { leaveWaitsForSave } from '@/shared/form/unsavedChanges';
@@ -18,11 +19,14 @@ import {
  * and dismissing it puts the focus back into the modal; a click on its text does not take the focus out of it. While leaving waits for a running save (M1-W0 (5)) the area
  * says so, without a dismiss button and politely (a status, it reports a state and must not interrupt the screen
  * reader): the message goes once the save has its answer. A page the user has left says here what was refused after
- * that (`pageNotices`), and politely what went well.
+ * that (`pageNotices`), and politely what went well. What was booked is confirmed here with "undo" (W00.8).
  */
 const { t, locale } = useText();
 const notices = useNoticeStore();
 const left = pageNotices();
+const booked = bookedNotices();
+/** Its texts are not for the pages before sign-in, and nobody has booked at the start. */
+const BookedNotices = defineAsyncComponent(() => import('./BookedNotices.vue'));
 const written = useStoredArguments();
 
 function leftText({ key, args, server }: PageMessage): string {
@@ -61,7 +65,7 @@ onUnmounted(() => {
 <template>
   <Teleport to="body">
     <div ref="area" class="notice-area" :style="{ zIndex: LAYER.notices }" v-bind="{ [OUTSIDE_MODALS]: '' }">
-      <div v-if="notices.notices.length > 0 || left.length > 0 || leaveWaitsForSave" class="notice-area__list"
+      <div v-if="notices.notices.length > 0 || left.length > 0 || booked.length > 0 || leaveWaitsForSave" class="notice-area__list"
         @mousedown="keepFocusInModal">
         <!-- M1-W0 (5): leaving (a link, Back, signing out) waits for a running save; nothing else shows it. -->
         <div v-if="leaveWaitsForSave" class="notice-area__item">
@@ -83,6 +87,7 @@ onUnmounted(() => {
             {{ leftText(notice.message) }}
           </UiMessage>
         </div>
+        <BookedNotices v-if="booked.length > 0" :dismiss="dismiss" />
       </div>
     </div>
   </Teleport>

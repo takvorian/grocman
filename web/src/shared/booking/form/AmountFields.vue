@@ -1,0 +1,65 @@
+<script setup lang="ts">
+import { computed } from 'vue';
+import type { UnitRef } from '@/api';
+import type { FieldBinding } from '@/shared/form';
+import { useText } from '@/shared/i18n';
+import { UiButton, UiDecimalField, UiSelectField } from '@/shared/ui';
+import { AMOUNT, type QuickAmount } from './amounts';
+
+/**
+ * W19.2, FM-U-5: an amount with its unit, and amounts to choose with one press. `amount` and `unit` are the bindings of the
+ * form (`form.bind('lines[0].amount')`), so errors of the server land here; the unit's value is its id as text. The page puts
+ * a chosen quick amount into the form (`quick`), which only fills in the fields and books nothing.
+ */
+const props = withDefaults(defineProps<{
+  amount: FieldBinding<string>;
+  unit: FieldBinding<string>;
+  units: readonly UnitRef[];
+  quickAmounts?: readonly QuickAmount[];
+  label?: string;
+  disabled?: boolean;
+}>(), { quickAmounts: () => [], label: undefined, disabled: false });
+const emit = defineEmits<{ quick: [choice: QuickAmount] }>();
+const { t } = useText();
+const options = computed(() => props.units.map(({ id, name, abbreviation }) => ({ value: String(id),
+  label: name === abbreviation ? name : t('web.booking.amount.unitOption', [name, abbreviation]) })));
+const isChosen = ({ amount, unitId }: QuickAmount): boolean => props.amount.modelValue === amount
+  && props.unit.modelValue === unitId;
+</script>
+
+<template>
+  <div class="amount-fields">
+    <div class="amount-fields__pair">
+      <UiDecimalField v-bind="props.amount" :label="label ?? t('web.booking.amount.amount')"
+        :fraction-digits="AMOUNT.fractionDigits" :min="0" :required="!disabled" :disabled="disabled" />
+      <UiSelectField v-bind="props.unit" :label="t('web.booking.amount.unit')" :options="options" :required="!disabled"
+        :disabled="disabled" />
+    </div>
+    <div v-if="quickAmounts.length > 0 && !disabled" role="group" :aria-label="t('web.booking.amount.quick')"
+      class="amount-fields__quick">
+      <UiButton v-for="choice in quickAmounts" :key="choice.id" variant="secondary" :label="choice.label"
+        :aria-pressed="isChosen(choice)" @click="emit('quick', choice)" />
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.amount-fields {
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-2);
+}
+
+.amount-fields__pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  gap: var(--app-space-3);
+  align-items: start;
+}
+
+.amount-fields__quick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--app-space-2);
+}
+</style>

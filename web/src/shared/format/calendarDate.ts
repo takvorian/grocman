@@ -43,6 +43,24 @@ function zoneOffset(timeZone: string, instant: number): number {
   return wall - Math.floor(instant / 1000) * 1000;
 }
 
+const LOCAL_DATE_TIME = /^(\d{4}-\d{2}-\d{2})T([01]\d|2[0-3]):[0-5]\d$/;
+
+/** A date and a time of day without a zone, as a `datetime-local` input gives them: `YYYY-MM-DDTHH:MM`. */
+export function isLocalDateTime(value: unknown): value is string {
+  const match = typeof value === 'string' ? LOCAL_DATE_TIME.exec(value) : null;
+  return match !== null && isCalendarDate(match[1]);
+}
+
+/**
+ * Q-NF-5: the instant at which the clocks of a time zone show a local date and time ({@link isLocalDateTime}). A time that
+ * occurs twice (the end of summer time) is one of the two; one that is skipped is moved by the skipped hour.
+ */
+export function instantOf(timeZone: string, localDateTime: string): Date {
+  const asUtc = Date.parse(`${localDateTime}:00Z`);
+  const first = asUtc - zoneOffset(timeZone, asUtc);
+  return new Date(asUtc - zoneOffset(timeZone, first));
+}
+
 /** The first instant of a calendar date in a time zone (midnight; where midnight is skipped, the first hour after). */
 export function startOfDay(timeZone: string, date: string): Date {
   const midnightUtc = Date.parse(`${date}T00:00:00Z`);

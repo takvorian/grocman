@@ -8,12 +8,11 @@ import { TRY_AGAIN, useStoredMessages, type StoredText } from '@/shared/form';
 import { useFormat } from '@/shared/format';
 import { textKey, useText } from '@/shared/i18n';
 import { reasonOf } from '@/shared/labels';
-import { anyCode, CameraScan } from '@/shared/scan';
+import { anyCode, CameraScan, takesKeys } from '@/shared/scan';
 import { UiButton, UiMessage, UiTextField } from '@/shared/ui';
 import { findScanned } from './labelsApi';
 import type { PrintList } from './printList';
 import { SEARCH_SIZE, searchProducts } from './productsToAdd';
-import { takesKeys } from './scanPlace';
 
 /**
  * W27.1, FM-QR-2: puts products on the print list: the field takes a name, a barcode or the code of a label. A code adds
