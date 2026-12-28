@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { setUpApp, withSetup } from '@/test/app';
 import { jsonResponse, problemResponse, type FakeServer } from '@/test/fakeServer';
 import type { ChosenProduct } from './bookedProduct';
-import { useProductSearch } from './productSearch';
+import { resolveCode, useProductSearch } from './productSearch';
 
 const GRAM = { id: 1, name: 'Gram', namePlural: 'Grams', abbreviation: 'g', decimals: 0 };
 const product = (id: number, name: string, stockTracked = true) => ({ id, name, active: true, stockTracked, stockUnit: GRAM });
@@ -89,5 +89,16 @@ describe('finding the product of a booking (W00.4, FM-QR-2)', () => {
     await Promise.all([first, second]);
     expect(choose.mock.calls.map(([chosen]: ChosenProduct[]) => chosen?.name)).toEqual(['second-2']);
     expect(search.busy.value).toBe(false);
+  });
+
+  it('FM-QR-2: a code read apart from a search: product, unknown, refused; without an answer it throws', async () => {
+    const { server } = searching((fake) => fake.on('GET', SCAN, () => jsonResponse({ product: product(2, 'Flour') })));
+    expect(await resolveCode('4001234567893', 'en')).toEqual({ product: { id: 2, name: 'Flour', stockUnit: GRAM } });
+    server.on('GET', SCAN, unknown);
+    expect(await resolveCode('4001234567893', 'en')).toEqual({ isUnknown: true });
+    server.on('GET', SCAN, () => problemResponse(400, 'INVALID', 'No code.'));
+    expect(await resolveCode('x', 'en')).toMatchObject({ refused: { text: 'No code.', language: 'en' }, isBadCode: true });
+    server.on('GET', SCAN, () => problemResponse(500, 'INTERNAL_ERROR', 'Broken.'));
+    await expect(resolveCode('x', 'en')).rejects.toMatchObject({ status: 500 });
   });
 });

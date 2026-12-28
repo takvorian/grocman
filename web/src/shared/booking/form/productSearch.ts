@@ -36,7 +36,30 @@ export interface ProductSearch {
 }
 
 const notTracked = (name: string): StoredText => ({ key: textKey('web.booking.product.notTracked'), args: [name] });
+const refusal = (error: ApiError, language: string): StoredText =>
+  ({ text: error.fieldErrors[0]?.message ?? error.detail, language });
 const productOf = ({ id, name, stockUnit }: ProductResponse): ChosenProduct => ({ id, name, stockUnit });
+
+/** What a scanned or typed code stands for among the own products: a product with stock, no barcode of ours, or why it is of no use. */
+export type ResolvedCode = { readonly product: ChosenProduct } | { readonly isUnknown: true } | { readonly refused: StoredText; readonly isBadCode: boolean };
+
+/** FM-QR-2, W00.4: asks the server for a code; `language`: that of the request. Throws when it could not be asked. */
+export async function resolveCode(code: string, language: string, signal?: AbortSignal): Promise<ResolvedCode> {
+  try {
+    const { product, packageContent } = await call(api.resolveScan({ query: { code }, ...(signal === undefined ? {} : { signal }) }));
+    if (product === undefined) {
+      return { refused: { key: textKey('web.booking.product.otherCode'), args: [code] }, isBadCode: false };
+    }
+    return product.stockTracked ? { product: { id: product.id, name: product.name, stockUnit: product.stockUnit,
+      ...(packageContent === undefined ? {} : { scanned: packageContent }) } } : { refused: notTracked(product.name), isBadCode: false };
+  } catch (error) {
+    if (!isApiError(error) || (error.status !== NOT_FOUND && error.status !== BAD_REQUEST)) {
+      throw error;
+    }
+    return error.code === UNKNOWN_BARCODE ? { isUnknown: true }
+      : { refused: refusal(error, language), isBadCode: error.status === BAD_REQUEST };
+  }
+}
 
 /**
  * W00.4, FM-QR-2: finds the product of a barcode, of the code of a label or of a name, among the own products only: no other
@@ -61,37 +84,22 @@ export function useProductSearch(choose: (product: ChosenProduct) => void): Prod
 
   /** Whether the code named a product, or something else that ends the search. */
   async function byCode(code: string, isTyped: boolean, signal: AbortSignal): Promise<boolean> {
-    const language = locale.value;
-    try {
-      const { product, packageContent } = await call(api.resolveScan({ query: { code }, signal }));
-      if (product === undefined) {
-        message.value = { key: textKey('web.booking.product.otherCode'), args: [code] };
-      } else if (product.stockTracked) {
-        choose({ id: product.id, name: product.name, stockUnit: product.stockUnit,
-          ...(packageContent === undefined ? {} : { scanned: packageContent }) });
-      } else {
-        message.value = notTracked(product.name);
-      }
-      return true;
-    } catch (error) {
-      if (!isApiError(error) || (error.status !== NOT_FOUND && error.status !== BAD_REQUEST)) {
-        throw error;
-      }
-      const isUnknown = error.code === UNKNOWN_BARCODE;
-      if (isTyped && (isUnknown || error.status === BAD_REQUEST)) {
+    const resolved = await resolveCode(code, locale.value, signal);
+    if ('product' in resolved) {
+      choose(resolved.product);
+    } else if ('isUnknown' in resolved) {
+      if (isTyped) {
         return false; // it may be a name
       }
-      if (isUnknown) {
-        unknown.value = { text: code, isBarcode: true };
-      } else {
-        message.value = refusal(error, language);
+      unknown.value = { text: code, isBarcode: true };
+    } else {
+      if (isTyped && resolved.isBadCode) {
+        return false;
       }
-      return true;
+      message.value = resolved.refused;
     }
+    return true;
   }
-
-  const refusal = (error: ApiError, language: string): StoredText =>
-    ({ text: error.fieldErrors[0]?.message ?? error.detail, language });
 
   async function byName(name: string, signal: AbortSignal): Promise<void> {
     const { content, totalElements } = await call(api.listProducts({

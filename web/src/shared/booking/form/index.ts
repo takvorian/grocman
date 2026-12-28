@@ -2,11 +2,13 @@
  * W19, W20: what the dialogs and pages of bookings are built from; loaded with them, never at the start. A form of a booking
  * calls `useProductBooking` (or `useBookingForm`, when it is not about one product) and draws its fields inside
  * `<BookingFields>`: `<ProductChoice>`, `<EntryChoice>`, `<AmountFields>`, `<BookingHeadFields>`; `useBookingPreview` asks the server what it
- * would book, `<ShortageNote>` says what is missing.
+ * would book, `<ShortageNote>` says what is missing. `useProposals` puts what the preview proposes into the fields without
+ * input, `useRecordField` offers locations, stores and container types, `useFreezerConfirmations` with `<FreezerConfirmation>` asks
+ * what must be confirmed before something not freezable goes into a freezer.
  * `<BookingDialog>` and `<BookingPage>` are the two frames around the same form component. Example: `features/bookings`.
  */
 export { default as AmountFields } from './AmountFields.vue';
-export { AMOUNT, AMOUNT_RULES, amountInput, amountRequest, exactly, lineAt, lineOf, type AmountInput, type QuickAmount } from './amounts';
+export { AMOUNT, AMOUNT_RULES, amountInput, amountRequest, exactly, fieldOfLine, lineAt, lineOf, PRICE, type AmountInput, type QuickAmount } from './amounts';
 export {
   requestedProduct, useBookedProduct, type BookedProduct, type ChosenProduct, type ScannedPackage,
 } from './bookedProduct';
@@ -18,13 +20,21 @@ export {
 } from './bookingHead';
 export { default as BookingHeadFields } from './BookingHeadFields.vue';
 export { default as BookingPage } from './BookingPage.vue';
-export { useEntryOptions, useProductEntries, type EntryOption } from './entries';
+export { useEntryOptions, useProductEntries, type EntryOption, type UsableEntries } from './entries';
 export { default as EntryChoice } from './EntryChoice.vue';
+export { FREEZER_RULE, useFreezerConfirmations, type StockTarget } from './freezer';
+export { default as FreezerConfirmation } from './FreezerConfirmation.vue';
 export {
   useProductBooking, type ProductBooking, type ProductBookingOptions, type ProductBookingValues,
 } from './productBooking';
 export { PREVIEW_DELAY_MS, useBookingPreview, type BookingPreview, type BookingPreviewOptions } from './preview';
 export { default as PreviewStatus } from './PreviewStatus.vue';
 export { default as ProductChoice } from './ProductChoice.vue';
+export { resolveCode, type ResolvedCode } from './productSearch';
+export { isEntered, useProposals, type FieldProposal, type Proposals } from './proposals';
+export {
+  loadContainerTypes, loadLocations, loadStores, useRecordField, type RecordField, type RecordFieldOptions,
+} from './recordField';
+export { dateOf, idOf, numberOf, present, textOf } from './requestValues';
 export { default as ShortageNote } from './ShortageNote.vue';
 export { useStockTexts, type DueType } from './stockTexts';

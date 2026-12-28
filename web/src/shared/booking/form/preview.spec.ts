@@ -91,4 +91,25 @@ describe('the preview of a booking (W19, D58)', () => {
     await preview.load();
     expect([preview.failed.value, preview.value.value]).toEqual([false, 'there']);
   });
+
+  it('W19.5: a booking gets the answer that is there, asks at once for a newer input, and hears what is refused', async () => {
+    const read = vi.fn().mockImplementation(() => Promise.resolve(`answer ${read.mock.calls.length}`));
+    const { input, preview } = previewing(read);
+    await flushPromises();
+    expect(await preview.answer()).toBe('answer 1');
+    expect(read).toHaveBeenCalledTimes(1);
+    input.value = '12';
+    expect(await preview.answer()).toBe('answer 2'); // the input has not rested yet
+    const refusal = new ApiError(400, 'VALIDATION_FAILED', 'No.', []);
+    read.mockRejectedValue(refusal);
+    input.value = '13';
+    await expect(preview.answer()).rejects.toBe(refusal);
+  });
+
+  it('W19.5: what is refused of several lines alike is said once', async () => {
+    const violation = (index: number) => ({ field: `lines[${index}].purchasedOn`, code: 'DATE_IN_FUTURE', message: 'Not in the future.' });
+    const { preview } = previewing(() => Promise.reject(new ApiError(400, 'VALIDATION_FAILED', 'No.', [violation(0), violation(1)])));
+    await flushPromises();
+    expect(preview.refusal.value).toEqual([{ text: 'Not in the future.', language: 'en' }]);
+  });
 });

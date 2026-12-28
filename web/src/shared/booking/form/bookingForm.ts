@@ -5,7 +5,7 @@ import { localDateTime, maxLength, useForm, type Form, type FormOptions, type Fo
 import { textKey, type TextKey } from '@/shared/i18n';
 import { createBookingSender, type IdempotencyHeaders } from '../idempotency';
 import type { BookingKind, BookingResult } from '../requests';
-import { amountInput } from './amounts';
+import { amountInput, fieldOfLine } from './amounts';
 import { NOTE_MAX_LENGTH, useBookingHead, type BookingHead, type BookingHeadValues, type BookingType } from './bookingHead';
 
 export interface BookingFormOptions<V extends BookingHeadValues, Body> {
@@ -18,6 +18,10 @@ export interface BookingFormOptions<V extends BookingHeadValues, Body> {
   /** Rules of the fields beside the head. */
   rules?: FormRules;
   labels?: FormOptions<V, BookingResult>['labels'];
+  /** A field the form offers once for all lines, as for `useForm`: `lines[1].storeId` → `storeId`. */
+  fieldOf?: (serverField: string) => string;
+  /** The server refused the booking: a choice whose records are older than the server's is read again (`useRecordField`). */
+  refused?: (error: ApiError) => void;
   /** Makes the request of what was entered; for a repetition after a lost answer it is not asked again. */
   request: (values: V) => Body | Promise<Body>;
   send: (body: Body, headers: IdempotencyHeaders) => Promise<BookingResult>;
@@ -41,7 +45,7 @@ export interface BookingForm<V extends BookingHeadValues> {
   /** The id of the frame around the fields (`<BookingFields>`), which has the focus while the field it belongs to is not there. */
   readonly frameId: string;
   /**
-   * D58: takes an amount the server named into the line with this path (`lines[0]`), unchanged; its field gets the focus, because
+   * D58: takes an amount the server named into the line with this path (`lines[0]`; `''`: a request without lines), unchanged; its field gets the focus, because
    * the button that offered the amount goes (Q-UX-1).
    */
   takeAmount(line: string, amount: Pick<UnitAmount, 'amount' | 'unit'>): Promise<void>;
@@ -102,6 +106,7 @@ export function useBookingForm<V extends BookingHeadValues, Body>(options: Booki
     } catch (error) {
       if (isRefusal(error)) {
         shortages.value = error.shortages;
+        options.refused?.(error);
         if (error.errorsOf('keyId').length > 0) {
           void head.types.refresh();
         }
@@ -130,6 +135,7 @@ export function useBookingForm<V extends BookingHeadValues, Body>(options: Booki
       form.rebase(form.loaded.value, version ?? form.version.value); // takes the conflict away and keeps what was entered
     },
     failureText,
+    ...(options.fieldOf === undefined ? {} : { fieldOf: options.fieldOf }),
   });
 
   watch(() => JSON.stringify(form.values), () => {
@@ -151,10 +157,10 @@ export function useBookingForm<V extends BookingHeadValues, Body>(options: Booki
     frameId: `booking-${options.kind}-fields`,
     async takeAmount(line, available) {
       const { amount, unit } = amountInput(available);
-      form.set(`${line}.amount`, amount);
-      form.set(`${line}.unit`, unit);
+      form.set(fieldOfLine(line, 'amount'), amount);
+      form.set(fieldOfLine(line, 'unit'), unit);
       await nextTick();
-      document.getElementById(form.idOf(`${line}.amount`))?.focus();
+      document.getElementById(form.idOf(fieldOfLine(line, 'amount')))?.focus();
     },
     clear() {
       sender.forget();

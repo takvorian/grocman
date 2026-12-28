@@ -7,7 +7,7 @@ import type { BookingStart } from '../requests';
 import { requestedProduct, useBookedProduct, type BookedProduct, type ChosenProduct } from './bookedProduct';
 import { useBookingForm, type BookingForm, type BookingFormOptions } from './bookingForm';
 import type { BookingHeadValues } from './bookingHead';
-import { stillInStock, useProductEntries } from './entries';
+import { stillInStock, useProductEntries, type UsableEntries } from './entries';
 
 /** The product is part of the input, so that a repetition after a lost answer is never taken for a booking of another one. */
 export interface ProductBookingValues extends BookingHeadValues {
@@ -21,6 +21,10 @@ export interface ProductBookingOptions<V extends ProductBookingValues, Body>
    * there, after the rules of the form itself.
    */
   entryField?: string;
+  /** Which entries it can be about; absent: every one in stock. */
+  usable?: UsableEntries;
+  /** The booking is not about what is in stock (a purchase): the entries are not read. */
+  withoutEntries?: boolean;
   /**
    * Q-UX-1: the field the user fills in first once there is a product, which then takes the focus; `known`: the entries of the
    * product, as far as they are known. `undefined`: it is not there yet.
@@ -37,7 +41,10 @@ export interface ProductBooking<V extends ProductBookingValues> {
   readonly product: BookedProduct;
   /** The entries of the product in stock. */
   readonly entries: Reading<readonly StockEntryResponse[]>;
-  /** The same as far as they are known: until they have been read, the entry the page handed over, if it is one of this product. */
+  /**
+   * Those the booking can be about (`usable`), as far as they are known: until they have been read, the entry the page handed over, if
+   * it is one of this product.
+   */
   readonly known: ComputedRef<readonly StockEntryResponse[] | undefined>;
   /** The product is the one the page handed over: a scan does not replace it (`<BookingFields :given>`). */
   readonly given: Readonly<Ref<boolean>>;
@@ -52,18 +59,19 @@ export interface ProductBooking<V extends ProductBookingValues> {
  * W19.1: a booking form that is about one product, handed over by a page or chosen in the form with `<ProductChoice>`. After a
  * booking no product is chosen, so that a page is ready for the next one.
  */
-export function useProductBooking<V extends ProductBookingValues, Body>({ start, begin, entryField, firstField, ...options }:
+export function useProductBooking<V extends ProductBookingValues, Body>({ start, begin, entryField, usable, withoutEntries = false, firstField, ...options }:
   ProductBookingOptions<V, Body>): ProductBooking<V> {
   const requested = requestedProduct(start);
   const given = ref(requested !== undefined);
   const product = useBookedProduct(requested);
-  const entries = useProductEntries(() => product.chosen.value?.id);
-  const known = computed(() => {
+  const entries = useProductEntries(() => (withoutEntries ? undefined : product.chosen.value?.id));
+  const inStock = computed(() => {
     const handedOver = start.entry?.entry;
     return entries.value.value ?? (handedOver !== undefined && handedOver.product.id === product.chosen.value?.id ? [handedOver] : undefined);
   });
+  const known = computed(() => (usable === undefined ? inStock.value : inStock.value?.filter(usable.is)));
   const rules: FormRules = entryField === undefined ? {} : { [entryField]: [...options.rules?.[entryField] ?? [],
-    stillInStock(() => known.value, () => booking.isRepeat())] };
+    stillInStock(() => inStock.value, () => booking.isRepeat(), usable)] };
   const booking: BookingForm<V> = useBookingForm<V, Body>({
     ...options, rules: { ...options.rules, ...rules },
     refresh: async () => {
@@ -114,6 +122,17 @@ export function useProductBooking<V extends ProductBookingValues, Body>({ start,
       isAwaited = document.activeElement?.id === booking.frameId && !leadToFirstField();
     }
   }, { flush: 'post' });
+
+  /** Q-UX-1: an entry that is gone by now takes the focus with it, also one a refusal has just led to; the form keeps it. */
+  watch(known, async () => {
+    const frame = document.getElementById(booking.frameId);
+    if (frame?.contains(document.activeElement) === true) {
+      await nextTick();
+      if (isFocusLost()) {
+        frame.focus();
+      }
+    }
+  });
   onMounted(() => {
     if (requested !== undefined) {
       void focusFirstField();

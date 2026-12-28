@@ -22,6 +22,11 @@ export interface BookingPreview<T> {
   /** Why the server refuses this input already now (a unit that does not convert, an entry that is used up). */
   readonly refusal: ComputedRef<readonly StoredText[]>;
   load(): Promise<void>;
+  /**
+   * The answer to the present input: the one that is there, else the server is asked now. For a booking that sends what the
+   * preview proposes (`useProposals`): it never sends what was said of an input before. Throws what the server refuses.
+   */
+  answer(): Promise<T>;
 }
 
 export interface BookingPreviewOptions<T> {
@@ -76,8 +81,8 @@ export function useBookingPreview<T>({ subject, input, read }: BookingPreviewOpt
         throw error;
       }
       if (latest === current && error.code !== ErrorCode.ABORTED && !isSessionAnswer(error)) {
-        const texts = error.fieldErrors.length > 0 ? error.fieldErrors.map(({ message }) => message) : [error.detail];
-        answer.value = { ...asked, refusal: isRefusal(error) ? texts.map((text) => ({ text, language })) : [] };
+        const texts = error.fieldErrors.length > 0 ? new Set(error.fieldErrors.map(({ message }) => message)) : [error.detail];
+        answer.value = { ...asked, refusal: isRefusal(error) ? [...texts].map((text) => ({ text, language })) : [] };
         failed.value = !isRefusal(error);
       }
     } finally {
@@ -98,11 +103,16 @@ export function useBookingPreview<T>({ subject, input, read }: BookingPreviewOpt
 
   const current = computed(() => (answer.value?.subject === subject() ? answer.value : undefined));
   const isCurrent = computed(() => current.value?.input === input());
+  async function answerNow(): Promise<T> {
+    const known = isCurrent.value ? current.value?.value : undefined;
+    return known ?? read(new AbortController().signal);
+  }
+
   const pending = computed(() => subject() !== undefined && !isCurrent.value);
   return {
     pending,
     value: computed(() => current.value?.value), loading: readonly(loading), failed: readonly(failed),
     outdated: computed(() => current.value?.value !== undefined && pending.value),
-    refusal: computed(() => (isCurrent.value ? current.value?.refusal ?? [] : [])), load,
+    refusal: computed(() => (isCurrent.value ? current.value?.refusal ?? [] : [])), load, answer: answerNow,
   };
 }

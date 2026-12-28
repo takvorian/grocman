@@ -3,7 +3,8 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { defineComponent, h } from 'vue';
 import type { BookingResult, BookingStart } from '../requests';
-import { appI18n } from '@/shared/i18n';
+import type { StoredText } from '@/shared/form';
+import { appI18n, textKey } from '@/shared/i18n';
 import { installUiKit } from '@/shared/ui';
 import { setUpApp } from '@/test/app';
 import { onPage, pageBecomes } from '@/test/events';
@@ -27,7 +28,7 @@ const QUICK = { id: 'quick', label: '200 g', amount: '200', unitId: '1' };
 afterEach(() => vi.restoreAllMocks());
 
 /** The smallest form of a booking, as a later dialog builds it from the shared parts. */
-function renderForm(start: BookingStart = {}) {
+function renderForm(start: BookingStart = {}, furtherScan?: (code: string) => Promise<StoredText | undefined>) {
   const { pinia } = setUpApp({ before: (server) => server
     .on('GET', '/api/v1/booking-types', () => jsonResponse({ content: [] }))
     .on('GET', '/api/v1/products/2', () => jsonResponse({ ...JAM, version: 1, kind: 'FOOD', active: true, stockTracked: true }))
@@ -43,7 +44,7 @@ function renderForm(start: BookingStart = {}) {
       request: ({ lines }) => ({ lines }), send, events: { booked: heard.booked, changed: vi.fn() } });
     subject = made;
     const { form } = made.booking;
-    return () => h('main', h(BookingFields, { booking: made.booking, bookLabel: 'Book', given: made.given.value, onScan: heard.scan, onCancel: heard.cancel }, () => [
+    return () => h('main', h(BookingFields, { booking: made.booking, bookLabel: 'Book', given: made.given.value, furtherScan, onScan: heard.scan, onCancel: heard.cancel }, () => [
       h(AmountFields, { amount: form.bind<string>('lines[0].amount'), unit: form.bind<string>('lines[0].unit'), units: [GRAM], quickAmounts: [QUICK],
         onQuick: ({ amount }: typeof QUICK) => form.set('lines[0].amount', amount) }),
       h(BookingHeadFields, { booking: made.booking })]));
@@ -113,5 +114,26 @@ describe('the frame and the fields of a booking (W19, W04.4)', () => {
     expect(amount()).toHaveValue('5');
     expect(heard.scan).toHaveBeenCalledTimes(1);
     expect(send).not.toHaveBeenCalled();
+  });
+
+  it('W19.5: a form with lines decides about every scan, also with input; one after another, and says what it did', async () => {
+    const answers: ((said: StoredText | undefined) => void)[] = [];
+    const further = vi.fn<(code: string) => Promise<StoredText | undefined>>(() => new Promise((resolve) => { answers.push(resolve); }));
+    const { user, heard, subject } = renderForm({ product: { ...JAM, kind: 'FOOD' } }, further);
+    await pageBecomes(() => expect(amount()).toHaveFocus());
+    await user.type(amount(), '5');
+    const keys = simulateKeys();
+    keys.likeScanner();
+    await user.keyboard('4001234567893{Enter}');
+    await user.keyboard('4001234567894{Enter}');
+    keys.likePerson();
+    await pageBecomes(() => expect(further).toHaveBeenCalledTimes(1));
+    answers[0]?.({ key: textKey('web.booking.product.unknownBarcode'), args: ['4001234567893'] });
+    await onPage(() => screen.queryByText('No product has the barcode 4001234567893.'));
+    await pageBecomes(() => expect(further).toHaveBeenLastCalledWith('4001234567894'));
+    answers[1]?.(undefined);
+    await pageBecomes(() => expect(screen.queryByText(/No product has/)).toBeNull());
+    expect(heard.scan).not.toHaveBeenCalled();
+    expect(subject().booking.form.values.lines[0]?.amount).toBe('5');
   });
 });

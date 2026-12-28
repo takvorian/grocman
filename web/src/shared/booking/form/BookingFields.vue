@@ -1,8 +1,8 @@
 <script setup lang="ts" generic="V extends BookingHeadValues">
 import { onBeforeUnmount, onMounted, shallowRef, useTemplateRef } from 'vue';
 import { contentOf, putBack, scannerInput, wouldPress, type InputContent } from '@/shared/composables/scannerInput';
-import { FormActions, FormStatus } from '@/shared/form';
-import { textKey, useText, type TextKey } from '@/shared/i18n';
+import { FormActions, FormStatus, TRY_AGAIN, useStoredMessages, type StoredText } from '@/shared/form';
+import { textKey, useText } from '@/shared/i18n';
 import { takesKeys } from '@/shared/scan';
 import { UiMessage } from '@/shared/ui';
 import type { BookingForm } from './bookingForm';
@@ -13,7 +13,8 @@ import type { BookingHeadValues } from './bookingHead';
  * the form and its buttons. Only the button books, never Enter in a field. A hand scanner may be used wherever the focus is
  * in the dialog or on the page: a field it types into gets back what it had, nothing is pressed, and the code goes to `scan`
  * (the product choice). While something is entered or sent, or while the booking is for the product the page has handed over, a
- * scan is not used and that is said, or the booking for one product would silently become that of another.
+ * scan is not used and that is said, or the booking for one product would silently become that of another. A form that has
+ * lines a further scan can go into says so with `furtherScan`: it decides about every scan once there is a product.
  *
  * The frame itself can have the focus (`booking.frameId`): while the first field is not there yet, and when a control inside goes.
  */
@@ -26,11 +27,18 @@ const props = defineProps<{
   incomplete?: boolean;
   /** The booking was opened for its product: another one only with "choose another product". */
   given?: boolean;
+  /**
+   * Takes every scan while a product is chosen, also with input present, and answers what is to be said about it. It must not
+   * replace input. Codes come one after another, each once the one before is done.
+   */
+  furtherScan?: ((code: string) => Promise<StoredText | undefined>) | undefined;
 }>();
 const emit = defineEmits<{ scan: [code: string]; cancel: [] }>();
 const { t } = useText();
 const root = useTemplateRef<HTMLElement>('root');
-const unused = shallowRef<{ code: string; reason: TextKey }>();
+const messages = useStoredMessages();
+/** What is said about the last scan. */
+const notice = shallowRef<StoredText>();
 /** Keys that lead out of a field or the dialog; every other one can change what a select has chosen. */
 const KEYS_TO_LEAVE: readonly string[] = ['Tab', 'Escape'];
 
@@ -41,14 +49,30 @@ const noticeScan = scannerInput<{ content: InputContent | undefined; hadInput: b
     if (content !== undefined) {
       putBack(content);
     }
+    if (props.furtherScan !== undefined) {
+      void takeScan(code);
+      return;
+    }
     const reason = hadInput ? textKey('web.booking.form.scanNotUsed')
       : props.given ? textKey('web.booking.form.scanNotUsedGiven') : undefined;
-    unused.value = reason === undefined ? undefined : { code, reason };
+    notice.value = reason === undefined ? undefined : { key: reason, args: [code] };
     if (reason === undefined) {
       emit('scan', code);
     }
   },
 });
+
+let scans: Promise<unknown> = Promise.resolve();
+
+/** A code of the camera, too, goes where one of the hand scanner goes. */
+function takeScan(code: string): Promise<void> {
+  const taken = scans.then(async () => {
+    notice.value = await props.furtherScan?.(code);
+  });
+  scans = taken.catch(() => undefined); // told to the global handler once; the next scan still counts
+  return taken;
+}
+defineExpose({ takeScan });
 
 /** Whether a key pressed while a booking is sent would change a field or press a button. */
 const wouldAct = ({ key, ctrlKey, metaKey, target }: KeyboardEvent): boolean => key === 'Enter'
@@ -81,9 +105,9 @@ function refuseWhileSending(event: Event): void {
 <template>
   <form :id="booking.frameId" ref="root" class="booking-fields" tabindex="-1" data-focus-home novalidate @beforeinput.capture="refuseWhileSending"
     @submit.prevent="booking.submit()">
-    <UiMessage v-if="unused !== undefined" tone="info" politeness="polite" :dismiss-label="t('web.list.dismiss')"
-      @dismiss="unused = undefined">
-      {{ t(unused.reason, [unused.code]) }}
+    <UiMessage v-if="notice !== undefined" tone="info" politeness="polite" :dismiss-label="t('web.list.dismiss')"
+      @dismiss="notice = undefined">
+      {{ messages.text(notice, TRY_AGAIN) }}
     </UiMessage>
     <slot />
     <template v-if="!incomplete">

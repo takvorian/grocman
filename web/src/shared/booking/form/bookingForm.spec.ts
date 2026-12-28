@@ -166,4 +166,17 @@ describe('the form of every booking (W19, W20)', () => {
     await head.types.load();
     expect(head.keys.value.map(({ label }) => label)).toEqual(['Tidy', 'Usual']);
   });
+
+  it('W19.4, W19.5: a refusal is handed on, and a request without lines takes an amount, too', async () => {
+    setUpApp({ before: (fake) => fake.on('GET', '/api/v1/booking-types', () => jsonResponse({ content: [] })) });
+    const refused = vi.fn();
+    const error = refusal(422, 'STOCK_AMOUNT_EXCEEDED', 'amount');
+    const made = withSetup(() => useBookingForm<BookingHeadValues & { amount: string; unit: string }, object>({ kind: 'opening', type: 'OPEN',
+      initial: { ...EMPTY_HEAD, amount: '', unit: '' }, request: () => ({}), send: () => Promise.reject(error), refresh: vi.fn(), refused,
+      fieldOf: (field) => field, events: { booked: vi.fn(), changed: vi.fn() } }));
+    await made.submit();
+    expect(refused).toHaveBeenCalledExactlyOnceWith(error);
+    await made.takeAmount('', { amount: 1.5, unit: TESTED });
+    expect(made.form.values).toMatchObject({ amount: '1.5', unit: '1' });
+  });
 });
