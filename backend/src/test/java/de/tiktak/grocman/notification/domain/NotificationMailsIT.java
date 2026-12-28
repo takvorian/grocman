@@ -19,7 +19,6 @@ import de.tiktak.grocman.stock.api.DivisionClient;
 import de.tiktak.grocman.stock.api.StockClient;
 import de.tiktak.grocman.stock.persistence.StockBookingRepository;
 import de.tiktak.grocman.stock.persistence.StockEntryRepository;
-import de.tiktak.grocman.stock.persistence.StockTransactionRepository;
 import de.tiktak.grocman.testsupport.MutableClockConfiguration;
 import de.tiktak.grocman.testsupport.TestDatabaseInitializer;
 import de.tiktak.grocman.testsupport.TestUsers;
@@ -107,8 +106,6 @@ class NotificationMailsIT {
     @Autowired
     private StockBookingRepository bookings;
     @Autowired
-    private StockTransactionRepository transactions;
-    @Autowired
     private StockEntryRepository entries;
     @Autowired
     private ProductRepository products;
@@ -141,10 +138,12 @@ class NotificationMailsIT {
         fixture.reset();
     }
 
-    /** No stock, and no product that could lack some. */
+    /**
+     * No stock, and no product that could lack some. The transactions stay, without rows: one that was reversed and its
+     * reversal refer to each other, so MariaDB deletes neither.
+     */
     private void emptyTheHouse() {
         bookings.deleteAllInBatch();
-        transactions.deleteAllInBatch();
         entries.deleteAllInBatch();
         List<Product> all = products.findAll();
         all.forEach(product -> product.setActive(false));
