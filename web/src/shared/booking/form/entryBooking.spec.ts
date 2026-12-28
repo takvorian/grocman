@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/vue';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
-import { defineComponent, h } from 'vue';
+import { defineComponent, h, shallowRef } from 'vue';
 import { ApiError, ErrorCode, type StockEntryResponse } from '@/api';
 import { appI18n, textKey } from '@/shared/i18n';
 import { required } from '@/shared/form';
@@ -148,6 +148,18 @@ describe('a booking about one entry (W03.7, FM-BK-16, D59)', () => {
     answerWith(() => jsonResponse(never));
     await pageBecomes(() => expect(amount()).toBeNull());
     await pageBecomes(() => expect(document.getElementById(subject.booking.frameId)).toHaveFocus());
+  });
+});
+
+describe('a booking that is possible again (W03.7)', () => {
+  it('D59: whatever made it impossible, the form then holds the entry again', async () => {
+    const isPossible = shallowRef(true);
+    const { subject } = await renderForm({ isApplicable: () => isPossible.value });
+    isPossible.value = false;
+    await pageBecomes(() => expect(amount()).toBeNull());
+    isPossible.value = true;
+    await onPage(amount);
+    expect(versionOf(subject)).toBe('3');
   });
 });
 

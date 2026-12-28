@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, watch } from 'vue';
+import { watch } from 'vue';
 import type { StockEntryPatchRequest } from '@/api';
 import type { BookingRequest, BookingResult } from '@/shared/booking';
 import { AMOUNT, EntrySummary, loadContainerTypes } from '@/shared/booking/form';
@@ -39,8 +39,6 @@ watch(() => form.values.containerTypeId, (id) => {
   const type = types.records.value?.find((record) => String(record.id) === id);
   form.propose('tareWeight', fromApiNumber(type === undefined || type.id === containerType?.id ? tareWeight : type.tareWeight));
 });
-
-onMounted(() => document.getElementById(form.idOf('containerTypeId'))?.focus());
 </script>
 
 <template>
