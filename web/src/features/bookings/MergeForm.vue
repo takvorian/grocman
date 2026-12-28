@@ -18,13 +18,12 @@ const emit = defineEmits<{ booked: [result: BookingResult]; changed: []; cancel:
 const { t } = useText();
 const format = useFormat();
 const choice = useTemplateRef('choice');
-const { booking, product, entries, given, choose, selection, effect, proposals, locations, freezer, shown } = useMerge(props.start,
+const { booking, product, entries, given, choose, selection, neverExpires, hasDueDate, effect, proposals, locations, freezer, shown } = useMerge(props.start,
   { booked: (result) => emit('booked', result), changed: () => emit('changed') });
 const { form } = booking;
 const details = computed(() => product.details.value.value);
 const { chosen, options, isPossible } = selection;
 const targets = computed(() => chosen.value.map((entry) => ({ value: String(entry.id), entry, container: containerOf(entry) })));
-const neverExpires = computed(() => details.value?.neverExpires === true);
 
 const mark = (path: string) => (proposals.isProposed(path) ? { class: PREFILLED_FIELD_CLASS, hint: t('web.booking.proposal.hint') } : {});
 const locationMark = computed(() => mark('locationId'));
@@ -65,7 +64,7 @@ defineExpose({ confirmDiscard: () => booking.confirmDiscard(), startAnew: () => 
       <UiSelectField v-bind="{ ...form.bind('locationId'), ...locationMark }" :label="t('web.booking.record.location')"
         :options="locations.options(form.values.locationId)" :placeholder="t('web.booking.record.choose')" required />
       <FreezerConfirmation v-if="freezer.isAsked(MIXTURE)" :confirmation="form.bind<boolean>('confirmNotFreezable')" :product="product.chosen.value.name" />
-      <DueDateChoice v-if="!neverExpires || shown?.dueDateEarliest !== undefined" :rule="form.bind('dueDateRule')"
+      <DueDateChoice v-if="hasDueDate" :rule="form.bind('dueDateRule')"
         :date="{ ...form.bind('dueDate'), ...dueMark }" :earliest="shown?.dueDateEarliest" :latest="shown?.dueDateLatest" :without-own="neverExpires" />
       <PreviewStatus :preview="effect" :next-field="form.idOf('locationId')" />
       <MergeEffect :preview="shown" :entries="chosen" />

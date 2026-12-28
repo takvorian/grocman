@@ -7,6 +7,7 @@ import { loadAllPages } from '@/shared/list';
 /** An action that is maintained for a product in a state, and what comes out of it; that is unknown until it has been read. */
 export interface StateAction extends StateActionResponse {
   readonly toState?: TransitionResponse['toState'];
+  readonly dueMode?: TransitionResponse['dueMode'];
 }
 
 export interface StateActions {
@@ -45,7 +46,7 @@ export function useStateActions(productId: () => number | undefined, handedOver:
     of(entry) {
       const known = list.value.value;
       if (known?.productId === entry.product.id) {
-        return known.transitions.filter(({ fromState }) => fromState?.id === entry.state?.id).map(({ action, toState }) => ({ ...action, toState }));
+        return known.transitions.filter(({ fromState }) => fromState?.id === entry.state?.id).map(({ action, toState, dueMode }) => ({ ...action, toState, dueMode }));
       }
       const isAsHandedOver = handedOver?.entry.id === entry.id && handedOver.entry.state?.id === entry.state?.id;
       return isAsHandedOver ? handedOver.stateActions : undefined;

@@ -1,4 +1,4 @@
-import { computed, watch } from 'vue';
+import { computed, shallowRef, watch } from 'vue';
 import { api, call, type StateChangeLineRequest, type StateChangePreviewLineResponse, type StateChangeRequest } from '@/api';
 import type { BookingRequest, BookingResult } from '@/shared/booking';
 import {
@@ -10,6 +10,7 @@ import { keepingFocus } from '@/shared/composables/focusReturn';
 import { calendarDate, required } from '@/shared/form';
 import { fromApiNumber, isLocalDateTime } from '@/shared/format';
 import { textKey } from '@/shared/i18n';
+import { asOutcome } from './outcome';
 import { useStateActions, type StateAction } from './stateActions';
 
 interface StateChangeLine extends AmountInput {
@@ -42,7 +43,9 @@ export const CHANGED_PART = 'changed';
 /** W20.4, FM-BK-15, FM-ST-4: the form of a state change: of one entry, whole or a part of it, by an action that is maintained for it. */
 export function useStateChange(start: Omit<BookingRequest<'stateChange'>, 'kind'>, events: { booked: (result: BookingResult) => void; changed: () => void }) {
   const subject: ProductBooking<StateChangeValues> = useProductBooking<StateChangeValues, StateChangeRequest>({
-    kind: 'stateChange', type: 'STATE_CHANGE', start, initial: INITIAL, events,
+    kind: 'stateChange', type: 'STATE_CHANGE', start, initial: INITIAL,
+    // the row of a whole entry is the difference between what went in and what came out; what the user has made is the latter
+    events: { ...events, booked: (result) => events.booked(asOutcome(result)) },
     begin({ stockUnit }, entry) {
       const unit = String(stockUnit.id);
       return { lines: [{ ...NO_LINE, unit, resultAmount: { amount: '', unit }, ...(entry === undefined ? {} : { stockEntryId: String(entry.id),
@@ -95,17 +98,30 @@ export function useStateChange(start: Omit<BookingRequest<'stateChange'>, 'kind'
     return { stockEntryId: Number(stockEntryId), actionId: Number(actionId), ...(values.whole ? {} : amountRequest({ amount, unit })) };
   }
 
-  /**
-   * What the preview is asked: only what the user entered. An emptied due date stays that of the entry (D57); then nothing is proposed for the
-   * location either, so the one that is shown goes along.
-   */
+  /** What the preview is asked: only what the user entered. An emptied due date stays that of the entry (D57). */
   function asked(): StateChangeRequest {
     const { values } = form;
     const { locationId, dueDate, resultAmount } = line.value;
-    const keepsDueDate = isEmptied(form, DUE_DATE) && locationId !== '';
-    return { ...headRequest({ keyId: '', note: '', occurredAt: isLocalDateTime(values.occurredAt) ? values.occurredAt : '' }), useDefaults: !keepsDueDate,
-      lines: [present<StateChangeLineRequest>({ ...changedPart(values), locationId: keepsDueDate || isEntered(form, LOCATION) ? idOf(locationId) : undefined,
+    return { ...headRequest({ keyId: '', note: '', occurredAt: isLocalDateTime(values.occurredAt) ? values.occurredAt : '' }), useDefaults: !isEmptied(form, DUE_DATE),
+      lines: [present<StateChangeLineRequest>({ ...changedPart(values), locationId: isEntered(form, LOCATION) ? idOf(locationId) : undefined,
         dueDate: isEntered(form, DUE_DATE) ? dateOf(dueDate) : undefined, resultAmount: isEntered(form, RESULT) ? amountRequest(resultAmount) : undefined })] };
+  }
+
+  const previewOf = async (body: StateChangeRequest, signal: AbortSignal): Promise<StateChangePreviewLineResponse | undefined> =>
+    (await call(api.bookStateChange({ query: { preview: true }, body, signal }))).preview?.lines[0];
+
+  /**
+   * Without the proposals of the server an emptied due date is kept, but no location is proposed either: then it is asked for first, for this very
+   * entry and action, and the effect is that of what will be booked.
+   */
+  async function read(signal: AbortSignal): Promise<StateChangePreviewLineResponse | undefined> {
+    const question = asked();
+    const [of] = question.lines;
+    if (question.useDefaults === true || of === undefined || of.locationId !== undefined) {
+      return previewOf(question, signal);
+    }
+    const proposed = await previewOf({ ...question, useDefaults: true }, signal);
+    return previewOf({ ...question, lines: [present<StateChangeLineRequest>({ ...of, locationId: proposed?.result.location.id })] }, signal);
   }
 
   const effect: BookingPreview<StateChangePreviewLineResponse | undefined> = useBookingPreview<StateChangePreviewLineResponse | undefined>({
@@ -113,16 +129,41 @@ export function useStateChange(start: Omit<BookingRequest<'stateChange'>, 'kind'
       : `${line.value.stockEntryId}/${line.value.actionId}`),
     // another state of the entry is another question: what was said of the one before is outdated
     input: () => JSON.stringify([asked(), entry.value?.version]),
-    read: async (signal) => (await call(api.bookStateChange({ query: { preview: true }, body: asked(), signal }))).preview?.lines[0],
+    read,
   });
+
+  const about = computed(() => `${line.value.stockEntryId}/${line.value.actionId}`);
+  /** How the action treats the due date; `undefined`: not known (now). */
+  const dueMode = computed(() => effect.value.value?.dueMode ?? offered.value?.find(({ id }) => String(id) === line.value.actionId)?.dueMode);
+  /** As known last: an answer goes with every input, and the actions with an entry that is booked but not answered. */
+  const lastDueMode = shallowRef<{ about: string; mode: StateChangePreviewLineResponse['dueMode'] }>();
+  watch([about, dueMode], ([of, mode]) => {
+    if (mode !== undefined) {
+      lastDueMode.value = { about: of, mode };
+    }
+  }, { immediate: true, flush: 'sync' });
+  /** D35, D61 (m): what never expires can still get a date by a state change that has days of its own. */
+  const hasDueDate = computed(() => {
+    const mode = lastDueMode.value?.about === about.value ? lastDueMode.value.mode : 'KEEP';
+    return product.details.value.value?.neverExpires !== true || mode !== 'KEEP';
+  });
+  // what is not on the page is not sent
+  watch(hasDueDate, (has) => {
+    if (!has) {
+      withdrawInput(form, DUE_DATE);
+      booking.propose(DUE_DATE, '');
+    }
+  });
+
   /** The server says what comes out in the stock unit only; in another unit the user has to say it. */
   function resultProposal({ result: { stockAmount: { amount, unit } } }: StateChangePreviewLineResponse): string {
     return String(unit.id) === line.value.resultAmount.unit ? fromApiNumber(amount) : '';
   }
+  // no `mustBeSeen`, as for a transfer and a split: amount, location and due date of the result are fields with proposals, which are checked at the press
   const proposals: Proposals = useProposals<StateChangeValues, StateChangePreviewLineResponse | undefined>(booking, effect, {
     proposed: (answer) => (answer === undefined ? [] : [{ path: RESULT, value: resultProposal(answer) },
-      { path: LOCATION, value: String(answer.result.location.id) }, { path: DUE_DATE, value: answer.result.dueDate ?? '' }]),
-    fields: () => [RESULT, LOCATION, DUE_DATE],
+      { path: LOCATION, value: String(answer.result.location.id) }, ...(hasDueDate.value ? [{ path: DUE_DATE, value: answer.result.dueDate ?? '' }] : [])]),
+    fields: () => [RESULT, LOCATION, ...(hasDueDate.value ? [DUE_DATE] : [])],
     demanded: () => freezer.unconfirmed(),
   });
   useSeenEntry(booking, { seen: () => (line.value.stockEntryId === '' ? undefined
@@ -156,7 +197,7 @@ export function useStateChange(start: Omit<BookingRequest<'stateChange'>, 'kind'
   const options = computed<readonly EntryOption[]>(() => (known.value ?? []).map((one) => ({ entry: one })));
 
   return {
-    ...subject, entry, actions, offered, effect, proposals, options, locations, freezer, line,
+    ...subject, entry, actions, offered, effect, proposals, options, locations, freezer, line, hasDueDate,
     /** There is an action to choose, or one was chosen that a repetition is about: else nothing can be booked. */
     isComplete: computed(() => (offered.value ?? []).length > 0 || line.value.actionId !== ''),
     /** What the preview says, as long as it is about this input. */

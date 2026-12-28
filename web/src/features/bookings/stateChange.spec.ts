@@ -11,12 +11,12 @@ import { STATE_CHANGES, type StateChangesState } from '@/test/booking/stateChang
 import { onPage, pageBecomes, removed } from '@/test/events';
 import type { FakeServer } from '@/test/fakeServer';
 import { LOCATIONS_PATH } from '@/test/locations/locationsServer';
-import { problem } from '@/test/masterData/masterDataServer';
-import { closeMenu, openMenu, replace, sent, type User } from '@/test/pageActions';
+import { problem, serverText } from '@/test/masterData/masterDataServer';
+import { closeMenu, openMenu, plain, replace, sent, type User } from '@/test/pageActions';
 import { simulateKeys } from '@/test/products/scannerKeys';
 import { transition, TRANSITIONS_PATH } from '@/test/states/transitionsServer';
 import { named, READER } from '@/test/stock/stockPages';
-import { STOCK_PATH } from '@/test/stock/stockServer';
+import { stockedEntry, STOCK_PATH } from '@/test/stock/stockServer';
 
 const PAGE = '/bookings/state-change';
 const keys = simulateKeys();
@@ -24,6 +24,7 @@ const MILK = 'Milk, 1,000 ml, Fridge, purchased 12/14/2026, ALDI, due 12/20/2026
 /** Of the dialog; the page behind it has fields of the same names. */
 const form = () => within(screen.queryByRole('dialog') ?? document.body);
 const actions = () => within(screen.getByRole('radiogroup', { name: 'Action' })).getAllByRole('radio');
+const action = (name: string) => screen.queryByRole('radio', { name: new RegExp(`^\\s*${name} →`) }) as HTMLElement;
 const whole = () => screen.getByRole('checkbox', { name: 'The whole entry' });
 const amount = () => screen.getByRole('textbox', { name: 'Amount' });
 const result = () => within(screen.getByRole('group', { name: 'Resulting amount' })).getByRole('textbox');
@@ -155,6 +156,93 @@ describe('the state change (W20.4, FM-BK-15, FM-ST-4)', () => {
     await pageBecomes(() => expect(due()).toHaveValue('2026-12-29'));
   });
 
+  it('D35, Q-UX-1: the due date of what never expires is typed through, while the server is asked again and when it cannot be asked', async () => {
+    let isDown = false;
+    let previews: HeldRequests | undefined;
+    const { user, server } = await renderMilk((state, fake) => {
+      state.details[1] = { ...state.details[1], neverExpires: true };
+      delete milk(state).dueDate;
+      const answer = fake.handlerFor('POST', STATE_CHANGES);
+      fake.on('POST', STATE_CHANGES, (request) => (isDown ? problem(503, 'UNAVAILABLE') : answer(request)));
+      previews = holdBookings(fake, STATE_CHANGES, 'preview');
+    });
+    await pageBecomes(() => expect(due()).toHaveValue('2026-12-29'));
+    const field = due();
+    previews?.arm();
+    isDown = true;
+    await user.clear(field);
+    expect(field).toHaveFocus();
+    await pageBecomes(() => expect(previews?.waiting).toHaveLength(1));
+    await user.type(field, '2026-12-31');
+    expect(due()).toBe(field);
+    expect(field).toHaveFocus();
+    await pageBecomes(() => expect(previews?.waiting).toHaveLength(2));
+    previews?.waiting.forEach((answer) => answer());
+    await said('What would be booked could not be determined.');
+    expect(due()).toBe(field);
+    expect(field).toHaveValue('2026-12-31');
+    isDown = false;
+    const press = book(user);
+    await pageBecomes(() => expect(previews?.waiting).toHaveLength(3));
+    previews?.waiting[2]?.();
+    await press;
+    await confirmation(DONE);
+    expect(await booked(server)).toMatchObject({ lines: [{ dueDate: '2026-12-31' }] });
+  });
+
+  it('D35: a date entered for one action goes with its field when another action keeps the due date', async () => {
+    const { user, server } = await renderMilk((state, _server, { transitions }) => {
+      state.details[1] = { ...state.details[1], neverExpires: true };
+      delete milk(state).dueDate;
+      transitions.push(transition(44, 1, 2, 2));
+    });
+    await user.click(await onPage(() => action('Cook')));
+    await pageBecomes(() => expect(due()).toHaveValue('2026-12-29'));
+    await replace(user, due(), '2026-12-31');
+    await user.click(action('Thaw'));
+    expect(screen.queryByLabelText('Due date')).toBeNull();
+    await said('become 1,000 ml, thawed');
+    await book(user);
+    await confirmation('State changed: 1,000 ml Milk');
+    expect((await booked(server) as { lines: object[] }).lines[0]).not.toHaveProperty('dueDate');
+  });
+
+  it('W20.4, D66: with an emptied due date another action or entry still brings its own location, and it is booked', async () => {
+    const { user, server } = await renderBooking(PAGE, { arrange: (state, _server, { transitions }) => {
+      transitions.push(transition(44, 1, 2, 2, { targetLocationId: 3 }));
+      state.stock.products[0]?.entries.push(stockedEntry(108, { id: 1, name: 'Milk' }, 'Pantry', { amount: 200, unit: milk(state).stockAmount.unit }, { value: 0.2 }));
+    } });
+    await chooseProduct(user, 'Milk');
+    await user.click(screen.getByRole('radio', { name: /ALDI/ }));
+    await user.click(await onPage(() => action('Cook')));
+    await proposed();
+    await user.clear(due());
+    await pageBecomes(() => expect(effect()).toContain('Moves it from Fridge to Freezer'));
+    await user.click(action('Thaw'));
+    await pageBecomes(() => expect(location()).toHaveDisplayValue('Pantry'));
+    await said('Moves it from Fridge to Pantry');
+    await user.click(within(screen.getByRole('radiogroup', { name: 'Stock entry' })).getByRole('radio', { name: /200\sml/ }));
+    await user.click(await onPage(() => action('Cook')));
+    await pageBecomes(() => expect(location()).toHaveDisplayValue('Freezer'));
+    await said('Moves it from Pantry to Freezer');
+    expect(due()).toHaveValue('');
+    await book(user);
+    await confirmation('State changed: 190 ml Milk');
+    expect(await booked(server)).toMatchObject({ useDefaults: false, lines: [{ stockEntryId: 108, actionId: 1, locationId: 2 }] });
+  });
+
+  it('FM-L-1: the inactive location the entry is in already can stay', async () => {
+    const { user, server } = await renderMilk((_state, fake, { transitions }) => {
+      deactivate(fake, LOCATIONS_PATH, 1);
+      delete transitions[0]?.targetLocationId;
+    });
+    await proposed();
+    expect(location()).toHaveDisplayValue('Fridge (inactive)');
+    await book(user);
+    await confirmation(DONE);
+    expect(await booked(server)).toMatchObject({ lines: [{ locationId: 1 }] });
+  });
+
   it('FM-BK-12: what is not meant for freezing needs the confirmation, which another location takes back', async () => {
     const { user, server } = await renderMilk((state) => { state.details[1] = { ...state.details[1], freezable: false }; });
     await pageBecomes(() => expect(freezeAnyway()).toBeInTheDocument());
@@ -278,6 +366,17 @@ describe('what is refused (FM-BK-15, D61)', () => {
     expect(state.transactions).toHaveLength(0);
   });
 
+  it('D61: a price per unit that cannot be stored is said at the amount of the result', async () => {
+    const { user, state } = await renderMilk((state) => { milk(state).value = 99_999_999_999; });
+    await proposed();
+    await replace(user, result(), '0.0001');
+    await book(user);
+    await pageBecomes(() => expect(result()).toBeInvalid());
+    expect(result()).toHaveFocus();
+    expect(plain(result().closest('[role=group]')?.textContent)).toContain(serverText('server.validation.PRICE_OUT_OF_RANGE'));
+    expect(state.transactions).toHaveLength(0);
+  });
+
   it('D57: an entry used up meanwhile is refused, the choice read again, and the focus stays in the form', async () => {
     const { user, state } = await renderMilk();
     await proposed();
@@ -323,6 +422,21 @@ describe('proposals and lost answers (FM-BK-6, D54, D66)', () => {
     await confirmation('State changed: 900 ml Milk');
   });
 
+  it('FM-BK-12, D66: into the freezer and pressed at once: the confirmation is asked for, nothing is sent', async () => {
+    const { user, server } = await renderMilk((state) => { state.details[1] = { ...state.details[1], freezable: false }; });
+    await proposed();
+    await user.selectOptions(location(), 'Fridge');
+    await pageBecomes(() => expect(effect()).toHaveLength(4));
+    await user.selectOptions(location(), 'Freezer');
+    expect(freezeAnyway()).toBeNull();
+    await book(user);
+    await said('Please check them and book again. Changed: Freeze it anyway.');
+    expect(bookingsTo(server, STATE_CHANGES)).toHaveLength(0);
+    await user.click(await onPage(freezeAnyway));
+    await book(user);
+    await confirmation(DONE);
+  });
+
   it('W19: what was said of an input before is not shown while the server is asked', async () => {
     let previews: HeldRequests | undefined;
     const { user } = await renderMilk((_state, fake) => { previews = holdBookings(fake, STATE_CHANGES, 'preview'); });
@@ -363,6 +477,19 @@ describe('an entry somebody else changes (D59, D66)', () => {
     await pageBecomes(() => expect(result()).toHaveValue('760'));
     await book(user);
     await confirmation('State changed: 760 ml Milk');
+  });
+
+  it('D59: what was said of the entry before it changed is not shown, however long the server takes', async () => {
+    let previews: HeldRequests | undefined;
+    const { state } = await renderMilk((_state, fake) => { previews = holdBookings(fake, STATE_CHANGES, 'preview'); });
+    await said('Changes the whole entry: 1,000 ml become 950 ml');
+    previews?.arm();
+    Object.assign(milk(state), { stockAmount: { ...milk(state).stockAmount, amount: 800 }, version: 4 });
+    stockChanged();
+    await pageBecomes(() => expect(entryRadios()[0]?.closest('label')).toHaveTextContent(/800\sml/));
+    expect(effect()).toEqual([]);
+    await pageBecomes(() => expect(previews?.waiting.length).toBeGreaterThan(0));
+    previews?.waiting.forEach((answer) => answer());
   });
 
   it('FM-ST-3: an entry that got another state meanwhile has other actions', async () => {

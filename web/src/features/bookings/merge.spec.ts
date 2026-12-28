@@ -1,6 +1,7 @@
 import { screen, within } from '@testing-library/vue';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { StockEntryResponse } from '@/api';
+import { stockChanged } from '@/shared/booking';
 import {
   chooseWithKeys, confirmation, deactivate, discardInput, effectOf, findProduct, openedDialog, pressButton, renderBooking, renderEntries, said, tabTo, type BookingPageOptions,
 } from '@/test/booking/bookingPages';
@@ -36,6 +37,7 @@ const entry = (state: BookingState, id: number) => entriesOf(state).find((one) =
 const seen = (first = 3, second = 3) => [{ stockEntryId: 101, version: first }, { stockEntryId: 102, version: second }];
 const byId = (left: { stockEntryId: number }, right: { stockEntryId: number }) => left.stockEntryId - right.stockEntryId;
 const DONE = 'Merged: 1,500 ml Milk';
+const UNSEEN = 'the booking changes more than what you have entered';
 
 /** The page with both entries of Milk chosen, and what the server proposes for them. */
 async function renderMilk(arrange: NonNullable<BookingPageOptions['arrange']> = () => undefined) {
@@ -43,10 +45,13 @@ async function renderMilk(arrange: NonNullable<BookingPageOptions['arrange']> = 
   await findProduct(app.user, 'Milk');
   await onPage(() => screen.queryByRole('group', { name: 'Stock entries' }));
   await pageBecomes(() => expect(entryBoxes()).toHaveLength(entriesOf(app.state).filter(({ product }) => product.id === 1).length));
-  await app.user.click(box(/ALDI/));
-  await app.user.click(box(/opened/));
+  await app.user.click(box(/1,000\sml/));
+  await app.user.click(box(/500\sml/));
   return app;
 }
+const pantry = (state: BookingState, more: Partial<StockEntryResponse>): void => {
+  state.stock.products[0]?.entries.push(stockedEntry(108, { id: 1, name: 'Milk' }, 'Pantry', { amount: 200, unit: entry(state, 101).stockAmount.unit }, more));
+};
 const proposed = () => pageBecomes(() => expect(due()).toHaveValue('2026-12-20'));
 /** The dialog of the stock page for both entries of Milk. */
 async function openMerge(options: BookingPageOptions = {}) {
@@ -164,6 +169,45 @@ describe('the merge (W20.3, FM-BK-14)', () => {
     expect(await booked(server)).toMatchObject({ dueDate: '2026-12-29' });
   });
 
+  it('D35, Q-UX-1: the choice of the due date stays with its focus while the server is asked again, and when it cannot be asked', async () => {
+    let previews: HeldRequests | undefined;
+    let isDown = false;
+    const { user } = await renderMilk((state, fake) => {
+      state.details[1] = { ...state.details[1], neverExpires: true, chillMode: 'NONE' };
+      const answer = fake.handlerFor('POST', MERGES);
+      fake.on('POST', MERGES, (request) => (isDown ? problem(503, 'UNAVAILABLE') : answer(request)));
+      previews = holdBookings(fake, MERGES, 'preview');
+    });
+    await pageBecomes(() => expect(rule(/latest: 12\/29\/2026/)).toBeEnabled());
+    previews?.arm();
+    isDown = true;
+    await user.click(rule(/latest/));
+    expect(rule(/latest/)).toHaveFocus();
+    await pageBecomes(() => expect(previews?.waiting).toHaveLength(1));
+    expect(rule(/latest/)).toHaveFocus();
+    previews?.waiting[0]?.();
+    await said('What would be booked could not be determined.');
+    expect(rule(/latest/)).toBeChecked();
+    expect(rule(/latest/)).toHaveFocus();
+  });
+
+  it('D35: the choice of the due date goes with the last entry that has one, and so does what was chosen', async () => {
+    const { user, server } = await renderMilk((state) => {
+      state.details[1] = { ...state.details[1], neverExpires: true, chillMode: 'NONE' };
+      delete entry(state, 101).dueDate;
+      pantry(state, { value: 0.2 });
+    });
+    await user.click(await onPage(() => screen.queryByRole('radio', { name: /latest: 12\/29\/2026/ })));
+    await user.click(box(/Pantry/));
+    await user.click(box(/opened/));
+    expect(screen.queryByRole('radiogroup', { name: 'Which due date counts' })).toBeNull();
+    await said('The stock entries become one: 1,200 ml');
+    await book(user);
+    await confirmation('Merged: 1,200 ml Milk');
+    expect(await booked(server)).toMatchObject({ dueDateRule: 'EARLIEST' });
+    expect(await booked(server)).not.toHaveProperty('dueDate');
+  });
+
   it('FM-BK-14: entries without a due date: the mixture has none, which is said at the field', async () => {
     const { user, server } = await renderMilk((state) => {
       delete entry(state, 101).dueDate;
@@ -192,6 +236,17 @@ describe('the merge (W20.3, FM-BK-14)', () => {
 });
 
 describe('which entries go together (FM-BK-14)', () => {
+  it('Q-UX-1: an entry whose state somebody has changed, taken out: the focus goes to the one beside it', async () => {
+    const { user, state } = await renderMilk((state) => { pantry(state, { value: 0.2 }); });
+    await user.click(box(/Pantry/));
+    Object.assign(entry(state, 108), { state: COOKED, version: 4 });
+    stockChanged();
+    await pageBecomes(() => expect(box(/Pantry.*it is in another state/)).toBeChecked());
+    await user.click(box(/Pantry/));
+    expect(box(/Pantry/)).toBeDisabled();
+    await pageBecomes(() => expect(box(/opened/)).toHaveFocus());
+  });
+
   it('W20.3: an entry in another state, or alone in its state, cannot be chosen, and says why', async () => {
     const { user, server } = await renderBooking(PAGE, { arrange: (state) => {
       const unit = entry(state, 101).stockAmount.unit;
@@ -267,6 +322,7 @@ describe('entries somebody else changes (D59, D61, D66)', () => {
     await pageBecomes(() => expect(screen.getByRole('group', { name: 'Stock entries' })).toHaveTextContent('A chosen stock entry is no longer in stock. Please take it out.'));
     await user.click(box(/Pantry/));
     expect(entryBoxes()).toHaveLength(2);
+    await pageBecomes(() => expect(entryBoxes().at(-1)).toHaveFocus()); // Q-UX-1: the one beside it
     await said('The stock entries become one: 1,500 ml');
     await book(user);
     await confirmation(DONE);
@@ -290,6 +346,28 @@ describe('entries somebody else changes (D59, D61, D66)', () => {
     await said('The stock entries become one: 1,500 ml');
     await book(user);
     await confirmation(DONE);
+  });
+
+  it('D61: a preview refused because an entry has changed reads the entries again, and says which', async () => {
+    const { user, server, state } = await renderMilk();
+    await proposed();
+    Object.assign(entry(state, 102), { stockAmount: { ...entry(state, 102).stockAmount, amount: 300 }, version: 4 });
+    await user.selectOptions(location(), 'Pantry');
+    await pageBecomes(() => expect(box(/300\sml.*Has changed in the meantime/)).toBeChecked());
+    await said('The stock entries become one: 1,300 ml');
+    await book(user);
+    await confirmation('Merged: 1,300 ml Milk');
+    expect(bookingsTo(server, MERGES)).toHaveLength(1);
+  });
+
+  it('FM-L-1: the inactive location the target is in already can stay', async () => {
+    const { user, server } = await renderMilk((_state, fake) => { deactivate(fake, LOCATIONS_PATH, 1); });
+    await proposed();
+    expect(location()).toHaveDisplayValue('Fridge (inactive)');
+    await said('The stock entries become one: 1,500 ml');
+    await book(user);
+    await confirmation(DONE);
+    expect(await booked(server)).toMatchObject({ locationId: 1 });
   });
 
   it('FM-L-1: a location deactivated meanwhile is refused at its field', async () => {
@@ -320,16 +398,67 @@ describe('proposals and lost answers (FM-BK-6, D54, D66)', () => {
   });
 
   it('D61 (e), D66: that the price is lost must have been on the page before it is booked', async () => {
-    const { user, server } = await renderMilk((state) => {
-      state.stock.products[0]?.entries.push(stockedEntry(108, { id: 1, name: 'Milk' }, 'Pantry', { amount: 200, unit: entry(state, 101).stockAmount.unit }, { dueDate: '2026-12-29' }));
-    });
+    // it changes no proposal: neither target nor location nor the earliest due date
+    const { user, server } = await renderMilk((state) => { pantry(state, { dueDate: '2026-12-29' }); });
     await proposed();
+    await said('Value: €1.79');
     await user.click(box(/Pantry/));
     await book(user);
+    await said(UNSEEN);
     await said('The result will have no price and no value');
     expect(bookingsTo(server, MERGES)).toHaveLength(0);
     await book(user);
     await confirmation('Merged: 1,700 ml Milk');
+  });
+
+  it('D61, D66, D72: that it counts as opened and loses its store must have been on the page before it is booked', async () => {
+    const { user, server } = await renderMilk((state) => {
+      Object.assign(entry(state, 102), { opened: false, store: entry(state, 101).store });
+      pantry(state, { dueDate: '2026-12-29', value: 0.2, opened: true, store: { id: 2, name: 'Market' } });
+    });
+    await proposed();
+    await pageBecomes(() => expect(effect().join()).toContain('1,500 ml'));
+    expect(effect().join()).not.toContain('It counts as opened');
+    await user.click(box(/Pantry/));
+    await book(user);
+    await said(UNSEEN);
+    expect(effect()).toEqual(expect.arrayContaining(['It counts as opened', 'The store is emptied: the entries do not agree on it']));
+    expect(bookingsTo(server, MERGES)).toHaveLength(0);
+    await book(user);
+    await confirmation('Merged: 1,700 ml Milk');
+  });
+
+  it('D66, D72: after a preview that failed the effects are shown first, although every field is filled in', async () => {
+    let isDown = true;
+    const { user, server } = await renderMilk((_state, fake) => {
+      const answer = fake.handlerFor('POST', MERGES);
+      fake.on('POST', MERGES, (request) => (isDown ? problem(503, 'UNAVAILABLE') : answer(request)));
+    });
+    await said('What would be booked could not be determined.');
+    await user.click(target(/ALDI/));
+    await user.selectOptions(location(), 'Fridge');
+    await user.type(due(), '2026-12-24');
+    await said('What would be booked could not be determined.');
+    isDown = false;
+    await book(user);
+    await said(UNSEEN);
+    expect(effect().join()).toContain('It counts as opened');
+    expect(bookingsTo(server, MERGES)).toHaveLength(0);
+    await book(user);
+    await confirmation(DONE);
+  });
+
+  it('FM-BK-12, D66: into the freezer and pressed at once: the confirmation is asked for, nothing is sent', async () => {
+    const { user, server } = await renderMilk((state) => { state.details[1] = { ...state.details[1], freezable: false }; });
+    await proposed();
+    await user.selectOptions(location(), 'Freezer');
+    expect(freezeAnyway()).toBeNull();
+    await book(user);
+    await said('Please check them and book again. Changed: Freeze it anyway.');
+    expect(bookingsTo(server, MERGES)).toHaveLength(0);
+    await user.click(await onPage(freezeAnyway));
+    await book(user);
+    await confirmation(DONE);
   });
 
   it('D66: a preview that failed has shown nothing: what the server proposes at the press is shown first', async () => {

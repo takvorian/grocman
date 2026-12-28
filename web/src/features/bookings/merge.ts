@@ -6,9 +6,11 @@ import {
   useDueDateChoice, useEntrySelection, useFreezerConfirmations, useProductBooking, useProposals, useRecordField, withdrawInput, type BookingPreview,
   type DueDateChoiceValues, type EntrySelection, type EntrySelectionValues, type ProductBooking, type ProductBookingValues, type Proposals,
 } from '@/shared/booking/form';
+import { isRefusal } from '@/shared/composables/lostAnswer';
 import { calendarDate, required } from '@/shared/form';
 import { isLocalDateTime } from '@/shared/format';
 import { textKey } from '@/shared/i18n';
+import { asOutcome } from './outcome';
 
 export interface MergeValues extends ProductBookingValues, EntrySelectionValues, DueDateChoiceValues {
   targetEntryId: string;
@@ -21,6 +23,7 @@ const INITIAL: MergeValues = { ...EMPTY_HEAD, productId: '', entryIds: [], versi
 
 /** What the freezer confirmation belongs to: there is one result only. */
 export const MIXTURE = 'mixture';
+const BAD_REQUEST = 400;
 
 /** The due date shown, else the rule: both together are refused. */
 const dueDatePart = ({ dueDate, dueDateRule }: DueDateChoiceValues): Pick<MergeRequest, 'dueDate' | 'dueDateRule'> => {
@@ -33,7 +36,9 @@ export function useMerge(start: Pick<BookingRequest<'merge'>, 'entries'>, events
   const handedOver = start.entries ?? [];
   const [entry] = handedOver;
   const subject: ProductBooking<MergeValues> = useProductBooking<MergeValues, MergeRequest>({
-    kind: 'merge', type: 'MERGE', start: entry === undefined ? {} : { entry }, initial: INITIAL, events,
+    kind: 'merge', type: 'MERGE', start: entry === undefined ? {} : { entry }, initial: INITIAL,
+    // the rows are what was poured from one entry into another; what the user has made is the mixture, the first of them
+    events: { ...events, booked: (result) => events.booked(asOutcome(result, (rows) => rows.slice(0, 1))) },
     begin: (_product, first) => ({ entryIds: first === undefined ? [] : handedOver.map((one) => String(one.entry.id)) }),
     rules: {
       entryIds: [(ids) => selection.check(ids)], targetEntryId: [required()],
@@ -64,6 +69,10 @@ export function useMerge(start: Pick<BookingRequest<'merge'>, 'entries'>, events
   const selection: EntrySelection = useEntrySelection(booking, () => known.value);
   const target = computed(() => selection.chosen.value.find(({ id }) => String(id) === form.values.targetEntryId));
 
+  const neverExpires = computed(() => product.details.value.value?.neverExpires === true);
+  /** D35: what never expires has a due date to choose only if one of its entries has one. The entries say so, not the preview, which is unknown at every input. */
+  const hasDueDate = computed(() => !neverExpires.value || selection.chosen.value.some(({ dueDate }) => dueDate !== undefined));
+
   /** What the preview is asked: only what the user has entered; under a rule the date is the server's to say. */
   function asked(): MergeRequest | undefined {
     const { values } = form;
@@ -81,18 +90,38 @@ export function useMerge(start: Pick<BookingRequest<'merge'>, 'entries'>, events
   const effect: BookingPreview<MergePreviewResponse | undefined> = useBookingPreview<MergePreviewResponse | undefined>({
     subject: () => (asked() === undefined ? undefined : form.values.productId),
     input: () => JSON.stringify(asked()),
-    read: async (signal) => (await call(api.bookMerge({ query: { preview: true }, body: asked() as MergeRequest, signal }))).preview,
+    async read(signal) {
+      try {
+        return (await call(api.bookMerge({ query: { preview: true }, body: asked() as MergeRequest, signal }))).preview;
+      } catch (error) {
+        if (isRefusal(error) && error.status !== BAD_REQUEST) { // the entries are not as they are shown: as after a refused booking
+          selection.refused(error);
+          void entries.load();
+        }
+        throw error;
+      }
+    },
   });
+  const isDateProposed = (): boolean => hasDueDate.value && form.values.dueDateRule !== 'OWN';
   const proposals: Proposals = useProposals<MergeValues, MergePreviewResponse | undefined>(booking, effect, {
     proposed: (answer) => (answer === undefined ? [] : [
       { path: 'targetEntryId', value: String(answer.targetEntryId) }, { path: 'locationId', value: String(answer.result.location.id) },
-      ...(form.values.dueDateRule === 'OWN' ? [] : [{ path: 'dueDate', value: answer.result.dueDate ?? '' }]),
+      ...(isDateProposed() ? [{ path: 'dueDate', value: answer.result.dueDate ?? '' }] : []),
     ]),
-    fields: () => ['targetEntryId', 'locationId', ...(form.values.dueDateRule === 'OWN' ? [] : ['dueDate'])],
+    fields: () => ['targetEntryId', 'locationId', ...(isDateProposed() ? ['dueDate'] : [])],
     demanded: () => freezer.unconfirmed(),
-    mustBeSeen: (answer) => answer?.result.priceMissing === true, // D61 (e): the price of the others is lost
+    // what becomes of the entries is said by the effect alone: the price that is lost (D61 e), opened, store and barcode emptied
+    mustBeSeen: (answer) => answer !== undefined,
   });
   useDueDateChoice(booking);
+  // what is not on the page is not sent
+  watch(hasDueDate, (has) => {
+    if (!has) {
+      withdrawInput(form, 'dueDateRule');
+      withdrawInput(form, 'dueDate');
+      booking.propose('dueDate', '');
+    }
+  });
   // an entry taken out again can no longer be the one that takes up the others
   watch(() => form.values.entryIds.includes(form.values.targetEntryId), (isChosen) => {
     if (!isChosen && isEntered(form, 'targetEntryId')) {
@@ -110,7 +139,7 @@ export function useMerge(start: Pick<BookingRequest<'merge'>, 'entries'>, events
   });
 
   return {
-    ...subject, selection, target, effect, proposals, locations, freezer,
+    ...subject, selection, target, neverExpires, hasDueDate, effect, proposals, locations, freezer,
     /** What the preview says, as long as it is about this input. */
     shown: computed(() => (effect.outdated.value ? undefined : effect.value.value)),
   };

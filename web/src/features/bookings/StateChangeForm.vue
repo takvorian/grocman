@@ -20,7 +20,7 @@ const MAINTENANCE = 'actionsStates';
 const { t } = useText();
 const canReach = useReachable();
 const choice = useTemplateRef('choice');
-const { booking, product, entries, entry, given, choose, actions, offered, effect, proposals, options, locations, freezer, line, shown, isComplete } = useStateChange(
+const { booking, product, entries, entry, given, choose, actions, offered, effect, proposals, options, locations, freezer, line, hasDueDate, shown, isComplete } = useStateChange(
   props.start, { booked: (result) => emit('booked', result), changed: () => emit('changed') });
 const { form } = booking;
 const details = computed(() => product.details.value.value);
@@ -31,8 +31,6 @@ const locationMark = computed(() => mark('lines[0].locationId'));
 const resultMark = computed(() => mark('lines[0].resultAmount.amount'));
 /** An emptied due date is no proposal: the entry then keeps its own. */
 const dueMark = computed(() => (line.value.dueDate === '' && !proposals.isProposed('lines[0].dueDate') ? { hint: t('web.bookings.dueKept') } : mark('lines[0].dueDate')));
-/** D35, D61 (m): what never expires can still get a date by a state change that has days of its own. */
-const hasDueDate = computed(() => details.value?.neverExpires !== true || (shown.value !== undefined && shown.value.dueMode !== 'KEEP'));
 
 defineExpose({ confirmDiscard: () => booking.confirmDiscard(), startAnew: () => choose(undefined) });
 </script>
