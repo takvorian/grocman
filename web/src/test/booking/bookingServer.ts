@@ -1,17 +1,17 @@
 import type {
-  BookingTypeResponse, ConsumptionLineRequest, ConsumptionRequest, FieldError, ProductResponse, Shortage, StockBookingResponse,
+  BookingResponse, BookingTypeResponse, ConsumptionLineRequest, ConsumptionRequest, FieldError, ProductResponse, Shortage, StockBookingResponse,
   StockEntryResponse, StockTransactionResponse, UnitAmount, UnitRef, WithdrawalPreviewLineResponse, WithdrawalResponse,
 } from '@/api';
 import { jsonResponse, type FakeServer } from '@/test/fakeServer';
 import { SCAN_PATH } from '@/test/labels/labelsServer';
 import { invalid, page, problem, serverText, type Violation } from '@/test/masterData/masterDataServer';
 import { PRODUCTS_PATH } from '@/test/products/productsServer';
-import { GRAM, MILLILITRE, PIECE, removeEntry, type StockState } from '@/test/stock/stockServer';
+import { GRAM, MILLILITRE, PIECE, removeEntry, type StockedProduct, type StockState } from '@/test/stock/stockServer';
 
 /**
  * Test support only: withdrawals and their reversal as the backend answers them (WithdrawalService, BookingRequests,
  * ReversalService) as a stand-in for `FakeServer`: order of the entries (FM-S-4), preview, shortages, the stored answer of an
- * `Idempotency-Key`. Installed after the servers of the stock, the labels and the products, whose data it books on.
+ * `Idempotency-Key`, the order of the checks and the texts with their arguments. Installed after the servers of the stock, the labels and the products, whose data it books on.
  */
 export const CONSUMPTIONS = '/api/v1/stock/consumptions';
 export const SPOILAGES = '/api/v1/stock/spoilages';
@@ -34,17 +34,20 @@ export interface BookingState {
   transactions: StockTransactionResponse[];
   /** The answers of the keys used so far (D54). */
   answers: Map<string, { request: string; body: unknown }>;
+  /** The entries used up, which a reversal puts back. */
+  closed: Map<number, { of: StockedProduct; entry: StockedProduct['entries'][number] }>;
 }
 
 export function bookingHousehold(stock: StockState): BookingState {
   return {
-    stock, transactions: [], answers: new Map(),
+    stock, transactions: [], answers: new Map(), closed: new Map(),
     details: { 1: { quickConsumeAmount: 200, stockUnit: MILLILITRE, purchaseUnit: PACK, dueType: 'USE_BY' }, 2: { stockUnit: GRAM },
       7: { stockUnit: PIECE, purchaseUnit: undefined, consumeUnit: undefined, quickConsumeAmount: undefined } },
     types: [
       { bookingType: 'CONSUME', keyType: { id: 1, name: 'Use' }, required: false, keys: [key(91, 'Eaten', true), key(92, 'Baking')] },
       { bookingType: 'SPOIL', keyType: { id: 2, name: 'Reason' }, required: true, keys: [key(95, 'Mould'), key(96, 'Expired')] },
       { bookingType: 'OPEN', required: false, keys: [] },
+      { bookingType: 'REVERSAL', required: false, keys: [] },
     ],
   };
 }
@@ -70,10 +73,35 @@ const factorOf = (stockUnit: UnitRef, unit: UnitRef): number | undefined =>
 interface Planned {
   preview: WithdrawalPreviewLineResponse;
   field: string;
+  /** Why the line cannot be booked when something is missing (PlannedWithdrawal.shortage). */
+  shortage: FieldError;
+  /** How much of the stock unit one of the unit entered is. */
+  factor: number;
+}
+
+/** 400 with every violated rule of the head (BookingHeads); a preview does not ask for a key that is missing. */
+function headViolations(state: BookingState, type: BookingTypeResponse['bookingType'], body: { keyId?: number; occurredAt?: string },
+  isPreview = false): Violation[] {
+  const setup = state.types.find(({ bookingType }) => bookingType === type);
+  const isUnknown = body.keyId !== undefined && setup?.keys.every(({ id }) => id !== body.keyId) !== false;
+  return [
+    ...(setup?.required === true && body.keyId === undefined && !isPreview ? [{ field: 'keyId', code: 'REQUIRED' }] : []),
+    ...(isUnknown ? [{ field: 'keyId', code: 'UNKNOWN_ID' }] : []),
+    ...(Date.parse(body.occurredAt ?? '') > Date.now() + 300_000 ? [{ field: 'occurredAt', code: 'DATE_IN_FUTURE' }] : []),
+  ];
+}
+
+function shortageOf(field: string, line: ConsumptionLineRequest, named: StockEntryResponse | undefined, available: number,
+  { unit, product, entries }: StockedProduct): FieldError {
+  const state = entries.find(({ entry }) => entry.state?.id === line.stateId)?.entry.state?.name;
+  const code = named !== undefined ? 'STOCK_AMOUNT_EXCEEDED'
+    : line.stateId !== undefined ? 'INSUFFICIENT_STOCK_IN_STATE' : 'INSUFFICIENT_STOCK';
+  return { field, code, message: serverText(`server.validation.${code}`, String(available), unit.abbreviation, product.name, state ?? '') };
 }
 
 /** The lines as the server serves them: those that name an entry first. */
-function plan(state: BookingState, lines: readonly ConsumptionLineRequest[], isPreview: boolean): Planned[] | Response {
+function plan(state: BookingState, lines: readonly ConsumptionLineRequest[], isPreview: boolean, violations: Violation[]):
+  Planned[] | Response {
   const all = entriesOf(state);
   const closed = lines.flatMap(({ stockEntryId }, index) => (stockEntryId !== undefined && !all.some(({ id }) => id === stockEntryId)
     ? [{ field: `lines[${index}].stockEntryId`, code: 'STOCK_ENTRY_CLOSED',
@@ -81,7 +109,6 @@ function plan(state: BookingState, lines: readonly ConsumptionLineRequest[], isP
   if (closed.length > 0) {
     return refusal(422, 'STOCK_ENTRY_CLOSED', [], { errors: closed });
   }
-  const violations: Violation[] = [];
   const left = new Map(all.map((entry) => [entry.id, entry.stockAmount.amount]));
   const planned = lines.map((line, index) => ({ line, index }))
     .sort((a, b) => Number(a.line.stockEntryId === undefined) - Number(b.line.stockEntryId === undefined) || a.index - b.index)
@@ -96,7 +123,8 @@ function plan(state: BookingState, lines: readonly ConsumptionLineRequest[], isP
         ?? (line.unit === undefined || line.unit === String(stocked.unit.id) ? stocked.unit : undefined);
       const factor = unit === undefined ? undefined : factorOf(stocked.unit, unit);
       if (factor === undefined || unit === undefined) {
-        violations.push({ field: `lines[${index}].unit`, code: 'CONVERSION_NOT_FOUND' });
+        violations.push({ field: `lines[${index}].unit`, code: 'CONVERSION_NOT_FOUND',
+          args: [unit?.name ?? '', stocked.unit.name, stocked.product.name] });
         return undefined;
       }
       if (named === undefined && line.amount === undefined && !isPreview) {
@@ -119,7 +147,8 @@ function plan(state: BookingState, lines: readonly ConsumptionLineRequest[], isP
       });
       const elsewhere = named !== undefined ? 0 : all.filter(({ product, state: of }) => product.id === line.productId
         && of?.id !== line.stateId).reduce((sum, { stockAmount }) => sum + stockAmount.amount, 0);
-      return { field: `lines[${index}].amount`, preview: {
+      const field = `lines[${index}].amount`;
+      return { field, factor, shortage: shortageOf(field, line, named, available, stocked), preview: {
         product: stocked.product, available: inStock(available), entries: taken,
         ...(line.unit === undefined ? {} : { unit, availableAsEntered: { amount: Number((available / factor).toFixed(4)), unit } }),
         ...(named === undefined ? {} : { stockEntryId: named.id }),
@@ -132,7 +161,7 @@ function plan(state: BookingState, lines: readonly ConsumptionLineRequest[], isP
 }
 
 function book(state: BookingState, type: 'CONSUME' | 'SPOIL', body: ConsumptionRequest, isPreview: boolean): Response {
-  const planned = plan(state, body.lines, isPreview);
+  const planned = plan(state, body.lines, isPreview, headViolations(state, type, body, isPreview));
   if (planned instanceof Response) {
     return planned;
   }
@@ -142,51 +171,111 @@ function book(state: BookingState, type: 'CONSUME' | 'SPOIL', body: ConsumptionR
     return jsonResponse({ entries: [], preview: { keyRequired: setup?.required ?? false, occurredAt,
       lines: planned.map(({ preview }) => preview) } } satisfies WithdrawalResponse);
   }
-  if (setup?.required === true && body.keyId === undefined) {
-    return invalid({ field: 'keyId', code: 'REQUIRED' });
-  }
-  if (Date.parse(occurredAt) > Date.now() + 300_000) {
-    return invalid({ field: 'occurredAt', code: 'DATE_IN_FUTURE' });
-  }
   const short = planned.filter(({ preview }) => preview.missing !== undefined);
-  if (short.length > 0) {
-    const code = body.lines.some(({ stockEntryId }) => stockEntryId !== undefined) ? 'STOCK_AMOUNT_EXCEEDED' : 'INSUFFICIENT_STOCK';
-    const shortages: Shortage[] = short.map(({ field, preview }) => ({ field, available: preview.available,
-      requested: preview.requested ?? preview.available }));
-    return refusal(422, code, [], { shortages,
-      errors: shortages.map(({ field }) => ({ field, code, message: serverText(`server.validation.${code}`) })) });
+  const [first] = short;
+  if (first !== undefined) {
+    const shortages: Shortage[] = short.map(({ field, preview: { available, availableAsEntered, inOtherStates, requested } }) => ({ field,
+      available, requested: requested ?? available, ...(availableAsEntered === undefined ? {} : { availableAsEntered }),
+      ...(inOtherStates === undefined ? {} : { inOtherStates }) }));
+    // the problem speaks of the kind of the first line, each field of its own
+    const code = first.shortage.code === 'STOCK_AMOUNT_EXCEEDED' ? 'STOCK_AMOUNT_EXCEEDED' : 'INSUFFICIENT_STOCK';
+    return refusal(422, code, [], { shortages, errors: short.map(({ shortage }) => shortage) });
   }
   return jsonResponse(carryOut(state, type, body, planned, occurredAt));
+}
+
+interface Portion {
+  entry: StockEntryResponse;
+  amount: number;
+  entered?: UnitAmount | undefined;
+}
+
+/** What is taken from each entry, once per entry, with its share of the amount entered (PlannedWithdrawal.portions). */
+function portionsOf(planned: readonly Planned[]): Portion[] {
+  const portions = new Map<number, Portion>();
+  for (const { preview, factor } of planned) {
+    const { unit } = preview;
+    for (const { entry, taken } of preview.entries) {
+      if (taken === undefined) {
+        continue;
+      }
+      const entered = unit === undefined ? undefined : { amount: Number((taken.amount / factor).toFixed(4)), unit };
+      const before = portions.get(entry.id);
+      portions.set(entry.id, before === undefined ? { entry, amount: taken.amount, entered }
+        : { entry, amount: before.amount + taken.amount, entered: before.entered !== undefined && before.entered.unit.id === entered?.unit.id
+          ? { amount: before.entered.amount + entered.amount, unit: entered.unit } : undefined });
+    }
+  }
+  return [...portions.values()];
+}
+
+function setAmount(state: BookingState, entry: StockEntryResponse, amount: number): void {
+  const of = state.stock.products.find(({ entries }) => entries.some((stocked) => stocked.entry.id === entry.id));
+  const stocked = of?.entries.find((one) => one.entry.id === entry.id);
+  entry.stockAmount = { amount, unit: entry.stockAmount.unit };
+  entry.version += 1;
+  if (amount === 0 && of !== undefined && stocked !== undefined) {
+    state.closed.set(entry.id, { of, entry: stocked });
+    removeEntry(state.stock, entry.id);
+  }
 }
 
 function carryOut(state: BookingState, type: 'CONSUME' | 'SPOIL', body: ConsumptionRequest, planned: Planned[], occurredAt: string):
   WithdrawalResponse {
   const id = 501 + state.transactions.length;
-  const taken = planned.flatMap(({ preview }) => preview.entries).filter((entry) => entry.taken !== undefined);
-  const rows = taken.map(({ entry, taken: part, rest }, index): StockBookingResponse => ({
+  const portions = portionsOf(planned);
+  const rows = portions.map(({ entry, amount, entered }, index): StockBookingResponse => ({
     id: id * 10 + index, stockEntryId: entry.id, product: entry.product, unit: entry.stockAmount.unit, entryCreated: false,
-    amount: -(part?.amount ?? 0), amountOld: entry.stockAmount.amount, amountNew: rest.amount, locationTo: entry.location,
-    openedNew: entry.opened,
+    amount: -amount, amountOld: entry.stockAmount.amount, amountNew: entry.stockAmount.amount - amount, locationTo: entry.location,
+    openedNew: entry.opened, ...(entered === undefined ? {} : { enteredAmount: entered.amount, enteredUnit: entered.unit }),
   }));
-  const [only] = body.lines;
-  if (rows.length === 1 && body.lines.length === 1 && only?.amount !== undefined) {
-    const enteredUnit = UNITS.find((unit) => String(unit.id) === only.unit);
-    Object.assign(rows[0] as StockBookingResponse, { enteredAmount: only.amount, ...(enteredUnit === undefined ? {} : { enteredUnit }) });
-  }
   const chosen = state.types.flatMap(({ keys }) => keys).find((one) => one.id === body.keyId);
   const transaction: StockTransactionResponse = { id, type, source: 'WEB', occurredAt, createdAt: occurredAt, rows,
     ...(chosen === undefined ? {} : { key: { id: chosen.id, name: chosen.name, color: chosen.color } }),
     ...(body.note === undefined ? {} : { note: body.note }) };
   state.transactions.push(transaction);
-  for (const { entry, rest } of taken) {
-    if (rest.amount === 0) {
-      removeEntry(state.stock, entry.id);
-    } else {
-      entry.stockAmount = { amount: rest.amount, unit: entry.stockAmount.unit };
-      entry.version += 1;
+  portions.forEach(({ entry, amount }) => setAmount(state, entry, entry.stockAmount.amount - amount));
+  return { entries: portions.map(({ entry }) => entry), transaction };
+}
+
+/** ReversalService: existence, key, what cannot be reversed; what blocks are later bookings that still count (FM-BK-3). */
+function reverse(state: BookingState, id: number, body: { keyId?: number; note?: string }): Response {
+  const undone = state.transactions.find((transaction) => transaction.id === id);
+  if (undone === undefined) {
+    return problem(404, 'NOT_FOUND');
+  }
+  const violations = headViolations(state, 'REVERSAL', body.keyId === undefined ? {} : { keyId: body.keyId });
+  if (violations.length > 0) {
+    return invalid(...violations);
+  }
+  if (undone.type === 'REVERSAL') {
+    return problem(422, 'REVERSAL_NOT_REVERSIBLE');
+  }
+  if (undone.reversedByTransactionId !== undefined) {
+    return problem(409, 'ALREADY_REVERSED');
+  }
+  const changed = new Set(undone.rows.map(({ stockEntryId }) => stockEntryId));
+  const later = state.transactions.filter((other) => other.id > id && other.type !== 'REVERSAL'
+    && other.reversedByTransactionId === undefined && other.rows.some(({ stockEntryId }) => changed.has(stockEntryId)));
+  if (later.length > 0) {
+    return refusal(422, 'REVERSAL_BLOCKED', [], { blockedBy: later.map(({ id, type, occurredAt }) => ({ id, type, occurredAt })) });
+  }
+  const reversal: StockTransactionResponse = { ...undone, id: 501 + state.transactions.length, type: 'REVERSAL', reversesTransactionId: id,
+    rows: undone.rows.map((row) => ({ ...row, amount: 0 - row.amount, amountOld: row.amountNew, amountNew: row.amountOld ?? 0 })) };
+  undone.reversedByTransactionId = reversal.id;
+  state.transactions.push(reversal);
+  for (const { stockEntryId, amountOld } of undone.rows) {
+    const used = state.closed.get(stockEntryId);
+    if (used !== undefined) {
+      used.of.entries.push(used.entry);
+      state.closed.delete(stockEntryId);
+    }
+    const entry = entriesOf(state).find((one) => one.id === stockEntryId);
+    if (entry !== undefined) {
+      setAmount(state, entry, amountOld ?? 0); // none: the booking had made the entry
     }
   }
-  return { entries: taken.map(({ entry }) => entry), transaction };
+  return jsonResponse({ transaction: reversal, entries: entriesOf(state).filter(({ id: of }) => changed.has(of)) } satisfies BookingResponse);
 }
 
 /** D54: the first answer again for the same request, a refusal for another one; a refused request leaves nothing behind. */
@@ -247,25 +336,8 @@ export function installBookingServer(server: FakeServer, state: BookingState): B
       ? book(state, type, await request.json() as ConsumptionRequest, true)
       : once(state, request, (body: ConsumptionRequest) => book(state, type, body, false))));
   }
-  server.on('POST', /^\/api\/v1\/stock-transactions\/(\d+)\/reversal$/, (request, match) => once(state, request, () => {
-    const undone = state.transactions.find(({ id }) => id === Number(match[1]));
-    if (undone === undefined) {
-      return problem(404, 'NOT_FOUND');
-    }
-    if (undone.reversedByTransactionId !== undefined) {
-      return problem(409, 'ALREADY_REVERSED');
-    }
-    const later = state.transactions.filter(({ id, rows }) => id > undone.id
-      && rows.some(({ stockEntryId }) => undone.rows.some((row) => row.stockEntryId === stockEntryId)));
-    if (later.length > 0) {
-      return refusal(422, 'REVERSAL_BLOCKED', [], { blockedBy: later.map(({ id, type, occurredAt }) => ({ id, type, occurredAt })) });
-    }
-    const id = 501 + state.transactions.length;
-    const reversal: StockTransactionResponse = { ...undone, id, type: 'REVERSAL', reversesTransactionId: undone.id };
-    undone.reversedByTransactionId = id;
-    state.transactions.push(reversal);
-    return jsonResponse(reversal);
-  }));
+  server.on('POST', /^\/api\/v1\/stock-transactions\/(\d+)\/reversal$/, (request, match) =>
+    once(state, request, (body: { keyId?: number; note?: string }) => reverse(state, Number(match[1]), body)));
   return state;
 }
 
