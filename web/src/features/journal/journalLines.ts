@@ -14,6 +14,9 @@ export const partsOf = (line: JournalLine, rows: readonly JournalRow['booking'][
   .filter(({ id }) => id !== line.id)
   .map((booking) => ({ ...line, id: booking.id, booking, lineKey: `${line.lineKey}/${booking.id}`, isPart: true }));
 
+/** The entry was there before, or came from another one (a part taken out): what the server says of before is about that one. */
+export const hasBefore = ({ booking: { openedOld } }: JournalRow): boolean => openedOld !== undefined;
+
 /** The element of the list, which takes the focus when there is nothing better. */
 export const LIST_ID = 'journal-list';
 

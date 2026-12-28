@@ -64,7 +64,7 @@ watch(address, async () => {
 
 <template>
   <UiPageHeader :title="t('web.journal.title')" />
-  <ReferenceFailure :list="booking" :text="t('web.journal.one.failed')" :next-field="LIST_ID" />
+  <ReferenceFailure v-if="wanted !== undefined" :list="booking" :text="t('web.journal.one.failed')" :next-field="LIST_ID" />
   <p v-if="!isReady && booking.loading.value">{{ t('web.journal.one.loading') }}</p>
   <template v-if="isReady">
     <UiMessage v-if="wanted !== undefined" class="journal-one" tone="info" politeness="polite">

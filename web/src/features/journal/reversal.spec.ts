@@ -1,14 +1,15 @@
 import { fireEvent, screen, within } from '@testing-library/vue';
 import { describe, expect, it } from 'vitest';
-import { bookingDone, stockChanged } from '@/shared/booking';
+import { bookingDone, stockChanged, useStockRevision } from '@/shared/booking';
 import { confirmation, openedDialog } from '@/test/booking/bookingPages';
 import { loseAnswers } from '@/test/booking/bookingServer';
 import { onPage, pageBecomes, routeIs } from '@/test/events';
 import { cellOf, lineOf, lines, renderJournal, REVERSER, sums, table, type JournalPageOptions } from '@/test/journal/journalPages';
 import { BOOKING_TYPES_PATH, JOURNAL_PATH, reversalPath, TOTALS_PATH, type JournalState } from '@/test/journal/journalServer';
 import { problem } from '@/test/masterData/masterDataServer';
-import { expectBusyWithFocus, holdAnswers, sent, type User } from '@/test/pageActions';
+import { expectBusyWithFocus, expectReady, holdAnswers, sent, type User } from '@/test/pageActions';
 import { simulateKeys } from '@/test/products/scannerKeys';
+import { LIST_ID } from './journalLines';
 
 /** W21.3, FM-BK-3, FM-BK-4, FM-BK-6: a booking reversed from the journal. */
 const render = (options: JournalPageOptions = {}, path = '/journal') => renderJournal(path, { permissions: REVERSER, ...options });
@@ -35,7 +36,7 @@ const closed = () => pageBecomes(() => expect(screen.queryByRole('dialog')).toBe
 describe('reversing a booking from the journal (W21.3, FM-BK-3)', () => {
   it('W21.3, Q-SEC-7: only what the server calls reversible has the button, and only for who may reverse', async () => {
     const { server, session } = await render();
-    expect(lines().filter((id) => reverseButton(Number(id)) !== null)).toEqual(['12', '10', '11', '8', '5', '6']);
+    expect(lines().filter((id) => reverseButton(Number(id)) !== null)).toEqual(['12', '11', '10', '8', '6', '5']);
     server.user = { ...server.user as NonNullable<typeof server.user>, permissions: ['JOURNAL_READ'] };
     await session.refresh();
     await pageBecomes(() => expect(within(table()).queryByRole('button', { name: /^Reverse:/ })).toBeNull());
@@ -98,8 +99,34 @@ describe('reversing a booking from the journal (W21.3, FM-BK-3)', () => {
     await openReversal(user, 12);
     await user.click(press());
     await closed();
-    await pageBecomes(() => expect(lines()[0]).toBe('10'));
-    await pageBecomes(() => expect(document.activeElement?.id).toBe('journal-line-10'));
+    await pageBecomes(() => expect(lines()[0]).toBe('11'));
+    await pageBecomes(() => expect(document.activeElement?.id).toBe('journal-line-11'));
+  });
+
+  it('W21.3, Q-UX-1: also when the answer was lost and the list has lost the line before the dialog closes', async () => {
+    const { user } = await render({ arrange: (_state, fake) => loseAnswers(fake, reversalPath(506)) });
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Reversals' }), 'Hide reversed bookings and reversals');
+    await pageBecomes(() => expect(lines()).toEqual(['12', '11', '10', '8', '6', '5', '4', '3', '2', '1']));
+    await openReversal(user, 8);
+    await user.click(press());
+    await pageBecomes(() => expect(lines()).not.toContain('8'));
+    await user.click(press());
+    await closed();
+    await pageBecomes(() => expect(document.activeElement?.id).toBe('journal-line-6'));
+  });
+
+  it('Q-UX-1: when the list cannot be read again after the reversal, the focus is on the list, not nowhere', async () => {
+    let fails = false;
+    const { user } = await render({ before: (server) => {
+      const answer = server.handlerFor('GET', JOURNAL_PATH);
+      server.on('GET', JOURNAL_PATH, (request) => (fails ? problem(500, 'INTERNAL_ERROR') : answer(request)));
+    } });
+    await openReversal(user, 12);
+    fails = true;
+    await user.click(press());
+    await closed();
+    await onPage(() => screen.queryByText(/^Reversed: Consumption of Milk/));
+    await pageBecomes(() => expect(document.activeElement?.id).toBe(LIST_ID));
   });
 
   it('FM-BK-3: later bookings that block it are named in order and lead to their place in the journal', async () => {
@@ -123,6 +150,37 @@ describe('reversing a booking from the journal (W21.3, FM-BK-3)', () => {
     await pageBecomes(() => expect(lines()).toEqual(['12']));
     expect(reverseButton(12)).not.toBeNull();
     await pageBecomes(() => expect(document.body).not.toHaveFocus());
+  });
+
+  it('FM-BK-3: a link to a blocking booking opened beside (Ctrl) leaves dialog, input and address alone', async () => {
+    const { user, state, router } = await render();
+    const later = { ...state.transactions[8] as JournalState['transactions'][number], id: 510 };
+    const dialog = await openReversal(user, 12);
+    state.transactions.push(later);
+    await user.click(press());
+    const link = await within(dialog).findByRole('link');
+    await pageBecomes(() => expectReady(press())); // while it is sent nothing in the form can be pressed
+    const withCtrl = new MouseEvent('click', { bubbles: true, cancelable: true, ctrlKey: true });
+    link.dispatchEvent(withCtrl);
+    expect(withCtrl.defaultPrevented).toBe(false); // the browser opens it in a tab of its own
+    expect(screen.getByRole('dialog')).toBe(dialog);
+    expect(router.currentRoute.value.query).toEqual({});
+  });
+
+  it('FM-BK-3: what blocked the last attempt is not said while the next one runs', async () => {
+    let isHeld = false;
+    const held = holdAnswers('POST', reversalPath(509), () => isHeld);
+    const { user, state } = await render({ before: held.before });
+    const dialog = await openReversal(user, 12);
+    state.transactions.push({ ...state.transactions[8] as JournalState['transactions'][number], id: 510 });
+    await user.click(press());
+    await within(dialog).findByRole('list', { name: 'Later bookings' });
+    isHeld = true;
+    state.transactions.pop();
+    await user.click(press());
+    await pageBecomes(() => expect(within(dialog).queryByRole('list', { name: 'Later bookings' })).toBeNull());
+    held.open();
+    await closed();
   });
 
   it('W00.7: a note typed is not lost by following such a link without a question', async () => {
@@ -202,6 +260,57 @@ describe('reversing a booking from the journal (W21.3, FM-BK-3)', () => {
     expect(server.requestsTo('POST', reversalPath(509))).toHaveLength(0);
   });
 
+  it('Q-UX-1: the first field is the reason, also when the reasons arrive later; without reasons it is the note', async () => {
+    const held = holdAnswers('GET', BOOKING_TYPES_PATH);
+    const { user } = await render({ before: held.before });
+    await user.click(reverseButton(12) as HTMLElement);
+    const dialog = await openedDialog('Reverse booking');
+    expect(within(dialog).getByRole('textbox', { name: 'Note' })).not.toHaveFocus();
+    held.open();
+    await pageBecomes(() => expect(reason()).toHaveFocus());
+  });
+
+  it('Q-UX-1: without reasons the first field is the note', async () => {
+    const { user } = await render({ arrange: ({ reversal }) => {
+      reversal.keys = [];
+      delete reversal.keyType;
+    } });
+    await user.click(reverseButton(12) as HTMLElement);
+    const dialog = await openedDialog('Reverse booking');
+    await pageBecomes(() => expect(within(dialog).getByRole('textbox', { name: 'Note' })).toHaveFocus());
+  });
+
+  it('Q-UX-1: reasons that arrive while the user types a note do not take the focus away', async () => {
+    const held = holdAnswers('GET', BOOKING_TYPES_PATH);
+    const { user } = await render({ before: held.before });
+    await user.click(reverseButton(12) as HTMLElement);
+    const note = within(await openedDialog('Reverse booking')).getByRole('textbox', { name: 'Note' });
+    await user.type(note, 'Oops');
+    held.open();
+    await pageBecomes(() => expect(reason()).toHaveValue('97'));
+    expect(note).toHaveFocus();
+    expect(note).toHaveValue('Oops');
+  });
+
+  it('FM-BK-3: two dialogs one after the other: a late answer of the first says nothing in the second', async () => {
+    let requests = 0;
+    const held = holdAnswers('GET', BOOKING_TYPES_PATH, () => (requests += 1) === 1);
+    const { user, server } = await render({ before: held.before });
+    await user.click(reverseButton(12) as HTMLElement);
+    await user.click(within(await openedDialog('Reverse booking')).getByRole('button', { name: 'Cancel' }));
+    await closed();
+    const dialog = await openReversal(user, 10);
+    expect(dialog).toHaveTextContent(/State change of Flour/);
+    await user.selectOptions(reason(), 'Wrong product');
+    held.open();
+    await new Promise((resolve) => { setTimeout(resolve); }); // the late answer has been read
+    expect(reason()).toHaveValue('98');
+    await user.click(press());
+    await closed();
+    expect(await sent(server.requestsTo('POST', reversalPath(508))[0])).toEqual({ keyId: 98 });
+    expect(server.requestsTo('POST', reversalPath(509))).toHaveLength(0);
+  });
+
   it('FM-BK-4: reasons that cannot be read are said, and can be read again', async () => {
     let fails = true;
     const { user } = await render({ before: (server) => {
@@ -236,6 +345,102 @@ describe('reversing a booking from the journal (W21.3, FM-BK-3)', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Stornieren' }));
     await onPage(() => screen.queryByText(/^Storniert: Zustandsänderung von Flour, 26\.12\.2026/));
     expect(reversalsOf(state)).toHaveLength(1);
+  });
+});
+
+describe('leaving with the dialog open (W00.7)', () => {
+  /** The journal of one product, with the whole journal before it in the history; the dialog of line 12 is open. */
+  async function openOnSecondAddress(options: JournalPageOptions = {}) {
+    const app = await render(options);
+    await app.router.push('/journal?productId=1');
+    await pageBecomes(() => expect(lines()).toEqual(['12', '2', '1']));
+    const dialog = await openReversal(app.user, 12);
+    return { ...app, dialog, note: within(dialog).getByRole('textbox', { name: 'Note' }) };
+  }
+  const lists = (server: { requestsTo: (method: string, path: string) => Request[] }) => server.requestsTo('GET', JOURNAL_PATH).length;
+
+  it('W00.7: Back asks before a note is lost; "keep editing" keeps dialog, note and address', async () => {
+    const { user, router, note } = await openOnSecondAddress();
+    await user.type(note, 'Oops');
+    router.back();
+    await user.click(await screen.findByRole('button', { name: 'Keep editing' }));
+    expect(note).toBeInTheDocument();
+    expect(note).toHaveValue('Oops');
+    expect(router.currentRoute.value.query).toEqual({ productId: '1' });
+    await pageBecomes(() => expect(router.options.history.location).toBe('/journal?productId=1')); // the way back is taken back
+    router.back();
+    await user.click(await screen.findByRole('button', { name: 'Discard changes' }));
+    await routeIs(router, ({ query }) => expect(query).toEqual({}));
+    await closed();
+    await pageBecomes(() => expect(lines()).toHaveLength(12));
+  });
+
+  it('W00.7: Back without input closes the dialog without a question', async () => {
+    const { router, server } = await openOnSecondAddress();
+    router.back();
+    await routeIs(router, ({ query }) => expect(query).toEqual({}));
+    await closed();
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(server.requestsTo('POST', reversalPath(509))).toHaveLength(0);
+  });
+
+  it('W00.7, FM-BK-3: Back while it is sent waits for the answer; then list and sums are current and the outcome is said', async () => {
+    const held = holdAnswers('POST', reversalPath(509));
+    const { user, router, server, state } = await openOnSecondAddress({ before: held.before });
+    const revision = useStockRevision();
+    const changesBefore = revision.value;
+    await user.click(press());
+    router.back();
+    await onPage(() => screen.queryByText(/^Saving\. The page changes/));
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    const before = lists(server);
+    held.open();
+    await routeIs(router, ({ query }) => expect(query).toEqual({}));
+    await onPage(() => screen.queryByText(/^Reversed: Consumption of Milk, 12\/27\/2026$/));
+    await closed();
+    await pageBecomes(() => expect(cellOf(12, 'Booking type')).toMatch(/reversed/));
+    await pageBecomes(() => expect(sums()['Consumption']).toBe('€0.24 | 200 ml'));
+    expect(revision.value).toBe(changesBefore + 1);
+    expect(lists(server)).toBeGreaterThan(before);
+    expect(reversalsOf(state)).toHaveLength(1);
+  });
+
+  it('W00.7: another page while it is sent: the outcome is said there', async () => {
+    const held = holdAnswers('POST', reversalPath(509));
+    const { user, router } = await openOnSecondAddress({ before: held.before });
+    await user.click(press());
+    void router.push('/products');
+    await onPage(() => screen.queryByText(/^Saving\. The page changes/));
+    held.open();
+    await routeIs(router, ({ path }) => expect(path).toBe('/products'));
+    await onPage(() => screen.queryByText(/^Reversed: Consumption of Milk, 12\/27\/2026$/));
+  });
+
+  it.each([
+    ['refused', () => problem(422, 'REVERSAL_NOT_REVERSIBLE'), /^Not reversed: Consumption of Milk, 12\/27\/2026\. .*cannot be reversed/i],
+    ['lost', () => problem(500, 'INTERNAL_ERROR'), /nobody knows whether this was reversed: Consumption of Milk, 12\/27\/2026/],
+  ])('W00.7: an answer that was %s is said too, once the user has gone', async (_name, answer, text) => {
+    const { user, router, server } = await openOnSecondAddress();
+    server.on('POST', reversalPath(509), answer);
+    const held = holdAnswers('POST', reversalPath(509));
+    held.before(server);
+    await user.click(press());
+    router.back();
+    await onPage(() => screen.queryByText(/^Saving\. The page changes/));
+    held.open();
+    await routeIs(router, ({ query }) => expect(query).toEqual({}));
+    await onPage(() => screen.queryByText(text));
+    await closed();
+  });
+
+  it('W00.7: a refusal read in the dialog is not said again when it is cancelled', async () => {
+    const { user, server, dialog } = await openOnSecondAddress();
+    server.on('POST', reversalPath(509), () => problem(422, 'REVERSAL_NOT_REVERSIBLE'));
+    await user.click(press());
+    await onPage(() => within(dialog).queryByText(/cannot be reversed/i));
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    await closed();
+    expect(screen.queryByText(/^Not reversed/)).toBeNull();
   });
 });
 

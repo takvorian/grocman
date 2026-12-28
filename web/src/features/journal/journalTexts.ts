@@ -1,6 +1,7 @@
-import { useFormat } from '@/shared/format';
+import type { StoredArgument } from '@/shared/form';
+import { dateIn, installationTimeZone, useFormat } from '@/shared/format';
 import { enumKey, useText } from '@/shared/i18n';
-import type { JournalLine } from './journalLines';
+import { hasBefore, type JournalLine } from './journalLines';
 
 /** How the journal words a line. Every amount, sign and value is the server's. */
 export function useJournalTexts() {
@@ -44,13 +45,14 @@ export function useJournalTexts() {
       : t('web.journal.change', [locationFrom.name, locationTo.name]));
 
   /** W21.2: what else changed, what it belongs to and what it was worth, without the links between a booking and its reversal. */
-  function reference({ booking, referenceType, note }: JournalLine): string[] {
-    const { entryCreated, dueDateOld, dueDateNew, chillFromOld, chillFromNew, value } = booking;
+  function reference(line: JournalLine): string[] {
+    const { booking, referenceType, note } = line;
+    const { dueDateOld, dueDateNew, chillFromOld, chillFromNew, value } = booking;
     return [
       referenceType === undefined ? undefined : t(enumKey('BookingReferenceType', referenceType)),
-      entryCreated || dueDateOld === dueDateNew ? undefined
+      !hasBefore(line) || dueDateOld === dueDateNew ? undefined
         : t('web.journal.dueDate', [due(dueDateOld), due(dueDateNew)]),
-      entryCreated || chillFromOld === chillFromNew ? undefined
+      !hasBefore(line) || chillFromOld === chillFromNew ? undefined
         : t('web.journal.chillFrom', [due(chillFromOld), due(chillFromNew)]),
       value === undefined ? undefined : t('web.journal.value', [format.price(value)]),
       note === undefined ? undefined : t('web.journal.note', [note]),
@@ -61,5 +63,9 @@ export function useJournalTexts() {
   const name = (line: JournalLine): string =>
     t('web.journal.rowName', [type(line), line.booking.product.name, format.dateTime(line.occurredAt)]);
 
-  return { type, user, moved, entered, stock, location, reference, name };
+  /** Type, product and day, for a message that is kept (Q-I18N-3). */
+  const nameArguments = ({ type: kind, booking, occurredAt }: JournalLine): StoredArgument[] =>
+    [{ key: enumKey('BookingType', kind) }, booking.product.name, { date: dateIn(installationTimeZone.value, new Date(occurredAt)) }];
+
+  return { type, user, moved, entered, stock, location, reference, name, nameArguments };
 }

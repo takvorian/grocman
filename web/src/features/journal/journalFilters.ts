@@ -1,3 +1,5 @@
+import { watch } from 'vue';
+import { useSessionStore } from '@/app/stores/session';
 import { dayRangeInstants, installationTimeZone } from '@/shared/format';
 import { enumKey, textKey, useText } from '@/shared/i18n';
 import { BOOKING_SOURCES, BOOKING_TYPES } from '@/shared/i18n/dynamicKeys';
@@ -32,9 +34,14 @@ const LABELS = {
 /** W21.1, FM-BK-18. @param moment the page shows one booking: its moment takes the place of the period. */
 export function useJournalFilters(moment: BookingMoment | undefined) {
   const { t } = useText();
+  const session = useSessionStore();
+  /** Q-SEC-7: what the contract asks for locations and products; without it their filters are not offered and nothing is read. */
+  const readsMasterData = (): boolean => session.holdsAny(['MASTERDATA_READ']);
   const lists = {
-    key: useReferenceList(loadBookingKeys), location: useReferenceList(loadLocations), user: useReferenceList(loadUsers),
+    key: useReferenceList(loadBookingKeys),
+    location: useReferenceList(async (signal) => (readsMasterData() ? loadLocations(signal) : [])), user: useReferenceList(loadUsers),
   };
+  watch(readsMasterData, () => void lists.location.refresh());
   const named = (name: string, active: boolean): string => (active ? name : t('web.journal.inactiveChoice', [name]));
 
   const keyOptions = (): readonly ChoiceOption[] => (lists.key.records.value ?? []).map(({ id, name, keyType, active }) =>
@@ -48,9 +55,10 @@ export function useJournalFilters(moment: BookingMoment | undefined) {
     period: { ...dateRangeFilter(textKey('web.journal.period')), offered: () => moment === undefined },
     type: multiChoiceFilter(textKey('web.journal.type'),
       () => BOOKING_TYPES.map((type) => ({ value: type, label: t(enumKey('BookingType', type)) }))),
-    product: recordFilter(textKey('web.journal.product'), { search: findProducts, nameOf: nameOfProduct }),
+    product: { ...recordFilter(textKey('web.journal.product'), { search: findProducts, nameOf: nameOfProduct }), offered: readsMasterData },
     key: { ...choiceFilter(LABELS.key, keyOptions), complete: () => lists.key.records.value !== undefined },
-    location: { ...choiceFilter(LABELS.location, locationOptions), complete: () => lists.location.records.value !== undefined },
+    location: { ...choiceFilter(LABELS.location, locationOptions), complete: () => lists.location.records.value !== undefined,
+      offered: readsMasterData },
     user: { ...choiceFilter(LABELS.user, userOptions), complete: () => lists.user.records.value !== undefined },
     source: choiceFilter(textKey('web.journal.source'),
       () => BOOKING_SOURCES.map((source) => ({ value: source, label: t(enumKey('BookingSource', source)) }))),
@@ -62,6 +70,13 @@ export function useJournalFilters(moment: BookingMoment | undefined) {
     .map((name) => ({ label: LABELS[name], list: lists[name] })));
   return { filters, choices };
 }
+
+/**
+ * Rows of the same value stand like the bookings themselves: the latest first, but the first one first where the list is in the order
+ * of time. The server would put the first one first everywhere.
+ */
+export const inLatestFirst = (sort: string[]): string[] =>
+  (['occurredAt,asc', 'createdAt,asc'].includes(sort[0] ?? '') ? sort : [...sort, 'id,desc']);
 
 export type JournalFilterValues = FilterValues<ReturnType<typeof useJournalFilters>['filters']>;
 

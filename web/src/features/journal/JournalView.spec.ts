@@ -1,6 +1,8 @@
 import { screen, within } from '@testing-library/vue';
+import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { stockChanged } from '@/shared/booking';
+import { EXPORT_REQUEST_TIMEOUT_MS } from '@/shared/list';
 import { flushViewSaves } from '@/shared/list/viewMemory';
 import { catchDownloads } from '@/test/downloads';
 import { onPage, pageBecomes, removed, routeIs } from '@/test/events';
@@ -17,7 +19,7 @@ import { PRODUCTS_PATH } from '@/test/products/productsServer';
 /** W21, FM-BK-18: the journal of the stock with its filters, sums and file. */
 const VIEW = 'journal.list';
 const PAGING = ['page', 'size', 'sort'];
-const EVERY_LINE = ['12', '10', '11', '9', '8', '7', '5', '6', '3', '4', '2', '1'];
+const EVERY_LINE = ['12', '11', '10', '9', '8', '7', '6', '5', '4', '3', '2', '1'];
 
 const select = (name: string) => screen.getByRole('combobox', { name });
 const exportButton = () => screen.getByRole('button', { name: 'Export CSV' });
@@ -65,8 +67,23 @@ describe('what the journal shows (W21.2)', () => {
     expect(cellOf(8, 'Amount')).toBe('20 gcounted: 1.02 kg1,000 g → 1,020 g');
     expect(cellOf(8, 'Reference')).toMatch(/^Stocktaking.*Due date: .*2027 → none$/);
     expect(cellOf(11, 'Amount')).toBe('180 gwent in: 100 g');
-    expect(cellOf(11, 'Product')).toBe('Flourcooked');
+    expect(cellOf(11, 'Product')).toBe('Flourthawedbecomescooked');
     expect(cellOf(12, 'Reference')).toMatch(/^Recipe step/);
+  });
+
+  it('W21.2, FM-BK-12: a part taken out says what was changed about it: dates, state and place of what it was taken from', async () => {
+    await renderJournal();
+    expect(cellOf(4, 'Reference')).toMatch(/^Due date: 01\/17\/2027 → 06\/26\/2027 ?Chill from: 01\/10\/2027 → none$/);
+    expect(cellOf(11, 'Reference')).toBe('Due date: 06/26/2027 → none');
+    expect(cellOf(3, 'Reference')).toBe('–');
+    expect(cellOf(1, 'Reference')).not.toMatch(/Due date/); // bought, there was nothing before
+  });
+
+  it('W21.1: rows of one moment stand as the bookings do, the latest first; in the order of time the first one first', async () => {
+    const { user, server } = await renderJournal();
+    await user.click(within(table()).getByRole('button', { name: 'Time' }));
+    await pageBecomes(() => expect(lines()).toEqual([...EVERY_LINE].reverse()));
+    expect(new URL(server.requestsTo('GET', JOURNAL_PATH).at(-1)?.url ?? '').searchParams.getAll('sort')).toEqual(['occurredAt,asc']);
   });
 
   it('W21.2: stock that changes its state in place says from what to what; an entry moved whole says what it holds', async () => {
@@ -130,16 +147,16 @@ describe('filters, sums and file ask for the same (W21.1, FM-BK-18)', () => {
     ['period', async (user) => {
       await user.type(screen.getByLabelText('From'), '2026-12-23');
       await user.type(screen.getByLabelText('To'), '2026-12-24');
-    }, ['from=2026-12-22T23:00:00.000Z', 'before=2026-12-24T23:00:00.000Z'], ['5', '6', '3', '4', '2']],
+    }, ['from=2026-12-22T23:00:00.000Z', 'before=2026-12-24T23:00:00.000Z'], ['6', '5', '4', '3', '2']],
     ['booking types', async (user) => {
       await chooseType(user, 'Spoilage');
       await chooseType(user, 'Purchase');
     }, ['type=PURCHASE', 'type=SPOIL'], ['7', '1']],
     ['key', (user) => user.selectOptions(select('Key'), 'Mould (Spoilage reason)'), ['keyId=32'], ['7']],
     ['product', async (user) => {
-      await user.type(screen.getByRole('searchbox', { name: 'Product' }), 'chee{Enter}');
-    }, ['productId=3'], ['9', '7', '5', '6']],
-    ['location', (user) => user.selectOptions(select('Location'), 'Fridge'), ['locationId=1'], ['12', '10', '11', '4', '2', '1']],
+      await user.type(select('Product'), 'chee{Enter}');
+    }, ['productId=3'], ['9', '7', '6', '5']],
+    ['location', (user) => user.selectOptions(select('Location'), 'Fridge'), ['locationId=1'], ['12', '11', '10', '4', '2', '1']],
     ['user', (user) => user.selectOptions(select('User'), 'Deleted user 9'), ['userId=9'], ['12']],
     ['source', (user) => user.selectOptions(select('Source'), 'API'), ['source=API'], ['8']],
     ['reversed bookings', (user) => user.selectOptions(select('Reversals'), 'Only reversed bookings'), ['reversed=true'], ['7']],
@@ -162,6 +179,24 @@ describe('filters, sums and file ask for the same (W21.1, FM-BK-18)', () => {
     expect(downloads[0]?.text.trim().split('\r\n').map((line) => line.split(';')[0])).toEqual(rows);
   });
 
+  it('Q-NF-5: the days of the period are those of the installation', async () => {
+    const { user, server } = await renderJournal('/journal', { before: (fake) => {
+      fake.settings = installationSettings({ 'general.timeZone': 'America/New_York' });
+    } });
+    await user.type(screen.getByLabelText('From'), '2026-12-23');
+    await user.type(screen.getByLabelText('To'), '2026-12-24');
+    await pageBecomes(() => expect(filtersOf(server, JOURNAL_PATH))
+      .toEqual(['from=2026-12-23T05:00:00.000Z', 'before=2026-12-25T05:00:00.000Z']));
+  });
+
+  it('W21.1: the file may take as long as an export', async () => {
+    const { user } = await renderJournal();
+    const timers = vi.spyOn(globalThis, 'setTimeout');
+    await user.click(exportButton());
+    await pageBecomes(() => expect(downloads).toHaveLength(1));
+    expect(timers.mock.calls.map(([, delay]) => delay)).toContain(EXPORT_REQUEST_TIMEOUT_MS);
+  });
+
   it('W21.1, FM-BK-18: several filters together, and the order of the list for the file', async () => {
     const { user, server } = await renderJournal();
     await onPage(() => screen.queryByRole('option', { name: 'Fridge' }));
@@ -176,7 +211,7 @@ describe('filters, sums and file ask for the same (W21.1, FM-BK-18)', () => {
     await user.click(exportButton());
     await pageBecomes(() => expect(downloads).toHaveLength(1));
     expect(filtersOf(server, EXPORT_PATH)).toEqual(expected);
-    expect(new URL(server.requestsTo('GET', EXPORT_PATH)[0]?.url ?? '').searchParams.get('sort')).toBe('amount,asc');
+    expect(new URL(server.requestsTo('GET', EXPORT_PATH)[0]?.url ?? '').searchParams.getAll('sort')).toEqual(['amount,asc', 'id,desc']);
   });
 
   it('FM-BK-18: a file that would be too large is refused with the reason of the server', async () => {
@@ -202,7 +237,7 @@ describe('filters, sums and file ask for the same (W21.1, FM-BK-18)', () => {
     fails = false;
     await user.click(screen.getByRole('button', { name: 'Try again' }));
     await onPage(() => screen.queryByRole('option', { name: 'Kim' }));
-    expect(document.body).not.toHaveFocus();
+    await pageBecomes(() => expect(document.body).not.toHaveFocus());
   });
 });
 
@@ -246,10 +281,24 @@ describe('the sums (W21.1, FM-BK-18)', () => {
     await pageBecomes(() => expect(sums()['Receipts']).toBe('none'));
   });
 
+  it('FM-BK-18: after a change of the stock the sums of before never stand beside the new rows', async () => {
+    let isHeld = false;
+    const held = holdAnswers('GET', TOTALS_PATH, () => isHeld);
+    const { state } = await renderJournal('/journal', { before: held.before });
+    await pageBecomes(() => expect(sums()).toHaveProperty('Receipts'));
+    isHeld = true;
+    state.transactions.pop();
+    stockChanged();
+    await pageBecomes(() => expect(lines()[0]).toBe('11'));
+    expect(sums()).toEqual({});
+    held.open();
+    await pageBecomes(() => expect(sums()['Consumption']).toBe('€0.24 | 200 ml'));
+  });
+
   it('W21.1: sorting and turning the page do not calculate them again; a change of the stock does', async () => {
     const { user, server } = await renderJournal();
     await user.click(within(table()).getByRole('button', { name: 'Product' }));
-    await pageBecomes(() => expect(lines()[0]).toBe('5'));
+    await pageBecomes(() => expect(lines()[0]).toBe('9'));
     expect(server.requestsTo('GET', TOTALS_PATH)).toHaveLength(1);
     stockChanged();
     await pageBecomes(() => expect(server.requestsTo('GET', TOTALS_PATH)).toHaveLength(2));
@@ -329,20 +378,33 @@ describe('the address and what is remembered (W21, Q-UX-2, W04.6)', () => {
     const { user, server, router } = await renderJournal('/journal?transactionId=509', remembered());
     expect(lines()).toEqual(['12']);
     expect(lineOf(12)).toHaveClass('data-table__row--selected');
+    expect(within(lineOf(12)).getByText('The booking you were looking for')).toBeInTheDocument(); // the mark in words
     expect(filtersOf(server, JOURNAL_PATH)).toEqual(['from=2026-12-27T07:15:30.123456Z', 'before=2026-12-27T07:15:30.124Z']);
     expect(filtersOf(server, TOTALS_PATH)).toEqual(filtersOf(server, JOURNAL_PATH));
     expect(screen.queryByLabelText('From')).toBeNull();
-    await user.click(screen.getByRole('link', { name: 'Show all bookings' }));
+    await user.click(screen.getByRole('link', { name: 'To the journal with your filters' }));
     await routeIs(router, ({ query }) => expect(query).toEqual({}));
     await pageBecomes(() => expect(lines()).toEqual(['8'])); // as remembered
     expect(screen.queryByText(/is highlighted/)).toBeNull();
     await pageBecomes(() => expect(screen.getByRole('heading', { level: 1, name: 'Journal' })).toHaveFocus());
   });
 
-  it('FM-BK-4: a booking that does not exist is said, and all are shown', async () => {
-    await renderJournal('/journal?transactionId=4711');
-    expect(screen.getByText(/^This booking does not exist/)).toBeInTheDocument();
-    expect(lines()).toEqual(EVERY_LINE);
+  it('FM-BK-4: a booking that does not exist is said, and that the remembered filters apply', async () => {
+    await renderJournal('/journal?transactionId=4711', remembered());
+    expect(screen.getByText(/^This booking does not exist\. The list shows what your filters leave\./)).toBeInTheDocument();
+    expect(screen.queryByText(/\bAll bookings\b/i)).toBeNull();
+    expect(lines()).toEqual(['8']);
+    expect(screen.queryByText('The booking you were looking for')).toBeNull();
+  });
+
+  it('FM-BK-4: that a booking could not be loaded is not said beside the journal opened from the navigation', async () => {
+    void renderJournal('/journal?transactionId=509', { before: (server) =>
+      server.on('GET', transactionPath(509), () => problem(500, 'INTERNAL_ERROR')) });
+    await onPage(() => screen.queryByText('The booking could not be loaded.'));
+    await userEvent.setup({ delay: null }).click(within(screen.getByRole('navigation', { name: 'Navigation' }))
+      .getByRole('link', { name: 'Journal' }));
+    await pageBecomes(() => expect(lines()).toEqual(EVERY_LINE));
+    expect(screen.queryByText('The booking could not be loaded.')).toBeNull();
   });
 
   it('FM-BK-4: a booking that cannot be loaded can be tried again', async () => {
@@ -364,12 +426,14 @@ describe('the address and what is remembered (W21, Q-UX-2, W04.6)', () => {
 });
 
 describe('who sees what (Q-SEC-7)', () => {
-  it('D63: with JOURNAL_READ alone the journal works; what cannot be read of the master data is said', async () => {
+  it('D63: with JOURNAL_READ alone the journal works; filters whose choices cannot be read are not offered and ask nothing', async () => {
     const { server } = await renderJournal('/journal', { permissions: ['JOURNAL_READ'] });
     expect(lines()).toEqual(EVERY_LINE);
     await pageBecomes(() => expect(sums()).toHaveProperty('Receipts'));
-    await onPage(() => screen.queryByText('These choices of the filters could not be loaded: Location.'));
     await onPage(() => screen.queryByRole('option', { name: 'Kim' }));
+    expect(screen.queryByText(/could not be loaded/)).toBeNull();
+    expect([screen.queryByRole('combobox', { name: 'Location' }), screen.queryByRole('combobox', { name: 'Product' })]).toEqual([null, null]);
+    expect(server.requestsTo('GET', LOCATIONS_PATH)).toHaveLength(0);
     expect(server.requestsTo('GET', PRODUCTS_PATH)).toHaveLength(0);
   });
 

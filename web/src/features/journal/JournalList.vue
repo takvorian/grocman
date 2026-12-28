@@ -1,11 +1,13 @@
 <script setup lang="ts">
-import { computed, nextTick, shallowRef } from 'vue';
-import { useRouter } from 'vue-router';
+import { computed, nextTick, shallowRef, watch } from 'vue';
+import { onBeforeRouteUpdate, useRouter } from 'vue-router';
 import { api, call, callForFile, requestTimeout } from '@/api';
 import { routePermitted } from '@/app/navigation/access';
 import { useSessionStore } from '@/app/stores/session';
 import { stockChanged, useStockBooking } from '@/shared/booking';
 import { isFocusLost } from '@/shared/composables/focusReturn';
+import { showPageNotice } from '@/shared/composables/pageNotices';
+import { confirmLeave } from '@/shared/form';
 import { useFormat } from '@/shared/format';
 import { enumKey, textKey, useText } from '@/shared/i18n';
 import {
@@ -14,8 +16,8 @@ import {
 import { ReferenceFailure } from '@/shared/record';
 import { UiBadge, UiColorMarker, UiIcon, UiMessage } from '@/shared/ui';
 import { loadTransaction } from './journalApi';
-import { journalParams, useJournalFilters } from './journalFilters';
-import { isRecordedLater, lineId, lineOf, LIST_ID, partsOf, type JournalLine } from './journalLines';
+import { inLatestFirst, journalParams, useJournalFilters } from './journalFilters';
+import { hasBefore, isRecordedLater, lineId, lineOf, LIST_ID, partsOf, type JournalLine } from './journalLines';
 import type { BookingMoment, JournalPreset } from './journalPreset';
 import JournalReference from './JournalReference.vue';
 import JournalStruck from './JournalStruck.vue';
@@ -89,7 +91,7 @@ const journal = useListView({
   async load(query, signal) {
     const params = journalParams(query.filters, props.moment);
     sums.follow(params);
-    const page = await call(api.listStockJournal({ query: { ...pageParams(query), ...params }, signal,
+    const page = await call(api.listStockJournal({ query: { ...pageParams(query), sort: inLatestFirst(query.sort), ...params }, signal,
       headers: listHeaders(query) }));
     if (!signal.aborted) {
       sums.shown(params);
@@ -97,7 +99,7 @@ const journal = useListView({
     return { ...page, content: page.content.map(lineOf) };
   },
   exportFile: async (query, signal) => (await callForFile(api.exportStockJournal({
-    query: { sort: query.sort, ...journalParams(query.filters, props.moment) }, parseAs: 'blob', signal,
+    query: { sort: inLatestFirst(query.sort), ...journalParams(query.filters, props.moment) }, parseAs: 'blob', signal,
     headers: requestTimeout(EXPORT_REQUEST_TIMEOUT_MS) }), CSV)).file,
 });
 
@@ -116,7 +118,15 @@ useStockBooking(() => {
 const reversing = shallowRef<JournalLine>();
 const reversed = shallowRef<JournalLine>();
 
+/** Where that line is, or was last, in the list. */
+let place = 0;
+watch(journal.rows, (rows) => {
+  const index = rows.findIndex(({ lineKey }) => lineKey === reversing.value?.lineKey);
+  place = index < 0 ? place : index;
+});
+
 function open(line: JournalLine): void {
+  place = journal.rows.value.findIndex(({ lineKey }) => lineKey === line.lineKey);
   reversed.value = undefined;
   reversing.value = line;
 }
@@ -126,24 +136,44 @@ function open(line: JournalLine): void {
  * line, or on the one that took its place when the filters hide it.
  */
 async function close(line: JournalLine): Promise<void> {
-  const place = journal.rows.value.findIndex(({ lineKey }) => lineKey === line.lineKey);
   reversing.value = undefined;
   await reading;
   await nextTick();
   if (isFocusLost()) {
     const rows = journal.rows.value;
-    const next = rows.find(({ lineKey }) => lineKey === line.lineKey) ?? rows[Math.min(Math.max(place, 0), rows.length - 1)];
-    document.getElementById(next === undefined ? LIST_ID : lineId(next))?.focus();
+    const next = rows.find(({ lineKey }) => lineKey === line.lineKey) ?? rows[Math.min(place, rows.length - 1)];
+    // the rows are not on the page when they could not be read again
+    ((next === undefined ? null : document.getElementById(lineId(next))) ?? document.getElementById(LIST_ID))?.focus();
   }
 }
 
-/** W00.8: no confirmation with "undo", because a reversal cannot be undone. */
-async function done(line: JournalLine): Promise<void> {
-  reversed.value = line;
+/** W00.8: no confirmation with "undo", because a reversal cannot be undone. @param isLeaving the user goes elsewhere meanwhile. */
+async function done(line: JournalLine, isLeaving: boolean): Promise<void> {
+  if (isLeaving) {
+    showPageNotice({ key: textKey('web.journal.reversal.doneElsewhere'), args: texts.nameArguments(line) }, 'information');
+  } else {
+    reversed.value = line;
+  }
   stockChanged();
   await close(line);
 }
 
+/**
+ * W00.7: another address of the journal (Back, a link) makes the list anew and takes an open dialog along: only after a reversal
+ * under way has its answer and what was entered may go, as when the page is left.
+ */
+onBeforeRouteUpdate(async () => {
+  if (reversing.value === undefined) {
+    return true;
+  }
+  const goes = await confirmLeave();
+  if (goes) {
+    reversing.value = undefined;
+  }
+  return goes;
+});
+
+const isWanted = ({ transactionId, isPart }: JournalLine): boolean => !isPart && transactionId === props.moment?.transactionId;
 const isReversed = ({ reversedByTransactionId }: JournalLine): boolean => reversedByTransactionId !== undefined;
 </script>
 
@@ -159,6 +189,7 @@ const isReversed = ({ reversedByTransactionId }: JournalLine): boolean => revers
       <template #cell-occurredAt="{ row, text }">
         <span :id="lineId(row)" tabindex="-1" class="journal__line">
           <JournalStruck :struck="isReversed(row)">{{ text }}</JournalStruck>
+          <span v-if="isWanted(row)" class="visually-hidden">{{ t('web.journal.one.wanted') }}</span>
         </span>
         <div v-if="isRecordedLater(row)" class="journal__muted">
           {{ t('web.journal.recorded', [format.dateTime(row.createdAt)]) }}
@@ -182,7 +213,7 @@ const isReversed = ({ reversedByTransactionId }: JournalLine): boolean => revers
           <template v-else>{{ row.booking.product.name }}</template>
         </JournalStruck>
         <div v-if="row.booking.stateFrom !== undefined || row.booking.stateTo !== undefined" class="journal__states">
-          <template v-if="row.booking.stateFrom?.id !== row.booking.stateTo?.id && !row.booking.entryCreated">
+          <template v-if="row.booking.stateFrom?.id !== row.booking.stateTo?.id && hasBefore(row)">
             <UiColorMarker v-if="row.booking.stateFrom !== undefined" :color="row.booking.stateFrom.color"
               :label="row.booking.stateFrom.name" />
             <span v-else>{{ t('web.journal.withoutState') }}</span>
@@ -206,7 +237,7 @@ const isReversed = ({ reversedByTransactionId }: JournalLine): boolean => revers
       <template #cell-reference="{ row }"><JournalReference :line="row" /></template>
       <template #summary><JournalSummary :sums="sums" :next-field="LIST_ID" /></template>
     </DataTable>
-    <ReversalDialog v-if="reversing !== undefined" :key="reversing.lineKey" :line="reversing" @reversed="done(reversing)"
+    <ReversalDialog v-if="reversing !== undefined" :key="reversing.lineKey" :line="reversing" :reversed="done"
       @changed="stockChanged()" @close="close(reversing)" />
   </div>
 </template>
