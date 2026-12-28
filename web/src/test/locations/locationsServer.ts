@@ -96,7 +96,7 @@ export function installLocationsServer(server: FakeServer, state: LocationsState
   const unitRef = (id: number | undefined): UnitRef | undefined => {
     const unit = state.units.units.find((entry) => entry.id === id);
     return unit === undefined ? undefined : { id: unit.id, name: unit.name, namePlural: unit.namePlural,
-      abbreviation: unit.abbreviation, decimals: unit.decimals };
+      abbreviation: unit.abbreviation, decimals: unit.decimals, kind: unit.kind };
   };
   const containerTypeResponse = ({ capacityUnitId, ...entry }: StoredContainerType): ContainerTypeResponse => ({ ...entry,
     capacityUnit: unitRef(capacityUnitId) });

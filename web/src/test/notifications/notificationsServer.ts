@@ -113,10 +113,10 @@ function view(state: NotificationState, stored: Stored): NotificationResponse | 
       : { targetLocation: { id: target.id, name: target.name } }) };
 }
 
-function notifiedEntry({ stocked: { entry }, isClosed }: { stocked: StockedEntryResponse; isClosed: boolean }):
+function notifiedEntry({ stocked: { entry, dueType }, isClosed }: { stocked: StockedEntryResponse; isClosed: boolean }):
   NonNullable<NotificationResponse['stockEntry']> {
   return { id: entry.id, version: entry.version, amount: isClosed ? 0 : entry.stockAmount.amount, unit: entry.stockAmount.unit,
-    location: entry.location, ...(entry.dueDate === undefined ? {} : { dueDate: entry.dueDate }),
+    location: entry.location, ...(entry.dueDate === undefined ? {} : { dueDate: entry.dueDate }), dueType,
     ...(entry.chillFrom === undefined ? {} : { chillFrom: entry.chillFrom }),
     ...(isClosed ? { closedAt: '2026-12-26T12:00:00Z' } : {}) };
 }

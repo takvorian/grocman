@@ -1,5 +1,6 @@
 package de.tiktak.grocman.masterdata.domain;
 
+import de.tiktak.grocman.common.domain.UnitKind;
 import org.jspecify.annotations.Nullable;
 
 /**

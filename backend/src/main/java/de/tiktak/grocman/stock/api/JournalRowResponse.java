@@ -1,6 +1,6 @@
 package de.tiktak.grocman.stock.api;
 
-import de.tiktak.grocman.key.domain.BookingType;
+import de.tiktak.grocman.common.domain.BookingType;
 import de.tiktak.grocman.stock.domain.BookingReferenceType;
 import de.tiktak.grocman.stock.domain.BookingSource;
 import io.swagger.v3.oas.annotations.media.Schema;

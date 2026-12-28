@@ -27,8 +27,4 @@ public record StockOverviewRow(RecordRef product, ProductKind kind, @Nullable Re
         List<StateAmount> amountsByState, StockAmount totalAmount, @Nullable MinimumStock minimum,
         @Nullable LocalDate dueDate, @Nullable LocalDate chillFrom, BigDecimal value,
         List<StockedEntryView> entries) {
-
-    /** @param state {@code null}: fresh */
-    public record StateAmount(@Nullable StateView state, StockAmount amount) {
-    }
 }

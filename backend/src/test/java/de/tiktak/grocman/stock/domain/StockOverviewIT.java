@@ -239,6 +239,34 @@ class StockOverviewIT {
         assertThat(filtered.at("/totals/entries").asLong()).isEqualTo(1);
     }
 
+    @Test // FM-S-5, W03.1: a dialog opened from a notification asks for one product or for one entry
+    void oneProductOrOneEntry_isAFilter() throws Exception {
+        JsonNode product = client.product();
+        long first = id(client.buy(product, 5, "dueDate", PAST));
+        long second = id(client.buy(product, 7, "dueDate", FAR));
+        JsonNode other = client.product();
+        client.buy(other, 9);
+
+        JsonNode ofProduct = client.overview("productId=" + id(product));
+        assertThat(products(ofProduct)).containsExactly(id(product));
+        assertThat(entries(ofProduct)).containsExactly(first, second);
+        JsonNode one = client.overview("stockEntryId=" + second);
+        assertThat(entries(one)).containsExactly(second);
+        assertThat(plain(one.at("/content/0/stockAmount/amount"))).isEqualTo("7");
+        assertThat(plain(one.at("/content/0/totalAmount/amount"))).as("whatever the filter").isEqualTo("12");
+        assertThat(one.at("/totals/entries").asLong()).isEqualTo(1);
+        assertThat(counts(one)).as("the first entry has expired, not this one").isEmpty();
+        assertThat(entries(client.overview("stockEntryId=" + second + "&productId=" + id(other)))).isEmpty();
+        assertThat(entries(client.overview("stockEntryId=" + second + "&grouped=false"))).containsExactly(second);
+
+        JsonNode nothingLeft = client.product();
+        assertThat(products(client.overview("productId=" + id(nothingLeft)))).isEmpty();
+        assertThat(products(client.overview("status=OUT_OF_STOCK&productId=" + id(nothingLeft))))
+                .containsExactly(id(nothingLeft));
+        actions.consume(second, "7");
+        assertThat(entries(client.overview("stockEntryId=" + second))).as("used up").isEmpty();
+    }
+
     @Test // FM-ST-6, FM-S-5, W03.1: without a state, in one of several states, or both; the counters follow
     void states_areAFilterWithAndWithoutState() throws Exception {
         JsonNode product = client.product();
@@ -329,7 +357,7 @@ class StockOverviewIT {
     }
 
     @ParameterizedTest // FM-S-5: an unknown id matches nothing, not even products without stock
-    @ValueSource(strings = {"locationId", "stateId", "storeId", "keyId"})
+    @ValueSource(strings = {"productId", "stockEntryId", "locationId", "stateId", "storeId", "keyId"})
     void unknownId_matchesNothing(String parameter) throws Exception {
         client.buy(client.product(), 1);
         client.product();
@@ -357,7 +385,8 @@ class StockOverviewIT {
     }
 
     @ParameterizedTest // API-C-5: an empty parameter is refused here as everywhere; "any" is the absent one
-    @ValueSource(strings = {"q", "status", "keyId", "locationId", "locationType", "grouped", "size", "sort"})
+    @ValueSource(strings = {"q", "status", "keyId", "productId", "stockEntryId", "locationId", "locationType",
+        "grouped", "size", "sort"})
     void emptyValues_areRefused(String parameter) throws Exception {
         for (String empty : List.of("=", "= ")) {
             stock.assertViolations(client.send(parameter + empty), parameter + ":INVALID");

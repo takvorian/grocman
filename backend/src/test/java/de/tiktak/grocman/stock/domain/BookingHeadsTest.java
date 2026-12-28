@@ -5,9 +5,9 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import de.tiktak.grocman.common.domain.BookingType;
 import de.tiktak.grocman.common.error.FieldViolation;
 import de.tiktak.grocman.key.domain.BookingKeyService;
-import de.tiktak.grocman.key.domain.BookingType;
 import de.tiktak.grocman.key.domain.BookingTypeService;
 import de.tiktak.grocman.key.domain.BookingTypeSetup;
 import de.tiktak.grocman.key.domain.KeyTag;

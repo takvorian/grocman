@@ -134,6 +134,21 @@ class NotificationsIT {
         assertThat(list(anna, "").get("totalElements").asInt()).isZero();
     }
 
+    @ParameterizedTest // FM-N, FM-S-3: whether the date is a use-by or a best-before date, as in the stock overview
+    @CsvSource({"USE_BY", "BEST_BEFORE"})
+    void dueDate_isNamedWithItsMeaning(String dueType) throws Exception {
+        JsonNode product = stock.product("dueType", dueType);
+        JsonNode entry = fixture.buy(product, 1, "dueDate", TODAY.toString());
+
+        JsonNode shown = list(anna, "").at("/content/0");
+
+        assertThat(id(shown.get("stockEntry"))).isEqualTo(id(entry));
+        assertThat(shown.at("/stockEntry/dueDate").asString()).isEqualTo(TODAY.toString());
+        assertThat(shown.at("/stockEntry/dueType").asString()).isEqualTo(dueType);
+        assertThat(stock.expect(stock.getAs("/api/v1/stock?stockEntryId=" + id(entry), anna), 200)
+                .at("/content/0/entries/0/dueType").asString()).isEqualTo(dueType);
+    }
+
     @ParameterizedTest // FM-CH-4: no other consume location is offered, the client asks for one
     @CsvSource({"NORMAL, true", "FREEZER, true", "COOLING, false"})
     void otherConsumeLocations_areNoTarget(String type, boolean active) throws Exception {

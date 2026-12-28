@@ -9,8 +9,8 @@ import static de.tiktak.grocman.stock.api.StockClient.newKey;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 
+import de.tiktak.grocman.common.domain.BookingType;
 import de.tiktak.grocman.key.domain.BookingKeyService;
-import de.tiktak.grocman.key.domain.BookingType;
 import de.tiktak.grocman.key.domain.ShippedKey;
 import de.tiktak.grocman.masterdata.domain.ShippedUnit;
 import de.tiktak.grocman.masterdata.domain.UnitService;
@@ -383,11 +383,29 @@ class JournalIT {
         }
     }
 
+    @Test // FM-BK-18, W00.8: the page that follows "undo" asks for that booking and nothing else
+    void oneTransaction_isAFilterOfListSumsAndExport() throws Exception {
+        JsonNode other = stock.product();
+        JsonNode booked = stock.purchaseLines(List.of(body("productId", id(product), "amount", 30, "unit", "g",
+                "price", 3), body("productId", id(other), "amount", 5, "unit", "g", "price", 1)));
+        stock.purchase("productId", id(product), "amount", 7, "unit", "g");
+        String only = "?transactionId=" + transactionOf(booked);
+
+        assertThat(page(only).get("content").valueStream().map(StockClient::id)).containsExactlyInAnyOrder(
+                booked.at("/transaction/rows/0/id").asLong(), booked.at("/transaction/rows/1/id").asLong());
+        assertThat(page(only).at("/content/0/transactionRows").asInt()).isEqualTo(2);
+        assertThat(transactions(ofProduct() + "&transactionId=" + transactionOf(booked)))
+                .as("together with another filter").containsExactly(transactionOf(booked));
+        assertTotal(totals(only).get("receipts"), "35", "4", 0);
+        assertThat(rowsOf(export(only, "en"))).hasSize(2);
+        assertThat(page("?transactionId=" + Long.MAX_VALUE).get("content")).isEmpty();
+    }
+
     @Test // FM-BK-18: a filter that is empty, repeated or listed with commas is refused, not taken for another one
     void filters_haveOneValueEach() throws Exception {
         Map<String, String> filters = Map.of("from", "2026-02-01T00:00:00Z", "before", "2026-02-02T00:00:00Z", "keyId",
                 "1", "productId", "1", "locationId", "1", "userId", "1", "source", "WEB", "reversed", "true",
-                "reversal", "false");
+                "reversal", "false", "transactionId", "1");
         for (String path : List.of("", "/totals", "/export")) {
             for (Map.Entry<String, String> filter : filters.entrySet()) {
                 String name = filter.getKey();

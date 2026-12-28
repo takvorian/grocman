@@ -2,6 +2,7 @@ package de.tiktak.grocman.notification.api;
 
 import de.tiktak.grocman.common.api.Ref;
 import de.tiktak.grocman.common.api.UnitRef;
+import de.tiktak.grocman.masterdata.domain.DueType;
 import de.tiktak.grocman.notification.domain.NotificationType;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.math.BigDecimal;
@@ -27,6 +28,7 @@ public record NotificationResponse(Long id, NotificationType type, Instant creat
     public record NotifiedStockEntry(Long id, Long version,
             @Schema(description = "In the stock unit of the product; 0 for an entry used up.") BigDecimal amount,
             UnitRef unit, Ref location, @Schema(description = "Absent: never expires.") @Nullable LocalDate dueDate,
+            @Schema(description = "What the due date means.") DueType dueType,
             @Nullable LocalDate chillFrom,
             @Schema(description = "When it was used up. Absent: it is in stock.") @Nullable Instant closedAt) {
     }

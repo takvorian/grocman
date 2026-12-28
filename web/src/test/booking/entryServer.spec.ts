@@ -78,7 +78,8 @@ describe('the test server of transfers (FM-BK-11, FM-BK-12, D57)', () => {
     expect((await moved({ stockEntryId: 104, locationId: 2 }))?.parts[0]?.notFreezable).toBe(true);
     const { status, body } = await book<Problem>(TRANSFERS, transfer({ stockEntryId: 101, locationId: 2, amount: 3, unit: '4' }));
     expect([status, body.code, body.shortages]).toEqual([422, 'STOCK_AMOUNT_EXCEEDED', [{ field: 'lines[0].amount', available: { amount: 1000, unit: expect.anything() as unknown },
-      requested: { amount: 3000, unit: expect.anything() as unknown }, availableAsEntered: { amount: 1, unit: expect.objectContaining({ id: 4 }) as unknown } }]]);
+      requested: { amount: 3000, unit: expect.anything() as unknown }, missing: { amount: 2000, unit: expect.anything() as unknown },
+      availableAsEntered: { amount: 1, unit: expect.objectContaining({ id: 4 }) as unknown } }]]);
   });
 });
 

@@ -1,5 +1,6 @@
 package de.tiktak.grocman.key.domain;
 
+import de.tiktak.grocman.common.domain.BookingType;
 import de.tiktak.grocman.key.persistence.BookingKeyRepository;
 import de.tiktak.grocman.key.persistence.KeyTypeRepository;
 import java.util.Arrays;

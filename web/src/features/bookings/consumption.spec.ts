@@ -225,7 +225,7 @@ describe('consumption as a page (W19.2, FM-BK-8, W00.2)', () => {
     await said('What would be booked could not be determined.');
     (state.stock.products[1]?.entries.at(-1)?.entry ?? { stockAmount: {} }).stockAmount = { amount: 40, unit: GRAM };
     await user.click(book());
-    await said('Not enough in stock: 80 g requested, 40 g available.');
+    await said('Not enough in stock: 40 g available, 40 g missing.');
     expect(screen.queryByRole('button', { name: /Use the available/ })).toBeNull();
     expect(amount()).toHaveValue('330');
   });
@@ -311,7 +311,7 @@ describe('consumption as a page (W19.2, FM-BK-8, W00.2)', () => {
 
   it('FM-U-5: a unit that does not convert is said at once and stands at the unit when booked', async () => {
     const { user } = await renderBooking(PAGE, { arrange: (state) => {
-      Object.assign(state.details[2] ?? {}, { purchaseUnit: { id: 4, name: 'Package', namePlural: 'Packages', abbreviation: 'pack', decimals: 2 } });
+      Object.assign(state.details[2] ?? {}, { purchaseUnit: { id: 4, name: 'Package', namePlural: 'Packages', abbreviation: 'pack', decimals: 2, kind: 'PACKAGE' } });
     } });
     await chooseProduct(user, 'Flour');
     await press(user, '1 package (1 pack)');

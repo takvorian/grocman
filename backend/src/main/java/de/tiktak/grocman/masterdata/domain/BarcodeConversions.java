@@ -1,5 +1,6 @@
 package de.tiktak.grocman.masterdata.domain;
 
+import de.tiktak.grocman.common.domain.UnitKind;
 import de.tiktak.grocman.masterdata.persistence.UnitConversionRepository;
 import java.util.Collection;
 import java.util.List;

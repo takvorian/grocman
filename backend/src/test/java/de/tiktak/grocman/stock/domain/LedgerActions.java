@@ -1,7 +1,7 @@
 package de.tiktak.grocman.stock.domain;
 
 import de.tiktak.grocman.common.domain.BaseEntity;
-import de.tiktak.grocman.key.domain.BookingType;
+import de.tiktak.grocman.common.domain.BookingType;
 import de.tiktak.grocman.masterdata.domain.ContainerType;
 import de.tiktak.grocman.masterdata.domain.Location;
 import de.tiktak.grocman.masterdata.domain.State;

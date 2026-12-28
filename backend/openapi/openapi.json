@@ -153,6 +153,40 @@
         "required" : [ "total", "transitions" ],
         "type" : "object"
       },
+      "AveragePriceResponse" : {
+        "properties" : {
+          "count" : {
+            "description" : "How many prices count.",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "from" : {
+            "description" : "First day of the period, by the setting shopping.priceHistoryPeriod; absent: no beginning.",
+            "format" : "date",
+            "type" : "string"
+          },
+          "notComparable" : {
+            "description" : "How many prices of the period do not count because they were recorded in an earlier stock unit that does not convert, or are too small or too large to be shown.",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "price" : {
+            "description" : "Price of one unit, the unweighted mean rounded once to 4 places. Absent: no price counts in the period, as always for a dish.",
+            "type" : "number"
+          },
+          "to" : {
+            "description" : "Last day of the period: today.",
+            "format" : "date",
+            "type" : "string"
+          },
+          "unit" : {
+            "$ref" : "#/components/schemas/UnitRef",
+            "description" : "The stock unit the price is for."
+          }
+        },
+        "required" : [ "count", "notComparable", "to", "unit" ],
+        "type" : "object"
+      },
       "BarcodeCreateRequest" : {
         "properties" : {
           "amount" : {
@@ -484,7 +518,7 @@
         "description" : "A record that stands in the way of the request.",
         "properties" : {
           "id" : {
-            "description" : "Id of the record, e.g. of a stock transaction.",
+            "description" : "Id of the record, the stock transaction.",
             "format" : "int64",
             "type" : "integer"
           },
@@ -494,7 +528,8 @@
             "type" : "string"
           },
           "type" : {
-            "description" : "What it is, e.g. the booking type CONSUME.",
+            "description" : "What was booked.",
+            "enum" : [ "PURCHASE", "CONSUME", "SPOIL", "OPEN", "TRANSFER", "SPLIT", "MERGE", "STATE_CHANGE", "INVENTORY", "PRODUCE", "REVERSAL" ],
             "type" : "string"
           }
         },
@@ -2435,6 +2470,32 @@
         "required" : [ "active", "defaultLanguage", "name" ],
         "type" : "object"
       },
+      "LastPurchaseResponse" : {
+        "properties" : {
+          "amount" : {
+            "$ref" : "#/components/schemas/UnitAmount",
+            "description" : "In the stock unit the product had then, which may be another one than today's."
+          },
+          "date" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "price" : {
+            "description" : "What the whole amount cost, rounded once to 4 places. Absent: no price was entered, or not for all of it.",
+            "type" : "number"
+          },
+          "store" : {
+            "$ref" : "#/components/schemas/Ref",
+            "description" : "Absent: not known."
+          },
+          "transactionId" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "amount", "date", "transactionId" ],
+        "type" : "object"
+      },
       "LicenceResponse" : {
         "properties" : {
           "address" : {
@@ -3135,6 +3196,11 @@
             "format" : "date",
             "type" : "string"
           },
+          "dueType" : {
+            "description" : "What the due date means.",
+            "enum" : [ "BEST_BEFORE", "USE_BY" ],
+            "type" : "string"
+          },
           "id" : {
             "format" : "int64",
             "type" : "integer"
@@ -3150,7 +3216,7 @@
             "type" : "integer"
           }
         },
-        "required" : [ "amount", "id", "location", "unit", "version" ],
+        "required" : [ "amount", "dueType", "id", "location", "unit", "version" ],
         "type" : "object"
       },
       "NutritionOfAmountResponse" : {
@@ -4629,6 +4695,29 @@
         "required" : [ "name" ],
         "type" : "object"
       },
+      "ProductFiguresResponse" : {
+        "properties" : {
+          "averagePrice" : {
+            "$ref" : "#/components/schemas/AveragePriceResponse",
+            "description" : "Absent: the user has no MASTERDATA_READ, which the price history needs."
+          },
+          "lastPurchase" : {
+            "$ref" : "#/components/schemas/LastPurchaseResponse",
+            "description" : "Absent: never bought, or every purchase was reversed."
+          },
+          "product" : {
+            "$ref" : "#/components/schemas/Ref"
+          },
+          "stock" : {
+            "$ref" : "#/components/schemas/ProductStockResponse"
+          },
+          "usage" : {
+            "$ref" : "#/components/schemas/UsageResponse"
+          }
+        },
+        "required" : [ "product", "stock", "usage" ],
+        "type" : "object"
+      },
       "ProductGroupCreateRequest" : {
         "properties" : {
           "active" : {
@@ -5266,6 +5355,23 @@
           }
         },
         "required" : [ "active", "checkStockInRecipes", "chillMode", "dueType", "freezable", "id", "keys", "kind", "moveOnOpen", "name", "neverExpires", "openedCountsAsMissing", "stockTracked", "stockUnit", "usage", "version" ],
+        "type" : "object"
+      },
+      "ProductStockResponse" : {
+        "properties" : {
+          "amountsByState" : {
+            "description" : "stockAmount by state, fresh first; empty when there is nothing.",
+            "items" : {
+              "$ref" : "#/components/schemas/StateAmountResponse"
+            },
+            "type" : "array"
+          },
+          "stockAmount" : {
+            "$ref" : "#/components/schemas/StockAmountResponse",
+            "description" : "Everything there is of the product, in all states and at all locations, as totalAmount of the stock overview; 0: nothing. The stock of child products is not in it."
+          }
+        },
+        "required" : [ "amountsByState", "stockAmount" ],
         "type" : "object"
       },
       "ProductSuggestionResponse" : {
@@ -6057,7 +6163,7 @@
             "type" : "number"
           },
           "unit" : {
-            "$ref" : "#/components/schemas/ScanUnitResponse"
+            "$ref" : "#/components/schemas/UnitRef"
           }
         },
         "required" : [ "barcode", "barcodeId" ],
@@ -6069,7 +6175,7 @@
             "type" : "boolean"
           },
           "consumeUnit" : {
-            "$ref" : "#/components/schemas/ScanUnitResponse"
+            "$ref" : "#/components/schemas/UnitRef"
           },
           "id" : {
             "format" : "int64",
@@ -6083,13 +6189,17 @@
             "type" : "integer"
           },
           "purchaseUnit" : {
-            "$ref" : "#/components/schemas/ScanUnitResponse"
+            "$ref" : "#/components/schemas/UnitRef"
+          },
+          "stock" : {
+            "$ref" : "#/components/schemas/ProductStockResponse",
+            "description" : "What is in stock of the product; the amount 0 when there is nothing. Absent: the user has no STOCK_READ."
           },
           "stockTracked" : {
             "type" : "boolean"
           },
           "stockUnit" : {
-            "$ref" : "#/components/schemas/ScanUnitResponse"
+            "$ref" : "#/components/schemas/UnitRef"
           }
         },
         "required" : [ "active", "id", "name", "stockTracked", "stockUnit" ],
@@ -6104,29 +6214,6 @@
             "$ref" : "#/components/schemas/ScanProductResponse"
           }
         },
-        "type" : "object"
-      },
-      "ScanUnitResponse" : {
-        "properties" : {
-          "abbreviation" : {
-            "type" : "string"
-          },
-          "decimals" : {
-            "format" : "int32",
-            "type" : "integer"
-          },
-          "id" : {
-            "format" : "int64",
-            "type" : "integer"
-          },
-          "name" : {
-            "type" : "string"
-          },
-          "namePlural" : {
-            "type" : "string"
-          }
-        },
-        "required" : [ "abbreviation", "decimals", "id", "name", "namePlural" ],
         "type" : "object"
       },
       "ScannedProductResponse" : {
@@ -6150,6 +6237,10 @@
           },
           "purchaseUnit" : {
             "$ref" : "#/components/schemas/UnitRef"
+          },
+          "stock" : {
+            "$ref" : "#/components/schemas/ProductStockResponse",
+            "description" : "What is in stock of the product; the amount 0 when there is nothing. Absent: the user has no STOCK_READ."
           },
           "stockTracked" : {
             "type" : "boolean"
@@ -6259,7 +6350,7 @@
           },
           "availableAsEntered" : {
             "$ref" : "#/components/schemas/UnitAmount",
-            "description" : "available in the unit of the line, rounded to 4 places: for display only. What is missing is never computed from it: it is requested minus available, exactly, in the stock unit (missing in a preview). Absent when the line names no unit or the amount cannot be shown in it."
+            "description" : "available in the unit of the line, rounded to 4 places: for display only. What is missing is never computed from it: it is requested minus available, exactly, in the stock unit (missing). Absent when the line names no unit or the amount cannot be shown in it."
           },
           "field" : {
             "description" : "Path of the amount, as in errors, e.g. lines[0].amount.",
@@ -6269,12 +6360,16 @@
             "$ref" : "#/components/schemas/UnitAmount",
             "description" : "Only for a line with productId: what is in stock of the product in states the line does not take from (fresh stock counts as one) and no line of the request takes, in the stock unit. Absent when there is none."
           },
+          "missing" : {
+            "$ref" : "#/components/schemas/UnitAmount",
+            "description" : "requested minus available, exactly, in the stock unit; above 0."
+          },
           "requested" : {
             "$ref" : "#/components/schemas/UnitAmount",
             "description" : "The amount asked for, in the stock unit."
           }
         },
-        "required" : [ "available", "field", "requested" ],
+        "required" : [ "available", "field", "missing", "requested" ],
         "type" : "object"
       },
       "SplitContainerRequest" : {
@@ -8048,6 +8143,10 @@
             "format" : "int64",
             "type" : "integer"
           },
+          "kind" : {
+            "enum" : [ "WEIGHT", "VOLUME", "COUNT", "PACKAGE", "KITCHEN" ],
+            "type" : "string"
+          },
           "name" : {
             "type" : "string"
           },
@@ -8055,7 +8154,7 @@
             "type" : "string"
           }
         },
-        "required" : [ "abbreviation", "decimals", "id", "name", "namePlural" ],
+        "required" : [ "abbreviation", "decimals", "id", "kind", "name", "namePlural" ],
         "type" : "object"
       },
       "UnitResponse" : {
@@ -8140,6 +8239,47 @@
           }
         },
         "required" : [ "abbreviation", "active", "decimals", "kind", "name", "namePlural" ],
+        "type" : "object"
+      },
+      "UsageResponse" : {
+        "properties" : {
+          "consumption" : {
+            "$ref" : "#/components/schemas/UsedAmountResponse",
+            "description" : "Booked as consumption."
+          },
+          "from" : {
+            "description" : "First day, in the time zone of the installation.",
+            "format" : "date",
+            "type" : "string"
+          },
+          "spoilage" : {
+            "$ref" : "#/components/schemas/UsedAmountResponse",
+            "description" : "Booked as spoilage; not part of consumption."
+          },
+          "to" : {
+            "description" : "Last day: today.",
+            "format" : "date",
+            "type" : "string"
+          }
+        },
+        "required" : [ "consumption", "from", "spoilage", "to" ],
+        "type" : "object"
+      },
+      "UsedAmountResponse" : {
+        "properties" : {
+          "amount" : {
+            "$ref" : "#/components/schemas/UnitAmount",
+            "description" : "In the present stock unit, rounded once to 4 places; 0: nothing was booked. Absent: all of it stands in notConverted."
+          },
+          "notConverted" : {
+            "description" : "What was booked in an earlier stock unit, by unit, if it has no conversion into the present one or if all of it together would be rounded to 0 there. It is not part of amount: show it beside it. Empty: amount is complete.",
+            "items" : {
+              "$ref" : "#/components/schemas/UnitAmount"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [ "notConverted" ],
         "type" : "object"
       },
       "UserCreateRequest" : {
@@ -8346,7 +8486,7 @@
           },
           "availableAsEntered" : {
             "$ref" : "#/components/schemas/UnitAmount",
-            "description" : "available in the unit of the line, rounded to 4 places: for display only. What is missing is never computed from it: it is requested minus available, exactly, in the stock unit (missing in a preview). Absent when the line names no unit or the amount cannot be shown in it."
+            "description" : "available in the unit of the line, rounded to 4 places: for display only. What is missing is never computed from it: it is requested minus available, exactly, in the stock unit (missing). Absent when the line names no unit or the amount cannot be shown in it."
           },
           "entries" : {
             "description" : "Every entry the line may take from, in the order in which they are to be used (FM-S-4), also those it does not need. Expired ones are not left out: compare their dueDate.",
@@ -9368,7 +9508,7 @@
     },
     "/api/v1/barcodes/{code}" : {
       "get" : {
-        "description" : "404 BARCODE_NOT_FOUND when no product has it. An inactive product is found. A client checks the text against the rule of the parameter first and percent-encodes it (a full stop stays as it is). Other texts are no barcodes and may not even reach this operation: /, \\, ;, %, control characters, a lone full stop or an overlong text are answered by the web server with 400 or 414, without this code and partly without problem details. Those that do reach it are 404 BARCODE_NOT_FOUND too.",
+        "description" : "With STOCK_READ also what is in stock of the product. 404 BARCODE_NOT_FOUND when no product has it. An inactive product is found. A client checks the text against the rule of the parameter first and percent-encodes it (a full stop stays as it is). Other texts are no barcodes and may not even reach this operation: /, \\, ;, %, control characters, a lone full stop or an overlong text are answered by the web server with 400 or 414, without this code and partly without problem details. Those that do reach it are 404 BARCODE_NOT_FOUND too.",
         "operationId" : "findBarcode",
         "parameters" : [ {
           "description" : "The code as scanned or typed, percent-encoded. 1 to 64 characters of printable ASCII with at least one letter or digit, without / \\ ; %; white space is removed. Check digits are not verified. Two codes are the same ignoring case; numbers of 12 to 14 digits are compared as GTIN, so a UPC-A code and the same code with a leading zero are one.",
@@ -15880,6 +16020,64 @@
         "x-required-permission" : "MASTERDATA_WRITE"
       }
     },
+    "/api/v1/products/{productId}/units" : {
+      "get" : {
+        "description" : "Exactly those that convert into its stock unit, so that a booking never refuses one of them with CONVERSION_NOT_FOUND. The order: the stock unit, then the consume unit and the purchase unit as far as they convert, then all others by name. It proposes nothing for a booking type: the unit a dialog proposes comes from its preview. An inactive unit is among them only if the product uses it itself. Ask once per product and package, not per input. 400 UNKNOWN_ID or BARCODE_NOT_OF_PRODUCT on productBarcodeId; 404 for an unknown product.",
+        "operationId" : "listProductUnits",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "productId",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        }, {
+          "description" : "The barcode of the package the amount is of, as in the booking: that scanned, or that of the stock entry. Its content counts as well (FM-U-3). Absent: only what holds for every package.",
+          "in" : "query",
+          "name" : "productBarcodeId",
+          "required" : false,
+          "schema" : {
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/UnitRef"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Error as RFC 9457 problem details (API-C-5)."
+          }
+        },
+        "security" : [ {
+          "sessionCookie" : [ ]
+        }, {
+          "bearerToken" : [ ]
+        } ],
+        "summary" : "The units an amount of a product can be entered in",
+        "tags" : [ "products" ],
+        "x-access" : "permission",
+        "x-required-any-permission" : [ "MASTERDATA_READ", "STOCK_READ" ]
+      }
+    },
     "/api/v1/roles" : {
       "get" : {
         "operationId" : "listRoles",
@@ -16155,7 +16353,7 @@
     },
     "/api/v1/scan" : {
       "get" : {
-        "description" : "A barcode gives its product and package, as GET /barcodes/{code} does; the QR code of a label (grocman:p:<id>, grcy:p:<number> of an imported product) gives its product without package. White space and case do not matter; an inactive product is found. 404 BARCODE_NOT_FOUND: no label and no product's barcode, a new product can be offered if the text can be a barcode (rule of POST /products/{id}/barcodes); 404 LABEL_NOT_FOUND: a label (grocman:…, grcy:…) that names nothing known here. Codes of other records may be added: the answer then has another property in place of product, and a client that knows none of those present treats the code as an unknown label.",
+        "description" : "A barcode gives its product and package, as GET /barcodes/{code} does; the QR code of a label (grocman:p:<id>, grcy:p:<number> of an imported product) gives its product without package. With STOCK_READ it also says what is in stock of the product. White space and case do not matter; an inactive product is found. 404 BARCODE_NOT_FOUND: no label and no product's barcode, a new product can be offered if the text can be a barcode (rule of POST /products/{id}/barcodes); 404 LABEL_NOT_FOUND: a label (grocman:…, grcy:…) that names nothing known here. Codes of other records may be added: the answer then has another property in place of product, and a client that knows none of those present treats the code as an unknown label.",
         "operationId" : "resolveScan",
         "parameters" : [ {
           "description" : "The code as scanned or typed.",
@@ -16645,6 +16843,26 @@
             "type" : [ "string", "null" ]
           }
         }, {
+          "description" : "Only this product. A product without stock is found only with a status it has.",
+          "in" : "query",
+          "name" : "productId",
+          "required" : false,
+          "schema" : {
+            "description" : "Only this product. A product without stock is found only with a status it has.",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          }
+        }, {
+          "description" : "Only this entry; one that is used up is not found (GET /stock-entries/{id} has it).",
+          "in" : "query",
+          "name" : "stockEntryId",
+          "required" : false,
+          "schema" : {
+            "description" : "Only this entry; one that is used up is not found (GET /stock-entries/{id} has it).",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          }
+        }, {
           "description" : "Only entries at this location.",
           "in" : "query",
           "name" : "locationId",
@@ -16726,14 +16944,14 @@
             "type" : [ "array", "null" ]
           }
         }, {
-          "description" : "Only what has at least one of these; repeatable. A status of a product (BELOW_MIN, OUT_OF_STOCK) keeps all its entries. Products without stock are shown only when they have a status named here (a dish never has one), and never together with a filter on entries (location, type, state, store).",
+          "description" : "Only what has at least one of these; repeatable. A status of a product (BELOW_MIN, OUT_OF_STOCK) keeps all its entries. Products without stock are shown only when they have a status named here (a dish never has one), and never together with a filter on entries (entry, location, type, state, store).",
           "in" : "query",
           "name" : "status",
           "required" : false,
           "schema" : {
-            "description" : "Only what has at least one of these; repeatable. A status of a product (BELOW_MIN, OUT_OF_STOCK) keeps all its entries. Products without stock are shown only when they have a status named here (a dish never has one), and never together with a filter on entries (location, type, state, store).",
+            "description" : "Only what has at least one of these; repeatable. A status of a product (BELOW_MIN, OUT_OF_STOCK) keeps all its entries. Products without stock are shown only when they have a status named here (a dish never has one), and never together with a filter on entries (entry, location, type, state, store).",
             "items" : {
-              "description" : "Only what has at least one of these; repeatable. A status of a product (BELOW_MIN, OUT_OF_STOCK) keeps all its entries. Products without stock are shown only when they have a status named here (a dish never has one), and never together with a filter on entries (location, type, state, store).",
+              "description" : "Only what has at least one of these; repeatable. A status of a product (BELOW_MIN, OUT_OF_STOCK) keeps all its entries. Products without stock are shown only when they have a status named here (a dish never has one), and never together with a filter on entries (entry, location, type, state, store).",
               "enum" : [ "EXPIRED", "EXPIRING", "TO_CHILL", "OPENED", "BELOW_MIN", "OUT_OF_STOCK" ],
               "type" : "string"
             },
@@ -17150,6 +17368,16 @@
             "description" : "Only reversals (true), or none of them (false). Together with reversed=false: only what counts.",
             "type" : [ "boolean", "null" ]
           }
+        }, {
+          "description" : "Only the rows of this transaction; an unknown id finds nothing.",
+          "in" : "query",
+          "name" : "transactionId",
+          "required" : false,
+          "schema" : {
+            "description" : "Only the rows of this transaction; an unknown id finds nothing.",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          }
         } ],
         "responses" : {
           "200" : {
@@ -17331,6 +17559,16 @@
             "description" : "Only reversals (true), or none of them (false). Together with reversed=false: only what counts.",
             "type" : [ "boolean", "null" ]
           }
+        }, {
+          "description" : "Only the rows of this transaction; an unknown id finds nothing.",
+          "in" : "query",
+          "name" : "transactionId",
+          "required" : false,
+          "schema" : {
+            "description" : "Only the rows of this transaction; an unknown id finds nothing.",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          }
         } ],
         "responses" : {
           "200" : {
@@ -17472,6 +17710,16 @@
           "schema" : {
             "description" : "Only reversals (true), or none of them (false). Together with reversed=false: only what counts.",
             "type" : [ "boolean", "null" ]
+          }
+        }, {
+          "description" : "Only the rows of this transaction; an unknown id finds nothing.",
+          "in" : "query",
+          "name" : "transactionId",
+          "required" : false,
+          "schema" : {
+            "description" : "Only the rows of this transaction; an unknown id finds nothing.",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
           }
         } ],
         "responses" : {
@@ -18133,6 +18381,52 @@
         "tags" : [ "stock-bookings" ],
         "x-access" : "permission",
         "x-required-permission" : "STOCK_BOOK"
+      }
+    },
+    "/api/v1/stock/products/{productId}" : {
+      "get" : {
+        "description" : "What is in stock, the average price, the last purchase, and what was used up in the last 30 days. All of the product itself: child products have figures of their own. What cannot be computed is absent, never 0. 404 for an unknown product.",
+        "operationId" : "getProductFigures",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "productId",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProductFiguresResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Error as RFC 9457 problem details (API-C-5)."
+          }
+        },
+        "security" : [ {
+          "sessionCookie" : [ ]
+        }, {
+          "bearerToken" : [ ]
+        } ],
+        "summary" : "The key figures of a product",
+        "tags" : [ "stock-overview" ],
+        "x-access" : "permission",
+        "x-required-permission" : "STOCK_READ"
       }
     },
     "/api/v1/stock/purchases" : {

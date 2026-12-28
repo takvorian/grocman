@@ -34,12 +34,12 @@ export interface StockState {
   products: StockedProduct[];
 }
 
-const unit = (id: number, abbreviation: string): UnitRef =>
-  ({ id, name: abbreviation, namePlural: abbreviation, abbreviation, decimals: 2 });
-export const MILLILITRE = unit(3, 'ml');
-export const GRAM = unit(1, 'g');
-export const PIECE = unit(5, 'pcs');
-const PACK = unit(4, 'pack');
+const unit = (id: number, abbreviation: string, kind: UnitRef['kind']): UnitRef =>
+  ({ id, name: abbreviation, namePlural: abbreviation, abbreviation, decimals: 2, kind });
+export const MILLILITRE = unit(3, 'ml', 'VOLUME');
+export const GRAM = unit(1, 'g', 'WEIGHT');
+export const PIECE = unit(5, 'pcs', 'COUNT');
+const PACK = unit(4, 'pack', 'PACKAGE');
 
 const PLACES = {
   Fridge: { id: 1, name: 'Fridge', type: 'COOLING' }, Freezer: { id: 2, name: 'Freezer', type: 'FREEZER' },

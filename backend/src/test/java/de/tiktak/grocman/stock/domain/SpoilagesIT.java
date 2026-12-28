@@ -13,8 +13,8 @@ import static de.tiktak.grocman.stock.api.WithdrawalClient.request;
 import static de.tiktak.grocman.stock.api.WithdrawalClient.rows;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tiktak.grocman.common.domain.BookingType;
 import de.tiktak.grocman.key.domain.BookingKeyService;
-import de.tiktak.grocman.key.domain.BookingType;
 import de.tiktak.grocman.key.domain.BookingTypeService;
 import de.tiktak.grocman.key.domain.KeyTypeChange;
 import de.tiktak.grocman.key.domain.KeyTypeService;

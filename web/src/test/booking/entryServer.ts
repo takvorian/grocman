@@ -111,8 +111,10 @@ function take(state: BookingState, asked: readonly { path: string; entry: StockE
       const field = `${path}amount`;
       short.push({ error: { field, code: 'STOCK_AMOUNT_EXCEEDED',
         message: serverText('server.validation.STOCK_AMOUNT_EXCEEDED', String(available), unit.abbreviation) },
-      shortage: { field, available: { amount: available, unit }, requested: { amount: stockAmount, unit }, ...(entered === undefined ? {}
-        : { availableAsEntered: { amount: round(available / (factorOf(unit, entered.unit) ?? 1)), unit: entered.unit } }) } });
+      shortage: { field, available: { amount: available, unit }, requested: { amount: stockAmount, unit },
+        missing: { amount: round(stockAmount - available), unit },
+        ...(entered === undefined ? {}
+          : { availableAsEntered: { amount: round(available / (factorOf(unit, entered.unit) ?? 1)), unit: entered.unit } }) } });
     }
   });
   return short.length === 0 ? taken

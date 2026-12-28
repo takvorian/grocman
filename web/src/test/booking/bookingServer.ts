@@ -19,7 +19,7 @@ export const ENTRIES = '/api/v1/stock-entries';
 export const BOOKING_TYPES = '/api/v1/booking-types';
 export const reversalOf = (id: number): string => `/api/v1/stock-transactions/${id}/reversal`;
 
-export const PACK: UnitRef = { id: 4, name: 'Package', namePlural: 'Packages', abbreviation: 'pack', decimals: 2 };
+export const PACK: UnitRef = { id: 4, name: 'Package', namePlural: 'Packages', abbreviation: 'pack', decimals: 2, kind: 'PACKAGE' };
 /** How much of the stock unit one of a unit is, by stock unit and unit. */
 const FACTORS: Record<string, number> = { [`${MILLILITRE.id}/${PACK.id}`]: 1000 };
 export const UNITS = [MILLILITRE, GRAM, PACK, PIECE];
@@ -189,9 +189,9 @@ function book(state: BookingState, type: 'CONSUME' | 'SPOIL', body: ConsumptionR
   const short = planned.filter(({ preview }) => preview.missing !== undefined);
   const [first] = short;
   if (first !== undefined) {
-    const shortages: Shortage[] = short.map(({ field, preview: { available, availableAsEntered, inOtherStates, requested } }) => ({ field,
-      available, requested: requested ?? available, ...(availableAsEntered === undefined ? {} : { availableAsEntered }),
-      ...(inOtherStates === undefined ? {} : { inOtherStates }) }));
+    const shortages: Shortage[] = short.map(({ field, preview: { available, availableAsEntered, inOtherStates, missing, requested } }) => ({ field,
+      available, requested: requested ?? available, missing: missing ?? available,
+      ...(availableAsEntered === undefined ? {} : { availableAsEntered }), ...(inOtherStates === undefined ? {} : { inOtherStates }) }));
     // the problem speaks of the kind of the first line, each field of its own
     const code = first.shortage.code === 'STOCK_AMOUNT_EXCEEDED' ? 'STOCK_AMOUNT_EXCEEDED' : 'INSUFFICIENT_STOCK';
     return refusal(422, code, [], { shortages, errors: short.map(({ shortage }) => shortage) });

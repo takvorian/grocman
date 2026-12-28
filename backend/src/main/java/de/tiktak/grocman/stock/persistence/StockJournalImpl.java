@@ -1,6 +1,6 @@
 package de.tiktak.grocman.stock.persistence;
 
-import de.tiktak.grocman.key.domain.BookingType;
+import de.tiktak.grocman.common.domain.BookingType;
 import de.tiktak.grocman.stock.domain.JournalFilter;
 import de.tiktak.grocman.stock.domain.JournalPart;
 import de.tiktak.grocman.stock.domain.JournalSum;
@@ -76,15 +76,16 @@ class StockJournalImpl implements StockJournal {
         Path<BookingType> type = source.booked().get(BOOKING_TYPE);
         Path<Boolean> created = row.get("entryCreated");
         Expression<Long> unit = row.get("unit").get(ID);
+        Path<Long> barcode = row.get(AFTER).get("productBarcodeId");
         Expression<BigDecimal> amount = row.get(AMOUNT);
         Expression<Integer> sign = builder.sign(amount);
         Expression<BigDecimal> price = row.get(AFTER).get("pricePerUnit");
         List<Predicate> predicates = new ArrayList<>(List.of(matching(source, filter)));
         predicates.add(builder.isNull(source.booked().get(REVERSED_BY)));
         predicates.add(type.in(JournalPart.countedTypes()));
-        query.select(builder.construct(JournalSum.class, type, created, sign, unit, builder.sum(amount),
+        query.select(builder.construct(JournalSum.class, type, created, sign, unit, barcode, builder.sum(amount),
                         builder.sum(builder.prod(amount, price)), builder.count(row), builder.count(price)))
-                .where(predicates.toArray(Predicate[]::new)).groupBy(type, created, sign, unit);
+                .where(predicates.toArray(Predicate[]::new)).groupBy(type, created, sign, unit, barcode);
         return entityManager.createQuery(query).getResultList();
     }
 
@@ -101,6 +102,7 @@ class StockJournalImpl implements StockJournal {
         if (!filter.types().isEmpty()) {
             predicates.add(booked.get(BOOKING_TYPE).in(filter.types()));
         }
+        addEqual(predicates, builder, booked.get(ID), filter.transactionId());
         addEqual(predicates, builder, booked.get("keyId"), filter.keyId());
         addEqual(predicates, builder, booked.get("userId"), filter.userId());
         addEqual(predicates, builder, booked.get(SOURCE), filter.source());

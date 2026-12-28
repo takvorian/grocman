@@ -4,7 +4,7 @@ import { jsonResponse, problemResponse, type FakeServer } from '@/test/fakeServe
 import type { ChosenProduct } from './bookedProduct';
 import { resolveCode, useProductSearch } from './productSearch';
 
-const GRAM = { id: 1, name: 'Gram', namePlural: 'Grams', abbreviation: 'g', decimals: 0 };
+const GRAM = { id: 1, name: 'Gram', namePlural: 'Grams', abbreviation: 'g', decimals: 0, kind: 'WEIGHT' as const };
 const product = (id: number, name: string, stockTracked = true) => ({ id, name, active: true, stockTracked, stockUnit: GRAM });
 const SCAN = '/api/v1/scan';
 const PRODUCTS = '/api/v1/products';

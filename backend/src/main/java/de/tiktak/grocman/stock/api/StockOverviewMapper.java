@@ -35,8 +35,7 @@ public class StockOverviewMapper {
                 StockMapper.toRef(row.productGroup()),
                 row.tags().stream().map(StockMapper::toRef).toList(), row.active(), row.stockTracked(),
                 List.copyOf(row.statuses()), StockMapper.toResponse(row.amount()),
-                row.amountsByState().stream().map(amount -> new StockOverviewRowResponse.StateAmountResponse(
-                        StockMapper.toRef(amount.state()), StockMapper.toResponse(amount.amount()))).toList(),
+                StockMapper.toStateAmounts(row.amountsByState()),
                 StockMapper.toResponse(row.totalAmount()), toResponse(row.minimum()), row.dueDate(),
                 row.chillFrom(), row.value(), row.entries().stream().map(this::toResponse).toList());
     }

@@ -1,5 +1,6 @@
 package de.tiktak.grocman.key.domain;
 
+import de.tiktak.grocman.common.domain.BookingType;
 import de.tiktak.grocman.common.domain.OptimisticLocking;
 import de.tiktak.grocman.common.domain.UniqueViolations;
 import de.tiktak.grocman.common.error.BusinessRuleException;

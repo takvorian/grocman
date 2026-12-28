@@ -46,7 +46,7 @@ const FRIDGE = { id: 1, name: 'Fridge' };
 const THAWED = { id: 8, name: 'thawed', color: '#2A7FB8' };
 const PANTRY = { id: 3, name: 'Pantry' };
 const MILK_DATES = { dueDateOld: '2026-12-29', dueDateNew: '2026-12-29' };
-const PACK: UnitRef = { id: 4, name: 'Package', namePlural: 'Packages', abbreviation: 'pack', decimals: 2 };
+const PACK: UnitRef = { id: 4, name: 'Package', namePlural: 'Packages', abbreviation: 'pack', decimals: 2, kind: 'PACKAGE' };
 
 export const bookedRow = (id: number, stockEntryId: number, product: Row['product'], unit: UnitRef, more: Partial<Row>): Row =>
   ({ id, stockEntryId, product, unit, entryCreated: false, amount: 0, amountNew: 0, locationTo: PANTRY, openedNew: false,
@@ -81,7 +81,7 @@ export function journalHousehold(): JournalState {
       booked(505, 'SPOIL', '2026-12-25T08:00:00Z', [bookedRow(7, 105, CHEESE, GRAM, { amount: -50, amountOld: 500, amountNew: 450 })],
         { key: { id: 32, name: 'Mould', color: '#6B8E23' }, reversedByTransactionId: 507 }),
       booked(506, 'INVENTORY', '2026-12-25T09:00:00Z', [bookedRow(8, 103, FLOUR, GRAM, { amount: 20, amountOld: 1000, amountNew: 1020,
-        enteredAmount: 1.02, enteredUnit: { id: 2, name: 'Kilogram', namePlural: 'Kilograms', abbreviation: 'kg', decimals: 3 },
+        enteredAmount: 1.02, enteredUnit: { id: 2, name: 'Kilogram', namePlural: 'Kilograms', abbreviation: 'kg', decimals: 3, kind: 'WEIGHT' },
         dueDateOld: '2027-01-02' })], { source: 'API', referenceType: 'STOCKTAKING', referenceId: 4 }),
       booked(507, 'REVERSAL', '2026-12-25T10:00:00Z', [bookedRow(9, 105, CHEESE, GRAM, { amount: 50, amountOld: 450, amountNew: 500 })],
         { reversesTransactionId: 505 }),

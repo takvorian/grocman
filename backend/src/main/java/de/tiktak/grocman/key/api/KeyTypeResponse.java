@@ -1,6 +1,6 @@
 package de.tiktak.grocman.key.api;
 
-import de.tiktak.grocman.key.domain.BookingType;
+import de.tiktak.grocman.common.domain.BookingType;
 import de.tiktak.grocman.key.domain.KeyUsage;
 import java.util.List;
 

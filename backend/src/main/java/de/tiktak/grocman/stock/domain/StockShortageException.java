@@ -29,7 +29,7 @@ class StockShortageException extends BusinessRuleException {
         for (int index = 0; index < lines.size(); index++) {
             Availability there = availabilities.get(index);
             named.add(new Shortage(lines.get(index).amountField(), there.requested(), there.available(),
-                    there.availableAsEntered(), there.inOtherStates()));
+                    there.availableAsEntered(), there.missing(), there.inOtherStates()));
         }
         shortages = List.copyOf(named);
     }

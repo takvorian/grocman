@@ -34,8 +34,8 @@ export interface LookupState {
 const SERVICE = 'Open Food Facts';
 /** 5 March in the time zone of the installation. */
 const TAKEN_AT = '2026-03-04T23:30:00Z';
-export const GRAMS: UnitRef = { id: 1, name: 'Gram', namePlural: 'Grams', abbreviation: 'g', decimals: 0 };
-export const MILLILITRES: UnitRef = { id: 3, name: 'Millilitre', namePlural: 'Millilitres', abbreviation: 'ml', decimals: 0 };
+export const GRAMS: UnitRef = { id: 1, name: 'Gram', namePlural: 'Grams', abbreviation: 'g', decimals: 0, kind: 'WEIGHT' };
+export const MILLILITRES: UnitRef = { id: 3, name: 'Millilitre', namePlural: 'Millilitres', abbreviation: 'ml', decimals: 0, kind: 'VOLUME' };
 
 /** The last of 13 digits (GS1). */
 export function article(twelveDigits: string): string {

@@ -1,5 +1,6 @@
 package de.tiktak.grocman.key.domain;
 
+import de.tiktak.grocman.common.domain.BookingType;
 import static de.tiktak.grocman.testsupport.RejectedChanges.assertViolates;
 import static org.assertj.core.api.Assertions.assertThat;
 

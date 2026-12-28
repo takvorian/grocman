@@ -269,7 +269,7 @@ describe('proposals (W19.5, FM-BK-12, D57)', () => {
 
   it('FM-K-4, W19.5: what the server refuses is said before booking', async () => {
     const { user } = await renderBooking(PAGE, { arrange: (state) => {
-      state.details[2] = { ...state.details[2], consumeUnit: { id: 5, name: 'pcs', namePlural: 'pcs', abbreviation: 'pcs', decimals: 0 } };
+      state.details[2] = { ...state.details[2], consumeUnit: { id: 5, name: 'pcs', namePlural: 'pcs', abbreviation: 'pcs', decimals: 0, kind: 'COUNT' } };
     } });
     await findProduct(user, 'Flour');
     await proposed();

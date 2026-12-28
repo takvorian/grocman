@@ -16,7 +16,8 @@ public class UnitMapper {
     }
 
     public UnitRef toRef(UnitSummary unit) {
-        return new UnitRef(unit.id(), unit.name(), unit.namePlural(), unit.abbreviation(), unit.decimals());
+        return new UnitRef(unit.id(), unit.name(), unit.namePlural(), unit.abbreviation(), unit.decimals(),
+                unit.kind());
     }
 
     public UnitDraft toDraft(UnitCreateRequest request) {

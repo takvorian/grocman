@@ -63,6 +63,33 @@ export type ActionUsageResponse = {
     transitions: number;
 };
 
+export type AveragePriceResponse = {
+    /**
+     * How many prices count.
+     */
+    count: number;
+    /**
+     * First day of the period, by the setting shopping.priceHistoryPeriod; absent: no beginning.
+     */
+    from?: string;
+    /**
+     * How many prices of the period do not count because they were recorded in an earlier stock unit that does not convert, or are too small or too large to be shown.
+     */
+    notComparable: number;
+    /**
+     * Price of one unit, the unweighted mean rounded once to 4 places. Absent: no price counts in the period, as always for a dish.
+     */
+    price?: number;
+    /**
+     * Last day of the period: today.
+     */
+    to: string;
+    /**
+     * The stock unit the price is for.
+     */
+    unit: UnitRef;
+};
+
 export type BarcodeCreateRequest = {
     amount?: number;
     /**
@@ -216,7 +243,7 @@ export type BarcodeUpdateRequest = {
  */
 export type BlockingRecord = {
     /**
-     * Id of the record, e.g. of a stock transaction.
+     * Id of the record, the stock transaction.
      */
     id: number;
     /**
@@ -224,9 +251,9 @@ export type BlockingRecord = {
      */
     occurredAt: string;
     /**
-     * What it is, e.g. the booking type CONSUME.
+     * What was booked.
      */
-    type: string;
+    type: 'PURCHASE' | 'CONSUME' | 'SPOIL' | 'OPEN' | 'TRANSFER' | 'SPLIT' | 'MERGE' | 'STATE_CHANGE' | 'INVENTORY' | 'PRODUCE' | 'REVERSAL';
 };
 
 export type BookingKeyRef = {
@@ -1152,6 +1179,23 @@ export type LanguageUpdateRequest = {
     version?: number;
 };
 
+export type LastPurchaseResponse = {
+    /**
+     * In the stock unit the product had then, which may be another one than today's.
+     */
+    amount: UnitAmount;
+    date: string;
+    /**
+     * What the whole amount cost, rounded once to 4 places. Absent: no price was entered, or not for all of it.
+     */
+    price?: number;
+    /**
+     * Absent: not known.
+     */
+    store?: Ref;
+    transactionId: number;
+};
+
 export type LicenceResponse = {
     address: string;
     name: string;
@@ -1559,6 +1603,10 @@ export type NotifiedStockEntry = {
      * Absent: never expires.
      */
     dueDate?: string;
+    /**
+     * What the due date means.
+     */
+    dueType: 'BEST_BEFORE' | 'USE_BY';
     id: number;
     location: Ref;
     unit: UnitRef;
@@ -2102,6 +2150,20 @@ export type ProductCreateRequest = {
     useDefaults?: boolean;
 };
 
+export type ProductFiguresResponse = {
+    /**
+     * Absent: the user has no MASTERDATA_READ, which the price history needs.
+     */
+    averagePrice?: AveragePriceResponse;
+    /**
+     * Absent: never bought, or every purchase was reversed.
+     */
+    lastPurchase?: LastPurchaseResponse;
+    product: Ref;
+    stock: ProductStockResponse;
+    usage: UsageResponse;
+};
+
 export type ProductGroupCreateRequest = {
     active: boolean;
     description?: string;
@@ -2344,6 +2406,17 @@ export type ProductResponse = {
     tareWeight?: number;
     usage: ProductUsageResponse;
     version: number;
+};
+
+export type ProductStockResponse = {
+    /**
+     * stockAmount by state, fresh first; empty when there is nothing.
+     */
+    amountsByState: Array<StateAmountResponse>;
+    /**
+     * Everything there is of the product, in all states and at all locations, as totalAmount of the stock overview; 0: nothing. The stock of child products is not in it.
+     */
+    stockAmount: StockAmountResponse;
 };
 
 export type ProductSuggestionResponse = {
@@ -2707,31 +2780,27 @@ export type ScanPackageResponse = {
     barcode: string;
     barcodeId: number;
     lastPrice?: number;
-    unit?: ScanUnitResponse;
+    unit?: UnitRef;
 };
 
 export type ScanProductResponse = {
     active: boolean;
-    consumeUnit?: ScanUnitResponse;
+    consumeUnit?: UnitRef;
     id: number;
     name: string;
     pictureFileId?: number;
-    purchaseUnit?: ScanUnitResponse;
+    purchaseUnit?: UnitRef;
+    /**
+     * What is in stock of the product; the amount 0 when there is nothing. Absent: the user has no STOCK_READ.
+     */
+    stock?: ProductStockResponse;
     stockTracked: boolean;
-    stockUnit: ScanUnitResponse;
+    stockUnit: UnitRef;
 };
 
 export type ScanResponse = {
     packageContent?: ScanPackageResponse;
     product?: ScanProductResponse;
-};
-
-export type ScanUnitResponse = {
-    abbreviation: string;
-    decimals: number;
-    id: number;
-    name: string;
-    namePlural: string;
 };
 
 export type ScannedProductResponse = {
@@ -2741,6 +2810,10 @@ export type ScannedProductResponse = {
     name: string;
     pictureFileId?: number;
     purchaseUnit?: UnitRef;
+    /**
+     * What is in stock of the product; the amount 0 when there is nothing. Absent: the user has no STOCK_READ.
+     */
+    stock?: ProductStockResponse;
     stockTracked: boolean;
     stockUnit: UnitRef;
 };
@@ -2800,7 +2873,7 @@ export type Shortage = {
      */
     available: UnitAmount;
     /**
-     * available in the unit of the line, rounded to 4 places: for display only. What is missing is never computed from it: it is requested minus available, exactly, in the stock unit (missing in a preview). Absent when the line names no unit or the amount cannot be shown in it.
+     * available in the unit of the line, rounded to 4 places: for display only. What is missing is never computed from it: it is requested minus available, exactly, in the stock unit (missing). Absent when the line names no unit or the amount cannot be shown in it.
      */
     availableAsEntered?: UnitAmount;
     /**
@@ -2811,6 +2884,10 @@ export type Shortage = {
      * Only for a line with productId: what is in stock of the product in states the line does not take from (fresh stock counts as one) and no line of the request takes, in the stock unit. Absent when there is none.
      */
     inOtherStates?: UnitAmount;
+    /**
+     * requested minus available, exactly, in the stock unit; above 0.
+     */
+    missing: UnitAmount;
     /**
      * The amount asked for, in the stock unit.
      */
@@ -3729,6 +3806,7 @@ export type UnitRef = {
     abbreviation: string;
     decimals: number;
     id: number;
+    kind: 'WEIGHT' | 'VOLUME' | 'COUNT' | 'PACKAGE' | 'KITCHEN';
     name: string;
     namePlural: string;
 };
@@ -3764,6 +3842,36 @@ export type UnitUpdateRequest = {
      */
     namePlural: string;
     version?: number;
+};
+
+export type UsageResponse = {
+    /**
+     * Booked as consumption.
+     */
+    consumption: UsedAmountResponse;
+    /**
+     * First day, in the time zone of the installation.
+     */
+    from: string;
+    /**
+     * Booked as spoilage; not part of consumption.
+     */
+    spoilage: UsedAmountResponse;
+    /**
+     * Last day: today.
+     */
+    to: string;
+};
+
+export type UsedAmountResponse = {
+    /**
+     * In the present stock unit, rounded once to 4 places; 0: nothing was booked. Absent: all of it stands in notConverted.
+     */
+    amount?: UnitAmount;
+    /**
+     * What was booked in an earlier stock unit, by unit, if it has no conversion into the present one or if all of it together would be rounded to 0 there. It is not part of amount: show it beside it. Empty: amount is complete.
+     */
+    notConverted: Array<UnitAmount>;
 };
 
 export type UserCreateRequest = {
@@ -3868,7 +3976,7 @@ export type WithdrawalPreviewLineResponse = {
      */
     available: UnitAmount;
     /**
-     * available in the unit of the line, rounded to 4 places: for display only. What is missing is never computed from it: it is requested minus available, exactly, in the stock unit (missing in a preview). Absent when the line names no unit or the amount cannot be shown in it.
+     * available in the unit of the line, rounded to 4 places: for display only. What is missing is never computed from it: it is requested minus available, exactly, in the stock unit (missing). Absent when the line names no unit or the amount cannot be shown in it.
      */
     availableAsEntered?: UnitAmount;
     /**
@@ -7911,6 +8019,38 @@ export type PatchProductPriceResponses = {
 
 export type PatchProductPriceResponse = PatchProductPriceResponses[keyof PatchProductPriceResponses];
 
+export type ListProductUnitsData = {
+    body?: never;
+    path: {
+        productId: number;
+    };
+    query?: {
+        /**
+         * The barcode of the package the amount is of, as in the booking: that scanned, or that of the stock entry. Its content counts as well (FM-U-3). Absent: only what holds for every package.
+         */
+        productBarcodeId?: number | null;
+    };
+    url: '/api/v1/products/{productId}/units';
+};
+
+export type ListProductUnitsErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type ListProductUnitsError = ListProductUnitsErrors[keyof ListProductUnitsErrors];
+
+export type ListProductUnitsResponses = {
+    /**
+     * OK
+     */
+    200: Array<UnitRef>;
+};
+
+export type ListProductUnitsResponse = ListProductUnitsResponses[keyof ListProductUnitsResponses];
+
 export type ListRolesData = {
     body?: never;
     path?: never;
@@ -8325,6 +8465,14 @@ export type GetStockOverviewData = {
          */
         q?: string | null;
         /**
+         * Only this product. A product without stock is found only with a status it has.
+         */
+        productId?: number | null;
+        /**
+         * Only this entry; one that is used up is not found (GET /stock-entries/{id} has it).
+         */
+        stockEntryId?: number | null;
+        /**
          * Only entries at this location.
          */
         locationId?: number | null;
@@ -8353,7 +8501,7 @@ export type GetStockOverviewData = {
          */
         keyId?: Array<number> | null;
         /**
-         * Only what has at least one of these; repeatable. A status of a product (BELOW_MIN, OUT_OF_STOCK) keeps all its entries. Products without stock are shown only when they have a status named here (a dish never has one), and never together with a filter on entries (location, type, state, store).
+         * Only what has at least one of these; repeatable. A status of a product (BELOW_MIN, OUT_OF_STOCK) keeps all its entries. Products without stock are shown only when they have a status named here (a dish never has one), and never together with a filter on entries (entry, location, type, state, store).
          */
         status?: Array<'EXPIRED' | 'EXPIRING' | 'TO_CHILL' | 'OPENED' | 'BELOW_MIN' | 'OUT_OF_STOCK'> | null;
         /**
@@ -8540,6 +8688,10 @@ export type ListStockJournalData = {
          * Only reversals (true), or none of them (false). Together with reversed=false: only what counts.
          */
         reversal?: boolean | null;
+        /**
+         * Only the rows of this transaction; an unknown id finds nothing.
+         */
+        transactionId?: number | null;
     };
     url: '/api/v1/stock-transactions';
 };
@@ -8618,6 +8770,10 @@ export type ExportStockJournalData = {
          * Only reversals (true), or none of them (false). Together with reversed=false: only what counts.
          */
         reversal?: boolean | null;
+        /**
+         * Only the rows of this transaction; an unknown id finds nothing.
+         */
+        transactionId?: number | null;
     };
     url: '/api/v1/stock-transactions/export';
 };
@@ -8684,6 +8840,10 @@ export type GetStockJournalTotalsData = {
          * Only reversals (true), or none of them (false). Together with reversed=false: only what counts.
          */
         reversal?: boolean | null;
+        /**
+         * Only the rows of this transaction; an unknown id finds nothing.
+         */
+        transactionId?: number | null;
     };
     url: '/api/v1/stock-transactions/totals';
 };
@@ -9034,6 +9194,33 @@ export type BookOpeningResponses = {
 };
 
 export type BookOpeningResponse = BookOpeningResponses[keyof BookOpeningResponses];
+
+export type GetProductFiguresData = {
+    body?: never;
+    path: {
+        productId: number;
+    };
+    query?: never;
+    url: '/api/v1/stock/products/{productId}';
+};
+
+export type GetProductFiguresErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type GetProductFiguresError = GetProductFiguresErrors[keyof GetProductFiguresErrors];
+
+export type GetProductFiguresResponses = {
+    /**
+     * OK
+     */
+    200: ProductFiguresResponse;
+};
+
+export type GetProductFiguresResponse = GetProductFiguresResponses[keyof GetProductFiguresResponses];
 
 export type BookPurchaseData = {
     body: PurchaseRequest;

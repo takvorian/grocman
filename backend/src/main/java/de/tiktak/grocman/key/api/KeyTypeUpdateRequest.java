@@ -1,7 +1,7 @@
 package de.tiktak.grocman.key.api;
 
 import de.tiktak.grocman.common.api.NameLength;
-import de.tiktak.grocman.key.domain.BookingType;
+import de.tiktak.grocman.common.domain.BookingType;
 import de.tiktak.grocman.key.domain.KeyType;
 import io.swagger.v3.oas.annotations.media.ArraySchema;
 import io.swagger.v3.oas.annotations.media.Schema;

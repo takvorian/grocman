@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import type { BookingTypeResponse } from '@/api';
 import { useFormat } from '@/shared/format';
 import { enumKey, useText } from '@/shared/i18n';
 import { journalOf, type BlockingBooking } from './reversal';
@@ -12,11 +11,9 @@ defineProps<{ bookings: readonly BlockingBooking[]; leads?: boolean }>();
 const emit = defineEmits<{ follow: [transactionId: number] }>();
 const { t } = useText();
 const format = useFormat();
-/** The contract names the type of a blocking record as a text; for a reversal it is that of a booking. */
-type BookingType = BookingTypeResponse['bookingType'];
 
 const textOf = ({ type, occurredAt }: BlockingBooking): string =>
-  t('web.booking.undo.blocking', [t(enumKey('BookingType', type as BookingType)), format.dateTime(occurredAt)]);
+  t('web.booking.undo.blocking', [t(enumKey('BookingType', type)), format.dateTime(occurredAt)]);
 
 function pressed(event: MouseEvent, id: number): void {
   if (event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {

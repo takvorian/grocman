@@ -9,9 +9,9 @@ import static de.tiktak.grocman.stock.api.StockClient.newKey;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tiktak.grocman.common.domain.BookingType;
 import de.tiktak.grocman.common.error.BusinessRuleException;
 import de.tiktak.grocman.key.domain.BookingKeyService;
-import de.tiktak.grocman.key.domain.BookingType;
 import de.tiktak.grocman.key.domain.ShippedKey;
 import de.tiktak.grocman.masterdata.domain.ShippedUnit;
 import de.tiktak.grocman.masterdata.domain.UnitService;
@@ -214,6 +214,7 @@ class ReversalIT {
         assertThat(problem.at("/blockedBy/0/type").asString()).isEqualTo("CONSUME");
         assertThat(problem.at("/blockedBy/0/occurredAt").asString()).isEqualTo("2026-02-03T10:00:00Z");
         assertThat(problem.at("/blockedBy/1/id").asLong()).isEqualTo(second);
+        assertThat(problem.at("/blockedBy/1/type").asString()).isEqualTo(BookingType.CONSUME.name());
         assertThat(problem.has("errors")).isFalse();
         stock.assertProblem(stock.reverse(first), 422, "REVERSAL_BLOCKED");
 

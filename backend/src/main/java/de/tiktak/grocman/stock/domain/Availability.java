@@ -35,6 +35,6 @@ public record Availability(@Nullable UnitAmount requested, UnitAmount available,
 
     private static UnitRef toRef(Unit unit) {
         return new UnitRef(unit.getId(), unit.getName(), unit.getNamePlural(), unit.getAbbreviation(),
-                unit.getDecimals());
+                unit.getDecimals(), unit.getKind());
     }
 }

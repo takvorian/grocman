@@ -33,8 +33,8 @@ public interface StockJournal {
     long countRows(JournalFilter filter);
 
     /**
-     * The rows of the types that count in a sum ({@link JournalPart}), by what decides where they count and by stock
-     * unit; without those of reversed transactions.
+     * The rows of the types that count in a sum ({@link JournalPart}), by what decides where they count, by stock
+     * unit and by barcode; without those of reversed transactions.
      */
     List<JournalSum> sumRows(JournalFilter filter);
 }

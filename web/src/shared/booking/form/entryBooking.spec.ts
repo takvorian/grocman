@@ -25,7 +25,7 @@ import EntrySummary from './EntrySummary.vue';
 interface Values extends BookingHeadValues {
   entries: { id: string; version: string; amount: string; unit: string }[];
 }
-const GRAM = { id: 1, name: 'Gram', namePlural: 'Grams', abbreviation: 'g', decimals: 0 };
+const GRAM = { id: 1, name: 'Gram', namePlural: 'Grams', abbreviation: 'g', decimals: 0, kind: 'WEIGHT' as const };
 const FRIDGE = { id: 1, name: 'Fridge' };
 const JAM: StockEntryResponse = { id: 9, version: 3, product: { id: 2, name: 'Jam' }, stockAmount: { amount: 200, unit: GRAM }, location: FRIDGE,
   opened: true, createdAt: '2026-12-01T08:00:00Z', purchasedOn: '2026-12-01', dueDate: '2027-01-02', chillFrom: '2027-01-01', containerType: { id: 1, name: 'Jar' }, note: 'left shelf',
