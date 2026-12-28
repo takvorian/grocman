@@ -33,6 +33,8 @@ function addCheese(state: NotificationState, id = 120): void {
     { statuses: ['TO_CHILL'] }));
 }
 
+const reported = (id: number, name: string, createdAt: string) => ({ id, type: 'TO_CHILL', createdAt, read: false, product: { id: 3, name } });
+
 async function openedBell(options: Parameters<typeof renderNotified>[0] = {}) {
   const app = await renderNotified({ path: QUIET, ...options });
   const button = await bell();
@@ -278,7 +280,9 @@ describe('when the notifications are read again (W00.5)', () => {
     const hold = holdAnswers('GET', NOTIFICATIONS);
     const seen = server.handlerFor('GET', NOTIFICATIONS);
     hold.before(server);
+    const before = reads(server);
     stockChanged(); // a reading that is still running when the session ends
+    await pageBecomes(() => expect(reads(server)).toBe(before + 2));
     server.user = null;
     await session.expire();
     await router.push('/login');
@@ -290,8 +294,9 @@ describe('when the notifications are read again (W00.5)', () => {
 
     // what the next user gets is held: nothing of the user before is there meanwhile
     const next = holdAnswers('GET', NOTIFICATIONS);
+    const found = [reported(50, 'Cheese', '2026-12-25T09:00:00Z')];
     server.on('GET', NOTIFICATIONS, async (request) => jsonResponse({ ...await (await seen(request)).json() as object,
-      content: [{ id: 50, type: 'TO_CHILL', createdAt: '2026-12-26T09:00:00Z', read: false, product: { id: 3, name: 'Cheese' } }], totalElements: 1 }));
+      content: found, totalElements: found.length }));
     next.before(server);
     await nextUser({ server, router, user }, QUIET);
     const button = await onPage(() => screen.queryByRole('button', { name: 'Notifications' }));
@@ -304,6 +309,9 @@ describe('when the notifications are read again (W00.5)', () => {
     await pageBecomes(() => expect(itemsOf(document.body).filter((text) => text.startsWith('Cheese'))).toHaveLength(1));
     await vi.advanceTimersByTimeAsync(500);
     expect(announced()).toBe(''); // the first reading of this user
+    found.unshift(reported(51, 'Flour', '2026-12-25T10:00:00Z')); // new, though older than what the user before has seen
+    await vi.advanceTimersByTimeAsync(REGULAR_REFRESH_MS);
+    await pageBecomes(() => expect(announced()).toMatch(/^New notification: Flour/));
   });
 
   it('W00.5: as long as nothing has been read, the bell names no number, also after a failure', async () => {
@@ -424,6 +432,21 @@ describe('quick actions of the bell (W00.5, FM-CH-4)', () => {
     await bell(OPEN);
     await user.click(within(itemOf(await homeList(), 'Cheese')).getByRole('button', { name: 'To Fridge: Cheese' }));
     expect(await bell(OPEN - 1)).toBeInTheDocument(); // no run of the server yet
+  });
+
+  it('W00.5: what the user has dealt with does not count among those the panel does not show, either', async () => {
+    const { user } = await openedBell({ stock: ({ booking }) => {
+      const [milk] = booking.stock.products;
+      for (let id = 200; id < 206; id += 1) {
+        milk?.entries.unshift(stockedEntry(id, { id: 1, name: 'Milk' }, 'Fridge', { amount: 1, unit: milk.unit }, {}, { statuses: ['EXPIRED'] }));
+      }
+    }, path: '/' });
+    expect(within(await panel()).getByText('On the start page: 2 more')).toBeInTheDocument();
+    await user.click(within(document.querySelector('#home-notifications') as HTMLElement).getByRole('button', { name: 'Show all (10)' }));
+    await user.click(within(itemOf(await homeList(), 'Cheese')).getByRole('button', { name: 'To Fridge: Cheese' }));
+    await confirmation('Moved: 200 g Cheese');
+    await user.click(await bell());
+    await pageBecomes(() => expect(screen.getByText('On the start page: 1 more')).toBeInTheDocument());
   });
 
   it('FM-N-1: a minimum stock that is reached again: its notification is neither shown nor counted before the next run', async () => {

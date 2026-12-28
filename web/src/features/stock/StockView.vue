@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, shallowRef, watch } from 'vue';
+import { computed, shallowRef } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { api, call } from '@/api';
 import { BOOKING_KINDS } from '@/shared/booking';
@@ -43,13 +43,6 @@ const overview = shallowRef<Pick<StockOverview, 'statusCounts' | 'totals'>>();
 
 const route = useRoute();
 const router = useRouter();
-/** Not the query of the next page, which is there before this one goes. */
-const address = shallowRef(route.query);
-watch(() => route.query, (query) => {
-  if (route.name === STOCK_ROUTE) {
-    address.value = query;
-  }
-});
 const showOwnFilters = (): Promise<unknown> => keepingFocus(() => router.push({ name: STOCK_ROUTE }));
 
 const reload = (): Promise<void> => stock.reload();
@@ -101,7 +94,7 @@ const stock = useListView({
   showRowActions: () => actions.any.value,
   rowActionsDisabled: () => labels.busy.value,
   filters,
-  preset: () => address.value,
+  preset: () => route.query,
   async load(query, signal) {
     const answer = await call(api.getStockOverview({
       query: { ...pageParams(query), ...stockFilterParams(query), grouped: query.arrangement !== Arranged.BY_ENTRY },
