@@ -96,6 +96,10 @@ export function mergeableOf(marked: readonly StockLine[]): MergeableEntries[] {
   return [...groups.values()].filter(({ entries }) => entries.length >= MERGE_AT_LEAST);
 }
 
+/** W03.4: several entries are marked, but no two of them go together. */
+export const isUnmergeable = (marked: readonly StockLine[]): boolean => mergeableOf(marked).length === 0
+  && marked.filter(({ entry }) => entry !== undefined).length >= MERGE_AT_LEAST;
+
 /** W03.8: the products of the marked lines, each once. */
 export function productsOf(marked: readonly StockLine[]): StockRow['product'][] {
   return [...new Map(marked.map(({ row: { product } }) => [product.id, product])).values()];
