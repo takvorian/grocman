@@ -1,13 +1,19 @@
 import { fireEvent, screen, within } from '@testing-library/vue';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { h } from 'vue';
 import type { StockBookingResponse, StockTransactionResponse } from '@/api';
+import { defineFeature } from '@/app/features/feature';
+import { FEATURES } from '@/app/features/registry';
 import { bookingDone, type BookingKind } from '@/shared/booking';
+import { bookedNotices } from '@/shared/booking/confirmation';
 import { confirmation, renderBooking, renderStockForBooking, UNDOER, type BookingPageOptions } from '@/test/booking/bookingPages';
 import { EVERY_KIND, withBookings } from '@/test/booking/testBookings';
-import { loseAnswers, reversalOf, type BookingState } from '@/test/booking/bookingServer';
-import { onPage, pageBecomes, removed } from '@/test/events';
-import { holdAnswers, plain } from '@/test/pageActions';
-import { problem } from '@/test/masterData/masterDataServer';
+import { BOOKING_TYPES, loseAnswers, reversalOf, type BookingState } from '@/test/booking/bookingServer';
+import { onPage, pageBecomes, removed, routeIs } from '@/test/events';
+import { switchLanguage } from '@/test/languageSwitch';
+import { holdAnswers, plain, sent } from '@/test/pageActions';
+import { shippedTexts } from '@/test/shippedTexts';
+import { invalid, problem } from '@/test/masterData/masterDataServer';
 import { MILLILITRE } from '@/test/stock/stockServer';
 
 const row = (more: Partial<StockBookingResponse> = {}): StockBookingResponse => ({
@@ -27,6 +33,14 @@ async function afterBooking(options: BookingPageOptions = {}, others: StockTrans
   const notice = await confirmation('Consumed: 100 ml Milk');
   return { ...app, booked, notice };
 }
+/** Reversals need a reason (W22.3). */
+const withReversalKeys = ({ isDefault = false } = {}) => ({ types }: BookingState): void => {
+  Object.assign(types.find(({ bookingType }) => bookingType === 'REVERSAL') ?? {}, { keyType: { id: 9, name: 'Why' }, required: true,
+    keys: [{ id: 97, name: 'Typing error', color: '#112233', isDefault }] });
+};
+/** The page of the journal comes with a later package. */
+const JOURNAL = [...FEATURES, defineFeature({ name: 'journal',
+  routes: [{ path: 'journal', name: 'journal', component: () => Promise.resolve({ render: () => h('h1', 'Journal') }) }] })];
 const undo = () => screen.getByRole('button', { name: 'Undo' });
 const TEN_SECONDS = 10_000;
 
@@ -58,18 +72,22 @@ describe('confirmation of a booking (W00.8, Q-UX-5)', () => {
     await vi.advanceTimersByTimeAsync(3 * TEN_SECONDS);
     expect(notice).toBeInTheDocument();
     screen.getByRole('searchbox').focus();
-    await vi.advanceTimersByTimeAsync(TEN_SECONDS - 2000);
+    await vi.advanceTimersByTimeAsync(TEN_SECONDS - 500);
     expect(notice).toBeInTheDocument();
-    await vi.advanceTimersByTimeAsync(2500);
-    await removed(notice);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(notice).not.toBeInTheDocument();
   });
 
   it('W00.8, FM-BK-3: "undo" reverses the booking with a key of its own, the stock is read again and the focus returns', async () => {
     const { user, server, notice } = await afterBooking();
     const search = screen.getByRole('searchbox');
     search.focus();
-    await fireEvent.keyDown(search, { key: 'z', code: 'KeyZ', altKey: true });
+    await fireEvent.keyDown(search, { key: 'y', code: 'KeyZ', altKey: true }); // the key Y of a German keyboard
+    expect(search).toHaveFocus();
+    await fireEvent.keyDown(search, { key: 'z', code: 'KeyY', altKey: true });
     expect(undo()).toHaveFocus();
+    expect(undo()).toHaveAttribute('aria-keyshortcuts', 'Alt+Z');
+    expect(screen.getByText('Alt+Z leads here')).toBeInTheDocument();
     const reads = server.requestsTo('GET', '/api/v1/stock').length;
     await user.keyboard('{Enter}');
     await confirmation('Undone. Consumed: 100 ml Milk');
@@ -88,12 +106,15 @@ describe('confirmation of a booking (W00.8, Q-UX-5)', () => {
   });
 
   it('W00.8, FM-BK-3: a refusal names the later bookings and stays; undoing is not offered again', async () => {
-    const { user, notice } = await afterBooking({}, [transaction(502)]);
+    const { user, server, notice } = await afterBooking({}, [transaction(502)]);
+    const reads = server.requestsTo('GET', '/api/v1/stock').length;
     await user.click(undo());
     await confirmation('Later bookings changed the same stock. Reverse those first.');
     expect(within(within(notice).getByRole('list', { name: 'Later bookings' })).getAllByRole('listitem')
       .map((item) => plain(item.textContent))).toEqual([expect.stringMatching(/^Consumption, 12\/26\/2026/)]);
     expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+    // the page does not know of those bookings
+    await pageBecomes(() => expect(server.requestsTo('GET', '/api/v1/stock').length).toBeGreaterThan(reads));
     await vi.advanceTimersByTimeAsync(3 * TEN_SECONDS);
     expect(notice).toBeInTheDocument();
     await user.click(within(notice).getByRole('button', { name: 'Dismiss confirmation' }));
@@ -103,8 +124,10 @@ describe('confirmation of a booking (W00.8, Q-UX-5)', () => {
 
   it('W00.8, FM-BK-6: after a lost answer "undo" goes again with the same key and reverses once', async () => {
     const { user, server, booking } = await afterBooking({ arrange: (_state, fake) => loseAnswers(fake, reversalOf(501)) });
+    const reads = server.requestsTo('GET', '/api/v1/stock').length;
     await user.click(undo());
     await confirmation('Nobody knows whether this was undone.');
+    await pageBecomes(() => expect(server.requestsTo('GET', '/api/v1/stock').length).toBeGreaterThan(reads));
     await vi.advanceTimersByTimeAsync(3 * TEN_SECONDS);
     await user.click(undo());
     await confirmation('Undone.');
@@ -121,6 +144,110 @@ describe('confirmation of a booking (W00.8, Q-UX-5)', () => {
     await confirmation('Verbraucht: 1.000,5 ml Milk');
     await user.click(screen.getByRole('button', { name: 'Rückgängig' }));
     await confirmation('Rückgängig gemacht. Verbraucht: 1.000,5 ml Milk');
+  });
+
+  it('FM-BK-4: the default key of reversals is sent; the setup is read when it is needed, not before', async () => {
+    const { user, server } = await afterBooking({ arrange: withReversalKeys({ isDefault: true }) });
+    expect(server.requestsTo('GET', BOOKING_TYPES)).toHaveLength(0);
+    await user.click(undo());
+    await confirmation('Undone.');
+    expect(await sent(server.requestsTo('POST', reversalOf(501))[0])).toEqual({ keyId: 97 });
+  });
+
+  it('FM-BK-4: a reason that is required and has no default is asked for in the journal, where the user may open it', async () => {
+    const { user, server, notice, router } = await afterBooking({ features: JOURNAL, permissions: [...UNDOER, 'JOURNAL_READ'],
+      arrange: withReversalKeys() });
+    await user.click(undo());
+    await confirmation('a reversal needs a reason');
+    expect(server.requestsTo('POST', reversalOf(501))).toHaveLength(0);
+    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+    await pageBecomes(() => expect(document.body).not.toHaveFocus());
+    await user.click(within(notice).getByRole('link', { name: 'Open the journal' }));
+    await routeIs(router, (route) => expect(route.name).toBe('journal'));
+  });
+
+  it.each([['without the page', { features: undefined, permissions: [...UNDOER, 'JOURNAL_READ'] }], ['without the permission', { features: JOURNAL, permissions: UNDOER }]] as const)(
+    'FM-BK-4, Q-SEC-7: %s of the journal there is no link to it', async (_name, { features, permissions }) => {
+      const { user, notice } = await afterBooking({ permissions: [...permissions], arrange: withReversalKeys(),
+        ...(features === undefined ? {} : { features }) });
+      await user.click(undo());
+      await confirmation('You can reverse the booking in the journal.');
+      expect(within(notice).queryByRole('link')).toBeNull();
+    });
+
+  it('FM-BK-4: a key that is refused after all, because the setup has changed, gets the same text', async () => {
+    const { user, notice } = await afterBooking({ arrange: (_state, server) => {
+      server.on('POST', reversalOf(501), () => invalid({ field: 'keyId', code: 'REQUIRED' }));
+    } });
+    await user.click(undo());
+    await confirmation('a reversal needs a reason');
+    expect(notice).not.toHaveTextContent('A value is required');
+  });
+
+  it('FM-BK-4: a setup that cannot be read is said, and "undo" can be tried again', async () => {
+    let fails = true;
+    const { user, server } = await afterBooking({ arrange: (_state, fake) => {
+      const answer = fake.handlerFor('GET', BOOKING_TYPES);
+      fake.on('GET', BOOKING_TYPES, (request) => (fails ? problem(500, 'INTERNAL_ERROR') : answer(request)));
+    } });
+    await user.click(undo());
+    await confirmation('the server did not say whether a reversal needs a reason');
+    expect(server.requestsTo('POST', reversalOf(501))).toHaveLength(0);
+    fails = false;
+    await user.click(undo());
+    await confirmation('Undone.');
+  });
+
+  it('Q-I18N-3: after a language switch a final refusal does not ask to try again; one that can be repeated does', async () => {
+    let code = 'CONCURRENT_MODIFICATION';
+    const { user, server, notice } = await afterBooking({ arrange: (_state, fake) => {
+      fake.on('POST', reversalOf(501), () => problem(409, code));
+    } });
+    await user.click(undo());
+    await pageBecomes(() => expect(document.querySelector('.booked-notice [role="alert"]')).not.toBeNull());
+    await switchLanguage(server, user, 'Deutsch');
+    await confirmation(shippedTexts('de').get('web.message.tryAgain') ?? '');
+    code = 'ALREADY_REVERSED';
+    await user.click(screen.getByRole('button', { name: 'Rückgängig' }));
+    await pageBecomes(() => expect(within(notice).queryByRole('button', { name: 'Rückgängig' })).toBeNull());
+    await switchLanguage(server, user, 'English');
+    await confirmation('This booking could not be undone.');
+    expect(notice).not.toHaveTextContent(/try again/i);
+  });
+
+  it('W00.8: Alt+Z leads to the newest confirmation, not to an older one that stays', async () => {
+    const { user, notice: older } = await afterBooking({ arrange: (_state, fake) => loseAnswers(fake, reversalOf(501)) });
+    await user.click(undo());
+    await confirmation('Nobody knows');
+    bookingDone('spoilage', { transaction: transaction(503) });
+    const newest = await confirmation('Booked as spoiled');
+    const focused = vi.fn();
+    older.addEventListener('focusin', focused);
+    screen.getByRole('searchbox').focus();
+    await fireEvent.keyDown(screen.getByRole('searchbox'), { key: 'z', code: 'KeyZ', altKey: true });
+    expect(newest).toContainElement(document.activeElement as HTMLElement);
+    expect(focused).not.toHaveBeenCalled();
+  });
+
+  it('W00.8, Q-UX-1: with the focus lost before, "undo" returns it into the open dialog, not to the page behind', async () => {
+    withBookings(['consumption']);
+    const { user } = await afterBooking();
+    await user.click(screen.getByRole('button', { name: 'Consume: Milk' }));
+    const dialog = await onPage(() => screen.queryByRole('dialog'));
+    await pageBecomes(() => expect(dialog).toContainElement(document.activeElement as HTMLElement));
+    (document.activeElement as HTMLElement).blur();
+    undo().focus();
+    await user.keyboard('{Enter}');
+    await confirmation('Undone.');
+    await pageBecomes(() => expect(dialog).toContainElement(document.activeElement as HTMLElement));
+  });
+
+  it('W00.8, Q-SEC-7: the next user neither sees nor undoes what was booked: it goes with the session, also while it is in use', async () => {
+    const { notice, session } = await afterBooking();
+    await fireEvent.pointerEnter(notice); // so that it would stay for ever
+    void session.expire();
+    await removed(notice);
+    expect(bookedNotices().value).toEqual([]);
   });
 
   it('W00.8: a conflict can be tried again', async () => {
@@ -151,9 +278,9 @@ describe('confirmation of a booking (W00.8, Q-UX-5)', () => {
     expect(document.querySelectorAll('.booked-notice')).toHaveLength(1);
   });
 
-  it('W00.8: it stays when the page changes, goes with the session, and can be used while a dialog is open', async () => {
+  it('W00.8: it stays when the page changes and can be used while a dialog is open', async () => {
     withBookings(['consumption']);
-    const { user, router, notice, session } = await afterBooking();
+    const { user, router, notice } = await afterBooking();
     await user.click(screen.getByRole('button', { name: 'Consume: Milk' }));
     const dialog = await onPage(() => screen.queryByRole('dialog'));
     await pageBecomes(() => expect(dialog).toContainElement(document.activeElement as HTMLElement));
@@ -164,8 +291,6 @@ describe('confirmation of a booking (W00.8, Q-UX-5)', () => {
     await pageBecomes(() => expect(dialog).toContainElement(document.activeElement as HTMLElement));
     await router.push('/products');
     expect(notice).toBeInTheDocument();
-    void session.expire();
-    await removed(notice);
   });
 });
 

@@ -2,6 +2,7 @@ import { screen, within } from '@testing-library/vue';
 import userEvent from '@testing-library/user-event';
 import { expect } from 'vitest';
 import type { Permission } from '@/api';
+import type { Feature } from '@/app/features/feature';
 import { renderApp } from '@/test/app';
 import { onPage, pageBecomes, titleShown } from '@/test/events';
 import { withPermissions, type FakeServer } from '@/test/fakeServer';
@@ -18,6 +19,8 @@ export const UNDOER: Permission[] = [...BOOKER, 'STOCK_REVERSE'];
 export interface BookingPageOptions {
   permissions?: Permission[];
   german?: boolean;
+  /** With test-only features beside the shipped ones. */
+  features?: readonly Feature[];
   arrange?: (state: BookingState, server: FakeServer) => void;
 }
 
@@ -42,9 +45,9 @@ export async function renderBooking(path: string, { permissions = UNDOER, german
 }
 
 /** The stock page, on which the dialogs open. */
-export async function renderStockForBooking({ permissions = UNDOER, arrange }: BookingPageOptions = {}) {
+export async function renderStockForBooking({ permissions = UNDOER, arrange, features }: BookingPageOptions = {}) {
   let state: BookingState | undefined;
-  const app = await renderStock({ permissions, arrange: (stock, server) => {
+  const app = await renderStock({ permissions, ...(features === undefined ? {} : { features }), arrange: (stock, server) => {
     state = installBookingServer(server, bookingHousehold(stock));
     arrange?.(state, server);
   } });
