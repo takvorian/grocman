@@ -5,9 +5,9 @@ import type { MeResponse, SettingResponse } from '@/api';
 import { reportedMissingKeys } from '@/shared/i18n';
 import { renderApp, settle } from '@/test/app';
 import { onPage } from '@/test/events';
-import { problemResponse, testUser } from '@/test/fakeServer';
+import { problemResponse, testUser, type FakeServer } from '@/test/fakeServer';
 import { switchLanguage } from '@/test/languageSwitch';
-import type { User } from '@/test/pageActions';
+import { holdAnswers, type User } from '@/test/pageActions';
 import { installNotificationSettings, ownSettings } from '@/test/settings/notificationSettings';
 import { installOwnSettingsServer, type SettingsServer } from '@/test/settings/settingsServer';
 import { installTokenEndpoints } from '@/test/usersServer';
@@ -16,8 +16,8 @@ const KEY = 'user.unsubscribedNotifications';
 const ME = testUser({ email: 'alex@example.org' });
 const ADMINISTRATOR = testUser({ email: 'alex@example.org', permissions: ['SETTINGS_ADMIN'] });
 
-async function open({ me = ME, unsubscribed, recipients = '' }: {
-  me?: MeResponse; unsubscribed?: Partial<SettingResponse>; recipients?: string } = {}) {
+async function open({ me = ME, unsubscribed, recipients = '', before }: { me?: MeResponse;
+  unsubscribed?: Partial<SettingResponse>; recipients?: string; before?: (server: FakeServer) => void } = {}) {
   let own: Pick<SettingsServer, 'changeElsewhere' | 'putBodies'> | undefined;
   const app = await renderApp('/profile', { user: me, before: (server) => {
     installTokenEndpoints(server, /^\/api\/v1\/me\/tokens$/, /^\/api\/v1\/me\/tokens\/(\d+)$/, new Map());
@@ -27,6 +27,7 @@ async function open({ me = ME, unsubscribed, recipients = '' }: {
       server.settings = server.settings.filter(({ key }) => !key.startsWith('notifications.'));
     }
     own = installOwnSettingsServer(server, ownSettings(unsubscribed));
+    before?.(server);
   } });
   await onPage(() => screen.queryByRole('group', { name: 'Notify me about' }));
   return { ...app, own: own as Pick<SettingsServer, 'changeElsewhere' | 'putBodies'>, user: userEvent.setup() };
@@ -92,6 +93,38 @@ describe('profile: notifications (W23.5, FM-N-2)', () => {
     expect(await section().findByText(/^You are not among the recipients of mails/)).toBeInTheDocument();
   });
 
+  it('W23.5: until it is known whether an administrator is a recipient nothing is said about it', async () => {
+    const held = holdAnswers('GET', '/api/v1/settings');
+    let isHeld = false;
+    await open({ me: ADMINISTRATOR, recipients: '1', before: (server) => {
+      const answer = server.handlerFor('GET', '/api/v1/settings');
+      held.before(server);
+      const later = server.handlerFor('GET', '/api/v1/settings');
+      // the first reading is that of the preferences at the start
+      server.on('GET', '/api/v1/settings', (request) => {
+        const respond = isHeld ? later : answer;
+        isHeld = true;
+        return respond(request);
+      });
+    } });
+    expect(section().queryByText(/receive mails|recipient/)).toBeNull();
+    held.open();
+    expect(await section().findByText('You are among the recipients of mails.')).toBeInTheDocument();
+  });
+
+  it('W23.5: an administrator whose reading failed gets the sentence that is true for everybody', async () => {
+    let readings = 0;
+    await open({ me: ADMINISTRATOR, recipients: '1', before: (server) => {
+      const answer = server.handlerFor('GET', '/api/v1/settings');
+      server.on('GET', '/api/v1/settings', (request) => {
+        readings += 1;
+        return readings === 1 ? answer(request) : problemResponse(500, 'INTERNAL', 'Broken.');
+      });
+    } });
+    expect(await section().findByText('You receive mails only if an administrator has chosen you as a recipient.'))
+      .toBeInTheDocument();
+  });
+
   it('W23.5: without an e-mail address no mails, whoever is a recipient', async () => {
     await open({ me: testUser(), recipients: '1' });
     expect(section().getByText(/^You have no e-mail address, so you receive no mails/)).toBeInTheDocument();
@@ -117,6 +150,9 @@ describe('profile: notifications (W23.5, FM-N-2)', () => {
     await renderApp('/profile', { user: ME, before: (server) => server.on('GET', '/api/v1/me/settings',
       () => problemResponse(500, 'INTERNAL', 'Broken.')) });
     await onPage(() => screen.queryByRole('region', { name: 'Notifications' }));
+    expect(await section().findByText('The settings could not be loaded.')).toBeInTheDocument();
+    expect(section().getByRole('button', { name: 'Try again' })).toBeInTheDocument();
+    expect(section().queryByRole('group')).toBeNull();
     expect(section().queryByRole('button', { name: 'Save' })).toBeNull();
     expect(screen.getByRole('region', { name: 'Personal data' })).toBeInTheDocument();
   });

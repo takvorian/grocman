@@ -26,15 +26,16 @@ const settings = useSettingEntries({
   applied: () => undefined,
 });
 
-/** The ids of the recipients, `undefined` for who may not read them. */
+const mayReadRecipients = computed(() => session.holdsAny(['SETTINGS_ADMIN']));
+/** The ids of the recipients. */
 const recipients = useReading(async (signal) => {
   const setting = (await call(api.getSettings({ signal }))).find(({ key }) => key === RECIPIENTS);
   const ids = setting?.value ?? setting?.defaultValue;
-  return typeof ids === 'string' ? ids.split(',') : undefined;
+  return typeof ids === 'string' ? ids.split(',') : [];
 });
 onMounted(() => settings.load());
 onMounted(() => {
-  if (session.holdsAny(['SETTINGS_ADMIN'])) {
+  if (mayReadRecipients.value) {
     void recipients.load();
   }
 });
@@ -44,8 +45,11 @@ const mailNote = computed(() => {
     return t('web.profile.notifications.withoutAddress');
   }
   const ids = recipients.value.value;
-  if (ids === undefined) {
+  if (!mayReadRecipients.value || recipients.failed.value) {
     return t('web.profile.notifications.recipientsUnknown');
+  }
+  if (ids === undefined) {
+    return undefined; // being read: nothing is said that may turn out otherwise
   }
   return ids.includes(String(session.user.id)) ? t('web.profile.notifications.recipient')
     : t('web.profile.notifications.noRecipient');
@@ -55,10 +59,8 @@ const mailNote = computed(() => {
 <template>
   <section class="profile-notifications" aria-labelledby="profile-notifications">
     <h2 id="profile-notifications" class="profile-notifications__title">{{ t('web.profile.notifications.title') }}</h2>
-    <p class="profile-notifications__text">{{ mailNote }}</p>
-    <p v-if="settings.loading.value" role="status">{{ t('web.settings.loading') }}</p>
-    <SettingEntriesForm v-else-if="settings.entries.value.length > 0" :settings="settings"
-      :legend="t('web.profile.notifications.legend')" />
+    <p v-if="mailNote !== undefined" class="profile-notifications__text">{{ mailNote }}</p>
+    <SettingEntriesForm :settings="settings" :legend="t('web.profile.notifications.legend')" />
   </section>
 </template>
 
