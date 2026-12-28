@@ -39,8 +39,9 @@ public class EnterableUnits {
     }
 
     /**
-     * The stock unit first, as the default of an amount, then the consume unit and the purchase unit of the product as
-     * far as they convert, then all others by name. The conversions are loaded once.
+     * The stock unit first, then the consume unit and the purchase unit of the product as
+     * far as they convert, then all others by name. The order proposes nothing
+     * for a booking type: that comes from its preview. The conversions are loaded once.
      *
      * @param barcodeId the package the amount is of: its conversion counts as well (FM-U-3)
      * @throws NotFoundException 404 when the product does not exist

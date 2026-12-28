@@ -33,8 +33,9 @@ public class ProductUnitController {
     @RequiresPermission({Permission.MASTERDATA_READ, Permission.STOCK_READ})
     @Operation(operationId = "listProductUnits", summary = "The units an amount of a product can be entered in",
             description = "Exactly those that convert into its stock unit, so that a booking never refuses one of them "
-                    + "with CONVERSION_NOT_FOUND. The stock unit comes first, as the default, then the consume "
-                    + "unit and the purchase unit as far as they convert, then all others by name. An inactive unit is "
+                    + "with CONVERSION_NOT_FOUND. The order: the stock unit, then the consume unit and the "
+                    + "purchase unit as far as they convert, then all others by name. It proposes nothing for a "
+                    + "booking type: the unit a dialog proposes comes from its preview. An inactive unit is "
                     + "among them only if the product uses it itself. Ask once per product and package, not per input. "
                     + "400 UNKNOWN_ID or BARCODE_NOT_OF_PRODUCT on productBarcodeId; 404 for an unknown product.")
     public List<UnitRef> units(@PathVariable long productId,

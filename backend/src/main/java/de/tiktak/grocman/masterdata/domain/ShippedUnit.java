@@ -1,6 +1,7 @@
 package de.tiktak.grocman.masterdata.domain;
 
 import de.tiktak.grocman.common.domain.UnitKind;
+
 /**
  * The units shipped with the installation (FM-U-7), in the order they are created. Each is created once, at the first
  * installation, with the texts {@code common.unitName.<VALUE>}, {@code common.unitPlural.<VALUE>} and
