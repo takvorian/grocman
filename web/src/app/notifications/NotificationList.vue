@@ -64,7 +64,7 @@ function reasonOf({ reason }: Extract<ActionState, { is: 'refused' }>): string {
 
 /** FM-BK-6: what is known of a move without an answer; in the other place it is there too, but not announced twice. */
 function lostText({ id: of }: Notification, { reason }: Extract<ActionState, { is: 'lost' }>): string {
-  const lost = source.isStillOpen(of) ? t('web.notifications.lost') : t('web.notifications.lostSettled');
+  const lost = source.isKnownSettled(of) ? t('web.notifications.lostSettled') : t('web.notifications.lost');
   return reason === undefined ? lost : t('web.notifications.lostAgain', [messages.text(reason, TRY_AGAIN), lost]);
 }
 const politenessOf = ({ place }: ActionState): 'polite' | 'assertive' => (place === props.place ? 'assertive' : 'polite');

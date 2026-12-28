@@ -10,7 +10,7 @@ import { jsonResponse, problemResponse, type FakeServer } from '@/test/fakeServe
 import { switchLanguage } from '@/test/languageSwitch';
 import { problem } from '@/test/masterData/masterDataServer';
 import {
-  announced, bell, endSession, HOLDER, homeList, itemOf, itemsOf, nextUser, panel, QUIET, renderNotified,
+  announced, bell, endSession, HOLDER, homeList, itemOf, itemsOf, nextUser, panel, QUIET, readText, renderNotified,
 } from '@/test/notifications/notificationPages';
 import { move, NOTIFICATIONS, readOf, run, TRANSFERS, type NotificationState } from '@/test/notifications/notificationsServer';
 import { expectBusyWithFocus, holdAnswers, plain, sent } from '@/test/pageActions';
@@ -195,6 +195,25 @@ describe('bell (W00.5, FM-N-1, FM-N-2)', () => {
   });
 });
 
+/** The two requests of the next reading are answered as things are when they come, but only once this is called. */
+function holdNextReading(server: FakeServer): () => void {
+  const answer = server.handlerFor('GET', NOTIFICATIONS);
+  let open = (): void => undefined;
+  const gate = new Promise<void>((resolve) => {
+    open = resolve;
+  });
+  let held = 2;
+  server.on('GET', NOTIFICATIONS, async (request) => {
+    const response = await answer(request);
+    held -= 1;
+    if (held >= 0) {
+      await gate;
+    }
+    return response;
+  });
+  return () => open();
+}
+
 describe('when the notifications are read again (W00.5)', () => {
   it('FM-N-1: after a change of the stock at once and twice shortly after, however many changes there were', async () => {
     const { server } = await renderNotified({ path: QUIET });
@@ -306,6 +325,7 @@ describe('when the notifications are read again (W00.5)', () => {
     next.before(server);
     await nextUser({ server, router, user }, QUIET);
     const button = await onPage(() => screen.queryByRole('button', { name: 'Notifications' }));
+    await pageBecomes(() => expect(reads(server)).toBe(before + 4)); // does not wait for the reading of the user before
     hold.open();
     await vi.advanceTimersByTimeAsync(500);
     expect(button).toHaveAccessibleName('Notifications');
@@ -380,6 +400,86 @@ describe('when the notifications are read again (W00.5)', () => {
     run(state);
     await vi.advanceTimersByTimeAsync(REGULAR_REFRESH_MS);
     await pageBecomes(() => expect(announced()).toMatch(/^New notification: Cheese/));
+  });
+
+  it('W00.5: the usual order: the server has compared before the first follow-up, and what it found is not announced', async () => {
+    const { state } = await renderNotified({ path: QUIET, stock: ({ booking }) => removeEntry(booking.stock, 105) });
+    await bell(3);
+    stockChanged();
+    await vi.advanceTimersByTimeAsync(300);
+    addCheese(state);
+    run(state);
+    await bell(4);
+    await vi.advanceTimersByTimeAsync((FOLLOW_UPS_MS.at(-1) ?? 0) + 500);
+    expect(announced()).toBe('');
+  });
+
+  it('W00.5: what others caused while the tab was hidden is announced, also when it was hidden right after an own change', async () => {
+    const { state } = await renderNotified({ path: QUIET, stock: ({ booking }) => removeEntry(booking.stock, 105) });
+    await bell(3);
+    stockChanged();
+    await vi.advanceTimersByTimeAsync((FOLLOW_UPS_MS[0] ?? 0) + 500);
+    show('hidden');
+    await vi.advanceTimersByTimeAsync(60 * 60_000);
+    addCheese(state);
+    addCheese(state, 121);
+    run(state);
+    show('visible');
+    await pageBecomes(() => expect(announced()).toBe('New notifications: 2'));
+  });
+
+  it('W00.5: a last follow-up that fails ends the silence, too', async () => {
+    const { state, server } = await renderNotified({ path: QUIET, stock: ({ booking }) => removeEntry(booking.stock, 105) });
+    await bell(3);
+    stockChanged();
+    await vi.advanceTimersByTimeAsync((FOLLOW_UPS_MS[0] ?? 0) + 500);
+    const answer = server.handlerFor('GET', NOTIFICATIONS);
+    const before = reads(server);
+    server.on('GET', NOTIFICATIONS, () => problem(503, 'INTERNAL_ERROR'));
+    await vi.advanceTimersByTimeAsync(FOLLOW_UPS_MS.at(-1) ?? 0);
+    expect(reads(server)).toBe(before + 2);
+    server.on('GET', NOTIFICATIONS, answer);
+    addCheese(state);
+    run(state);
+    await vi.advanceTimersByTimeAsync(REGULAR_REFRESH_MS);
+    await pageBecomes(() => expect(announced()).toMatch(/^New notification: Cheese/));
+  });
+
+  it('W00.5: a reading that is still running at the last follow-up does not end the silence before the one after it', async () => {
+    const { state, server } = await renderNotified({ path: QUIET, stock: ({ booking }) => removeEntry(booking.stock, 105) });
+    await bell(3);
+    stockChanged();
+    await vi.advanceTimersByTimeAsync(300);
+    const open = holdNextReading(server);
+    const before = reads(server);
+    await vi.advanceTimersByTimeAsync(FOLLOW_UPS_MS[0] ?? 0);
+    expect(reads(server)).toBe(before + 2);
+    addCheese(state);
+    run(state);
+    await vi.advanceTimersByTimeAsync(FOLLOW_UPS_MS.at(-1) ?? 0);
+    expect(reads(server)).toBe(before + 2);
+    open();
+    await bell(4);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(announced()).toBe('');
+  });
+
+  it('W00.5: the end of the silence of one change does not end that of the next', async () => {
+    const { state, server } = await renderNotified({ path: QUIET, stock: ({ booking }) => removeEntry(booking.stock, 105) });
+    await bell(3);
+    stockChanged();
+    await vi.advanceTimersByTimeAsync((FOLLOW_UPS_MS[0] ?? 0) + 500);
+    const open = holdNextReading(server);
+    const before = reads(server);
+    await vi.advanceTimersByTimeAsync((FOLLOW_UPS_MS.at(-1) ?? 0) - 1000);
+    expect(reads(server)).toBe(before + 2); // the last follow-up of the first change runs
+    stockChanged();
+    addCheese(state);
+    run(state);
+    open();
+    await bell(4);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(announced()).toBe('');
   });
 
   it('W00.5: a reading that fails is said in the panel only; what was read stays, and "try again" reads it', async () => {
@@ -504,6 +604,32 @@ describe('quick actions of the bell (W00.5, FM-CH-4)', () => {
     const [first, second] = server.requestsTo('POST', TRANSFERS);
     expect(second?.headers.get('Idempotency-Key')).toBe(first?.headers.get('Idempotency-Key'));
     expect(await sent(second)).toEqual(await sent(first));
+  });
+
+  it('FM-BK-6: one kept after a lost answer is shown beyond the newest eight, is not new, and counts among the others', async () => {
+    const { state, user, list } = await openedBell({ path: '/', stock: ({ booking }) => {
+      const [milk] = booking.stock.products;
+      for (let id = 200; id < 210; id += 1) {
+        milk?.entries.push(stockedEntry(id, { id: 1, name: 'Milk' }, 'Fridge', { amount: 1, unit: milk.unit }, {}, { statuses: ['EXPIRED'] }));
+      }
+    }, arrange: (_state, server) => loseAnswers(server, TRANSFERS) });
+    expect(within(list).getByText('On the start page: 6 more')).toBeInTheDocument();
+    const page = await homeList();
+    await user.click(within(page).getByRole('button', { name: 'Show all (14)' }));
+    await user.click(move105(page));
+    await within(page).findByText(/probably moved/);
+    run(state);
+    stockChanged();
+    await vi.advanceTimersByTimeAsync(500);
+    await user.click(await bell());
+    const again = await panel();
+    expect(itemsOf(again)).toHaveLength(9);
+    expect(readText(itemOf(again, 'Cheese'))).not.toContain(' new ');
+    expect(within(again).getByText('On the start page: 5 more')).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    await user.click(within(page).getByRole('button', { name: 'Show fewer' }));
+    expect(itemsOf(page)).toHaveLength(7);
+    expect(itemOf(page, 'Cheese')).toBeInTheDocument();
   });
 
   it('W00.5: without STOCK_BOOK there is no quick action', async () => {

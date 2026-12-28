@@ -34,14 +34,19 @@ const marking = ref(false);
 const failure = { failed: computed(() => source.failed), loading: computed(() => source.loading), load: () => source.refresh() };
 
 /** The button leaves with the last unread one, before the focus is looked after. */
-const markAllRead = (): Promise<void> => keepingFocus(async () => {
-  marking.value = true;
-  try {
-    await source.markAllRead();
-  } finally {
-    marking.value = false;
+async function markAllRead(): Promise<void> {
+  if (marking.value) {
+    return;
   }
-});
+  marking.value = true;
+  await keepingFocus(async () => {
+    try {
+      await source.markAllRead();
+    } finally {
+      marking.value = false;
+    }
+  });
+}
 
 const isNew = ({ read }: Notification): boolean => !read;
 </script>

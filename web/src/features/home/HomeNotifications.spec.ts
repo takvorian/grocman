@@ -73,6 +73,16 @@ describe('notifications on the start page (W02.3)', () => {
     expect(state.read.size).toBe(134);
   });
 
+  it('FM-N-2: two presses in the same moment mark each once', async () => {
+    const { list, server } = await home();
+    const button = within(list).getByRole('button', { name: 'Mark all as read' });
+    button.click();
+    button.click();
+    await bell(0);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(server.requests.filter(({ url }) => url.endsWith('/read'))).toHaveLength(4);
+  });
+
   it('FM-N-2: it ends also when the server goes on calling them unread', async () => {
     const { user, list, server } = await home({ arrange: (_state, server) =>
       server.on('POST', /\/notifications\/\d+\/read$/, () => noContent()) });
@@ -181,6 +191,67 @@ describe('quick actions on the start page (FM-CH-4, FM-BK-6)', () => {
     expect(state.booking.transactions).toHaveLength(1);
     await pageBecomes(() => expect(cheeseOf(list)).toEqual([]));
   });
+
+  it('FM-BK-6: one that newer ones have pushed out of the hundred read is not said to be moved, nor counted twice', async () => {
+    const { user, list, state } = await home({ arrange: (_state, server) =>
+      server.on('POST', TRANSFERS, () => Promise.reject(new TypeError('offline'))) });
+    await user.click(toFridge(list));
+    await within(list).findByText(/not known whether/);
+    many(105)(state);
+    state.now = '2026-12-26T10:00:00Z';
+    run(state);
+    await vi.advanceTimersByTimeAsync(REGULAR_REFRESH_MS);
+    await user.click(await within(list).findByRole('button', { name: 'Show all (101)' }));
+    expect(within(itemOf(list, 'Cheese')).getByText(/^It is not known whether this was moved/)).toBeInTheDocument();
+    expect(within(list).queryByText(/probably moved/)).toBeNull();
+    expect(within(list).getByText('There are 8 older ones that are not shown here.')).toBeInTheDocument();
+  });
+
+  it('FM-BK-6: with more than a hundred, one the server names as moved is said to be probably moved', async () => {
+    const { user, list } = await home({ stock: many(110), arrange: (state, server) => {
+      const cheese = state.stored.find(({ type }) => type === 'TO_CHILL');
+      Object.assign(cheese ?? {}, { createdAt: '2026-12-26T10:00:00Z' }); // the newest
+      loseAnswers(server, TRANSFERS);
+    } });
+    await user.click(toFridge(list));
+    expect(await within(list).findByText(/probably moved/)).toBeInTheDocument();
+  });
+
+  it('FM-BK-6: a repetition that the booking itself refuses ends it: the notification follows the server, the reason stays', async () => {
+    const { user, list, server, state } = await home({ arrange: (_state, server) => loseAnswers(server, TRANSFERS) });
+    await user.click(toFridge(list));
+    await within(list).findByText(/probably moved/);
+    run(state);
+    server.on('POST', TRANSFERS, () => invalid({ field: 'lines[0].locationId', code: 'UNKNOWN_ID' }));
+    await user.click(toFridge(list));
+    expect(await goneText(serverText('server.validation.UNKNOWN_ID'))).toBeInTheDocument();
+    expect(cheeseOf(list)).toEqual([]);
+  });
+
+  it.each(['found', 'gone', 'failed'])('W00.8: a dialog that was being opened when the session ended (entry %s) is not for the next user',
+    async (outcome) => {
+      withBookings(['spoilage']);
+      const hold = holdAnswers('GET', STOCK_PATH);
+      const { server, user, list, router, state } = await home({ arrange: (_state, server) => {
+        if (outcome === 'failed') {
+          server.on('GET', STOCK_PATH, () => problem(503, 'INTERNAL_ERROR'));
+        }
+        hold.before(server);
+      } });
+      await user.click(within(itemOf(list, 'Milk', 'Expired')).getByRole('button', { name: 'Spoiled: Milk' }));
+      await pageBecomes(() => expect(server.requestsTo('GET', STOCK_PATH)).toHaveLength(1));
+      await endSession({ server, router });
+      await nextUser({ server, router, user }, '/');
+      await homeList();
+      if (outcome === 'gone') {
+        removeEntry(state.booking.stock, 101);
+      }
+      hold.open();
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(document.body).not.toHaveTextContent(/Nothing was booked|INTERNAL|not dealt with/);
+      expect(screen.queryByRole('alert')).toBeNull();
+    });
 
   it('FM-BK-6: the user can give a request without an answer up; then the list says what the server says', async () => {
     const { user, list, server } = await home({ arrange: (_state, server) => loseAnswers(server, TRANSFERS) });

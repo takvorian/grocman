@@ -66,7 +66,10 @@ export const useNotificationSource = defineStore('notifications', () => {
   const list = computed<readonly Notification[] | undefined>(() => (answer.value === undefined ? undefined
     : [...answer.value.content.filter((notification) => !isHidden(notification)), ...missing.value].sort(newestFirst)));
   const hidden = computed(() => answer.value?.content.filter(isHidden) ?? []);
-  const total = computed(() => (answer.value?.total ?? 0) - hidden.value.length + missing.value.length);
+  /** The server has no more than those read; else one that is missing can be among the others. */
+  const isComplete = computed(() => answer.value !== undefined && answer.value.content.length >= answer.value.total);
+  /** A kept one that is missing is counted by the server already unless it named all it has. */
+  const total = computed(() => (answer.value?.total ?? 0) - hidden.value.length + (isComplete.value ? missing.value.length : 0));
   /** `undefined` while nobody knows. */
   const unread = computed(() => (answer.value === undefined ? undefined
     : Math.max(0, answer.value.unread - hidden.value.filter(({ read }) => !read).length)));
@@ -83,10 +86,10 @@ export const useNotificationSource = defineStore('notifications', () => {
   let running: Promise<void> | undefined;
   let next: Promise<void> | undefined;
   /**
-   * What the user has just done in this tab is not announced: from a change of the stock (`changed`) to the first reading
-   * after the last follow-up (`due`).
+   * What the user has just done in this tab is not announced: from a change of the stock to the end of the reading that its
+   * last follow-up causes, or to that follow-up if it reads nothing because the tab is hidden. Each change has its own.
    */
-  let ownChange: 'none' | 'changed' | 'due' = 'none';
+  let ownChange: symbol | undefined;
 
   const mayRead = (): boolean => users > 0 && session.holdsAny(['STOCK_READ']);
 
@@ -97,11 +100,8 @@ export const useNotificationSource = defineStore('notifications', () => {
 
   function take(read: Answer): void {
     const isFirst = answer.value === undefined;
-    arrived.value = isFirst || ownChange !== 'none' ? []
+    arrived.value = isFirst || ownChange !== undefined ? []
       : read.content.filter((notification) => !notification.read && reportedAt(notification) > newest && !isSettled(notification));
-    if (ownChange === 'due') {
-      ownChange = 'none';
-    }
     newest = Math.max(newest, ...read.content.map(reportedAt));
     answer.value = read;
     failed.value = false;
@@ -165,11 +165,7 @@ export const useNotificationSource = defineStore('notifications', () => {
   /** Done when the readings asked for so far have ended. */
   const settled = (): Promise<void> => next ?? running ?? Promise.resolve();
 
-  const refreshSeen = (): void => {
-    if (isPageVisible()) {
-      void refresh();
-    }
-  };
+  const refreshSeen = (): Promise<void> => (isPageVisible() ? refresh() : Promise.resolve());
 
   /** At once, so that `settled` of whoever caused the change waits for the reading that shows it. */
   watch(revision, () => {
@@ -177,13 +173,17 @@ export const useNotificationSource = defineStore('notifications', () => {
       return;
     }
     stopFollowUps();
-    ownChange = 'changed';
-    refreshSeen();
-    followUps = FOLLOW_UPS_MS.map((delay, index) => setTimeout(() => {
-      if (index === FOLLOW_UPS_MS.length - 1) {
-        ownChange = 'due';
+    const change = Symbol('change of the stock');
+    ownChange = change;
+    void refreshSeen();
+    const endSilence = (): void => {
+      if (ownChange === change) {
+        ownChange = undefined;
       }
-      refreshSeen();
+    };
+    followUps = FOLLOW_UPS_MS.map((delay, index) => setTimeout(() => {
+      const reading = refreshSeen();
+      void (index === FOLLOW_UPS_MS.length - 1 ? reading.finally(endSilence) : reading);
     }, delay));
   }, { flush: 'sync' });
 
@@ -201,7 +201,7 @@ export const useNotificationSource = defineStore('notifications', () => {
     running = undefined;
     next = undefined;
     newest = 0;
-    ownChange = 'none';
+    ownChange = undefined;
     answer.value = undefined;
     arrived.value = [];
     failed.value = false;
@@ -273,11 +273,14 @@ export const useNotificationSource = defineStore('notifications', () => {
   const keep = (notification: Notification): unknown => kept.set(notification.id, notification);
   const release = (id: number): boolean => kept.delete(id);
   const isKept = (id: number): boolean => kept.has(id);
-  /** Whether the server still reports it as it was. */
-  const isStillOpen = (id: number): boolean => answer.value?.content.some((one) => one.id === id && !isSettled(one)) === true;
+  /** Whether the server has said that its matter is settled; not so while it may be among those that were not read. */
+  function isKnownSettled(id: number): boolean {
+    const found = answer.value?.content.find((one) => one.id === id);
+    return found === undefined ? isComplete.value : isSettled(found);
+  }
 
   return {
-    use, refresh, settled, markRead, markAllRead, keep, release, isKept, isStillOpen,
+    use, refresh, settled, markRead, markAllRead, keep, release, isKept, isKnownSettled,
     list, arrived: readonly(arrived), total, unread, failed: readonly(failed), loading: readonly(loading),
     /** How many open ones there are beyond those of the list. */
     beyond: computed(() => Math.max(0, total.value - (list.value?.length ?? 0))),
