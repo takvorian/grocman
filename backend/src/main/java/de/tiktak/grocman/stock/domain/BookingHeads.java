@@ -39,7 +39,12 @@ class BookingHeads {
 
     /** The transaction to book; only usable when nothing was added to {@code violations}. */
     TransactionDraft check(BookingType type, BookingHead head, List<FieldViolation> violations) {
-        checkKey(type, head.keyId(), violations);
+        return check(type, KEY_FIELD, head, violations);
+    }
+
+    /** @param keyField how the request names the key: one that books several types has a key for each */
+    TransactionDraft check(BookingType type, String keyField, BookingHead head, List<FieldViolation> violations) {
+        checkKey(type, keyField, head.keyId(), violations);
         return new TransactionDraft(type, head.keyId(), occurredAt(head, violations), head.source(), head.note(),
                 null, null);
     }
@@ -49,8 +54,13 @@ class BookingHeads {
      * {@code violations}.
      */
     PreviewHead preview(BookingType type, BookingHead head, List<FieldViolation> violations) {
+        return preview(type, KEY_FIELD, head, violations);
+    }
+
+    /** @param keyField see {@link #check(BookingType, String, BookingHead, List)} */
+    PreviewHead preview(BookingType type, String keyField, BookingHead head, List<FieldViolation> violations) {
         if (head.keyId() != null) {
-            checkKey(type, head.keyId(), violations);
+            checkKey(type, keyField, head.keyId(), violations);
         }
         Instant occurredAt = occurredAt(head, violations);
         KeyTag key = proposedKey(type, head).flatMap(id -> keys.findTags(List.of(id)).stream().findFirst())
@@ -87,14 +97,14 @@ class BookingHeads {
     }
 
     /** A key that is given must be an active one of the booking type's key type; a required one must be given. */
-    void checkKey(BookingType type, @Nullable Long keyId, List<FieldViolation> violations) {
+    private void checkKey(BookingType type, String field, @Nullable Long keyId, List<FieldViolation> violations) {
         BookingTypeSetup setup = bookingTypes.setup(type);
         if (keyId == null) {
             if (setup.required()) {
-                violations.add(new FieldViolation(KEY_FIELD, ErrorCodes.FIELD_REQUIRED));
+                violations.add(new FieldViolation(field, ErrorCodes.FIELD_REQUIRED));
             }
         } else if (setup.keys().stream().noneMatch(key -> key.id() == keyId)) {
-            violations.add(new FieldViolation(KEY_FIELD, isInactiveKeyOf(setup, keyId)
+            violations.add(new FieldViolation(field, isInactiveKeyOf(setup, keyId)
                     ? ErrorCodes.FIELD_REFERENCE_INACTIVE : ErrorCodes.FIELD_UNKNOWN_ID));
         }
     }

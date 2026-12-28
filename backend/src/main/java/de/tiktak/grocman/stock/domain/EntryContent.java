@@ -76,6 +76,11 @@ public record EntryContent(
                 openedOn, frozenOn, containerType, tareWeight, store, productBarcodeId);
     }
 
+    EntryContent withDates(@Nullable LocalDate newDueDate, @Nullable LocalDate newChillFrom) {
+        return new EntryContent(amount, state, location, newDueDate, newChillFrom, purchasedOn, pricePerUnit, opened,
+                openedOn, frozenOn, containerType, tareWeight, store, productBarcodeId);
+    }
+
     EntryContent withContainer(@Nullable ContainerType newType, @Nullable BigDecimal newTare) {
         return new EntryContent(amount, state, location, dueDate, chillFrom, purchasedOn, pricePerUnit, opened,
                 openedOn, frozenOn, newType, newTare, store, productBarcodeId);

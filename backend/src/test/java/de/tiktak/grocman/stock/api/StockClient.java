@@ -109,6 +109,16 @@ public final class StockClient {
         return send(patch(path), body, user);
     }
 
+    /** {@code PATCH} with an {@code Idempotency-Key}, {@code null}: without. */
+    public ResultActions patchWithKey(String path, Object body, String key, RequestPostProcessor user)
+            throws Exception {
+        return send(key == null ? patch(path) : patch(path).header(KEY_HEADER, key), body, user);
+    }
+
+    public ResultActions putAs(String path, Object body, RequestPostProcessor user) throws Exception {
+        return send(MockMvcRequestBuilders.put(path), body, user);
+    }
+
     public ResultActions getAs(String path, RequestPostProcessor user) throws Exception {
         return mvc.perform(get(path).with(user));
     }

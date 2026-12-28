@@ -1,16 +1,11 @@
 package de.tiktak.grocman.stock.domain;
 
-import de.tiktak.grocman.common.error.ErrorCodes;
 import de.tiktak.grocman.common.error.FieldViolation;
 import de.tiktak.grocman.key.domain.BookingType;
-import de.tiktak.grocman.masterdata.domain.Location;
-import de.tiktak.grocman.masterdata.domain.RecordReferences;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.stream.Collectors;
-import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -22,16 +17,14 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class TransferService {
 
-    private static final String LOCATION_FIELD = "locationId";
-
     private final EntryBookings bookings;
     private final EntryAmounts amounts;
-    private final RecordReferences references;
+    private final PartLocations locations;
 
-    TransferService(EntryBookings bookings, EntryAmounts amounts, RecordReferences references) {
+    TransferService(EntryBookings bookings, EntryAmounts amounts, PartLocations locations) {
         this.bookings = bookings;
         this.amounts = amounts;
-        this.references = references;
+        this.locations = locations;
     }
 
     /**
@@ -67,9 +60,7 @@ public class TransferService {
 
     private List<EntryDivision> plan(List<TransferDraft.Line> lines, Map<Long, StockEntry> found,
             PartChange.Rules rules, List<FieldViolation> violations) {
-        references.preload(List.of(), new RecordReferences.Ids(
-                lines.stream().map(TransferDraft.Line::locationId).collect(Collectors.toSet()), Set.of(), Set.of(),
-                Set.of()));
+        locations.preload(lines.stream().map(TransferDraft.Line::locationId).collect(Collectors.toSet()));
         List<EntryAmounts.Asked> asked = new ArrayList<>();
         List<EntryContent> contents = new ArrayList<>();
         for (int index = 0; index < lines.size(); index++) {
@@ -78,7 +69,8 @@ public class TransferService {
             if (entry != null) {
                 String path = FieldPaths.line(index);
                 asked.add(new EntryAmounts.Asked(path, entry, line.amount(), line.unit()));
-                contents.add(new PartChange(path, target(path, line, entry, violations), null, null, line.dueDate(),
+                contents.add(new PartChange(path, locations.findOther(path + PartLocations.LOCATION_FIELD,
+                        line.locationId(), entry, violations), null, null, line.dueDate(),
                         line.freezingConfirmed()).appliedTo(entry, rules, violations));
             }
         }
@@ -91,13 +83,4 @@ public class TransferService {
         return divisions;
     }
 
-    /** Nothing would move, so there is nothing to book: a part is a split, another date a correction. */
-    private @Nullable Location target(String path, TransferDraft.Line line, StockEntry entry,
-            List<FieldViolation> violations) {
-        if (entry.getContent().location().getId() == line.locationId()) {
-            violations.add(new FieldViolation(path + LOCATION_FIELD, ErrorCodes.FIELD_SAME_LOCATION));
-            return null;
-        }
-        return references.location(path + LOCATION_FIELD, line.locationId(), violations);
-    }
 }
