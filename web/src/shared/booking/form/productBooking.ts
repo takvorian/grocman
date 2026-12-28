@@ -73,6 +73,7 @@ export function useProductBooking<V extends ProductBookingValues, Body>({ start,
     events: {
       changed: options.events.changed,
       booked(result) {
+        given.value = false; // that was this booking; the next one may be about any product
         product.choose(undefined);
         options.events.booked(result);
         void focusSearch();

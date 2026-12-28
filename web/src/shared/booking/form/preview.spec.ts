@@ -55,6 +55,27 @@ describe('the preview of a booking (W19, D58)', () => {
     expect(preview.loading.value).toBe(false);
   });
 
+  it('W19: an input that was not asked about yet is pending; a refusal of the one before is not said of it', async () => {
+    const answers: { resolve: (value: string) => void; reject: (error: unknown) => void }[] = [];
+    const { subject, input, preview } = previewing(() => new Promise((resolve, reject) => { answers.push({ resolve, reject }); }));
+    expect([preview.pending.value, preview.outdated.value]).toEqual([true, false]);
+    answers[0]?.reject(new ApiError(422, 'RULE', 'Not this.'));
+    await flushPromises();
+    expect([preview.pending.value, preview.refusal.value.length]).toEqual([false, 1]);
+    input.value = '12';
+    expect([preview.pending.value, preview.outdated.value, preview.refusal.value]).toEqual([true, false, []]);
+    await flushPromises();
+    await vi.advanceTimersByTimeAsync(PREVIEW_DELAY_MS);
+    expect(preview.refusal.value).toEqual([]);
+    answers[1]?.resolve('taken');
+    await flushPromises();
+    expect([preview.pending.value, preview.value.value]).toEqual([false, 'taken']);
+    input.value = '1';
+    expect([preview.pending.value, preview.outdated.value]).toEqual([true, true]);
+    subject.value = undefined;
+    expect(preview.pending.value).toBe(false);
+  });
+
   it('FM-U-5: a refusal says why; no answer is a failure that can be tried again', async () => {
     const read = vi.fn<() => Promise<string>>()
       .mockRejectedValueOnce(new ApiError(400, 'VALIDATION_FAILED', 'Invalid.', [{ field: 'lines[0].unit', code: 'X', message: 'No conversion.' }]))

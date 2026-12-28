@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/vue';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { defineComponent, h } from 'vue';
-import type { BookingResult } from '../requests';
+import type { BookingResult, BookingStart } from '../requests';
 import { appI18n } from '@/shared/i18n';
 import { installUiKit } from '@/shared/ui';
 import { setUpApp } from '@/test/app';
@@ -27,7 +27,7 @@ const QUICK = { id: 'quick', label: '200 g', amount: '200', unitId: '1' };
 afterEach(() => vi.restoreAllMocks());
 
 /** The smallest form of a booking, as a later dialog builds it from the shared parts. */
-function renderForm() {
+function renderForm(start: BookingStart = {}) {
   const { pinia } = setUpApp({ before: (server) => server
     .on('GET', '/api/v1/booking-types', () => jsonResponse({ content: [] }))
     .on('GET', '/api/v1/products/2', () => jsonResponse({ ...JAM, version: 1, kind: 'FOOD', active: true, stockTracked: true }))
@@ -37,13 +37,13 @@ function renderForm() {
   const heard = { scan: vi.fn(), cancel: vi.fn(), booked: vi.fn() };
   let subject: ProductBooking<Values> | undefined;
   const Form = defineComponent({ setup() {
-    const made = useProductBooking<Values, object>({ kind: 'transfer', type: 'TRANSFER', start: {},
+    const made = useProductBooking<Values, object>({ kind: 'transfer', type: 'TRANSFER', start,
       initial: { ...EMPTY_HEAD, productId: '', lines: [{ amount: '', unit: '' }] },
       begin: ({ stockUnit }) => ({ lines: [{ amount: '', unit: String(stockUnit.id) }] }), firstField: () => 'lines[0].amount', rules: { 'lines[].amount': AMOUNT_RULES },
       request: ({ lines }) => ({ lines }), send, events: { booked: heard.booked, changed: vi.fn() } });
     subject = made;
     const { form } = made.booking;
-    return () => h('main', h(BookingFields, { booking: made.booking, bookLabel: 'Book', onScan: heard.scan, onCancel: heard.cancel }, () => [
+    return () => h('main', h(BookingFields, { booking: made.booking, bookLabel: 'Book', given: made.given.value, onScan: heard.scan, onCancel: heard.cancel }, () => [
       h(AmountFields, { amount: form.bind<string>('lines[0].amount'), unit: form.bind<string>('lines[0].unit'), units: [GRAM], quickAmounts: [QUICK],
         onQuick: ({ amount }: typeof QUICK) => form.set('lines[0].amount', amount) }),
       h(BookingHeadFields, { booking: made.booking })]));
@@ -68,6 +68,22 @@ describe('the frame and the fields of a booking (W19, W04.4)', () => {
     expect(send.mock.calls[0]?.[0]).toEqual({ lines: [{ amount: '200', unit: '1' }] });
     expect(subject().product.chosen.value).toBeUndefined();
     expect(subject().booking.form.values.productId).toBe('');
+  });
+
+  it('W19.1, FM-QR-2: a page opened for a product takes scans again once that product was booked', async () => {
+    const { user, heard } = renderForm({ product: { ...JAM, kind: 'FOOD' } });
+    const keys = simulateKeys();
+    keys.likeScanner();
+    await user.keyboard('4001234567893{Enter}');
+    await onPage(() => screen.queryByText(/4001234567893/));
+    expect(heard.scan).not.toHaveBeenCalled();
+    keys.likePerson();
+    await user.type(amount(), '5');
+    await user.click(screen.getByRole('button', { name: 'Book' }));
+    await pageBecomes(() => expect(heard.booked).toHaveBeenCalledTimes(1));
+    keys.likeScanner();
+    await user.keyboard('4001234567893{Enter}');
+    expect(heard.scan).toHaveBeenCalledExactlyOnceWith('4001234567893');
   });
 
   it('W19: an amount of 0 or none is refused at its field; "cancel" is told to the page', async () => {

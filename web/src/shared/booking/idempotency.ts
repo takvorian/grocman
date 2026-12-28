@@ -36,7 +36,8 @@ export interface BookingSender<Body, Answer> {
   send(input: string, build: () => Body | Promise<Body>): Promise<Answer>;
   /**
    * The user has given up what was sent without an answer (discarded the input, cancelled, began anew, chose another product):
-   * whatever is entered from now on is another booking, also the same input.
+   * whatever is entered from now on is another booking, also the same input. That is final: a request that is still running
+   * is given up as well, and is not kept if its answer is lost afterwards (`lost` still tells the page).
    */
   forget(): void;
   /** Whether this input was sent already without an answer, so that `send` would repeat it. */
@@ -75,10 +76,16 @@ const isAnswerOfBooking = (error: unknown): boolean => isApiError(error) && ANSW
 export function createBookingSender<Body, Answer>({ post, lost }: BookingSenderOptions<Body, Answer>):
   BookingSender<Body, Answer> {
   const unanswered = new Map<string, { key: string; body: Body }>();
+  /** How often the user has given up. */
+  let givenUp = 0;
   return {
     isRepeat: (input) => unanswered.has(input),
-    forget: () => unanswered.clear(),
+    forget() {
+      givenUp += 1;
+      unanswered.clear();
+    },
     async send(input, build) {
+      const before = givenUp;
       const repeated = unanswered.get(input);
       const request = repeated ?? { key: newIdempotencyKey(), body: await build() };
       try {
@@ -87,7 +94,9 @@ export function createBookingSender<Body, Answer>({ post, lost }: BookingSenderO
         return answer;
       } catch (error) {
         if (isAnswerLost(error)) {
-          unanswered.set(input, request);
+          if (givenUp === before) {
+            unanswered.set(input, request);
+          }
           lost?.(error);
         } else if (isAnswerOfBooking(error)) {
           unanswered.delete(input);

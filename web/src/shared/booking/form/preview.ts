@@ -14,6 +14,8 @@ export interface BookingPreview<T> {
   readonly value: ComputedRef<T | undefined>;
   /** The input has changed since `value` was asked for: a page never shows its amounts unmarked then. */
   readonly outdated: ComputedRef<boolean>;
+  /** The server has not yet said anything about this input: it is about to be asked, or has been. */
+  readonly pending: ComputedRef<boolean>;
   readonly loading: Readonly<Ref<boolean>>;
   /** The server could not be asked. The booking itself does not need the preview. */
   readonly failed: Readonly<Ref<boolean>>;
@@ -96,9 +98,11 @@ export function useBookingPreview<T>({ subject, input, read }: BookingPreviewOpt
 
   const current = computed(() => (answer.value?.subject === subject() ? answer.value : undefined));
   const isCurrent = computed(() => current.value?.input === input());
+  const pending = computed(() => subject() !== undefined && !isCurrent.value);
   return {
+    pending,
     value: computed(() => current.value?.value), loading: readonly(loading), failed: readonly(failed),
-    outdated: computed(() => current.value?.value !== undefined && !isCurrent.value),
+    outdated: computed(() => current.value?.value !== undefined && pending.value),
     refusal: computed(() => (isCurrent.value ? current.value?.refusal ?? [] : [])), load,
   };
 }

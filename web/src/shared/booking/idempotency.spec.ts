@@ -108,6 +108,31 @@ describe('sending a booking once (FM-BK-6, D54)', () => {
     expect(new Set(keys()).size).toBe(3);
   });
 
+  it('FM-BK-6: giving up is final: a request that is still running then is not repeated either, whatever becomes of it', async () => {
+    const requests: string[] = [];
+    let fail: (error: ApiError) => void = () => undefined;
+    const lost = vi.fn();
+    const sender = createBookingSender<string, string>({ lost, post: (_body, headers) => new Promise((_resolve, reject) => {
+      requests.push(headers['Idempotency-Key']);
+      fail = reject;
+    }) });
+    const answerLost = async (between: () => void): Promise<void> => {
+      const running = sender.send('milk', () => 'milk').catch(() => undefined);
+      await Promise.resolve();
+      between();
+      fail(LOST);
+      await running;
+    };
+    await answerLost(() => sender.forget());
+    expect(sender.isRepeat('milk')).toBe(false);
+    expect(lost).toHaveBeenCalledTimes(1);
+    await answerLost(() => undefined);
+    expect(sender.isRepeat('milk')).toBe(true); // of the request after it, which was not given up
+    expect(new Set(requests).size).toBe(2);
+    await answerLost(() => sender.forget());
+    expect(sender.isRepeat('milk')).toBe(false);
+  });
+
   it('FM-BK-6: nothing is kept when the request could not be made', async () => {
     const { sender } = sending();
     await expect(sender.send('milk', () => Promise.reject(LOST))).rejects.toBe(LOST);

@@ -157,6 +157,21 @@ describe('consumption as a page (W19.2, FM-BK-8, W00.2)', () => {
     await pageBecomes(() => expect(entryTexts()[1]).toContain('500 ml taken'));
   });
 
+  it('W19: while the first input is being asked about, that is said', async () => {
+    const held = holdAnswers('POST', CONSUMPTIONS, ({ url }) => url.includes('preview') && asked);
+    let asked = false;
+    const { user } = await renderBooking(PAGE, { arrange: (_state, server) => held.before(server) });
+    await chooseProduct(user, 'Milk');
+    await inStock('Milk 1,500 ml in stock');
+    expect(screen.queryByText('What would be booked is being determined.')).toBeNull();
+    asked = true;
+    await user.type(amount(), '7');
+    await said('What would be booked is being determined.');
+    held.open();
+    await said('7 ml taken');
+    expect(screen.queryByText('What would be booked is being determined.')).toBeNull();
+  });
+
   it('W19.2: quick choices fill in the quick amount, one package and everything, and book nothing', async () => {
     const { user, server } = await renderBooking(PAGE);
     await chooseProduct(user, 'Milk');
