@@ -8,6 +8,7 @@ export default defineFeature({
     { path: 'bookings/consumption', name: 'bookingConsume', component: () => import('./ConsumptionView.vue') },
     { path: 'bookings/opening', name: 'bookingOpen', component: () => import('./OpeningView.vue') },
     { path: 'bookings/transfer', name: 'bookingTransfer', component: () => import('./TransferView.vue') },
+    { path: 'bookings/split', name: 'bookingSplit', component: () => import('./SplitView.vue') },
     { path: 'bookings/spoilage', name: 'bookingSpoil', component: () => import('./SpoilageView.vue') },
   ],
 });

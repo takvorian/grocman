@@ -6,6 +6,7 @@ export default defineBookingDialogs({
   consumption: () => import('./ConsumptionDialog.vue'),
   opening: () => import('./OpeningDialog.vue'),
   transfer: () => import('./TransferDialog.vue'),
+  split: () => import('./SplitDialog.vue'),
   amount: () => import('./CorrectionDialog.vue'),
   dueDate: () => import('./CorrectionDialog.vue'),
   chillFrom: () => import('./CorrectionDialog.vue'),
