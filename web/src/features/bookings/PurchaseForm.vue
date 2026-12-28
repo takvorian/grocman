@@ -2,7 +2,7 @@
 import { computed, useTemplateRef } from 'vue';
 import { useSessionStore } from '@/app/stores/session';
 import type { BookingRequest, BookingResult } from '@/shared/booking';
-import { BookingFields, BookingHeadFields, PreviewStatus, ProductChoice } from '@/shared/booking/form';
+import { BookingFields, BookingHeadFields, PreviewStatus, ProductChoice, type ChosenProduct } from '@/shared/booking/form';
 import { useFormat } from '@/shared/format';
 import { useText } from '@/shared/i18n';
 import { ReferenceFailure } from '@/shared/record';
@@ -24,6 +24,12 @@ const fields = useTemplateRef('fields');
 const purchase = usePurchase(props.start, { booked: (result) => emit('booked', result), changed: () => emit('changed') });
 const { booking, product, given, choose, effect, rows, stores, locations, containerTypes, proposals } = purchase;
 const { form } = booking;
+async function chooseProduct(next: ChosenProduct | undefined): Promise<void> {
+  const said = await choose(next);
+  if (said !== undefined) {
+    fields.value?.say(said);
+  }
+}
 const isDayProposed = computed(() => proposals.isProposed('purchasedOn'));
 const isChosen = computed(() => product.chosen.value !== undefined);
 
@@ -34,7 +40,7 @@ defineExpose({ confirmDiscard: () => booking.confirmDiscard(), startAnew: () => 
   <BookingFields ref="fields" :booking="booking" :book-label="t('web.bookings.purchase.book')" :given="given" :incomplete="!isChosen"
     :further-scan="isChosen ? purchase.furtherScan : undefined" @scan="choice?.takeScan($event)" @cancel="emit('cancel')">
     <ProductChoice :id="form.idOf('productId')" ref="choice" :chosen="product.chosen.value" :may-create="mayCreate"
-      :blocked="form.busy.value" @choose="choose" />
+      :blocked="form.busy.value" @choose="chooseProduct" />
     <template v-if="isChosen">
       <ReferenceFailure :list="product.details" :text="t('web.booking.product.detailsFailed')" :next-field="booking.frameId" />
       <ReferenceFailure :list="locations.list" :text="t('web.booking.record.locationsFailed')"

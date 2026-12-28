@@ -221,18 +221,38 @@ export function usePurchase(start: Pick<BookingRequest<'purchase'>, 'product'>, 
   /** The package the product was chosen with; a further scan waits until it is in its entry. */
   let filling: Promise<unknown> = Promise.resolve();
 
-  async function choose(next: ChosenProduct | undefined): Promise<void> {
+  /**
+   * Chooses a product. The package it was scanned with may be known only when the user has gone on: it never replaces what was entered
+   * and is never dropped silently. What is to be said about it, if anything.
+   */
+  async function choose(next: ChosenProduct | undefined): Promise<StoredText | undefined> {
     await subject.choose(next);
     const scanned = product.chosen.value === next ? next?.scanned : undefined;
-    if (next !== undefined && scanned !== undefined) {
-      const isUnsent = booking.mark();
-      filling = onePackage(next.id, scanned).then((one) => {
-        if (isAbout(next, isUnsent)) {
-          takePackage(scanned, one);
-        }
-      });
-      await filling;
+    if (next === undefined || scanned === undefined) {
+      return undefined;
     }
+    const isUnsent = booking.mark();
+    const filled = onePackage(next.id, scanned).then((one) => {
+      if (!isUnsent()) {
+        return { key: textKey('web.bookings.purchase.scanTooLate'), args: [scanned.code] };
+      }
+      return product.chosen.value === next ? takeFirstPackage(scanned, one) : undefined;
+    });
+    filling = filled;
+    return filled;
+  }
+
+  /** The package the purchase began with: an amount entered meanwhile is one of this package, not a purchase beside it. */
+  function takeFirstPackage(scanned: ScannedPackage, one: PackageAmount): StoredText | undefined {
+    const [first] = rows.items;
+    if (first === undefined || first.amount === '' || first.productBarcodeId !== '') {
+      const isUntouched = !form.dirty.value;
+      const said = takePackage(scanned, one);
+      return isUntouched ? undefined : said; // the filled fields say it
+    }
+    packages.set(String(scanned.barcodeId), scanned);
+    setInLine(0, 'productBarcodeId', String(scanned.barcodeId));
+    return { key: textKey('web.bookings.purchase.scanJoined'), args: [scanned.code, { number: 1 }] };
   }
 
   /** W19.5, FM-QR-2: a scan while the purchase of a product is being filled in; what is to be said about it. */
@@ -264,8 +284,7 @@ export function usePurchase(start: Pick<BookingRequest<'purchase'>, 'product'>, 
       if (form.dirty.value || subject.given.value) {
         return { key: form.dirty.value ? textKey('web.booking.form.scanNotUsed') : textKey('web.booking.form.scanNotUsedGiven'), args: [code] };
       }
-      await choose(found);
-      return undefined;
+      return choose(found);
     }
     if (found.scanned === undefined) {
       return { key: textKey('web.bookings.purchase.scanSame'), args: [about.name] };

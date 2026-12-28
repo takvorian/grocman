@@ -387,7 +387,8 @@ describe('from the press to the answer (FM-BK-6, D62)', () => {
     await book(user);
     expect(price()).toHaveValue('');
     waiting[0]?.();
-    await said('Nothing has been booked yet: the proposals have been adapted to your input. Please check them and book again. Changed: Price.');
+    await said('This time nothing was booked: the proposals have been adapted to your input. Please check them and book again. Changed: Price.');
+    expect(screen.queryByText(/earlier booking/)).toBeNull();
     await priced('2.38');
     expect(bookingsTo(server, PURCHASES)).toHaveLength(0);
     await book(user);
@@ -397,7 +398,7 @@ describe('from the press to the answer (FM-BK-6, D62)', () => {
 
   it('D62: what was said about a press goes as soon as something is entered, chosen or added', async () => {
     const { user } = await held('booking');
-    const gone = () => pageBecomes(() => expect(screen.queryByText(/Nothing has been booked yet/)).toBeNull());
+    const gone = () => pageBecomes(() => expect(screen.queryByText(/This time nothing was booked/)).toBeNull());
     await user.type(amount(), '2');
     await book(user);
     await said('Changed: Price.');
@@ -463,6 +464,58 @@ describe('from the press to the answer (FM-BK-6, D62)', () => {
     await confirmation('Purchased: 1 pack Milk');
     const [first, second] = bookingsTo(server, PURCHASES);
     expect(await sent(second)).toEqual(await sent(first));
+    expect(state.transactions).toHaveLength(1);
+  });
+
+  /** Two packages are booked, but the answer is lost; then the amount becomes 3 and the button is pressed at once. */
+  async function anotherAfterLost(isDown: () => boolean) {
+    const page = await renderBooking(PAGE, { arrange: (_state, fake) => {
+      loseAnswers(fake, PURCHASES);
+      const answer = fake.handlerFor('POST', PURCHASES);
+      fake.on('POST', PURCHASES, (request) => (isDown() ? Promise.reject(new TypeError('no connection')) : answer(request)));
+    } });
+    await findProduct(page.user, 'Milk');
+    await proposed();
+    await page.user.type(amount(), '2');
+    await priced('2.38');
+    await book(page.user);
+    await said('Nobody knows whether this was booked.');
+    expect(page.state.transactions).toHaveLength(1);
+    return page;
+  }
+
+  it('FM-BK-6, D54, D62: after a lost answer a press that stops speaks of itself only; the warning about the earlier booking stays', async () => {
+    const { user, state } = await anotherAfterLost(() => false);
+    await user.clear(amount());
+    await user.type(amount(), '3');
+    await book(user);
+    await said('The server did not answer to an earlier booking of this form: nobody knows whether it was booked.');
+    await said('This time nothing was booked: the proposals have been adapted');
+    await said('What you have entered now would be booked in addition. Please look in the stock first.');
+    await priced('3.57');
+    await book(user);
+    await confirmation('Purchased: 3 pack Milk');
+    expect(state.transactions).toHaveLength(2);
+    await pageBecomes(() => expect(screen.queryByText(/earlier booking/)).toBeNull());
+  });
+
+  it('FM-BK-6, D54: the same while the server stays away; what was entered at first is still a repetition', async () => {
+    let isDown = false;
+    const { user, state } = await anotherAfterLost(() => isDown);
+    isDown = true;
+    await user.clear(amount());
+    await user.type(amount(), '3');
+    await book(user);
+    await said('This time nothing was booked: whether the proposals fit your input could not be checked.');
+    await said('nobody knows whether it was booked. What you have entered now would be booked in addition.');
+    isDown = false;
+    await user.clear(amount());
+    await user.type(amount(), '2');
+    await priced('2.38');
+    await said('it is not booked twice');
+    expect(screen.queryByText(/earlier booking/)).toBeNull();
+    await book(user);
+    await confirmation('Purchased: 2 pack Milk');
     expect(state.transactions).toHaveLength(1);
   });
 
@@ -533,19 +586,27 @@ describe('several entries (W19.5)', () => {
   });
 
   it('W19.5: the answer about an entry that was removed is not that of an equal one added since', async () => {
-    const { user } = await renderBooking(PAGE);
+    let previewsHeld: HeldRequests | undefined;
+    const { user } = await renderBooking(PAGE, { arrange: (_state, fake) => {
+      previewsHeld = holdBookings(fake, PURCHASES, 'preview');
+    } });
     await findProduct(user, 'Milk');
     await proposed();
     await user.type(amount(), '2');
     await press(user, 'Another entry');
-    await pageBecomes(() => expect(location(2)).toHaveDisplayValue('Fridge'));
-    await priced('2.38');
+    await user.type(amount(2), '4');
+    await pageBecomes(() => expect(entry(2).getByText(/Goes into the stock as/)).toHaveTextContent(/4,000\sml/));
+    previewsHeld?.arm();
     await press(user, 'Remove entry 2');
     await press(user, 'Another entry');
-    await book(user); // the server has not said anything about the new one: only the amount is missing
-    expect(amount(2)).toBeInvalid();
-    expect(location(2)).not.toHaveAttribute('aria-invalid', 'true');
-    await pageBecomes(() => expect(location(2)).toHaveDisplayValue('Fridge'));
+    await user.type(amount(2), '4');
+    expect(entry(2).queryByText(/Goes into the stock as/)).toBeNull(); // the server has not said anything about the new one
+    expect(location(2)).toHaveValue('');
+    await pageBecomes(() => expect(previewsHeld?.waiting.length).toBeGreaterThan(0));
+    await settle();
+    previewsHeld?.waiting.forEach((answer) => answer());
+    await pageBecomes(() => expect(entry(2).getByText(/Goes into the stock as/)).toHaveTextContent(/4,000\sml/));
+    expect(location(2)).toHaveDisplayValue('Fridge');
   });
 });
 
@@ -575,6 +636,22 @@ describe('the freezer (FM-BK-12, D57)', () => {
     const { lines } = await booked(server);
     expect(lines[0]).not.toHaveProperty('confirmNotFreezable');
     expect(lines[1]).toMatchObject({ locationId: 2, confirmNotFreezable: true });
+  });
+
+  it('FM-BK-12, D62: a confirmation nobody has been asked for yet stops the press and is named; that goes at the next press', async () => {
+    const { user, server } = await renderBooking(PAGE, { arrange: notForFreezing });
+    await findProduct(user, 'Flour');
+    await proposed();
+    await user.type(amount(), '500');
+    await priced('0.5');
+    await user.selectOptions(location(), 'Freezer');
+    await book(user);
+    await said('Changed: Freeze it anyway.');
+    expect(freezeAnyway()).toBeInTheDocument();
+    await book(user);
+    await said('Please correct the marked fields');
+    expect(screen.queryByText(/This time nothing was booked/)).toBeNull();
+    expect(bookingsTo(server, PURCHASES)).toHaveLength(0);
   });
 
   it('FM-BK-12: another location takes the confirmation back', async () => {
@@ -765,6 +842,86 @@ describe('scans (W19.5, W00.4, FM-P-4, FM-QR-2)', () => {
     await said('The scanned code 4001234567893 is one more package in entry 1.');
     expect(amount()).toHaveValue('2');
     expect(server.requestsTo('GET', SCAN_PATH)).toHaveLength(2);
+  });
+
+  /** Milk by the scan of its package, which the server has not described yet; the user goes on and enters 3. */
+  async function describedLate(arrange: (state: BookingState, server: FakeServer) => void = () => undefined) {
+    const held = holdAnswers('GET', `${UNITS_PATH}/4`);
+    const page = await renderBooking(PAGE, { arrange: (state, fake) => {
+      arrange(state, fake);
+      held.before(fake);
+    } });
+    await scan(page.user, PACKAGE);
+    await onPage(() => screen.queryByText('Milk', { selector: 'strong' }));
+    await proposed();
+    await page.user.type(amount(), '3');
+    await priced('3.57');
+    return { ...page, describe: () => held.open() };
+  }
+
+  it('W19.5, FM-P-4: an amount typed before the server has described the first package is one of that package, and that is said', async () => {
+    const { user, server, describe: open } = await describedLate();
+    open();
+    await said('Entry 1 is of the scanned package 4001234567893. The amount you entered stays.');
+    expect(entries()).toHaveLength(1);
+    expect(amount()).toHaveValue('3');
+    await said('Proposed from the last price of this package');
+    await book(user);
+    await confirmation('Purchased: 3 pack Milk');
+    expect((await booked(server)).lines).toMatchObject([{ productBarcodeId: 11, amount: 3, unit: '4' }]);
+  });
+
+  it('W19.5, FM-BK-6: a first package described only after a refused booking is not taken, and that is said', async () => {
+    let refusals = 1;
+    const { user, server, describe: open } = await describedLate((_state, fake) => {
+      const answer = fake.handlerFor('POST', PURCHASES);
+      fake.on('POST', PURCHASES, (request) => (isBooking(request) && refusals-- > 0 ? problem(409, 'CONCURRENT_MODIFICATION') : answer(request)));
+    });
+    await book(user);
+    await said('The stock has changed in the meantime.');
+    open();
+    await said('The scanned package 4001234567893 was not used: the booking was sent before the details of the package had arrived.');
+    expect([entries().length, (amount() as HTMLInputElement).value]).toEqual([1, '3']);
+    expect(entry(1).queryByText(/^Package 4/)).toBeNull();
+    await book(user);
+    await confirmation('Purchased: 3 pack Milk');
+    expect((await booked(server)).lines[0]).not.toHaveProperty('productBarcodeId');
+  });
+
+  it('W19.5, FM-BK-6: a package scanned while the proposals are checked is not taken, and that is said', async () => {
+    let previewsHeld: HeldRequests | undefined;
+    const { user } = await scanned((state, fake) => {
+      state.details[1] = { ...state.details[1], dueDaysAfterFreezing: 90 };
+      previewsHeld = holdBookings(fake, PURCHASES, 'preview');
+    });
+    await priced('1.19');
+    previewsHeld?.arm();
+    await user.selectOptions(location(), 'Freezer');
+    await book(user);
+    await pageBecomes(() => expect(previewsHeld?.waiting.length).toBeGreaterThan(0));
+    await scan(user, PACKAGE);
+    await said('The scanned code 4001234567893 was not used because a booking was just being sent. Please scan it again.');
+    previewsHeld?.waiting.forEach((answer) => answer());
+    await said('Changed: Due date');
+    await said('was not used because a booking was just being sent');
+    expect(amount()).toHaveValue('1');
+  });
+
+  it('W19.5: a package scanned while the purchase is sent is still said to be unused when that is booked', async () => {
+    let sending: HeldRequests | undefined;
+    const { user } = await scanned((_state, fake) => {
+      sending = holdBookings(fake, PURCHASES, 'booking');
+    });
+    await priced('1.19');
+    sending?.arm();
+    await book(user);
+    await pageBecomes(() => expect(sending?.waiting).toHaveLength(1));
+    await scan(user, PACKAGE);
+    await said('was not used because a booking was just being sent');
+    sending?.waiting[0]?.();
+    await confirmation('Purchased: 1 pack Milk');
+    await pageBecomes(() => expect(entries()).toHaveLength(0));
+    expect(screen.getByText(/was not used because a booking was just being sent/)).toBeInTheDocument();
   });
 
   it('W19.5: scans are taken one after another, in the order in which they were read', async () => {
