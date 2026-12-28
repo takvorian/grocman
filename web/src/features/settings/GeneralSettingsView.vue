@@ -25,6 +25,5 @@ onMounted(() => settings.load());
 
 <template>
   <UiPageHeader :title="t('web.settings.general.title')" />
-  <p v-if="settings.loading.value" role="status">{{ t('web.settings.loading') }}</p>
-  <SettingEntriesForm v-else :settings="settings" :legend="t('web.settings.general.legend')" />
+  <SettingEntriesForm :settings="settings" :legend="t('web.settings.general.legend')" />
 </template>

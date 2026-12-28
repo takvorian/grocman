@@ -15,7 +15,12 @@ public record StockOverviewResponse(List<StockOverviewRowResponse> content, Inte
     public record TotalsResponse(
             @Schema(description = "Different products, those without stock that are shown included.") Long products,
             Long entries,
-            @Schema(description = "Added up exactly, rounded once to 4 places.") BigDecimal value) {
+            @Schema(description = "Added up exactly, rounded once to 4 places. An entry without a price of its own "
+                    + "counts with the last known price of its product, without one with 0.") BigDecimal value,
+            @Schema(description = "How many of the entries count with the last known price of their product: above 0 "
+                    + "the value is partly an estimate.") Long entriesAtLastPrice,
+            @Schema(description = "How many of the entries count with 0 because no price is known: above 0 the value "
+                    + "is incomplete. A price of 0 is a price.") Long entriesWithoutPrice) {
     }
 
     /** How much there is of a status. */

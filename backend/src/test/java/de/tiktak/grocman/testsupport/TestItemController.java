@@ -171,6 +171,16 @@ public class TestItemController {
         throw new BusinessRuleException(TEST_RULE, "R1", "test");
     }
 
+    /** A query object with a component named like the path variable (API-C-5). */
+    public record BoundQuery(Long id, List<Long> parentId) {
+    }
+
+    @GetMapping("/{id}/bound")
+    @AuthenticatedEndpoint
+    public String bound(@PathVariable long id, @ParameterObject BoundQuery query) {
+        return id + " " + query.id() + " " + query.parentId();
+    }
+
     /** Unexpected exception (500). */
     @PostMapping("/crash")
     @AuthenticatedEndpoint
