@@ -31,6 +31,8 @@ export interface StoredPrice {
   unitId: number;
   productBarcodeId?: number | undefined;
   source: ProductPriceResponse['source'];
+  /** The booking of the purchase that recorded it. */
+  stockTransactionId?: number | undefined;
   discounted: boolean;
   excluded: boolean;
   note?: string | undefined;
@@ -66,11 +68,11 @@ export function installPricesServer(server: FakeServer, state: ProductsState, pr
 
   function response(price: StoredPrice): ProductPriceResponse {
     const { id, version, date, storeId, packPrice, packAmount, packUnitId, stockAmount, unitId, productBarcodeId, source,
-      discounted, excluded, note } = price;
+      discounted, excluded, note, stockTransactionId } = price;
     const store = state.stores.stores.find((entry) => entry.id === storeId);
     const barcode = state.barcodes.find((entry) => entry.id === productBarcodeId);
     return { id, version, date, packPrice, packAmount, packUnit: unitRef(packUnitId), stockAmount, unit: unitRef(unitId),
-      pricePerUnit: storedAmount(packPrice / stockAmount) ?? 0, source, discounted, excluded, note,
+      pricePerUnit: storedAmount(packPrice / stockAmount) ?? 0, source, discounted, excluded, note, stockTransactionId,
       store: store === undefined ? undefined : { id: store.id, name: store.name, color: store.color },
       barcode: barcode === undefined ? undefined : { id: barcode.id, barcode: barcode.barcode } };
   }

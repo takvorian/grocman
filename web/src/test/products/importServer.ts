@@ -7,6 +7,7 @@ import {
   invalid, NAME_LENGTH, problem, problemWith, replaceProperties, serverText, type Violation,
 } from '@/test/masterData/masterDataServer';
 import type { ProductsState, StoredProduct } from './productsServer';
+import { refusedStockUnit, type StockUnits } from './stockUnits';
 
 /**
  * Test support only: the CSV file of products as the backend writes and reads it (W06.5: `ProductExportService`,
@@ -24,6 +25,8 @@ export interface ProductFileOptions {
   store: (body: Body) => Body;
   warningsOf: (nutrition: NutritionRequest) => NonNullable<NutritionResponse['warnings']>;
   nextId: () => number;
+  stockUnits: StockUnits;
+  changed: (id: number) => void;
 }
 
 type CellType = 'id' | 'name' | 'text' | 'boolean' | 'integer' | 'decimal' | 'kind' | 'dueType' | 'chillMode' | 'tags'
@@ -363,7 +366,12 @@ export function installProductFile(server: FakeServer, path: string, state: Prod
           body = withField(body, column[1], cell.value) as StoredProduct;
         }
       });
-      return current === undefined && !row.creates ? undefined : body;
+      if (current === undefined && !row.creates) {
+        return undefined;
+      }
+      const converted = options.stockUnits.converted(current, body, (name) => columns.some(([, known]) => known === name));
+      converted.violations.forEach(({ field: name, code, args = [] }) => refuse(row, name, code, ...args));
+      return converted.after;
     });
     const products = [...state.products.map((product) => bodies.find((body) => body?.id === product.id) ?? product),
       ...bodies.filter((body) => body !== undefined && body.id < 0) as StoredProduct[]];
@@ -374,7 +382,7 @@ export function installProductFile(server: FakeServer, path: string, state: Prod
       if (body !== undefined) {
         const isTaken = products.some(({ id, name }) => id !== body.id && comparisonKey(name ?? '') === comparisonKey(body.name ?? ''));
         [...options.violations(body), ...(isTaken ? [{ field: 'name', code: 'NAME_NOT_UNIQUE' }] : []),
-          ...options.violationsAfterName(body, current, products)]
+          ...options.stockUnits.violations(current, body), ...options.violationsAfterName(body, current, products)]
           .forEach((violation) => refuse(row, headerOf(violation.field), violation.code, ...violation.args ?? []));
       }
       const errors = byColumn(row.errors).map(({ field: header, code, args = [] }) => ({ field: header, code,
@@ -404,7 +412,10 @@ export function installProductFile(server: FakeServer, path: string, state: Prod
           const own = { ...values, parentProductId: ids.get(values.parentProductId) ?? values.parentProductId };
           const newId = ids.get(id);
           if (newId === undefined) {
-            replaceProperties(state.products.find((product) => product.id === id) as StoredProduct, own);
+            const current = state.products.find((product) => product.id === id) as StoredProduct;
+            options.stockUnits.restate(current, own.stockUnitId);
+            replaceProperties(current, own);
+            options.changed(id);
           } else {
             state.products.push({ ...own, id: newId, version, stockEntries });
             (answers[index] as ImportRowResponse).productId = newId;
@@ -422,7 +433,7 @@ export function installProductFile(server: FakeServer, path: string, state: Prod
     try {
       const { answers, found, save } = importFile(await file.text());
       if (!dryRun && found.length > 0) {
-        return refusal(found);
+        return refusedStockUnit(found) ?? refusal(found);
       }
       if (!dryRun) {
         save();
