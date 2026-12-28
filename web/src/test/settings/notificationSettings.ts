@@ -68,16 +68,33 @@ export function installNotificationSettings(server: FakeServer, overrides: Overr
 
 export const TEST_MAIL_PATH = '/api/v1/notifications/test-mail';
 
-/** Every reason why a test mail fails (the contract names them). */
-export const MAIL_FAILURES = [
-  'MAIL_NOT_CONFIGURED', 'MAIL_ADDRESS_MISSING', 'MAIL_SERVER_UNREACHABLE', 'MAIL_ENCRYPTION_FAILED',
-  'MAIL_AUTHENTICATION_FAILED', 'MAIL_SENDER_REFUSED', 'MAIL_RECIPIENT_REFUSED', 'MAIL_TEMPORARILY_REFUSED',
-  'MAIL_TIMEOUT', 'MAIL_NOT_SENT',
+/** What the mail server can cause (the contract names all reasons). */
+export const DELIVERY_FAILURES = [
+  'MAIL_SERVER_UNREACHABLE', 'MAIL_ENCRYPTION_FAILED', 'MAIL_AUTHENTICATION_FAILED', 'MAIL_SENDER_REFUSED',
+  'MAIL_RECIPIENT_REFUSED', 'MAIL_TEMPORARILY_REFUSED', 'MAIL_TIMEOUT', 'MAIL_NOT_SENT',
 ] as const;
+type MailFailure = (typeof DELIVERY_FAILURES)[number] | 'MAIL_ADDRESS_MISSING' | 'MAIL_NOT_CONFIGURED';
 
-/** `POST /notifications/test-mail`: sent to the signed-in user, or refused with `failure`. */
-export function installTestMail(server: FakeServer, failure?: (typeof MAIL_FAILURES)[number]): void {
-  server.on('POST', TEST_MAIL_PATH, (request) => (failure === undefined
-    ? jsonResponse({ address: server.user?.email ?? 'alex@example.org' })
-    : problemResponse(422, failure, answerText(request, `server.error.${failure}`))));
+/** What keeps the backend from asking the mail server at all, in its order: no address, no host or sender. */
+function missing(server: FakeServer): MailFailure | undefined {
+  if (server.user?.email === undefined) {
+    return 'MAIL_ADDRESS_MISSING';
+  }
+  const isSet = (key: string): boolean => {
+    const setting = server.settings.find((candidate) => candidate.key === key);
+    return ![undefined, ''].includes((setting?.value ?? setting?.defaultValue) as string | undefined);
+  };
+  return isSet('notifications.smtpHost') && isSet('notifications.senderAddress') ? undefined : 'MAIL_NOT_CONFIGURED';
+}
+
+/** `POST /notifications/test-mail` with SETTINGS_ADMIN: sent to the signed-in user, or the mail server's `failure`. */
+export function installTestMail(server: FakeServer, failure?: (typeof DELIVERY_FAILURES)[number]): void {
+  server.on('POST', TEST_MAIL_PATH, (request) => {
+    if (server.user?.permissions.includes('SETTINGS_ADMIN') !== true) {
+      return problemResponse(403, 'FORBIDDEN', answerText(request, 'server.error.FORBIDDEN'));
+    }
+    const code = missing(server) ?? failure;
+    return code === undefined ? jsonResponse({ address: server.user.email })
+      : problemResponse(422, code, answerText(request, `server.error.${code}`));
+  });
 }
