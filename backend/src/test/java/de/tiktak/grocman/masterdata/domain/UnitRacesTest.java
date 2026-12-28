@@ -14,6 +14,7 @@ import de.tiktak.grocman.masterdata.persistence.ContainerTypeRepository;
 import de.tiktak.grocman.masterdata.persistence.ProductRepository;
 import de.tiktak.grocman.masterdata.persistence.UnitConversionRepository;
 import de.tiktak.grocman.masterdata.persistence.UnitRepository;
+import de.tiktak.grocman.security.domain.CurrentUser;
 import java.math.BigDecimal;
 import java.sql.SQLException;
 import java.util.Optional;
@@ -38,7 +39,7 @@ class UnitRacesTest {
     private final UnitConversionService conversionService = new UnitConversionService(conversions, units,
             mock(ProductRepository.class));
     private final ContainerTypeService containerTypeService = new ContainerTypeService(containerTypes, units,
-            unused);
+            unused, mock(ContainerTareFollower.class), mock(CurrentUser.class));
 
     @Test // D11
     void unitNameRace_isNameNotUnique() {

@@ -10,6 +10,8 @@ import de.tiktak.grocman.common.error.ValidationException;
 import de.tiktak.grocman.common.text.UniqueNames;
 import de.tiktak.grocman.masterdata.persistence.ContainerTypeRepository;
 import de.tiktak.grocman.masterdata.persistence.UnitRepository;
+import de.tiktak.grocman.security.domain.CurrentUser;
+import de.tiktak.grocman.security.domain.Permission;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -20,7 +22,9 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -42,11 +46,16 @@ public class ContainerTypeService {
     private final ContainerTypeRepository containerTypes;
     private final UnitRepository units;
     private final RecordUses usages;
+    private final ContainerTareFollower stock;
+    private final CurrentUser currentUser;
 
-    ContainerTypeService(ContainerTypeRepository containerTypes, UnitRepository units, RecordUses usages) {
+    ContainerTypeService(ContainerTypeRepository containerTypes, UnitRepository units, RecordUses usages,
+            ContainerTareFollower stock, CurrentUser currentUser) {
         this.containerTypes = containerTypes;
         this.units = units;
         this.usages = usages;
+        this.stock = stock;
+        this.currentUser = currentUser;
     }
 
     /** One page of container types, each with its use count. */
@@ -64,6 +73,16 @@ public class ContainerTypeService {
     @Transactional(readOnly = true)
     public ContainerTypeView get(long id) {
         return view(find(id));
+    }
+
+    /**
+     * What a changed tare of the container type can take along (W08.4).
+     *
+     * @throws NotFoundException 404 when the container type does not exist
+     */
+    @Transactional(readOnly = true)
+    public ContainerTareUse tareUse(long id) {
+        return stock.count(id, find(id).getTareWeight());
     }
 
     /**
@@ -87,19 +106,27 @@ public class ContainerTypeService {
 
     /**
      * Replaces every field of a container type but its position (W08.4). A changed tare weight applies to new
-     * assignments; stock entries keep their own tare (FM-CT-2).
+     * assignments; the stock entries that have the present one get it only when asked for, all in this transaction.
      *
+     * @param stockFollows whether {@link ContainerTareFollower} takes the stock along
+     * @throws AccessDeniedException 403: who changes master data may not change stock without {@code STOCK_BOOK}
      * @throws NotFoundException 404 when the container type does not exist
      * @throws ValidationException 400 as for {@link #create}
      * @throws ConflictException 409 {@code CONCURRENT_MODIFICATION} for a stale version, {@code NAME_NOT_UNIQUE}
      */
-    @Transactional
-    public ContainerTypeView update(long id, long version, ContainerTypeDraft draft) {
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public ContainerTypeView update(long id, long version, ContainerTypeDraft draft, boolean stockFollows) {
+        if (stockFollows && !currentUser.require().permissions().contains(Permission.STOCK_BOOK)) {
+            throw new AccessDeniedException("Missing permission to change stock entries");
+        }
         ContainerType type = find(id);
         OptimisticLocking.verify(version, type);
         Unit capacityUnit = validate(draft);
         if (containerTypes.existsByNormalizedNameAndIdNot(UniqueNames.comparisonKey(draft.name()), id)) {
             throw nameNotUnique();
+        }
+        if (stockFollows && type.getTareWeight().compareTo(draft.tareWeight()) != 0) {
+            stock.follow(type, draft.tareWeight()); // first: a booking, too, comes to the container type last
         }
         type.change(draft, capacityUnit);
         return view(saveAndFlush(type));

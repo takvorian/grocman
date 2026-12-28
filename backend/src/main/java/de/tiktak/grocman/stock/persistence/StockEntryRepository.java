@@ -1,10 +1,12 @@
 package de.tiktak.grocman.stock.persistence;
 
+import de.tiktak.grocman.masterdata.domain.ContainerTareUse;
 import de.tiktak.grocman.masterdata.domain.UsageCount;
 import de.tiktak.grocman.stock.domain.ClosedPackage;
 import de.tiktak.grocman.stock.domain.StockEntry;
 import jakarta.persistence.LockModeType;
 import jakarta.persistence.QueryHint;
+import java.math.BigDecimal;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -84,6 +86,18 @@ public interface StockEntryRepository extends JpaRepository<StockEntry, Long>, J
     @Query("select new de.tiktak.grocman.masterdata.domain.UsageCount(e.content.containerType.id, count(e)) "
             + "from StockEntry e where e.content.containerType.id in :ids group by e.content.containerType.id")
     List<UsageCount> countByContainerTypes(@Param("ids") Collection<Long> ids);
+
+    /** The entries in stock in a container of this type with exactly this tare (W08.4). */
+    @Query("select e.id from StockEntry e where e.closedAt is null and e.content.containerType.id = :typeId "
+            + "and e.content.tareWeight = :tareWeight")
+    Set<Long> findOpenIdsWithTare(@Param("typeId") long typeId, @Param("tareWeight") BigDecimal tareWeight);
+
+    /** The entries in stock in a container of this type: with this tare, and with another one or none (W08.4). */
+    @Query("select new de.tiktak.grocman.masterdata.domain.ContainerTareUse("
+            + "coalesce(sum(case when e.content.tareWeight = :tareWeight then 1 else 0 end), 0), "
+            + "coalesce(sum(case when e.content.tareWeight = :tareWeight then 0 else 1 end), 0)) "
+            + "from StockEntry e where e.closedAt is null and e.content.containerType.id = :typeId")
+    ContainerTareUse countTares(@Param("typeId") long typeId, @Param("tareWeight") BigDecimal tareWeight);
 
     /** Entries per store. */
     @Query("select new de.tiktak.grocman.masterdata.domain.UsageCount(e.content.store.id, count(e)) "

@@ -12,8 +12,10 @@ import de.tiktak.grocman.stock.persistence.StockEntryRepository;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /** Note, container type and tare: the only properties of a stock entry that change without a booking (FM-S-2). */
@@ -48,24 +50,45 @@ public class StockEntryDetails {
         StockEntry entry = ledger.lock(List.of(id)).stream().findFirst()
                 .orElseThrow(() -> new NotFoundException(ErrorCodes.NOT_FOUND));
         OptimisticLocking.verify(version, entry);
+        List<FieldViolation> violations = new ArrayList<>();
+        Changed changed = plan("", entry, changes, violations);
+        if (!violations.isEmpty()) {
+            throw new ValidationException(violations);
+        }
+        apply(List.of(changed));
+        return views.entries(List.of(entry)).getFirst();
+    }
+
+    /** What an entry has once {@link #apply} has been called. */
+    record Changed(StockEntry entry, @Nullable String note, @Nullable ContainerType containerType,
+            @Nullable BigDecimal tareWeight) {
+    }
+
+    /**
+     * Works out the changes of an entry and changes nothing.
+     *
+     * @param path what stands before the names of its fields, e.g. {@code entries[2].}
+     * @param violations {@code UNKNOWN_ID}, {@code REFERENCE_INACTIVE} on {@code containerTypeId} are added
+     */
+    Changed plan(String path, StockEntry entry, StockEntryChanges changes, List<FieldViolation> violations) {
         ContainerType current = entry.getContent().containerType();
         ContainerType type = current;
         BigDecimal tareWeight = entry.getContent().tareWeight();
         if (changes.containerTypeId().isPresent()) {
-            type = containerType(changes.containerTypeId().value(), current);
+            type = references.containerType(path + CONTAINER_TYPE_FIELD, changes.containerTypeId().value(), current,
+                    violations);
             tareWeight = type == null || type.equals(current) ? tareWeight : type.getTareWeight();
         }
-        entry.changeDetails(changes.note().orElse(entry.getNote()), type, changes.tareWeight().orElse(tareWeight));
-        ReferenceDeletions.translate(() -> entries.saveAndFlush(entry), REFERENCE_FOREIGN_KEYS);
-        return views.entries(List.of(entry)).getFirst();
+        return new Changed(entry, changes.note().orElse(entry.getNote()), type,
+                changes.tareWeight().orElse(tareWeight));
     }
 
-    private ContainerType containerType(Long id, ContainerType current) {
-        List<FieldViolation> violations = new ArrayList<>();
-        ContainerType found = references.containerType(CONTAINER_TYPE_FIELD, id, current, violations);
-        if (!violations.isEmpty()) {
-            throw new ValidationException(violations);
-        }
-        return found;
+    /** Makes and flushes the changes of entries locked with {@link StockLedger#lock}. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    void apply(List<Changed> changes) {
+        changes.forEach(change -> change.entry().changeDetails(change.note(), change.containerType(),
+                change.tareWeight()));
+        ReferenceDeletions.translate(() -> entries.saveAllAndFlush(changes.stream().map(Changed::entry).toList()),
+                REFERENCE_FOREIGN_KEYS);
     }
 }
