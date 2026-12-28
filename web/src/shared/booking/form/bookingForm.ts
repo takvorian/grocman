@@ -1,4 +1,4 @@
-import { computed, nextTick, shallowReadonly, shallowRef, watch, type ComputedRef, type ShallowRef } from 'vue';
+import { computed, nextTick, readonly, shallowReadonly, shallowRef, watch, type ComputedRef, type Ref, type ShallowRef } from 'vue';
 import { ErrorCode, type ApiError, type Shortage, type UnitAmount } from '@/api';
 import { isRefusal } from '@/shared/composables/lostAnswer';
 import { localDateTime, maxLength, useForm, type Form, type FormOptions, type FormRules, type StoredText, type Validator } from '@/shared/form';
@@ -10,8 +10,8 @@ import { amountInput, fieldOfLine } from './amounts';
 import { NOTE_MAX_LENGTH, useBookingHead, type BookingHead, type BookingHeadValues, type BookingType } from './bookingHead';
 
 export interface BookingFormOptions<V extends BookingHeadValues, Body> {
-  /** Prefix of the field ids: `booking-<kind>`. */
-  kind: BookingKind;
+  /** Prefix of the field ids: `booking-<kind>`. A reversal (W21.3) is no kind a page asks for, but has the same form. */
+  kind: BookingKind | 'reversal';
   /** Whose keys are offered. */
   type: BookingType;
   /** Everything the user enters, fields named by their path in the request (`lines[0].amount`), with `EMPTY_HEAD`. */
@@ -43,8 +43,13 @@ export interface BookingFormOptions<V extends BookingHeadValues, Body> {
 
 /** Why a press booked nothing although nothing is wrong with the input; the next press may book. It says nothing about earlier ones. */
 export interface BookingNotice {
-  /** `changed`: these fields have another proposal by now, or ask for something; `unchecked`: the proposals could not be asked for. */
-  readonly reason: 'changed' | 'unchecked';
+  /**
+   * `changed`: these fields have another proposal by now, or ask for something; `unchecked`: the proposals could not be asked for.
+   * `effect`: the booking does something beyond the input that the page had not said yet; `unforeseen`: that could not be asked for.
+   * `entryChanged`, `entryGone`, `entryUnread`: the entry is not as it was shown, is not in stock any more, could not be read.
+   * `entryNotShown`: it is not as it was shown, and the form could not read how it is now.
+   */
+  readonly reason: 'changed' | 'unchecked' | 'effect' | 'unforeseen' | 'entryChanged' | 'entryGone' | 'entryUnread' | 'entryNotShown';
   /** Paths (`lines[1].dueDate`), called as in `labels`. */
   readonly fields: readonly string[];
 }
@@ -56,6 +61,8 @@ export interface BookingForm<V extends BookingHeadValues> {
   submit(): Promise<void>;
   /** The id of the frame around the fields (`<BookingFields>`), which has the focus while the field it belongs to is not there. */
   readonly frameId: string;
+  /** There is a booking nobody knows about that can still be repeated, whatever the input is now. The fields must stay then. */
+  readonly hasUnanswered: Readonly<Ref<boolean>>;
   /**
    * D58: takes an amount the server named into the line with this path (`lines[0]`; `''`: a request without lines), unchanged; its field gets the focus, because
    * the button that offered the amount goes (Q-UX-1).
@@ -88,7 +95,7 @@ export interface BookingForm<V extends BookingHeadValues> {
   /** Said beside the button until something is entered or the button is pressed again. */
   readonly notice: Readonly<ShallowRef<BookingNotice | undefined>>;
   dismissNotice(): void;
-  /** What the fields of a notice are called; in a form with several lines with the number of the line. */
+  /** What the fields of a notice are called; in a form with several lines or parts with its number. */
   namesOf(notice: BookingNotice): StoredText[];
   /**
    * For what the user began before the press and what is answered later (a scan): whether nothing has been sent since `mark` was
@@ -109,7 +116,10 @@ export interface BookingForm<V extends BookingHeadValues> {
 }
 
 const BAD_REQUEST = 400;
-const LINE_OF_PATH = /^lines\[(\d+)\]/;
+/** The array a path leads into and the place in it: `parts[1].amount`. */
+const ROW_OF_PATH = /^(\w+)\[(\d+)\]/;
+/** What the rows of an array are called: the parts of a split are no entries yet. */
+const FIELD_OF_ROW: Readonly<Record<string, TextKey>> = { parts: textKey('web.booking.form.fieldOfPart') };
 const HEAD_LABELS = {
   keyId: textKey('web.booking.form.key'), note: textKey('web.booking.form.note'), occurredAt: textKey('web.booking.form.occurredAt'),
 } as const;
@@ -267,16 +277,17 @@ export function useBookingForm<V extends BookingHeadValues, Body>(options: Booki
       return !hasUnanswered.value || isSaid ? undefined : isRepeat() ? 'repeat' : 'another';
     }),
     notice: shallowReadonly(notice),
+    hasUnanswered: readonly(hasUnanswered),
     dismissNotice() {
       notice.value = undefined;
     },
     beforeSending: (check) => checks.push(check),
     namesOf: ({ fields }) => fields.flatMap((path): StoredText[] => {
       const label = labels[rulePathOf(path)];
-      const line = LINE_OF_PATH.exec(path)?.[1];
-      const lines = (form.values as { lines?: readonly unknown[] }).lines ?? [];
-      return label === undefined ? [] : [line === undefined || lines.length < 2 ? { key: label }
-        : { key: textKey('web.booking.form.fieldOfLine'), args: [{ number: Number(line) + 1 }, { key: label }] }];
+      const [, rows = '', index] = ROW_OF_PATH.exec(path) ?? [];
+      const all = (form.values as Record<string, unknown>)[rows];
+      return label === undefined ? [] : [!Array.isArray(all) || all.length < 2 ? { key: label }
+        : { key: FIELD_OF_ROW[rows] ?? textKey('web.booking.form.fieldOfLine'), args: [{ number: Number(index) + 1 }, { key: label }] }];
     }),
     mark() {
       const before = form.busy.value ? undefined : sent;

@@ -311,7 +311,7 @@ describe('consumption as a page (W19.2, FM-BK-8, W00.2)', () => {
 
   it('FM-U-5: a unit that does not convert is said at once and stands at the unit when booked', async () => {
     const { user } = await renderBooking(PAGE, { arrange: (state) => {
-      Object.assign(state.details[2] ?? {}, { purchaseUnit: { id: 4, name: 'Package', namePlural: 'Packages', abbreviation: 'pack', decimals: 2 } });
+      Object.assign(state.details[2] ?? {}, { purchaseUnit: { id: 4, name: 'Package', namePlural: 'Packages', abbreviation: 'pack', decimals: 2, kind: 'PACKAGE' } });
     } });
     await chooseProduct(user, 'Flour');
     await press(user, '1 package (1 pack)');

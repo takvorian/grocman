@@ -5,10 +5,10 @@ import { useFormat } from '@/shared/format';
 import { textKey, useText } from '@/shared/i18n';
 import { ReferenceFailure, useReferenceList, type ReferenceList } from '@/shared/record';
 import { useReading } from '@/shared/composables/useReading';
+import { ScanGuard } from '@/shared/scan';
 import { UiCheckbox, UiDateField, UiDecimalField, UiDialog, UiSelectField, type ChoiceOption } from '@/shared/ui';
 import { MAX_COPIES, MAX_LIST_PRODUCTS } from './limits';
 import type { PrintList } from './printList';
-import ScanGuard from './ScanGuard.vue';
 import {
   findProducts, isEmpty, isTooMany, loadLocations, loadProductGroups, loadTags, newItems, NO_CRITERIA, type Criteria,
 } from './productsToAdd';

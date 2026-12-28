@@ -1,0 +1,124 @@
+import { computed, watch } from 'vue';
+import { api, call, type DivisionPreviewLineResponse, type TransferLineRequest, type TransferRequest } from '@/api';
+import type { BookingResult, BookingStart } from '@/shared/booking';
+import {
+  AMOUNT_RULES, amountRequest, dateOf, EMPTY_HEAD, FREEZER_RULE, headRequest, isEmptied, isEntered, loadLocations, present, useBookingPreview,
+  useFreezerConfirmations, useProductBooking, useProposals, useRecordField, useSeenEntry, type AmountInput, type BookingPreview, type EntryOption,
+  type ProductBooking, type ProductBookingValues, type Proposals,
+} from '@/shared/booking/form';
+import { calendarDate, required } from '@/shared/form';
+import { isLocalDateTime } from '@/shared/format';
+import { textKey } from '@/shared/i18n';
+
+interface TransferLine extends AmountInput {
+  stockEntryId: string;
+  locationId: string;
+  dueDate: string;
+  confirmNotFreezable: boolean;
+}
+
+export interface TransferValues extends ProductBookingValues {
+  lines: TransferLine[];
+  /** The whole entry: amount and unit are absent in the request, so it is what the entry holds when it is booked. */
+  whole: boolean;
+}
+
+const NO_LINE: TransferLine = { stockEntryId: '', amount: '', unit: '', locationId: '', dueDate: '', confirmNotFreezable: false };
+const INITIAL: TransferValues = { ...EMPTY_HEAD, productId: '', lines: [NO_LINE], whole: true };
+const DUE_DATE = 'lines[0].dueDate';
+
+/** What the freezer confirmation belongs to: there is one target only. */
+export const MOVED_PART = 'moved';
+
+/** W20.1, FM-BK-11, FM-BK-12: the form of a transfer: of one entry, whole or a part of it, to another location. */
+export function useTransfer(start: BookingStart, events: { booked: (result: BookingResult) => void; changed: () => void }) {
+  const subject: ProductBooking<TransferValues> = useProductBooking<TransferValues, TransferRequest>({
+    kind: 'transfer', type: 'TRANSFER', start, initial: INITIAL, events,
+    begin: ({ stockUnit }, entry) => ({
+      lines: [{ ...NO_LINE, unit: String(stockUnit.id), stockEntryId: entry === undefined ? '' : String(entry.id) }],
+    }),
+    rules: {
+      'lines[].stockEntryId': [required()], 'lines[].amount': AMOUNT_RULES, 'lines[].unit': [required()], 'lines[].dueDate': [calendarDate()],
+      'lines[].locationId': [required(), (value, context) => locations.available(value, context)],
+      'lines[].confirmNotFreezable': [FREEZER_RULE],
+    },
+    entryField: 'lines[].stockEntryId',
+    firstField: (known) => ((known ?? []).length > 0 ? 'lines[0].stockEntryId' : undefined),
+    labels: {
+      'lines[].stockEntryId': textKey('web.booking.entry.label'), 'lines[].amount': textKey('web.booking.amount.amount'),
+      'lines[].unit': textKey('web.booking.amount.unit'), 'lines[].dueDate': textKey('web.booking.date.due'),
+      'lines[].locationId': textKey('web.bookings.transfer.target'), 'lines[].confirmNotFreezable': textKey('web.booking.freezer.confirm'),
+    },
+    refused: (error) => locations.refused(error),
+    request: (values) => {
+      const { dueDate, confirmNotFreezable } = lineIn(values);
+      return { ...headRequest(values), useDefaults: false, lines: [present<TransferLineRequest>({ ...movedPart(values), dueDate: dateOf(dueDate),
+        confirmNotFreezable: confirmNotFreezable ? true : undefined })] };
+    },
+    send: (body, headers) => call(api.bookTransfer({ body, headers })),
+  });
+  const { booking, entries, known } = subject;
+  const { form } = booking;
+  const line = computed(() => lineIn(form.values));
+  const entry = computed(() => known.value?.find(({ id }) => String(id) === line.value.stockEntryId));
+
+  function lineIn({ lines }: TransferValues): TransferLine {
+    return lines[0] ?? NO_LINE;
+  }
+
+  function movedPart(values: TransferValues): TransferLineRequest {
+    const { stockEntryId, locationId, ...entered } = lineIn(values);
+    return { stockEntryId: Number(stockEntryId), locationId: Number(locationId), ...(values.whole ? {} : amountRequest(entered)) };
+  }
+
+  /** What the preview is asked: a due date only if the user entered one. An emptied one stays that of the entry (D57). */
+  function asked(): TransferRequest {
+    const { values } = form;
+    return { ...headRequest({ keyId: '', note: '', occurredAt: isLocalDateTime(values.occurredAt) ? values.occurredAt : '' }),
+      useDefaults: !isEmptied(form, DUE_DATE),
+      lines: [present<TransferLineRequest>({ ...movedPart(values), dueDate: isEntered(form, DUE_DATE) ? dateOf(line.value.dueDate) : undefined })] };
+  }
+
+  const effect: BookingPreview<DivisionPreviewLineResponse | undefined> = useBookingPreview<DivisionPreviewLineResponse | undefined>({
+    subject: () => (line.value.stockEntryId === '' || line.value.locationId === ''
+      || (!form.values.whole && amountRequest(line.value) === undefined) ? undefined : line.value.stockEntryId),
+    // another state of the entry is another question: what was said of the one before is outdated
+    input: () => JSON.stringify([asked(), entry.value?.version]),
+    read: async (signal) => (await call(api.bookTransfer({ query: { preview: true }, body: asked(), signal }))).preview?.lines[0],
+  });
+  const proposals: Proposals = useProposals<TransferValues, DivisionPreviewLineResponse | undefined>(booking, effect, {
+    proposed: (answer) => (answer?.parts ?? []).slice(0, 1).map((part) => ({ path: DUE_DATE, value: part.dueDate ?? '' })),
+    fields: () => [DUE_DATE],
+    demanded: () => freezer.unconfirmed(),
+  });
+  useSeenEntry(booking, { seen: () => (line.value.stockEntryId === '' ? undefined
+    : { id: Number(line.value.stockEntryId), version: entry.value?.version }), refresh: () => entries.load(), changed: events.changed });
+
+  const locations = useRecordField({ load: loadLocations, field: 'locationId', isRepeat: () => booking.isRepeat(),
+    chosen: () => [line.value.locationId] });
+
+  const freezer = useFreezerConfirmations(form, () => {
+    const { locationId } = line.value;
+    const [part] = effect.value.value?.parts ?? [];
+    return [{ key: MOVED_PART, path: 'lines[0].confirmNotFreezable', locationId,
+      notFreezable: part?.notFreezable === true && String(part.location.id) === locationId }];
+  });
+
+  // a product with one entry leaves nothing to choose
+  watch(entries.value, (read) => {
+    const [only] = read ?? [];
+    if (read?.length === 1 && only !== undefined && line.value.stockEntryId === '') {
+      booking.propose('lines[0].stockEntryId', String(only.id));
+    }
+  });
+
+  const options = computed<readonly EntryOption[]>(() => (known.value ?? []).map((entry) => ({ entry })));
+
+  return {
+    ...subject, effect, proposals, options, locations, freezer, line,
+    /** There is an entry to choose, or one was chosen that a repetition is about: else nothing can be booked. */
+    isComplete: computed(() => options.value.length > 0 || line.value.stockEntryId !== ''),
+    /** What the preview says, as long as it is about this input. */
+    shown: computed(() => (effect.outdated.value ? undefined : effect.value.value)),
+  };
+}

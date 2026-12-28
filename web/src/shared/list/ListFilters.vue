@@ -5,10 +5,12 @@ import { useText } from '@/shared/i18n';
 import { useFormat } from '@/shared/format';
 import { UiButton, UiDecimalField, UiMultiSelect, UiSelectField, UiTextField, type ChoiceOption } from '@/shared/ui';
 import {
-  dateRangeProblem, isOffered, numberRangeProblem, TEXT_FILTER_MAX_LENGTH, type BooleanFilter, type DateRange,
+  dateRangeProblem, isChoosable, isOffered, numberRangeProblem, TEXT_FILTER_MAX_LENGTH, type BooleanFilter, type DateRange,
   type FilterDefinitions, type ListFilter, type MultiChoiceFilter, type NumberRange, type NumberRangeFilter,
 } from './filters';
 import type { FieldMessage } from '@/shared/ui';
+import ListChosenRecord from './ListChosenRecord.vue';
+import ListRecordFilter from './ListRecordFilter.vue';
 import type { ListView } from './useListView';
 
 /**
@@ -28,7 +30,7 @@ const FROM = 'from';
 const TO = 'to';
 
 const entries = computed((): [string, ListFilter][] => Object.entries(props.list.options.filters ?? {})
-  .filter(([, filter]) => isOffered(filter)));
+  .filter(([key, filter]) => isOffered(filter) && (isChoosable(filter) || valueOf(key) !== filter.empty)));
 
 function valueOf(key: string): unknown {
   return (props.list.filters as Record<string, unknown>)[key];
@@ -112,8 +114,16 @@ function rangeErrors(key: string, end: keyof DateRange): FieldMessage[] {
       />
     </div>
     <template v-for="[key, filter] in entries" :key="key">
+      <ListChosenRecord
+        v-if="!isChoosable(filter)"
+        class="list-filters__record"
+        :label="t(filter.label)"
+        :name="t('web.list.record.unnamed', [text(valueOf(key))])"
+        :remove-id="`${idPrefix}-filter-${key}-remove`"
+        @remove="keepingFocus(() => set(key, filter.empty))"
+      />
       <UiTextField
-        v-if="filter.kind === 'text'"
+        v-else-if="filter.kind === 'text'"
         :id="`${idPrefix}-filter-${key}`"
         :label="t(filter.label)"
         :model-value="text(valueOf(key))"
@@ -159,6 +169,15 @@ function rangeErrors(key: string, end: keyof DateRange): FieldMessage[] {
         :summary="multiSummary(key, filter)"
         :incomplete="filter.complete?.() === false"
         :model-value="chosen(key)"
+        @update:model-value="set(key, $event)"
+      />
+      <ListRecordFilter
+        v-else-if="filter.kind === 'record'"
+        :id="`${idPrefix}-filter-${key}`"
+        :key="`${key}-${list.filterResets.value}`"
+        class="list-filters__record"
+        :filter="filter"
+        :model-value="text(valueOf(key))"
         @update:model-value="set(key, $event)"
       />
       <fieldset v-else-if="filter.kind === 'numberRange'" class="list-filters__range">
@@ -238,6 +257,10 @@ function rangeErrors(key: string, end: keyof DateRange): FieldMessage[] {
 .list-filters__search {
   flex-grow: 1;
   width: 16rem;
+}
+
+.list-filters__record {
+  width: 14rem;
 }
 
 .list-filters__range {

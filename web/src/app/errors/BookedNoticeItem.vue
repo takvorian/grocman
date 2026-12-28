@@ -3,11 +3,12 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, wa
 import { useRouter } from 'vue-router';
 import { routePermitted } from '@/app/navigation/access';
 import { useSessionStore } from '@/app/stores/session';
+import BlockingBookings from '@/shared/booking/BlockingBookings.vue';
 import { keepBookedNotice, type BookedNotice } from '@/shared/booking/confirmation';
+import { journalOf } from '@/shared/booking/reversal';
 import { isFocusLost, rememberFocus } from '@/shared/composables/focusReturn';
 import { TRY_AGAIN, useStoredMessages } from '@/shared/form/storedMessages';
-import { useFormat } from '@/shared/format';
-import { enumKey, textKey, useText } from '@/shared/i18n';
+import { textKey, useText } from '@/shared/i18n';
 import { returnFocusToModal, UiButton, UiMessage } from '@/shared/ui';
 import { useBookedTexts } from './bookedTexts';
 import { altTypesCharacters, isUndoShortcut, UNDO_SHORTCUT } from './undoShortcut';
@@ -22,14 +23,12 @@ import { useUndoing } from './undoing';
  */
 const VISIBLE_MS = 10_000;
 const namesShortcut = !altTypesCharacters();
-const JOURNAL_ROUTE = 'journal';
 /** In place of a reason in the language before: a refusal that trying again does not change cannot be shown anew. */
 const REFUSED = textKey('web.booking.undo.refused');
 
 const props = defineProps<{ notice: BookedNotice; newest: boolean }>();
 const emit = defineEmits<{ expired: []; dismiss: [] }>();
 const { t } = useText();
-const format = useFormat();
 const messages = useStoredMessages();
 const session = useSessionStore();
 const booked = useBookedTexts();
@@ -38,9 +37,11 @@ const transactionId = props.notice.result.transaction?.id;
 const undoing = useUndoing(transactionId ?? 0);
 const mayUndo = computed(() => transactionId !== undefined && undoing.offered.value && session.holdsAny(['STOCK_REVERSE']));
 const router = useRouter();
+/** FM-BK-4: the booking in the journal, where it can be reversed with a reason. */
+const inJournal = journalOf(transactionId ?? 0);
 /** The page of the journal exists and the user may open it. */
-const leadsToJournal = computed(() => router.hasRoute(JOURNAL_ROUTE)
-  && routePermitted(router.resolve({ name: JOURNAL_ROUTE }), (permissions) => session.holdsAny(permissions)));
+const leadsToJournal = computed(() => router.hasRoute(inJournal.name)
+  && routePermitted(router.resolve(inJournal), (permissions) => session.holdsAny(permissions)));
 
 const hasPointer = ref(false);
 const hasFocus = ref(false);
@@ -112,13 +113,9 @@ const tone = computed(() => (undoing.state.value.is === 'refused' || undoing.sta
           <span>{{ messages.text(undoing.state.value.reason, undoing.state.value.again ? TRY_AGAIN : REFUSED) }}</span>
           <template v-if="undoing.state.value.inJournal && leadsToJournal">
             <span>{{ t('web.booking.undo.reverseInJournal') }}</span>
-            <RouterLink :to="{ name: JOURNAL_ROUTE }">{{ t('web.booking.undo.toJournal') }}</RouterLink>
+            <RouterLink :to="inJournal">{{ t('web.booking.undo.toJournal') }}</RouterLink>
           </template>
-          <ul v-if="undoing.state.value.blockedBy.length > 0" :aria-label="t('web.booking.undo.blockedBy')">
-            <li v-for="{ id, type, occurredAt } in undoing.state.value.blockedBy" :key="id">
-              {{ t('web.booking.undo.blocking', [t(enumKey('BookingType', type)), format.dateTime(occurredAt)]) }}
-            </li>
-          </ul>
+          <BlockingBookings :bookings="undoing.state.value.blockedBy" />
         </template>
         <span v-if="mayUndo" data-undo class="booked-notice__undo">
           <UiButton variant="secondary" icon="undo" :label="t('web.booking.undo.label')"
@@ -136,11 +133,6 @@ const tone = computed(() => (undoing.state.value.is === 'refused' || undoing.sta
   flex-direction: column;
   gap: var(--app-space-2);
   overflow-wrap: anywhere;
-}
-
-.booked-notice__content ul {
-  margin: 0;
-  padding-left: var(--app-space-4);
 }
 
 .booked-notice__undo {

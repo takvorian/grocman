@@ -1,4 +1,4 @@
-import { call } from '@/api';
+import { call, callForText } from '@/api';
 import { client } from '@/api/generated/client.gen';
 import type { Page } from '@/shared/list';
 import { jsonResponse, problemResponse, type FakeServer } from '../fakeServer';
@@ -26,6 +26,7 @@ export interface DemoItem {
 }
 
 export const DEMO_PATH = '/api/v1/demo/items';
+export const DEMO_EXPORT_PATH = '/api/v1/demo/export';
 export const DEMO_FIELDS_PATH = '/api/v1/demo/fields';
 export const DEMO_CATEGORIES_PATH = '/api/v1/demo/categories';
 export const CATEGORIES = ['Dairy', 'Fruit', 'Bakery'] as const;
@@ -86,6 +87,7 @@ export interface DemoQuery {
   minQuantity?: string;
   maxQuantity?: string;
   group?: string;
+  id?: string;
 }
 
 export type DemoChange = Partial<Omit<DemoItem, 'id' | 'version' | 'updatedAt'>> & { version?: number };
@@ -94,6 +96,10 @@ export type DemoChange = Partial<Omit<DemoItem, 'id' | 'version' | 'updatedAt'>>
 export const demoApi = {
   list: (query: DemoQuery, signal?: AbortSignal, headers: Record<string, string> = {}) =>
     call(client.get<{ 200: Page<DemoItem> }>({ url: DEMO_PATH, query: { ...query }, signal, headers })),
+  /** The server's own export (W21.1): a text. */
+  file: async (query: DemoQuery, signal?: AbortSignal, headers: Record<string, string> = {}) =>
+    (await callForText(client.get<{ 200: string }>({ url: DEMO_EXPORT_PATH, query: { ...query }, signal, headers,
+      parseAs: 'text' }))).text,
   categories: () => call(client.get<{ 200: string[] }>({ url: DEMO_CATEGORIES_PATH })),
   get: (id: number) => call(client.get<{ 200: DemoItem }>({ url: `${DEMO_PATH}/${id}` })),
   patch: (id: number, body: DemoChange) => call(client.patch<{ 200: DemoItem }>({
@@ -136,10 +142,12 @@ function filtered(items: readonly DemoItem[], params: URLSearchParams): DemoItem
   const min = params.get('minQuantity');
   const max = params.get('maxQuantity');
   const group = params.get('group');
+  const id = params.get('id');
   return items.filter((item) => (q === undefined || item.name.toLowerCase().includes(q))
     && (categories.length === 0 || categories.includes(item.category))
     && (min === null || item.quantity >= Number(min)) && (max === null || item.quantity <= Number(max))
     && (group === null || item.group === group)
+    && (id === null || String(item.id) === id)
     && (category === null || item.category === category)
     && (active === null || String(item.active) === active)
     && (from === null || (item.bestBefore ?? '') >= from)
@@ -179,6 +187,11 @@ export function installDemoServer(server: FakeServer, items: DemoItem[]): DemoIt
     const size = Number(params.get('size') ?? 50);
     const all = sorted(filtered(items, params), params);
     return jsonResponse({ content: all.slice(page * size, (page + 1) * size), page, size, totalElements: all.length });
+  });
+  server.on('GET', DEMO_EXPORT_PATH, (request) => {
+    const params = new URL(request.url).searchParams;
+    return new Response(sorted(filtered(items, params), params).map(({ name }) => `${name}\r\n`).join(''),
+      { headers: { 'Content-Type': 'text/csv;charset=UTF-8' } });
   });
   server.on('GET', DEMO_CATEGORIES_PATH, () => jsonResponse([...CATEGORIES]));
   const ITEM = /^\/api\/v1\/demo\/items\/(\d+)$/;
