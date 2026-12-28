@@ -360,6 +360,25 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   `KEY_ORDER_MISMATCH`), a stale version is 409 `CONCURRENT_MODIFICATION`. `PUT /product-groups/order?storeId=` saves
   a store's own order, where groups not placed yet are sent without version; `DELETE /product-groups/order?storeId=`
   returns to the default order and needs no version.
+- Query parameters (API-C-5, D67) are read by one rule for the whole API, in `common.api` (`QueryParameterCheck`,
+  `QueryParameters`, `QueryParameterBinding`, `QueryValues`); never check their form in a controller or filter, never
+  add an `@InitBinder`. Only the query is bound, never headers, cookies, path values or parts of a form. A known
+  parameter that is empty, repeated although single-valued, written with an index, a dot or in another case, of the
+  wrong type or with white space around its value (allowed only around a single free text) is 400 `INVALID` on its name.
+  An unknown name is ignored by `GET` and `HEAD` and refused by every changing method (400 `UNKNOWN_PARAMETER`), so a
+  client never sends an undeclared parameter with a change. The same holds for every part of a multipart form, with or
+  without a file name: file parts are declared with `@RequestPart`, a part named like a query parameter is `INVALID`,
+  any other is `UNKNOWN_PARAMETER`. "Any" is an absent parameter. Lists take a repeated name or one text with commas,
+  not both (only `sort` may mix). An undecodable query, an empty name and whatever Spring Security's firewall rejects
+  are 400 `MALFORMED_REQUEST`, inside Spring MVC (`SecurityExceptionHandler`, `GlobalExceptionHandler`) and in the
+  filter chain (`RejectedRequests`), never logged with the raw text. The form is checked before the permission (400
+  before 403 `FORBIDDEN`), after 401 and the 403 answers about the session. Query objects are records with
+  `@ParameterObject`. `QueryParametersIT` walks every operation of the contract, so a new endpoint is covered by itself;
+  what only a real Tomcat does is in `QueryParametersContainerIT`.
+- Reference lists the stock page and the booking dialogs choose from are readable with
+  `@RequiresPermission({Permission.MASTERDATA_READ, Permission.STOCK_READ})` (D63); `ReferenceListAccessIT` holds the
+  complete list and fails when an endpoint is opened or closed without it. Price history, export, nutrition, labels and
+  barcode lookup stay closed to `STOCK_READ`.
 - Uploaded pictures (FM-L-2, FM-P-9): logos and product pictures go through
   `masterdata.domain.PictureImages.prepare(PictureUse, bytes)`: type, size, pixels and, for JPEG,
   segments and scans are checked before `javax.imageio` decodes anything (`JpegSegments` must walk the markers
@@ -564,7 +583,9 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   (`StockedProduct.hasMinimum`, `canBeOutOfStock`; FM-CK-9); a dish as child still counts for its parent. `OUT_OF_STOCK`
   means that nothing is there at all: stock to be discarded is still stock. In `GET /stock` several statuses, tags or
   states mean any of them, a filter of entries leaves out products without stock, and the counters follow the other
-  filters but not the chosen status.
+  filters but not the chosen status. The totals say how far the value is known: `entriesAtLastPrice` (counted with the
+  last price of the product) and `entriesWithoutPrice` (counted with 0); both come from `StockValues` together with the
+  values.
 - A race test never lets many requests queue for one product: its lock is waited for at most 3 s
   (`StoreRepository.LOCK_TIMEOUT_MILLIS`), which a slow machine reaches without any deadlock. Use
   `HeldTransactions.race`, at most two requests at once per product, or a product for each request; a test of the lock
@@ -851,15 +872,27 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   draws the tab bar (`AppSectionTabs`) above every page whose route name is a tab name or a tab name followed by an
   upper-case letter (`settingsUsersRoles`: a sub-page, it needs the tab's permissions plus its own). A tab page has
   its own `h1`, no page title "Settings" (D28). Never draw a second tab bar.
-- How to show settings of a group (FM-SET): `useSettingEntries({ include, texts, applied })` and
-  `<SettingEntriesForm :settings :legend>` from `@/shared/settings` (fields by value type, secrets, reset to default,
-  version per entry, conflict mark, unsaved-changes question). Choices come from the contract's `allowedValues`, and
-  a setting with `changeable: false` is shown read-only: never derive either in the client. A 400, 409 or 422 that
-  names an entry (`settings[i].…`) is shown at that entry. The feature exports `SETTING_TEXTS` from
+- How to show settings of a group (FM-SET): `useSettingEntries({ include, texts, applied })` and `<SettingEntriesForm
+  :settings :legend>` from `@/shared/settings` (fields by value type, secrets, reset to default, version per entry,
+  conflict mark, unsaved-changes question). Choices come from the contract's `allowedValues`, and a setting with
+  `changeable: false` is shown read-only: never derive either in the client. A 400, 409 or 422 that names an entry
+  (`settings[i].…`) is shown at that entry. The feature exports `SETTING_TEXTS` from
   `src/features/<feature>/settingTexts.ts`: setting `<group>.<name>` ↔ texts `web.settings.<group>.<name>.label` and
   `.help` in `web-settings_*.properties` (checked by `shared/settings/settingTexts.spec.ts` and the backend's
   `SettingTextsIT`); a setting without texts is not shown. Pass `usePreferencesStore().applySettings` as `applied`.
-  Example `features/settings/GeneralSettingsView.vue`.
+  Example `features/settings/GeneralSettingsView.vue`. `<SettingEntriesForm>` itself shows that the settings are
+  loading, or that this failed with "try again" (a page never repeats this; `waiting` while the choices of a setting are
+  still loading), and nothing of the form, slots included, while the settings are not there. A page with several
+  headings passes `groups` (`table`: sets of the same enum as one table, with a column for every value a row allows;
+  slot `after-<id>`); a setting in no group is still shown, after them. Options of `useSettingEntries`: `source:
+  OWN_SETTINGS` for the user's own settings (`applied` may then be a no-op when the page changes nothing the preferences
+  hold), `choices` also for a TEXT setting that lists ids (labels from `recordOptions` for a single record), `inverted`
+  for a set that names what is not wanted, `secretDestinations` for a secret bound to its server (D56 b): the contract
+  does not name the destinations, so a new `.sentTo(…)` in the backend is entered there too
+  (`features/notifications/notificationGroups.ts`). Test servers: `test/settings/settingsServer.ts`
+  (`installSettingsServer` with `destinations`, `installOwnSettingsServer`) and `test/settings/notificationSettings.ts`
+  (settings and test mail); they answer like the backend, pinned in `settingsServer.spec.ts`. The test mail always uses
+  the saved settings (D69).
 - More shared pieces: `callForText(api.x(…))` for endpoints that answer text (exports; `{ text, response }`); list
   column `labelArgs` for a head with arguments; `useDeletion().remove({ …, question: { message, args } })` when deleting
   takes more with it than the name says; `trackUnsavedChanges(hasChanges, settle?)` (`@/shared/form`) for editing
@@ -1083,6 +1116,23 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   `renderStockForBooking` and `installBookingServer` (`test/booking`), which answers like the backend
   (`bookingServer.spec.ts`); type into a dialog only after `openedDialog`, and call `likePerson()` of `simulateKeys`
   before a longer text followed by Enter, or it counts as a scan.
+- Bookings with proposals (W19.4, W19.5, D62, D66): what is booked is what the form showed at the press.
+  `request(values)` is built from its argument only, never from the live form. Ask the preview with the entered fields
+  only (`isEntered`; `isEmptied` for a field left empty on purpose) and with the same decisions the booking will send.
+  Put its answer into the form only through `useProposals(booking, preview, { proposed, fields, demanded })`: `fields`
+  names every field on the page a proposal can go into, `demanded` the confirmations asked for but not given
+  (`useFreezerConfirmations(…).unconfirmed`). It checks at the press: a change nobody has seen books nothing and is
+  named by `labels` (give every proposed field one); if the server cannot be asked, that is said once and the next press
+  books what is shown. From the press to the answer, and while an input would repeat a lost request, the form does not
+  change: `booking.propose` holds values back, `<BookingFields>` refuses keys, presses, choices and scans. Work begun
+  before a press and finished later (a scan) takes `const isUnsent = booking.mark()` first and is dropped when
+  `isUnsent()` is false. A notice of a press speaks of that press only ("This time nothing was booked"), never of
+  earlier ones: while a booking without an answer can still be repeated, `booking.unanswered` says so and
+  `<BookingFields>` shows the warning beside every other message; a booking form writes no text of its own about it. A
+  scan is never dropped silently: `scannerInput({ dropped })` reports one that came while keys were blocked, and what
+  became of a scan that arrived another way is said with `say` of `<BookingFields>`. The purchase and opening dialogs
+  (`features/bookings`) are the examples; tests hold requests with `holdBookings` (`test/booking/heldBookings.ts`), and
+  the fake of the stock-in endpoints is `installStockInServer` (`stockInServer.spec.ts` pins it against the backend).
 - Texts only screen readers hear go through `useAnnouncer()` and `<UiLiveRegion :announcer politeness>`; never add
   marks to repeat a text. A visible message that reports a state, not a failure, is
   `<UiMessage politeness="polite">`.

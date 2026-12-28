@@ -53,7 +53,7 @@ public class ActionController {
     }
 
     @GetMapping
-    @RequiresPermission(Permission.MASTERDATA_READ)
+    @RequiresPermission({Permission.MASTERDATA_READ, Permission.STOCK_READ})
     @Operation(operationId = "listActions", summary = "Actions with their use counts",
             description = "Without sort parameter by name.")
     @SortableFields({"name", "icon", "active", "id"})
@@ -68,7 +68,7 @@ public class ActionController {
     }
 
     @GetMapping("/{id}")
-    @RequiresPermission(Permission.MASTERDATA_READ)
+    @RequiresPermission({Permission.MASTERDATA_READ, Permission.STOCK_READ})
     @Operation(operationId = "getAction", summary = "One action")
     public ActionResponse get(@PathVariable long id) {
         return mapper.toResponse(actions.get(id));

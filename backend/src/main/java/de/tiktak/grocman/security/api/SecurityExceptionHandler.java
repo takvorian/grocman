@@ -11,6 +11,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.AuthenticationException;
+import org.springframework.security.web.firewall.RequestRejectedException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
@@ -34,6 +35,14 @@ public class SecurityExceptionHandler {
     @ExceptionHandler(AccessDeniedException.class)
     ResponseEntity<ProblemResponse> handleAccessDenied(AccessDeniedException ex, HttpServletRequest request) {
         return securityProblems.problemFor(ex, request.getRequestURI());
+    }
+
+    /** A parameter or header the firewall rejects when it is read; the filter chain answers the same. */
+    @ExceptionHandler(RequestRejectedException.class)
+    ResponseEntity<ProblemResponse> handleRejected(HttpServletRequest request) {
+        RejectedRequests.log();
+        return problems.problem(HttpStatus.BAD_REQUEST, ErrorCodes.MALFORMED_REQUEST, List.of(),
+                request.getRequestURI());
     }
 
     @ExceptionHandler(AuthenticationException.class)

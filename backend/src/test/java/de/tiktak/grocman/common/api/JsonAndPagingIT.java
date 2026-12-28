@@ -230,6 +230,16 @@ class JsonAndPagingIT {
                 .andExpect(jsonPath("$.errors[0].field").value("page"));
     }
 
+    @Test // API-C-5: a query object takes its values from the query, not from path variables of the same name
+    void queryObject_isBoundFromTheQueryOnly() throws Exception {
+        mvc.perform(get(ITEMS + "/7/bound")).andExpect(status().isOk()).andExpect(content().string("7 null null"));
+        mvc.perform(get(ITEMS + "/7/bound").param("id", "8").param("parentId", "1,2")).andExpect(status().isOk())
+                .andExpect(content().string("7 8 [1, 2]"));
+        mvc.perform(get(ITEMS + "/0x7/bound")).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("id"))
+                .andExpect(jsonPath("$.errors[0].code").value(ErrorCodes.FIELD_INVALID));
+    }
+
     @Test // H4: client values echoed in field messages are cut
     void echoedClientValue_isCut() throws Exception {
         mvc.perform(get(ITEMS).param("sort", "x".repeat(300))).andExpect(status().isBadRequest())

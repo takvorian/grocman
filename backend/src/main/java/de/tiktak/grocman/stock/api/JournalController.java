@@ -19,14 +19,10 @@ import jakarta.validation.Valid;
 import java.util.List;
 import java.util.Locale;
 import org.springdoc.core.annotations.ParameterObject;
-import org.springframework.core.ResolvableType;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.InitBinder;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.context.request.WebRequest;
 
 /**
  * The journal: everything booked, its sums and its export (FM-BK-18, W21). Open with either permission, like a single
@@ -51,21 +47,12 @@ public class JournalController {
         this.mapper = mapper;
     }
 
-    /** Data binding would take an empty filter for "any" and the first of several: more than was asked for. */
-    @InitBinder
-    void rejectUnusableFilters(WebDataBinder binder, WebRequest request) {
-        ResolvableType target = binder.getTargetType();
-        if (target != null && target.resolve() == JournalListFilter.class) {
-            JournalListFilter.requireUsable(request.getParameterMap());
-        }
-    }
-
     @GetMapping
     @RequiresPermission({Permission.STOCK_READ, Permission.JOURNAL_READ})
     @Operation(operationId = "listStockJournal", summary = "The journal: booking rows with their transactions",
             description = "Without sort parameter the latest first. The sort property location is the one after the "
-                    + "booking; type and source sort by their codes, not by the labels. 400 INVALID on a filter that "
-                    + "is empty or cannot be read, PERIOD_REVERSED on before.")
+                    + "booking; type and source sort by their codes, not by the labels. 400 "
+                    + "PERIOD_REVERSED on before.")
     @SortableFields({"occurredAt", "createdAt", "type", "product", "amount", "location", "source", "id"})
     public PageResponse<JournalRowResponse> list(@ParameterObject PageQuery query,
             @ParameterObject @Valid JournalListFilter filter) {

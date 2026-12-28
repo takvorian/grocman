@@ -1,7 +1,7 @@
 import { flushPromises } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ref } from 'vue';
-import { ApiError } from '@/api';
+import { ApiError, ErrorCode } from '@/api';
 import { setUpApp, withSetup } from '@/test/app';
 import { stockChanged } from '../stockRevision';
 import { PREVIEW_DELAY_MS, useBookingPreview } from './preview';
@@ -90,5 +90,50 @@ describe('the preview of a booking (W19, D58)', () => {
     expect([preview.failed.value, preview.refusal.value]).toEqual([true, []]);
     await preview.load();
     expect([preview.failed.value, preview.value.value]).toEqual([false, 'there']);
+  });
+
+  it('W19.5: a booking gets the answer that is there, asks at once for a newer input, and hears what is refused', async () => {
+    const read = vi.fn().mockImplementation(() => Promise.resolve(`answer ${read.mock.calls.length}`));
+    const { input, preview } = previewing(read);
+    await flushPromises();
+    expect(await preview.answer()).toEqual({ state: 'answered', value: 'answer 1' });
+    expect(read).toHaveBeenCalledTimes(1);
+    input.value = '12';
+    expect(await preview.answer()).toEqual({ state: 'answered', value: 'answer 2' }); // the input has not rested yet
+    expect(preview.value.value).toBe('answer 2');
+    const refusal = new ApiError(400, 'VALIDATION_FAILED', 'No.', []);
+    read.mockRejectedValue(refusal);
+    input.value = '13';
+    await expect(preview.answer()).rejects.toBe(refusal);
+    read.mockRejectedValue(new ApiError(503, 'UNAVAILABLE', ''));
+    expect(await preview.answer()).toEqual({ state: 'failed' });
+    const ended = new ApiError(401, ErrorCode.UNAUTHENTICATED, '');
+    read.mockRejectedValue(ended);
+    await expect(preview.answer()).rejects.toBe(ended);
+  });
+
+  it('W19.5: a booking waits for a question about the same input that is on its way, and for the newer one if the stock changes', async () => {
+    const answers: ((value: string) => void)[] = [];
+    const { subject, preview } = previewing(() => new Promise((resolve) => { answers.push(resolve); }));
+    const answer = preview.answer();
+    const heard = vi.fn();
+    void answer.then(heard);
+    expect(answers).toHaveLength(1);
+    stockChanged();
+    await flushPromises();
+    answers[0]?.('before');
+    await flushPromises();
+    expect(heard).not.toHaveBeenCalled(); // the newer question has no answer yet
+    answers[1]?.('now');
+    expect(await answer).toEqual({ state: 'answered', value: 'now' });
+    subject.value = undefined;
+    expect(await preview.answer()).toEqual({ state: 'none' });
+  });
+
+  it('W19.5: what is refused of several lines alike is said once', async () => {
+    const violation = (index: number) => ({ field: `lines[${index}].purchasedOn`, code: 'DATE_IN_FUTURE', message: 'Not in the future.' });
+    const { preview } = previewing(() => Promise.reject(new ApiError(400, 'VALIDATION_FAILED', 'No.', [violation(0), violation(1)])));
+    await flushPromises();
+    expect(preview.refusal.value).toEqual([{ text: 'Not in the future.', language: 'en' }]);
   });
 });

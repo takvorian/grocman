@@ -2649,7 +2649,7 @@ export const patchStockEntry = <ThrowOnError extends boolean = false>(options: O
 /**
  * The journal: booking rows with their transactions
  *
- * Without sort parameter the latest first. The sort property location is the one after the booking; type and source sort by their codes, not by the labels. 400 INVALID on a filter that is empty or cannot be read, PERIOD_REVERSED on before.
+ * Without sort parameter the latest first. The sort property location is the one after the booking; type and source sort by their codes, not by the labels. 400 PERIOD_REVERSED on before.
  */
 export const listStockJournal = <ThrowOnError extends boolean = false>(options?: Options<ListStockJournalData, ThrowOnError>): RequestResult<ListStockJournalResponses, ListStockJournalErrors, ThrowOnError> => (options?.client ?? client).get<ListStockJournalResponses, ListStockJournalErrors, ThrowOnError>({
     security: [{

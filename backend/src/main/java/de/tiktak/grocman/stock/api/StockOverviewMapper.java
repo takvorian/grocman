@@ -24,7 +24,8 @@ public class StockOverviewMapper {
     public StockOverviewResponse toResponse(StockOverview overview) {
         PageResponse<StockOverviewRowResponse> page = PageResponse.of(overview.rows(), this::toResponse);
         return new StockOverviewResponse(page.content(), page.page(), page.size(), page.totalElements(),
-                new StockOverviewResponse.TotalsResponse(overview.products(), overview.entries(), overview.value()),
+                new StockOverviewResponse.TotalsResponse(overview.products(), overview.entries(), overview.value(),
+                        overview.entriesAtLastPrice(), overview.entriesWithoutPrice()),
                 overview.counts().entrySet().stream().map(count -> new StockOverviewResponse.StatusCountResponse(
                         count.getKey(), count.getValue())).toList());
     }

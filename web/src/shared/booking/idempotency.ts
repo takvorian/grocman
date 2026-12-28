@@ -40,6 +40,8 @@ export interface BookingSender<Body, Answer> {
    * is given up as well, and is not kept if its answer is lost afterwards (`lost` still tells the page).
    */
   forget(): void;
+  /** Something was sent without an answer and can still be repeated. */
+  hasUnanswered(): boolean;
   /** Whether this input was sent already without an answer, so that `send` would repeat it. */
   isRepeat(input: string): boolean;
 }
@@ -80,6 +82,7 @@ export function createBookingSender<Body, Answer>({ post, lost }: BookingSenderO
   let givenUp = 0;
   return {
     isRepeat: (input) => unanswered.has(input),
+    hasUnanswered: () => unanswered.size > 0,
     forget() {
       givenUp += 1;
       unanswered.clear();

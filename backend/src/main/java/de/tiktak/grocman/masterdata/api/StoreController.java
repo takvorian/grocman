@@ -68,7 +68,7 @@ public class StoreController {
     }
 
     @GetMapping
-    @RequiresPermission(Permission.MASTERDATA_READ)
+    @RequiresPermission({Permission.MASTERDATA_READ, Permission.STOCK_READ})
     @Operation(operationId = "listStores", summary = "Stores with their use counts",
             description = "Without sort parameter in their order "
                     + "(sortOrder).")
@@ -84,7 +84,7 @@ public class StoreController {
     }
 
     @GetMapping("/{id}")
-    @RequiresPermission(Permission.MASTERDATA_READ)
+    @RequiresPermission({Permission.MASTERDATA_READ, Permission.STOCK_READ})
     @Operation(operationId = "getStore", summary = "One store")
     public StoreResponse get(@PathVariable long id) {
         return mapper.toResponse(stores.get(id));

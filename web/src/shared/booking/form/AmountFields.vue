@@ -9,7 +9,8 @@ import { AMOUNT, type QuickAmount } from './amounts';
 /**
  * W19.2, FM-U-5: an amount with its unit, and amounts to choose with one press. `amount` and `unit` are the bindings of the
  * form (`form.bind('lines[0].amount')`), so errors of the server land here; the unit's value is its id as text. The page puts
- * a chosen quick amount into the form (`quick`), which only fills in the fields and books nothing.
+ * a chosen quick amount into the form (`quick`), which only fills in the fields and books nothing. A binding may carry `class` and
+ * `hint` as well (the marks of a proposal).
  */
 const props = withDefaults(defineProps<{
   amount: FieldBinding<string>;

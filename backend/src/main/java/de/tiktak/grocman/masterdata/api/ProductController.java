@@ -113,7 +113,7 @@ public class ProductController {
     }
 
     @GetMapping
-    @RequiresPermission(Permission.MASTERDATA_READ)
+    @RequiresPermission({Permission.MASTERDATA_READ, Permission.STOCK_READ})
     @Operation(operationId = "listProducts", summary = "Products, active or not, with their use counts",
             description = "Without sort parameter by name. Selection lists ask for active=true. Products without a "
                     + "value of the sort property come last. nutrition.warnings is absent in lists.")
@@ -126,7 +126,7 @@ public class ProductController {
     }
 
     @GetMapping("/{id}")
-    @RequiresPermission(Permission.MASTERDATA_READ)
+    @RequiresPermission({Permission.MASTERDATA_READ, Permission.STOCK_READ})
     @Operation(operationId = "getProduct", summary = "One product, active or not, with its nutrition warnings")
     public ProductResponse get(@PathVariable long id) {
         return mapper.toResponse(products.get(id));

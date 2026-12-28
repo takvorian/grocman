@@ -48,14 +48,14 @@ public class StockOverviewService {
         List<StockSelection.Part> parts = selection.parts();
         List<OpenEntry> entries = parts.stream().flatMap(part -> part.entries().stream()).map(AssessedEntry::entry)
                 .toList();
-        Map<Long, BigDecimal> values = stockValues.of(entries);
+        StockValues.Values worth = stockValues.of(entries);
+        Map<Long, BigDecimal> values = worth.byEntry();
         Page<OverviewRow> page = OverviewRow.page(parts.stream()
                 .flatMap(part -> grouped ? Stream.of(OverviewRow.of(part, part.entries(), values))
                         : single(part, values)).toList(), pageable);
         return new StockOverview(new PageImpl<>(overviewRows.of(page.getContent(), values), pageable,
-                page.getTotalElements()), parts.size(), entries.size(),
-                EntryPrice.shown(values.values().stream().reduce(BigDecimal.ZERO, BigDecimal::add)),
-                selection.counts());
+                page.getTotalElements()), parts.size(), entries.size(), worth.total(), worth.atLastPrice(),
+                worth.withoutPrice(), selection.counts());
     }
 
     private static Stream<OverviewRow> single(StockSelection.Part part, Map<Long, BigDecimal> values) {

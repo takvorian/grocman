@@ -47,6 +47,10 @@ spring:
   mvc:
     # Never log request parameters and headers (Authorization, cookies; Q-NF-4).
     log-request-details: false
+    formcontent:
+      filter:
+        # API-C-5: the fields of a form in the body of a PUT, PATCH or DELETE are no query parameters.
+        enabled: false
   web:
     resources:
       # No default static locations (classpath:/static, webjars): the web UI comes from GROCMAN_WEB_DIR only

@@ -98,6 +98,8 @@ public final class ErrorCodes {
     public static final String FIELD_INVALID = "INVALID";
     /** Field: the request contains a property the endpoint does not know. */
     public static final String FIELD_UNKNOWN_PROPERTY = "UNKNOWN_PROPERTY";
+    /** Field: a changing request has a query parameter the endpoint does not know. */
+    public static final String FIELD_UNKNOWN_PARAMETER = "UNKNOWN_PARAMETER";
     /** Field: the value is below the minimum {0}. */
     public static final String FIELD_MIN = "MIN";
     /** Field: the value is above the maximum {0}. */

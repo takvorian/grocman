@@ -38,9 +38,13 @@ public interface ProductTransitionRepository extends JpaRepository<ProductTransi
     List<ProductTransition> findByOrigin(@Param("productIds") Collection<Long> productIds,
             @Param("actionId") long actionId, @Param("fromStateKey") long fromStateKey);
 
-    /** What can be done with the products, by the state it starts from; without inactive actions (FM-ST-3). */
+    /**
+     * What can be done with the products, by the state it starts from (FM-ST-3); without inactive actions and without
+     * those that lead to an inactive state, both of which a state change refuses (D61).
+     */
     @Query("select new de.tiktak.grocman.masterdata.domain.StateAction(t.product.id, t.fromState.id, a.id, a.name, "
-            + "a.icon) from ProductTransition t join t.action a where t.product.id in :productIds and a.active = true "
+            + "a.icon) from ProductTransition t join t.action a join t.toState target "
+            + "where t.product.id in :productIds and a.active = true and target.active = true "
             + "order by a.normalizedName, t.id")
     List<StateAction> findActiveActions(@Param("productIds") Collection<Long> productIds);
 

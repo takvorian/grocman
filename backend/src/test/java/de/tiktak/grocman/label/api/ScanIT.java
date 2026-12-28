@@ -86,9 +86,10 @@ class ScanIT {
         for (String label : new String[] {"grcy:p:1", "grocman:s:1", "grocman:l:1", "grocman:p:x"}) {
             api.expectProblem(scan(label), 404, ErrorCodes.LABEL_NOT_FOUND);
         }
-        for (String other : new String[] {"4099999999990", "https://example.org/a?b=c", ""}) {
+        for (String other : new String[] {"4099999999990", "https://example.org/a?b=c", "?"}) {
             api.expectProblem(scan(other), 404, ErrorCodes.BARCODE_NOT_FOUND);
         }
         assertThat(api.get("/api/v1/scan", READER).getStatus()).isEqualTo(400);
+        api.expectProblem(scan(""), 400, ErrorCodes.VALIDATION_FAILED); // API-C-5: an empty parameter
     }
 }

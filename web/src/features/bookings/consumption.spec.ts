@@ -389,7 +389,12 @@ describe('sending once (FM-BK-6, D54)', () => {
     await user.type(amount(), '100');
     await user.click(book());
     await said('Nobody knows');
-    await replace(user, amount(), '200');
+    await user.clear(amount());
+    await said('Before you book anything else, please look in the stock.');
+    await user.click(book());
+    await said('Please correct the marked fields');
+    await said('The server did not answer to an earlier booking of this form: nobody knows whether it was booked.');
+    await user.type(amount(), '200');
     await user.click(book());
     await confirmation('Consumed: 200 ml Milk');
     await chooseProduct(user, 'Milk');

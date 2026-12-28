@@ -40,6 +40,11 @@ export interface FormOptions<T extends object, R> {
   labels?: Readonly<Record<string, TextKey>>;
   /** Arrays whose order is no change (rule paths: `roles`, `lines[].tags`). */
   unordered?: readonly string[];
+  /**
+   * Asked when the fields are right, with the values `save` would get and while the form is `busy` already: `false` ends the
+   * attempt, nothing is saved and the input stays. Whoever answers so says why. What it throws is shown like a failure of `save`.
+   */
+  ready?: (values: T) => Promise<boolean>;
   /** Sends the values; throw the `ApiError` of the call (field errors, 409) and the form shows it. */
   save: (values: T, context: SaveContext<T>) => Promise<R>;
   /** The loaded state after saving; without it the saved values stay as they are (same version). */
@@ -51,6 +56,12 @@ export interface FormOptions<T extends object, R> {
    * whose repetition books nothing twice). `undefined`: the usual message.
    */
   failureText?: (error: ApiError) => TextKey | undefined;
+  /**
+   * The field of this form that a field of the server is entered in, where they differ: one that the page offers once for
+   * all lines while the server takes it per line (`lines[1].storeId` → `storeId`). Several errors of it with the same text
+   * are said once. Without it, and for every other field: the same path.
+   */
+  fieldOf?: (serverField: string) => string;
 }
 
 /**
@@ -124,6 +135,11 @@ export interface Form<T extends object, R> {
    * removing and moving a row are changes of the user until they are taken back.
    */
   propose(path: string, value: unknown): void;
+  /**
+   * Whether the user has entered something in the field, also inside a row: its value is not the one loaded or proposed. An
+   * emptied field holds input, too. Reactive.
+   */
+  holdsInput(path: string): boolean;
   /** The state without any input: what was loaded, saved or proposed since. */
   readonly loaded: Readonly<ShallowRef<T>>;
   /** Back to the loaded state. */
@@ -431,11 +447,16 @@ export function useForm<T extends object, R = unknown>(options: FormOptions<T, R
     return { base: loaded.value, at: path, keep: (base) => replaceLoaded(base as T) };
   }
 
+  function holdsInput(path: string): boolean {
+    const { base, at } = baseOf(path);
+    const origins = rowOrigins.get(path);
+    return !sameValues(valueAt(values, path), valueAt(base, at), unordered, path)
+      || (origins !== undefined && isRearranged(path, origins));
+  }
+
   function propose(path: string, value: unknown): void {
     const { base, at, keep } = baseOf(path);
-    const origins = rowOrigins.get(path);
-    const hasInput = !sameValues(valueAt(values, path), valueAt(base, at), unordered, path)
-      || (origins !== undefined && isRearranged(path, origins));
+    const hasInput = holdsInput(path);
     const next = copyValues(base);
     setValueAt(next, at, copyValues(value));
     keep(next);
@@ -473,6 +494,17 @@ export function useForm<T extends object, R = unknown>(options: FormOptions<T, R
     elements[0]?.focus();
   }
 
+  /** The errors by the fields of this form; what the server says of every line of a field offered once is said once. */
+  function fieldErrorsOf(error: ApiError): ApiError['fieldErrors'] {
+    const { fieldOf } = options;
+    if (fieldOf === undefined) {
+      return error.fieldErrors;
+    }
+    const mapped = error.fieldErrors.map((fieldError) => ({ ...fieldError, field: fieldOf(fieldError.field) }));
+    return mapped.filter(({ field, message }, index) =>
+      mapped.findIndex((other) => other.field === field && other.message === message) === index);
+  }
+
   function showFailure(error: ApiError, language: string): void {
     const own = options.failureText?.(error);
     if (error.code === ErrorCode.CONCURRENT_MODIFICATION) {
@@ -483,22 +515,23 @@ export function useForm<T extends object, R = unknown>(options: FormOptions<T, R
       showMessage(own);
       return;
     }
-    for (const fieldError of error.fieldErrors) {
+    const fieldErrors = fieldErrorsOf(error);
+    for (const fieldError of fieldErrors) {
       const messages = serverErrors.get(fieldError.field) ?? [];
       serverErrors.set(fieldError.field, [...messages, serverFieldMessage(fieldError, language)]);
     }
-    const unshown = error.fieldErrors.filter((fieldError) => !isShown(fieldError.field));
+    const unshown = fieldErrors.filter((fieldError) => !isShown(fieldError.field));
     if (error.code === ErrorCode.NETWORK || error.code === ErrorCode.TIMEOUT) {
       showMessage(textKey('web.form.unreachable'));
-    } else if (error.fieldErrors.length === 0 || unshown.length > 0) {
+    } else if (fieldErrors.length === 0 || unshown.length > 0) {
       const failure = error.detail === '' ? { key: textKey('web.form.failed') } : { text: error.detail, language };
-      const parts = error.fieldErrors.length === 0 ? [failure]
+      const parts = fieldErrors.length === 0 ? [failure]
         : unshown.map((fieldError) => named(fieldError, language));
       formMessage.value = { parts, conflict: false };
     } else {
       showMessage(textKey('web.form.invalid'));
     }
-    focusFirst(error.fieldErrors.map((fieldError) => fieldError.field).filter(isShown));
+    focusFirst(fieldErrors.map((fieldError) => fieldError.field).filter(isShown));
   }
 
   /** After any save the focus is never on `body` (`keepingFocus`): the save button was disabled while it ran. */
@@ -531,6 +564,9 @@ export function useForm<T extends object, R = unknown>(options: FormOptions<T, R
     const submitted = copyValues<T>(values);
     const language = locale.value;
     try {
+      if (await options.ready?.(submitted) === false) {
+        return undefined;
+      }
       const result = await options.save(submitted, {
         version: version.value, changes: Object.fromEntries(Object.entries(submitted)
           .filter(([key]) => changedKeys.value.has(key))) as Partial<T>,
@@ -585,6 +621,7 @@ export function useForm<T extends object, R = unknown>(options: FormOptions<T, R
     load,
     rebase,
     propose,
+    holdsInput,
     loaded: loaded as Readonly<ShallowRef<T>>,
     reset: () => load(loaded.value, version.value),
     submit,

@@ -53,7 +53,7 @@ public class StateController {
     }
 
     @GetMapping
-    @RequiresPermission(Permission.MASTERDATA_READ)
+    @RequiresPermission({Permission.MASTERDATA_READ, Permission.STOCK_READ})
     @Operation(operationId = "listStates", summary = "States of stock entries with their use counts",
             description = "Without sort parameter by name.")
     @SortableFields({"name", "active", "id"})
@@ -68,7 +68,7 @@ public class StateController {
     }
 
     @GetMapping("/{id}")
-    @RequiresPermission(Permission.MASTERDATA_READ)
+    @RequiresPermission({Permission.MASTERDATA_READ, Permission.STOCK_READ})
     @Operation(operationId = "getState", summary = "One state")
     public StateResponse get(@PathVariable long id) {
         return mapper.toResponse(states.get(id));
