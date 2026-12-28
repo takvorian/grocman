@@ -2947,6 +2947,109 @@
         "required" : [ "field", "records" ],
         "type" : "object"
       },
+      "NotificationResponse" : {
+        "properties" : {
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "minimumStock" : {
+            "$ref" : "#/components/schemas/NotifiedMinimumStock",
+            "description" : "Only for BELOW_MIN, and only while the stock is below the minimum."
+          },
+          "product" : {
+            "$ref" : "#/components/schemas/Ref",
+            "description" : "Absent only for a resolved one: the product has been deleted."
+          },
+          "read" : {
+            "description" : "Whether the signed-in user has read it.",
+            "type" : "boolean"
+          },
+          "resolvedAt" : {
+            "description" : "Absent: it is open.",
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "stockEntry" : {
+            "$ref" : "#/components/schemas/NotifiedStockEntry",
+            "description" : "The stock entry it is about. Absent: it is about the product as a whole, or it is resolved and the entry does not exist any more."
+          },
+          "targetLocation" : {
+            "$ref" : "#/components/schemas/Ref",
+            "description" : "Only for an open TO_CHILL (FM-CH-4): where to move the entry with POST /stock/transfers, the consume location of the product if it is active and cools. Absent: let the user choose a location."
+          },
+          "type" : {
+            "enum" : [ "TO_CHILL", "EXPIRING", "EXPIRED", "BELOW_MIN", "UNMAPPED_INGREDIENTS" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "createdAt", "id", "read", "type" ],
+        "type" : "object"
+      },
+      "NotifiedMinimumStock" : {
+        "properties" : {
+          "amount" : {
+            "type" : "number"
+          },
+          "available" : {
+            "type" : "number"
+          },
+          "incomplete" : {
+            "description" : "There is stock of a child product that does not convert and is not counted.",
+            "type" : "boolean"
+          },
+          "missing" : {
+            "type" : "number"
+          },
+          "unit" : {
+            "$ref" : "#/components/schemas/UnitRef"
+          }
+        },
+        "required" : [ "amount", "available", "incomplete", "missing", "unit" ],
+        "type" : "object"
+      },
+      "NotifiedStockEntry" : {
+        "properties" : {
+          "amount" : {
+            "description" : "In the stock unit of the product; 0 for an entry used up.",
+            "type" : "number"
+          },
+          "chillFrom" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "closedAt" : {
+            "description" : "When it was used up. Absent: it is in stock.",
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "dueDate" : {
+            "description" : "Absent: never expires.",
+            "format" : "date",
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "location" : {
+            "$ref" : "#/components/schemas/Ref"
+          },
+          "unit" : {
+            "$ref" : "#/components/schemas/UnitRef"
+          },
+          "version" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "amount", "id", "location", "unit", "version" ],
+        "type" : "object"
+      },
       "NutritionOfAmountResponse" : {
         "properties" : {
           "amount" : {
@@ -3563,6 +3666,30 @@
           "content" : {
             "items" : {
               "$ref" : "#/components/schemas/LookupSourceResponse"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "size" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "totalElements" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "content", "page", "size", "totalElements" ],
+        "type" : "object"
+      },
+      "PageResponseNotificationResponse" : {
+        "properties" : {
+          "content" : {
+            "items" : {
+              "$ref" : "#/components/schemas/NotificationResponse"
             },
             "type" : "array"
           },
@@ -12785,6 +12912,111 @@
         "x-access" : "authenticated"
       }
     },
+    "/api/v1/notifications" : {
+      "get" : {
+        "description" : "Events that the settings switch off for this client, or that the user has unsubscribed from, are left out. Without sort parameter the newest first. With unread=true and without since, totalElements is the number of open notifications the user has not read. When the product or the stock entry of a notification has been deleted, an open one is neither shown nor counted; the next hourly run resolves it, and from then on since lists it without what is gone.",
+        "operationId" : "listNotifications",
+        "parameters" : [ {
+          "description" : "0-based page number.",
+          "in" : "query",
+          "name" : "page",
+          "required" : false,
+          "schema" : {
+            "default" : 0,
+            "description" : "0-based page number.",
+            "format" : "int32",
+            "minimum" : 0,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "Page size.",
+          "in" : "query",
+          "name" : "size",
+          "required" : false,
+          "schema" : {
+            "default" : 50,
+            "description" : "Page size.",
+            "format" : "int32",
+            "maximum" : 500,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "Sort order field,asc|desc; repeatable. Sortable by: createdAt, type.",
+          "example" : "createdAt,asc",
+          "in" : "query",
+          "name" : "sort",
+          "required" : false,
+          "schema" : {
+            "description" : "Sort order field,asc|desc; repeatable.",
+            "items" : {
+              "description" : "Sort order field,asc|desc; repeatable.",
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "x-sortable-fields" : [ "createdAt", "type" ]
+        }, {
+          "description" : "Absent: only open notifications. Else all that were created or resolved at this time or later, so that a client also learns what is no longer so (resolvedAt). For polling send the time of the previous request minus a few minutes, and expect some twice: a notification can become visible shortly after its createdAt. Resolved ones are kept for 30 days.",
+          "in" : "query",
+          "name" : "since",
+          "required" : false,
+          "schema" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          }
+        }, {
+          "description" : "true: only those the user has not read.",
+          "in" : "query",
+          "name" : "unread",
+          "required" : false,
+          "schema" : {
+            "default" : false,
+            "type" : "boolean"
+          }
+        }, {
+          "description" : "ANDROID: the events switched on for the channel APP; anything else or absent: those of the channel UI.",
+          "in" : "header",
+          "name" : "X-Grocman-Client",
+          "required" : false,
+          "schema" : {
+            "type" : [ "string", "null" ]
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PageResponseNotificationResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Error as RFC 9457 problem details (API-C-5)."
+          }
+        },
+        "security" : [ {
+          "sessionCookie" : [ ]
+        }, {
+          "bearerToken" : [ ]
+        } ],
+        "summary" : "Notifications for the signed-in user",
+        "tags" : [ "notifications" ],
+        "x-access" : "permission",
+        "x-required-permission" : "STOCK_READ",
+        "x-sortable-fields" : [ "createdAt", "type" ]
+      }
+    },
     "/api/v1/notifications/test-mail" : {
       "post" : {
         "description" : "With the saved settings, in the user's language; answers when the mail server has answered, after at most 25 seconds. 422 with the kind of the failure: MAIL_NOT_CONFIGURED, MAIL_ADDRESS_MISSING (the user has none), MAIL_SERVER_UNREACHABLE, MAIL_ENCRYPTION_FAILED, MAIL_AUTHENTICATION_FAILED, MAIL_SENDER_REFUSED, MAIL_RECIPIENT_REFUSED, MAIL_TEMPORARILY_REFUSED, MAIL_TIMEOUT or MAIL_NOT_SENT.",
@@ -12821,6 +13053,46 @@
         "tags" : [ "notifications" ],
         "x-access" : "permission",
         "x-required-permission" : "SETTINGS_ADMIN"
+      }
+    },
+    "/api/v1/notifications/{id}/read" : {
+      "post" : {
+        "description" : "For the signed-in user only. Marking it again changes nothing.",
+        "operationId" : "markNotificationRead",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Error as RFC 9457 problem details (API-C-5)."
+          }
+        },
+        "security" : [ {
+          "csrfHeader" : [ ],
+          "sessionCookie" : [ ]
+        }, {
+          "bearerToken" : [ ]
+        } ],
+        "summary" : "Mark a notification as read",
+        "tags" : [ "notifications" ],
+        "x-access" : "permission",
+        "x-required-permission" : "STOCK_READ"
       }
     },
     "/api/v1/permissions" : {

@@ -1434,6 +1434,67 @@ export type NameCandidates = {
     records: Array<NameCandidate>;
 };
 
+export type NotificationResponse = {
+    createdAt: string;
+    id: number;
+    /**
+     * Only for BELOW_MIN, and only while the stock is below the minimum.
+     */
+    minimumStock?: NotifiedMinimumStock;
+    /**
+     * Absent only for a resolved one: the product has been deleted.
+     */
+    product?: Ref;
+    /**
+     * Whether the signed-in user has read it.
+     */
+    read: boolean;
+    /**
+     * Absent: it is open.
+     */
+    resolvedAt?: string;
+    /**
+     * The stock entry it is about. Absent: it is about the product as a whole, or it is resolved and the entry does not exist any more.
+     */
+    stockEntry?: NotifiedStockEntry;
+    /**
+     * Only for an open TO_CHILL (FM-CH-4): where to move the entry with POST /stock/transfers, the consume location of the product if it is active and cools. Absent: let the user choose a location.
+     */
+    targetLocation?: Ref;
+    type: 'TO_CHILL' | 'EXPIRING' | 'EXPIRED' | 'BELOW_MIN' | 'UNMAPPED_INGREDIENTS';
+};
+
+export type NotifiedMinimumStock = {
+    amount: number;
+    available: number;
+    /**
+     * There is stock of a child product that does not convert and is not counted.
+     */
+    incomplete: boolean;
+    missing: number;
+    unit: UnitRef;
+};
+
+export type NotifiedStockEntry = {
+    /**
+     * In the stock unit of the product; 0 for an entry used up.
+     */
+    amount: number;
+    chillFrom?: string;
+    /**
+     * When it was used up. Absent: it is in stock.
+     */
+    closedAt?: string;
+    /**
+     * Absent: never expires.
+     */
+    dueDate?: string;
+    id: number;
+    location: Ref;
+    unit: UnitRef;
+    version: number;
+};
+
 export type NutritionOfAmountResponse = {
     amount: number;
     carbohydrates?: number;
@@ -1641,6 +1702,13 @@ export type PageResponseLocationResponse = {
 
 export type PageResponseLookupSourceResponse = {
     content: Array<LookupSourceResponse>;
+    page: number;
+    size: number;
+    totalElements: number;
+};
+
+export type PageResponseNotificationResponse = {
+    content: Array<NotificationResponse>;
     page: number;
     size: number;
     totalElements: number;
@@ -6286,6 +6354,58 @@ export type PutViewResponses = {
 
 export type PutViewResponse = PutViewResponses[keyof PutViewResponses];
 
+export type ListNotificationsData = {
+    body?: never;
+    headers?: {
+        /**
+         * ANDROID: the events switched on for the channel APP; anything else or absent: those of the channel UI.
+         */
+        'X-Grocman-Client'?: string | null;
+    };
+    path?: never;
+    query?: {
+        /**
+         * 0-based page number.
+         */
+        page?: number;
+        /**
+         * Page size.
+         */
+        size?: number;
+        /**
+         * Sort order field,asc|desc; repeatable.
+         */
+        sort?: Array<string>;
+        /**
+         * Absent: only open notifications. Else all that were created or resolved at this time or later, so that a client also learns what is no longer so (resolvedAt). For polling send the time of the previous request minus a few minutes, and expect some twice: a notification can become visible shortly after its createdAt. Resolved ones are kept for 30 days.
+         */
+        since?: string | null;
+        /**
+         * true: only those the user has not read.
+         */
+        unread?: boolean;
+    };
+    url: '/api/v1/notifications';
+};
+
+export type ListNotificationsErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type ListNotificationsError = ListNotificationsErrors[keyof ListNotificationsErrors];
+
+export type ListNotificationsResponses = {
+    /**
+     * OK
+     */
+    200: PageResponseNotificationResponse;
+};
+
+export type ListNotificationsResponse = ListNotificationsResponses[keyof ListNotificationsResponses];
+
 export type SendTestMailData = {
     body?: never;
     path?: never;
@@ -6310,6 +6430,33 @@ export type SendTestMailResponses = {
 };
 
 export type SendTestMailResponse = SendTestMailResponses[keyof SendTestMailResponses];
+
+export type MarkNotificationReadData = {
+    body?: never;
+    path: {
+        id: number;
+    };
+    query?: never;
+    url: '/api/v1/notifications/{id}/read';
+};
+
+export type MarkNotificationReadErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type MarkNotificationReadError = MarkNotificationReadErrors[keyof MarkNotificationReadErrors];
+
+export type MarkNotificationReadResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type MarkNotificationReadResponse = MarkNotificationReadResponses[keyof MarkNotificationReadResponses];
 
 export type ListPermissionsData = {
     body?: never;

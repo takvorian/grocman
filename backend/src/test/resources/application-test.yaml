@@ -13,6 +13,17 @@ grocman:
     clean-up:
       # Tests run it themselves: contexts with a clock of their own share the database.
       first-delay: 24h
+  notification:
+    # Likewise. Bookings are followed by a run only when a test asks for it (NotificationsAfterBookings.runWaiting), so
+    # that no run of another thread shows up in the statements a test counts.
+    run:
+      first-delay: 24h
+    after-booking:
+      delay: 24h
+    mail:
+      first-delay: 24h
+    clean-up:
+      first-delay: 24h
   admin:
     # Initial password of the bootstrap administrator "admin" in the shared test database (TestUsers).
     password: test-admin-password

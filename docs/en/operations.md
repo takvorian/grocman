@@ -253,6 +253,30 @@ have the prefix `notifications.` in the REST resource `/api/v1/settings` and nee
 - **Recipients:** `mailRecipients` holds the numbers of the users who receive mails. Every user can unsubscribe from
   single events (`user.unsubscribedNotifications` in `/api/v1/me/settings`).
 
+### Notification mails
+
+GrocMan tells the users in `mailRecipients` about stock that is to chill, expires soon or has expired, and about products
+below their minimum stock. The settings have the prefix `notifications.` as well; which events are mailed at all is set
+per event, for example `expiringChannels` with `EMAIL`.
+
+- **Daily mail:** from `dailyMailTime` on, in the time zone of the installation (`general.timeZone`), every recipient gets
+  one mail with everything that is open then and has not been mailed to them yet. Without anything new there is no mail.
+  If GrocMan was not running at that time, the mail follows on the same day. There is at most one per day, also when
+  you change the time during the day.
+- **To chill at once:** with `toChillAtOnce` a mail about new stock to chill follows within a few minutes. The daily mail
+  does not repeat it.
+- **Mail server down or overloaded:** GrocMan tries again after 5, 15, 45 and 135 minutes, then gives the mail up. What is
+  still open then is in the next daily mail.
+- **Refused by the mail server** (sign-in, encryption, sender, address of the user, content): the mail is not tried again
+  on the same day. Correct the settings or the address and check them with the test mail; what is still open is in the
+  next daily mail. Some mail servers refuse the address of the user although only the sign-in is missing ("relay access
+  denied").
+- **Never sent twice:** if the connection breaks off, or the time is up, after the whole mail has been handed over, it may
+  have arrived and is not sent again. Only then is a mail lost for good; whatever else fails is made up for.
+- **Without mail server** nothing is mailed, and nothing is collected either: once one is set, the next mail names only
+  what is open at that time.
+- The log names the number of the mail and of the user and the kind of the failure, never an address.
+
 ## Backup
 
 Pictures, PDFs and voice notes are stored in the database, so one dump contains everything. Uploads are limited to

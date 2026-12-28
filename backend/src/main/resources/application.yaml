@@ -139,6 +139,22 @@ grocman:
       # interval, so also on a server that is switched off every night.
       first-delay: 10m
       interval: 24h
+  notification:
+    run:
+      # FM-N-1: the stock is compared with the open notifications this long after the start and then in this interval.
+      first-delay: 1m
+      interval: 1h
+    after-booking:
+      # FM-N-1: how long after a booking the notifications about its products follow, in a thread of their own.
+      delay: 0s
+    mail:
+      # FM-N-2: how often is looked for mails that are due: the daily mail, "to chill" at once, another attempt.
+      first-delay: 2m
+      interval: 1m
+    clean-up:
+      # Resolved notifications are removed after 30 days.
+      first-delay: 15m
+      interval: 24h
   installation:
     # Q-I18N-7: language of the shipped master data (roles, units, keys) created at the first start (BCP-47 tag).
     language: ${GROCMAN_INSTALL_LANGUAGE:en}
