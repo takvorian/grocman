@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { nextTick, shallowRef } from 'vue';
+import { computed, nextTick, shallowRef } from 'vue';
 import { useRouter } from 'vue-router';
 import { api, call, callForFile, requestTimeout } from '@/api';
 import { routePermitted } from '@/app/navigation/access';
@@ -45,23 +45,26 @@ const presetFilters = props.moment === undefined ? props.preset : {};
 const leadsToProducts = (): boolean => router.hasRoute(PRODUCT_ROUTE)
   && routePermitted({ ...router.resolve({ name: PRODUCT_ROUTE, params: { id: 1 } }), name: PRODUCT_ROUTE }, session.holdsAny);
 
+/** W21.2: stands below the user, where it takes no width, unless it has its own column. */
+const sourceOf = ({ source }: JournalLine): string => t(enumKey('BookingSource', source));
+
 const columns = listColumns<JournalLine>()([
   { key: 'occurredAt', label: textKey('web.journal.time'), type: 'dateTime', value: ({ occurredAt }) => occurredAt,
     sortField: 'occurredAt', hideable: false },
   { key: 'createdAt', label: textKey('web.journal.recordedColumn'), type: 'dateTime', value: ({ createdAt }) => createdAt,
     sortField: 'createdAt', hiddenByDefault: true },
   { key: 'type', label: textKey('web.journal.type'), value: texts.type, sortField: 'type', width: { min: 7, max: 11 } },
-  { key: 'key', label: textKey('web.journal.key'), value: ({ key }) => key?.name, width: { min: 6, max: 10 } },
+  { key: 'key', label: textKey('web.journal.key'), value: ({ key }) => key?.name, width: { min: 5, max: 9 } },
   { key: 'product', label: textKey('web.journal.product'), value: ({ booking }) => booking.product.name,
-    sortField: 'product', width: { min: 7, max: 14 } },
+    sortField: 'product', width: { min: 6, max: 14 } },
   { key: 'amount', label: textKey('web.journal.amount'), value: texts.moved, sortField: 'amount', singleLine: true },
   { key: 'location', label: textKey('web.journal.location'), value: texts.location, sortField: 'location',
-    width: { min: 6, max: 11 } },
+    width: { min: 4, max: 10 } },
   { key: 'reference', label: textKey('web.journal.reference'), value: (line) => texts.reference(line).join(', '),
-    width: { min: 9, max: 16 } },
-  { key: 'user', label: textKey('web.journal.user'), value: texts.user, width: { min: 5, max: 9 } },
-  { key: 'source', label: textKey('web.journal.source'), value: ({ source }) => t(enumKey('BookingSource', source)),
-    sortField: 'source' },
+    width: { min: 6, max: 14 } },
+  { key: 'user', label: textKey('web.journal.user'), value: texts.user, width: { min: 4, max: 9 } },
+  { key: 'source', label: textKey('web.journal.source'), value: sourceOf, sortField: 'source',
+    hiddenByDefault: true },
 ]);
 
 const journal = useListView({
@@ -97,6 +100,8 @@ const journal = useListView({
     query: { sort: query.sort, ...journalParams(query.filters, props.moment) }, parseAs: 'blob', signal,
     headers: requestTimeout(EXPORT_REQUEST_TIMEOUT_MS) }), CSV)).file,
 });
+
+const sourceBelowUser = computed(() => !journal.isVisible('source'));
 
 /** The last reading after a change of the stock. */
 let reading: Promise<unknown> = Promise.resolve();
@@ -193,6 +198,10 @@ const isReversed = ({ reversedByTransactionId }: JournalLine): boolean => revers
         <JournalStruck :struck="isReversed(row)">{{ text }}</JournalStruck>
         <div v-if="texts.entered(row) !== undefined" class="journal__muted">{{ texts.entered(row) }}</div>
         <div v-if="texts.stock(row) !== undefined" class="journal__muted">{{ texts.stock(row) }}</div>
+      </template>
+      <template #cell-user="{ row, text }">
+        {{ text }}
+        <div v-if="sourceBelowUser" class="journal__muted">{{ sourceOf(row) }}</div>
       </template>
       <template #cell-reference="{ row }"><JournalReference :line="row" /></template>
       <template #summary><JournalSummary :sums="sums" :next-field="LIST_ID" /></template>

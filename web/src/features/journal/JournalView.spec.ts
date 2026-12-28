@@ -52,10 +52,10 @@ describe('what the journal shows (W21.2)', () => {
     expect(cellOf(1, 'Amount')).toBe('1 pack');
     expect(cellOf(1, 'Reference')).toBe('Value: €1.19Note: From the market');
     expect(cellOf(2, 'Amount')).toBe('-0.2 pack1,000 ml → 800 ml');
-    expect(cellOf(2, 'User')).toBe('Kim');
+    expect(cellOf(2, 'User')).toBe('Kim Web');
     expect(cellOf(4, 'Location')).toBe('Pantry → Fridge');
     expect(cellOf(3, 'Location')).toBe('Pantry');
-    expect(cellOf(12, 'User')).toBe('Deleted user 9');
+    expect(cellOf(12, 'User')).toBe('Deleted user 9 App');
     expect(cellOf(12, 'Key')).toBe('–');
     expect(within(lineOf(2)).getByRole('link', { name: 'Milk' })).toHaveAttribute('href', '/products/1');
   });
@@ -87,6 +87,8 @@ describe('what the journal shows (W21.2)', () => {
     await user.click(screen.getByRole('button', { name: 'Columns' }));
     await user.click(screen.getByRole('checkbox', { name: 'Recorded' }));
     expect(cellOf(1, 'Recorded')).toMatch(/^12\/21\/2026/);
+    await user.click(screen.getByRole('checkbox', { name: 'Source' }));
+    expect([cellOf(2, 'Source'), cellOf(2, 'User')]).toEqual(['Web', 'Kim']); // not twice
   });
 
   it('Q-NF-5: times are those of the installation, not of the browser', async () => {
@@ -118,7 +120,7 @@ describe('what the journal shows (W21.2)', () => {
     await renderJournal('/journal', { german: true });
     expect(cellOf(2, 'Menge')).toBe('-0,2 pack1.000 ml → 800 ml');
     expect(cellOf(1, 'Zeit')).toMatch(/^20\.12\.2026.*erfasst 21\.12\.2026/);
-    expect(cellOf(12, 'Benutzer')).toBe('Gelöschter Benutzer 9');
+    expect(cellOf(12, 'Benutzer')).toBe('Gelöschter Benutzer 9 App');
     expect(sums()['Verbrauch']).toBe('0,24 € | 300 ml | 1 Zeile ohne Preis ist im Wert nicht enthalten');
   });
 });
