@@ -33,3 +33,27 @@ export function dateIn(language: Language, date: string): string {
   const [year = '', month = '', day = ''] = date.split('-');
   return FORMATS[language].date(day, month, year);
 }
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/** The date `YYYY-MM-DD` in a mail of the server: as on the pages in German, `Mar 4, 2026` in English. */
+export function mailDateIn(language: Language, date: string): string {
+  if (language === 'de') {
+    return dateIn(language, date);
+  }
+  const [year = '', month = '', day = ''] = date.split('-');
+  return `${MONTHS[Number(month) - 1] ?? ''} ${Number(day)}, ${year}`;
+}
+
+const DAY_IN_MILLISECONDS = 86_400_000;
+const ISO_DATE_LENGTH = 10;
+
+/** The day so many days after `date`, both `YYYY-MM-DD`; before it with a negative number. */
+export function daysAfter(date: string, days: number): string {
+  return new Date(Date.parse(date) + days * DAY_IN_MILLISECONDS).toISOString().slice(0, ISO_DATE_LENGTH);
+}
+
+/** `YYYY-MM-DD`: from two days on in the past in every time zone, and never today in one. */
+export function daysAgo(days: number): string {
+  return daysAfter(new Date().toISOString().slice(0, ISO_DATE_LENGTH), -days);
+}
