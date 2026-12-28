@@ -24,8 +24,8 @@ class InitialStocks {
     }
 
     /** @throws AccessDeniedException 403: who creates products may not book stock without {@code STOCK_BOOK} */
-    void requirePermission() {
-        if (!currentUser.require().permissions().contains(Permission.STOCK_BOOK)) {
+    void requirePermission(InitialStock stock) {
+        if (!stock.lines().isEmpty() && !currentUser.require().permissions().contains(Permission.STOCK_BOOK)) {
             throw new AccessDeniedException("Missing permission for initial stock");
         }
     }
@@ -33,12 +33,16 @@ class InitialStocks {
     /** @param references what the draft names; incomplete when violations were found */
     void check(ProductDraft draft, ProductReferences references, List<BarcodeDraft> barcodes, InitialStock stock,
             List<FieldViolation> violations) {
+        if (stock.lines().isEmpty()) {
+            violations.add(new FieldViolation(InitialStock.BOOKING_FIELD, ErrorCodes.FIELD_NOT_APPLICABLE));
+            return;
+        }
         List<String> keys = barcodes.stream().map(barcode -> BarcodeCodes.key(barcode.barcode())).toList();
         for (int index = 0; index < stock.lines().size(); index++) {
-            String barcode = stock.lines().get(index).barcode();
-            if (barcode != null && !keys.contains(BarcodeCodes.key(barcode))) {
+            String key = barcodeKey(stock.lines().get(index));
+            if (key != null && !keys.contains(key)) {
                 violations.add(new FieldViolation(InitialStock.LINES_FIELD + "[" + index + "].barcode",
-                        ErrorCodes.FIELD_BARCODE_NOT_OF_PRODUCT));
+                        ErrorCodes.FIELD_BARCODE_NOT_LISTED));
             }
         }
         // dates cannot be proposed by rules that contradict each other; those are reported themselves
@@ -47,10 +51,16 @@ class InitialStocks {
         booker.check(new Product(usable, references), stock, violations);
     }
 
+    /** An empty code names no barcode, like every empty text. */
+    private static @Nullable String barcodeKey(InitialStock.Line line) {
+        String key = line.barcode() == null ? "" : BarcodeCodes.key(line.barcode());
+        return key.isEmpty() ? null : key;
+    }
+
     void book(Product product, List<ProductBarcode> barcodes, InitialStock stock) {
         List<@Nullable ProductBarcode> ofLines = new ArrayList<>();
         for (InitialStock.Line line : stock.lines()) {
-            String key = line.barcode() == null ? null : BarcodeCodes.key(line.barcode());
+            String key = barcodeKey(line);
             ofLines.add(barcodes.stream().filter(barcode -> Objects.equals(barcode.getNormalizedBarcode(), key))
                     .findFirst().orElse(null));
         }

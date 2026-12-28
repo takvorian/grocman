@@ -206,8 +206,10 @@ class InitialStockIT {
         product.put("name", unique("Product"));
         product.remove("barcodes");
         stock.assertViolations(send(with(grams(2, "barcode", code))),
-                "initialStock[0].barcode:BARCODE_NOT_OF_PRODUCT");
+                "initialStock[0].barcode:BARCODE_NOT_LISTED");
         assertNotCreated();
+        assertThat(entries(create(with(grams(2, "unit", "g", "barcode", " ")))).get(0).has("productBarcodeId"))
+                .as("an empty code names no barcode").isFalse();
     }
 
     @Test // FM-P-6, API-C-5: what is wrong with the lines is named together with what is wrong with the product
@@ -279,6 +281,18 @@ class InitialStockIT {
 
         product.put("name", unique("Product"));
         assertThat(journal(create(with()))).isEmpty();
+    }
+
+    @Test // FM-P-6: how to book, but nothing to book: refused with everything else that is wrong, whoever asks
+    void bookingWithoutStock_isRefused() throws Exception {
+        Map<String, Object> request = with();
+        request.put("initialStockBooking", body("keyId", Long.MAX_VALUE));
+        stock.assertViolations(send(request), "initialStockBooking:NOT_APPLICABLE");
+        request.remove("initialStock");
+        request.put("labelText", "two\nlines");
+        stock.assertViolations(stock.post(PRODUCTS, request, null, MASTER), "labelText:TEXT_NOT_SINGLE_LINE",
+                "initialStockBooking:NOT_APPLICABLE");
+        assertNotCreated();
     }
 
     @Test // FM-P-6, FM-PR-1, D50: a price too small per gram for the price history stays at the entry
@@ -365,6 +379,14 @@ class InitialStockIT {
         stock.assertProblem(send(with(grams(1))), 409, "NAME_NOT_UNIQUE");
         assertThat(entries(theOne())).hasSize(1);
         assertThat(journal(theOne())).hasSize(1);
+    }
+
+    @Test // FM-P-6: the contract promises no more: under another name the first product does not stop the second
+    void sentAgainAfterRenaming_createsAnotherProduct() throws Exception {
+        JsonNode first = create(with(grams(1)));
+        stock.patchMaster(PRODUCTS, body("products", List.of(body("id", id(first), "version", first.get("version"),
+                "name", unique("Renamed")))));
+        assertThat(id(create(with(grams(1))))).isNotEqualTo(id(first));
     }
 
     @Test // FM-P-6, Q-NF-2

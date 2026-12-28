@@ -14,7 +14,8 @@ import org.jspecify.annotations.Nullable;
 
 /** A stock entry created with its product (FM-P-6): the line of a purchase, without a product. */
 public record InitialStockLineRequest(
-        @Schema(description = "The code of one of barcodes: its package counts for the conversion of the amount.")
+        @Schema(description = "The code of one of barcodes: its package counts for the conversion of the "
+                + "amount. Any other code is BARCODE_NOT_LISTED; empty: none.")
         @Nullable @Size(max = InitialStockLineRequest.CODE_MAX_LENGTH) @StorableText String barcode,
         @NotNull @Positive @Amount BigDecimal amount,
         @Schema(description = "Id (digits only) or abbreviation. Proposal: the purchase unit of the product, else its "

@@ -7,7 +7,7 @@ import jakarta.validation.constraints.Size;
 import java.time.Instant;
 import org.jspecify.annotations.Nullable;
 
-/** How the initial stock of a new product is booked (FM-P-6); without {@code initialStock} it has no effect. */
+/** How the initial stock of a new product is booked (FM-P-6); without {@code initialStock} it is refused. */
 public record InitialStockBookingRequest(
         @Schema(description = "Absent: INVENTORY.") @Nullable InitialStockType type,
         @Schema(description = "The key (FM-BK-4). Absent: the shipped key 'initial stock' of the booking type, "

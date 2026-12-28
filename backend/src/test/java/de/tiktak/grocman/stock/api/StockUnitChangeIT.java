@@ -6,8 +6,11 @@ import static de.tiktak.grocman.stock.api.StockClient.TRANSACTIONS;
 import static de.tiktak.grocman.stock.api.StockClient.body;
 import static de.tiktak.grocman.stock.api.StockClient.decimal;
 import static de.tiktak.grocman.stock.api.StockClient.id;
+import static de.tiktak.grocman.stock.api.StockClient.newKey;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tiktak.grocman.key.domain.BookingKeyService;
+import de.tiktak.grocman.key.domain.ShippedKey;
 import de.tiktak.grocman.masterdata.domain.ShippedUnit;
 import de.tiktak.grocman.masterdata.domain.UnitService;
 import de.tiktak.grocman.testsupport.IntegrationTest;
@@ -32,6 +35,8 @@ class StockUnitChangeIT {
 
     private static final String NOT_CONVERTIBLE = "STOCK_UNIT_NOT_CONVERTIBLE";
     private static final String OUT_OF_RANGE = "STOCK_UNIT_OUT_OF_RANGE";
+    private static final String PACKAGE_REQUIRED = "PACKAGE_UNIT_REQUIRED";
+    private static final String NO_CONVERSION = "CONVERSION_NOT_FOUND";
     private static final String CONVERSIONS = "/api/v1/unit-conversions";
 
     @Autowired
@@ -42,10 +47,13 @@ class StockUnitChangeIT {
     private UnitService units;
     @Autowired
     private TestUsers users;
+    @Autowired
+    private BookingKeyService keys;
 
     private StockClient stock;
     private WithdrawalClient withdrawals;
     private JsonNode product;
+    private JsonNode pack;
     private long gram;
     private long kilogram;
 
@@ -93,9 +101,15 @@ class StockUnitChangeIT {
     }
 
     private void assertRefused(ResultActions result, String code, String field) throws Exception {
+        assertRefusals(result, code, field + ":" + code);
+    }
+
+    /** @param errors each {@code field:CODE} */
+    private void assertRefusals(ResultActions result, String code, String... errors) throws Exception {
         JsonNode problem = stock.assertProblem(result, 422, code);
-        assertThat(WithdrawalClient.errors(problem)).containsExactly(field + ":" + code);
-        assertThat(problem.at("/errors/0/message").asString()).isNotBlank().doesNotContain("{");
+        assertThat(WithdrawalClient.errors(problem)).containsExactlyInAnyOrder(errors);
+        problem.get("errors").forEach(error -> assertThat(error.get("message").asString()).isNotBlank()
+                .doesNotContain("{"));
     }
 
     private void assertUnit(JsonNode checked, long unitId) throws Exception {
@@ -144,6 +158,29 @@ class StockUnitChangeIT {
         }
     }
 
+    @Test // FM-U-6, D50: the price is kept with 16 decimals; one rounded to 4 would make 9.9 of 10
+    void priceWithoutEnd_keepsTheValue() throws Exception {
+        product = stock.product("stockUnitId", kilogram);
+        long entry = id(stock.purchase("productId", id(product), "amount", 3, "unit", "kg", "price", 10)
+                .at("/entries/0"));
+
+        restock(gram);
+        assertEntry(entry, "3000", "0.0033", "10");
+        restock(kilogram);
+        assertEntry(entry, "3", "3.3333", "10");
+    }
+
+    @Test // FM-U-6, FM-U-3: a used-up price is shown while the last booking is in the present unit
+    void entryUsedUpAfterTheChange_showsItsPrice() throws Exception {
+        long entry = id(stock.entryOf(product, 500, 2));
+        restock(kilogram);
+        withdrawals.consume(WithdrawalClient.from(entry, 500, "g"));
+
+        assertNumber(stock.entry(entry).get("pricePerUnit"), "4");
+        restock(gram);
+        assertThat(stock.entry(entry).has("pricePerUnit")).isFalse();
+    }
+
     @Test // FM-U-6: each entry is rounded once, half up, so the sum may differ by half a unit per entry; no value does
     void amounts_areRoundedPerEntry() throws Exception {
         List<Long> entries = new ArrayList<>();
@@ -177,10 +214,34 @@ class StockUnitChangeIT {
         assertRefused(put(inKilograms, gram), OUT_OF_RANGE, "stockUnitId");
     }
 
+    @Test // FM-U-6, D50: nor is a price stored that is too large for one unit of the new kind
+    void priceThatCannotBeStored_refusesTheChange() throws Exception {
+        long entry = id(stock.entryOf(product, new BigDecimal("0.0001"), 99_999_999));
+        long reason = keys.findShipped(ShippedKey.INVENTORY_REASON_COUNT_CORRECTION).orElseThrow().id();
+        stock.expect(stock.post("/api/v1/stock/corrections", body("keyId", reason, "lines", List.of(body(
+                "stockEntryId", entry, "version", stock.entry(entry).get("version"), "amount", 1000, "unit", "g"))),
+                newKey(), stock.user()), 200);
+        assertEntry(entry, "1000", "999999990000", "999999990000000");
+
+        assertRefused(put(product, kilogram), OUT_OF_RANGE, "stockUnitId"); // 15 digits per kg, 14 fit
+        assertUnit(product, gram);
+    }
+
+    @Test // FM-U-6: a save with the unit the product has converts nothing
+    void sameUnit_changesNothing() throws Exception {
+        long entry = id(stock.entryOf(product, 500, 2));
+        JsonNode before = stock.entry(entry);
+
+        restock(gram);
+        stock.expect(patch(change(product, gram, "labelText", "Same")), 200);
+
+        assertThat(stock.entry(entry)).isEqualTo(before);
+    }
+
     @Test // FM-U-6, FM-U-4: without a conversion the change is refused; the message says what is missing
     void missingConversion_isRefusedUntilItExists() throws Exception {
         long entry = id(stock.entryOf(product, 500, 2));
-        JsonNode pack = stock.packageUnit();
+        pack = stock.packageUnit();
 
         assertRefused(put(product, id(pack)), NOT_CONVERTIBLE, "stockUnitId");
         assertThat(stock.expect(put(product, id(pack)), 422).at("/errors/0/message").asString())
@@ -214,9 +275,48 @@ class StockUnitChangeIT {
         assertThat(stock.entry(entry).has("pricePerUnit")).isTrue();
     }
 
-    @Test // FM-U-6, FM-P-4: what a package held says its barcode, also where the change removes that conversion
+    @Test // FM-U-6: used up or not, the way is judged with the barcode of the entry
+    void usedUpStock_isJudgedWithItsBarcode() throws Exception {
+        pack = stock.packageUnit();
+        product = stock.product("stockUnitId", id(pack), "purchaseUnitId", id(pack));
+        JsonNode bought = buyPacks(id(stock.barcode(product, 400)), 2, 4);
+        withdrawals.consume(WithdrawalClient.from(id(bought.at("/entries/0")), 2, pack.get("abbreviation")
+                .asString()));
+
+        stock.expect(patch(change(product, gram)), 200);
+        assertUnit(product, gram);
+    }
+
+    @Test // FM-U-6: an entry without barcode needs a way of the product, also when it is used up and others are not
+    void usedUpStockWithoutAWay_refusesTheChange() throws Exception {
+        pack = stock.packageUnit();
+        product = stock.product("stockUnitId", id(pack), "purchaseUnitId", id(pack));
+        buyPacks(id(stock.barcode(product, 400)), 2, 4);
+        long loose = id(buyPacks(null, 1, 2).at("/entries/0"));
+        withdrawals.consume(WithdrawalClient.from(loose, 1, pack.get("abbreviation").asString()));
+
+        assertRefused(patch(change(product, gram)), NOT_CONVERTIBLE, "products[0].stockUnitId");
+        assertThat(stock.expect(patch(change(product, gram)), 422).at("/errors/0/message").asString())
+                .contains("There is no conversion").doesNotContain("stock of");
+    }
+
+    /** Whole packages of the product, whose purchase unit or else stock unit is one. */
+    private JsonNode buyPacks(Long barcodeId, int packs, Integer price) throws Exception {
+        JsonNode bought = current(product);
+        Map<String, Object> line = body("productId", id(product), "amount", packs, "unit", Long.toString(
+                (bought.has("purchaseUnit") ? bought.at("/purchaseUnit/id") : bought.at("/stockUnit/id")).asLong()));
+        if (barcodeId != null) {
+            line.put("productBarcodeId", barcodeId);
+        }
+        if (price != null) {
+            line.put("price", price);
+        }
+        return stock.purchaseLines(List.of(line));
+    }
+
+    @Test // FM-U-6, FM-P-4: what a package held says its barcode
     void entries_areConvertedWithTheirBarcodes() throws Exception {
-        JsonNode pack = stock.packageUnit();
+        pack = stock.packageUnit();
         product = stock.product("stockUnitId", id(pack));
         List<Long> entries = new ArrayList<>();
         for (int grams : List.of(400, 250)) {
@@ -225,11 +325,108 @@ class StockUnitChangeIT {
                     .at("/entries/0")));
         }
 
-        restock(gram);
-
+        stock.expect(put(product, gram, "purchaseUnitId", id(pack)), 200);
         assertEntry(entries.get(0), "800", "0.005", "4");
         assertEntry(entries.get(1), "500", "0.008", "4");
-        assertRefused(put(product, id(pack)), NOT_CONVERTIBLE, "stockUnitId"); // the barcodes say nothing any more
+
+        restock(id(pack)); // the stock unit stands for the package again
+        assertEntry(entries.get(0), "2", "2", "4");
+        assertEntry(entries.get(1), "2", "2", "4");
+    }
+
+    // --- the contents of the packages and their prices ---------------------------------------------------------
+
+    /** In packs of 400 g without purchase unit: two for 4.00 and one without price, worth 6.00 together. */
+    private void stockInPacks() throws Exception {
+        pack = stock.packageUnit();
+        product = stock.product("stockUnitId", id(pack));
+        long code = id(stock.barcode(product, 400));
+        buyPacks(code, 2, 4);
+        buyPacks(code, 1, null);
+        assertWorth("6");
+        assertHistory("2");
+    }
+
+    /** What the stock is worth, stock without price at the last price (FM-S-7). */
+    private void assertWorth(String value) throws Exception {
+        assertNumber(stock.expect(stock.getAs("/api/v1/stock?q=" + product.get("name").asString(), stock.user()), 200)
+                .at("/content/0/value"), value);
+    }
+
+    /** The one price per stock unit, in the list and in its key figures. */
+    private void assertHistory(String price) throws Exception {
+        JsonNode history = stock.master(PRODUCTS + "/" + id(product) + "/prices?from=1900-01-01");
+        assertThat(history.get("entries")).hasSize(1);
+        assertNumber(history.at("/entries/0/price"), price);
+        assertNumber(history.at("/statistics/last"), price);
+    }
+
+    private void assertInGramsWithItsPrices() throws Exception {
+        assertUnit(product, gram);
+        assertThat(current(product).at("/purchaseUnit/id").asLong()).isEqualTo(id(pack));
+        assertWorth("6");
+        assertHistory("0.005");
+    }
+
+    @Test // FM-U-6, FM-P-4, FM-PR-6, FM-S-7, D40: the barcodes keep "1 pack = 400 g", so every price is still known
+    void packages_keepTheirContentsAndPrices() throws Exception {
+        stockInPacks();
+
+        assertRefused(put(product, gram), PACKAGE_REQUIRED, "purchaseUnitId");
+        assertThat(stock.expect(put(product, gram), 422).at("/errors/0/message").asString())
+                .contains(pack.get("name").asString(), product.get("name").asString());
+        assertRefused(put(product, gram, "purchaseUnitId", kilogram), PACKAGE_REQUIRED, "purchaseUnitId");
+        assertRefused(put(product, gram, "purchaseUnitId", id(stock.packageUnit())), PACKAGE_REQUIRED,
+                "purchaseUnitId");
+        stock.assertViolations(put(product, gram, "purchaseUnitId", Long.MAX_VALUE), "purchaseUnitId:UNIT_UNKNOWN");
+        assertUnit(product, id(pack));
+        assertWorth("6");
+
+        stock.expect(put(product, gram, "purchaseUnitId", id(pack)), 200);
+        assertInGramsWithItsPrices();
+    }
+
+    @Test // FM-U-6, FM-P-7: the same in the bulk change
+    void packages_inTheBulkChange() throws Exception {
+        stockInPacks();
+
+        assertRefused(patch(change(product, gram)), PACKAGE_REQUIRED, "products[0].purchaseUnitId");
+        assertWorth("6");
+        stock.expect(patch(change(product, gram, "purchaseUnitId", id(pack))), 200);
+        assertInGramsWithItsPrices();
+    }
+
+    @Test // FM-U-6, W06.5: and in the CSV import, its preview included
+    void packages_inTheCsvImport() throws Exception {
+        stockInPacks();
+        String[] refused = {"id,stockUnit", id(product) + ",g"};
+        String[] file = {"id,stockUnit,purchaseUnit", id(product) + ",g," + pack.get("abbreviation").asString()};
+
+        assertRowErrors(refused, "purchaseUnit:" + PACKAGE_REQUIRED);
+        assertRefused(stock.importProducts(false, refused), PACKAGE_REQUIRED, "rows[0].purchaseUnit");
+        assertWorth("6");
+        assertRowErrors(file);
+        stock.expect(stock.importProducts(false, file), 200);
+        assertInGramsWithItsPrices();
+    }
+
+    /** The errors of the only row in the preview, each {@code column:CODE}. */
+    private void assertRowErrors(String[] file, String... errors) throws Exception {
+        assertThat(WithdrawalClient.errors(stock.expect(stock.importProducts(true, file), 200).at("/rows/0")))
+                .containsExactlyInAnyOrder(errors);
+    }
+
+    @Test // FM-U-6, FM-P-4: a purchase unit that stands for the package stays too, also without stock
+    void purchaseUnit_staysWithTheContents() throws Exception {
+        pack = stock.packageUnit();
+        product = stock.product("purchaseUnitId", id(pack));
+        stock.expect(put(product, kilogram, "purchaseUnitId", id(pack)), 200);
+        stock.barcode(product, 500);
+
+        assertRefused(put(product, gram), PACKAGE_REQUIRED, "purchaseUnitId");
+        stock.expect(put(product, gram, "purchaseUnitId", id(pack)), 200);
+        stock.expect(put(product, id(pack)), 200); // the pack is the stock unit now
+        assertUnit(product, id(pack));
     }
 
     // --- the other amounts of the product ----------------------------------------------------------------------
@@ -258,15 +455,63 @@ class StockUnitChangeIT {
         assertAmounts("0.05", "3");
     }
 
-    @Test // FM-U-6: an amount that cannot follow is named; without stock and conversion it stays as in M1
+    @Test // FM-U-6: an amount that cannot follow is named, with or without stock
     void amountsOfTheProduct_thatCannotFollow() throws Exception {
         product = stock.product("minStockAmount", new BigDecimal("0.01"));
 
         assertRefused(patch(change(product, kilogram)), OUT_OF_RANGE, "products[0].minStockAmount");
         stock.expect(patch(change(product, kilogram, "minStockAmount", 1)), 200);
-        stock.expect(patch(change(product, id(stock.packageUnit()))), 200);
-        assertNumber(current(product).get("minStockAmount"), "1");
+        long other = id(stock.packageUnit());
+        assertRefusals(patch(change(product, other)), NOT_CONVERTIBLE, "products[0].minStockAmount:" + NO_CONVERSION);
+        assertUnit(product, kilogram);
+        stock.expect(patch(change(product, other, "minStockAmount", 2)), 200);
+        assertNumber(current(product).get("minStockAmount"), "2");
         stock.assertViolations(patch(change(product, Long.MAX_VALUE)), "products[0].stockUnitId:UNIT_UNKNOWN");
+    }
+
+    /** Changes to {@code unit}, which only a barcode knows: refused at the amounts, until they are sent or cleared. */
+    private void assertAmountsMustBeSent(JsonNode unit) throws Exception {
+        String abbreviation = unit.get("abbreviation").asString();
+        String[] file = {"id,stockUnit", id(product) + "," + abbreviation};
+
+        assertRefusals(patch(change(product, id(unit))), NOT_CONVERTIBLE,
+                "products[0].minStockAmount:" + NO_CONVERSION, "products[0].quickConsumeAmount:" + NO_CONVERSION);
+        assertRowErrors(file, "minStockAmount:" + NO_CONVERSION, "quickConsumeAmount:" + NO_CONVERSION);
+        assertRefusals(stock.importProducts(false, file), NOT_CONVERTIBLE, "rows[0].minStockAmount:" + NO_CONVERSION,
+                "rows[0].quickConsumeAmount:" + NO_CONVERSION);
+        stock.assertViolations(patch(change(product, id(unit), "labelText", "two\nlines")),
+                "products[0].labelText:TEXT_NOT_SINGLE_LINE", "products[0].minStockAmount:" + NO_CONVERSION,
+                "products[0].quickConsumeAmount:" + NO_CONVERSION);
+
+        assertRowErrors(new String[] {"id,stockUnit,minStockAmount,quickConsumeAmount", id(product) + ","
+                + abbreviation + ",2,"});
+        Map<String, Object> resolved = change(product, id(unit), "minStockAmount", 2);
+        resolved.put("quickConsumeAmount", null);
+        stock.expect(patch(resolved), 200);
+        assertUnit(product, id(unit));
+        assertNumber(current(product).get("minStockAmount"), "2");
+        assertThat(current(product).has("quickConsumeAmount")).isFalse();
+    }
+
+    @Test // FM-U-6, FM-S-3: 1000 g do not become 1000 packs because only a barcode knows how much a pack holds
+    void amountsOfAProductInGrams_doNotBecomePacks() throws Exception {
+        pack = stock.packageUnit();
+        product = stock.product("purchaseUnitId", id(pack), "minStockAmount", 1000, "quickConsumeAmount", 100);
+        long entry = id(buyPacks(id(stock.barcode(product, 500)), 2, 4).at("/entries/0"));
+
+        assertAmountsMustBeSent(pack);
+        assertEntry(entry, "2", "2", "4");
+    }
+
+    @Test // FM-U-6, FM-S-3: nor do 3 packs become 3 g
+    void amountsOfAProductInPacks_doNotBecomeGrams() throws Exception {
+        pack = stock.packageUnit();
+        product = stock.product("stockUnitId", id(pack), "purchaseUnitId", id(pack), "minStockAmount", 3,
+                "quickConsumeAmount", 1);
+        long entry = id(buyPacks(id(stock.barcode(product, 400)), 2, 4).at("/entries/0"));
+
+        assertAmountsMustBeSent(stock.master("/api/v1/units/" + gram));
+        assertEntry(entry, "800", "0.005", "4");
     }
 
     @Test // FM-U-6, FM-PR-6, D44: what was paid stays; the price per unit is read in the new one
@@ -345,7 +590,7 @@ class StockUnitChangeIT {
 
     @Test // FM-U-6, FM-BK-3: nor when the conversion says something else on the way back
     void thereAndBackWithAnotherFactor_isNotReversible() throws Exception {
-        JsonNode pack = stock.packageUnit();
+        pack = stock.packageUnit();
         JsonNode conversion = createConversion(product, pack, 400);
         JsonNode purchase = stock.purchase("productId", id(product), "amount", 800, "unit", "g");
 
@@ -421,17 +666,23 @@ class StockUnitChangeIT {
 
     @Test // FM-U-6, W06.5: the preview names the row and changes nothing, the import converts or refuses the file
     void csvImport_convertsTheStock() throws Exception {
-        JsonNode pack = stock.packageUnit();
+        pack = stock.packageUnit();
+        JsonNode unused = stock.product();
         long entry = id(stock.entryOf(product, 500, 2));
-        String[] refused = {"id,stockUnit", id(product) + "," + pack.get("abbreviation").asString()};
-        String[] file = {"id,stockUnit", id(product) + ",kg"};
+        String[] refused = {"id,stockUnit", id(unused) + ",kg",
+            id(product) + "," + pack.get("abbreviation").asString()};
+        String[] file = {"id,stockUnit", id(unused) + ",kg", id(product) + ",kg"};
 
-        assertThat(stock.expect(stock.importProducts(true, refused), 200).at("/rows/0/errors/0/code").asString())
-                .isEqualTo(NOT_CONVERTIBLE);
-        assertRefused(stock.importProducts(false, refused), NOT_CONVERTIBLE, "rows[0].stockUnit");
-        assertThat(stock.expect(stock.importProducts(true, file), 200).at("/rows/0/errors")).isEmpty();
+        JsonNode rows = stock.expect(stock.importProducts(true, refused), 200).get("rows");
+        assertThat(rows.get(0).get("errors")).isEmpty();
+        assertThat(WithdrawalClient.errors(rows.get(1))).containsExactly("stockUnit:" + NOT_CONVERTIBLE);
+        assertRefused(stock.importProducts(false, refused), NOT_CONVERTIBLE, "rows[1].stockUnit");
+        assertUnit(unused, gram);
+        stock.expect(stock.importProducts(true, file), 200).get("rows")
+                .forEach(row -> assertThat(row.get("errors")).isEmpty());
         assertEntry(entry, "500", "0.004", "2");
         stock.expect(stock.importProducts(false, file), 200);
         assertEntry(entry, "0.5", "4", "2");
+        assertUnit(unused, kilogram);
     }
 }

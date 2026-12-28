@@ -105,11 +105,12 @@ public class ProductService {
 
     /**
      * Creates a product without picture (FM-P-1), with its barcodes (FM-P-4, W05.3) and its initial stock (FM-P-6), all
-     * or nothing. The name is unique, so a request that is sent twice books no stock twice.
+     * or nothing. The name is unique, so a request sent again books nothing while a product has that name.
      *
      * @param newBarcodes violations are reported on {@code barcodes[i].…}
-     * @param stock {@code null}: none; violations are reported on {@code initialStock[i].…}, those that need the saved
-     *     product (missing values, amounts that do not convert) once nothing else is wrong
+     * @param stock {@code null}: none; without lines its booking is {@code NOT_APPLICABLE}; violations are
+     *     reported on {@code initialStock[i].…}, those that need the saved product (missing values, amounts that do
+     *     not convert) once nothing else is wrong
      * @param useDefaults whether a missing stock unit and default location come from the settings
      *     ({@link ProductSettings})
      * @throws ValidationException 400 with every violated rule
@@ -121,7 +122,7 @@ public class ProductService {
     public ProductView create(ProductDraft entered, List<BarcodeDraft> newBarcodes, @Nullable InitialStock stock,
             boolean useDefaults) {
         if (stock != null) {
-            initialStocks.requirePermission();
+            initialStocks.requirePermission(stock);
         }
         ProductDraft draft = useDefaults ? entered.withLinks(defaults.applyTo(entered.links())) : entered;
         lockHierarchy(draft.links().parentProductId(), null);
@@ -149,8 +150,9 @@ public class ProductService {
      * @throws ValidationException 400 with every violated rule
      * @throws ConflictException 409 {@code CONCURRENT_MODIFICATION} (also when a record the product refers to was
      *     deleted meanwhile), {@code NAME_NOT_UNIQUE}
-     * @throws de.tiktak.grocman.common.error.BusinessRuleException 422 {@code STOCK_UNIT_NOT_CONVERTIBLE} or
-     *     {@code STOCK_UNIT_OUT_OF_RANGE} for another stock unit (FM-U-6, {@link StockUnitChanges})
+     * @throws de.tiktak.grocman.common.error.BusinessRuleException 422 {@code STOCK_UNIT_NOT_CONVERTIBLE},
+     *     {@code STOCK_UNIT_OUT_OF_RANGE} or {@code PACKAGE_UNIT_REQUIRED} for another stock unit (FM-U-6,
+     *     {@link StockUnitChanges})
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public ProductView update(long id, long version, ProductDraft draft) {

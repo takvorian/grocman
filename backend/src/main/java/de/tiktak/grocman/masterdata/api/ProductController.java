@@ -53,12 +53,16 @@ public class ProductController {
     static final String NAME = "name";
     /** FM-U-6. */
     private static final String STOCK_UNIT_RULE = "Another stockUnitId for a product with stock or bookings converts "
-            + "its open stock entries in the same transaction: amounts are rounded once to 4 places, values stay, "
-            + "used-up entries and bookings keep their unit, and a booking from before cannot be reversed "
+            + "its open stock entries in the same transaction, each with the package of its barcode: amounts are "
+            + "rounded once to 4 places, and an entry keeps its value (shown with 4 places it can differ by one in the "
+            + "last place). Used-up entries and bookings keep their unit, and a booking from before cannot be reversed "
             + "(REVERSAL_UNIT_CHANGED) unless the unit is changed back without a rounding. 422 "
-            + "STOCK_UNIT_NOT_CONVERTIBLE on stockUnitId: no conversion from the present unit; 422 "
-            + "STOCK_UNIT_OUT_OF_RANGE: an amount or price could not be stored in the new unit (400 when other rules "
-            + "are violated as well). ";
+            + "STOCK_UNIT_NOT_CONVERTIBLE on stockUnitId: there is no conversion from the present unit for an entry, "
+            + "open or used up; 422 STOCK_UNIT_OUT_OF_RANGE: an amount or price could not be stored in the new unit. "
+            + "422 PACKAGE_UNIT_REQUIRED on purchaseUnitId, with or without stock: the barcodes would lose their "
+            + "conversion '1 package = content'. The unit of the packages has to stay as the purchase unit; without "
+            + "a purchase unit that is the present stock unit, so send it as purchaseUnitId. (400 instead of 422 when "
+            + "other rules are violated as well.) ";
     private static final String RULES = "400 names every violated rule: NOT_NULL on stockUnitId (none given and no "
             + "default), UNIT_UNKNOWN, UNKNOWN_ID, REFERENCE_INACTIVE (an inactive record chosen anew), "
             + "PARENT_IS_SELF, PARENT_IS_CHILD, PRODUCT_HAS_CHILDREN (one level of parents only), DUPLICATE on keyIds, "
@@ -76,10 +80,12 @@ public class ProductController {
             + "besides MASTERDATA_WRITE: 403 FORBIDDEN without it, and nothing is created. Errors as for bookPurchase "
             + "on initialStock[i].… and on initialStockBooking.keyId and .occurredAt; on initialStock itself "
             + "PRODUCT_NOT_STOCK_TRACKED or REFERENCE_INACTIVE when the new product takes no stock; "
-            + "BARCODE_NOT_OF_PRODUCT on initialStock[i].barcode for a code that is not among barcodes. They are "
+            + "BARCODE_NOT_LISTED on initialStock[i].barcode for a code that is not among barcodes; NOT_APPLICABLE on "
+            + "initialStockBooking without initialStock. They are "
             + "reported together with those of the product, except REQUIRED on unit and location, NOT_FREEZABLE and "
-            + "the conversion codes: these follow once nothing else is wrong. No Idempotency-Key is needed: names are "
-            + "unique, so a request sent again is 409 NAME_NOT_UNIQUE and books nothing.";
+            + "the conversion codes: these follow once nothing else is wrong. There is no Idempotency-Key: "
+            + "as long as a product has that name, a request sent again is 409 NAME_NOT_UNIQUE and books nothing; once "
+            + "the product is renamed or deleted, it creates another one with stock of its own.";
     private static final String PICTURE_ERRORS = " 400 on field file: FILE_EMPTY, FILE_TYPE_NOT_ALLOWED (only PNG, "
             + "JPEG, GIF; never SVG), IMAGE_TOO_LARGE (pixels), IMAGE_TOO_COMPLEX (JPEG with several scans: pixels), "
             + "IMAGE_UNREADABLE; 413 PAYLOAD_TOO_LARGE beyond 10 MiB; 409 CONCURRENT_MODIFICATION, also when other "
@@ -144,8 +150,10 @@ public class ProductController {
     @RequiresPermission(Permission.MASTERDATA_WRITE)
     @Operation(operationId = "updateProduct", summary = "Replace every field of a product; picture and barcodes stay",
             description = "The conversions of the barcodes follow the purchase unit, without one a stock unit of "
-                    + "kind PACKAGE (FM-P-4). minStockAmount and quickConsumeAmount count in the stock unit of the "
-                    + "request. Deactivate a product in use instead of deleting it. " + RULES + ".")
+                    + "kind PACKAGE (FM-P-4). minStockAmount and quickConsumeAmount are taken as they "
+                    + "are sent and count in the stock unit of the request: whoever changes the unit sends them "
+                    + "converted, for the unchanged number 1000 means 1000 kg instead of 1000 g. "
+                    + "Deactivate a product in use instead of deleting it. " + RULES + ".")
     public ProductResponse update(@PathVariable long id, @Valid @RequestBody ProductUpdateRequest request,
             @RequestHeader(name = HttpHeaders.IF_MATCH, required = false) @Nullable String ifMatch) {
         long version = OptimisticLocking.requestedVersion(request.version(), ifMatch);
@@ -167,11 +175,13 @@ public class ProductController {
                     + "id, CONCURRENT_MODIFICATION on version (changed since it was read), NAME_NOT_UNIQUE on name "
                     + "(also for two products of the request), and the other codes of updateProduct. The status is 409 "
                     + "when there are only conflicts (code CONCURRENT_MODIFICATION if a version is among them, else "
-                    + "NAME_NOT_UNIQUE), 422 when there is only STOCK_UNIT_NOT_CONVERTIBLE or "
-                    + "STOCK_UNIT_OUT_OF_RANGE, otherwise 400. When the stock unit of a product changes, a "
-                    + "minStockAmount or quickConsumeAmount that is absent is converted with it (unchanged without a "
-                    + "conversion; STOCK_UNIT_OUT_OF_RANGE on the field when it cannot be stored), one that is sent "
-                    + "counts in the new unit. 409 "
+                    + "NAME_NOT_UNIQUE), 422 when only changes of stock units are refused (PACKAGE_UNIT_REQUIRED, "
+                    + "STOCK_UNIT_NOT_CONVERTIBLE, STOCK_UNIT_OUT_OF_RANGE), otherwise 400. When the stock unit of a "
+                    + "product changes, with or without stock, a "
+                    + "minStockAmount or quickConsumeAmount that is absent is converted with it by the conversions of "
+                    + "the product, not of its barcodes. On such an amount CONVERSION_NOT_FOUND (in a 422 "
+                    + "STOCK_UNIT_NOT_CONVERTIBLE) or STOCK_UNIT_OUT_OF_RANGE refuses the change: send it in the new "
+                    + "unit, or null. One that is sent counts in the new unit as it is. 409 "
                     + "CONCURRENT_MODIFICATION without errors: a record was "
                     + "deleted or a name taken in the same moment, try again. The answer has the nutrition warnings of "
                     + "every product (FM-NU-4).")

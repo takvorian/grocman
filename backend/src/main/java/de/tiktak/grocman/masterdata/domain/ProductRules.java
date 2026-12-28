@@ -64,8 +64,8 @@ class ProductRules {
     /** The records the draft of a product names that is changed together with others. */
     ProductReferences check(ProductDraft draft, @Nullable Product current, ProductHierarchy hierarchy,
             Shared shared, List<FieldViolation> violations) {
-        if (current != null && shared.stock().containsKey(current.getId())) { // FM-U-6
-            shared.stock().get(current.getId()).violation().ifPresent(violations::add);
+        if (current != null && shared.stockUnits().containsKey(current.getId())) { // FM-U-6
+            violations.addAll(shared.stockUnits().get(current.getId()).violations());
         }
         SingleLineText.violation(ProductService.LABEL_TEXT_FIELD, draft.labelText(), Product.LABEL_TEXT_MAX_LENGTH)
                 .ifPresent(violations::add);
@@ -91,24 +91,24 @@ class ProductRules {
     /**
      * What the rules of several products need, read once for all of them.
      *
-     * @param stock what becomes of the stock of the products that get another stock unit, by the id of the product
+     * @param stockUnits what becomes of the products that get another stock unit, by their ids
      */
-    record Shared(ProductReferenceFinder.Shared references, Map<Long, StockUnitChanges.Outcome> stock) {
+    record Shared(ProductReferenceFinder.Shared references, Map<Long, StockUnitChanges.Outcome> stockUnits) {
 
         /** Stores the stock of a product in its new unit; nothing for one that keeps its unit or has no stock. */
         Runnable stockOf(@Nullable Product product) {
-            StockUnitChanges.Outcome outcome = product == null ? null : stock.get(product.getId());
-            return outcome == null ? () -> { } : outcome.stock().store();
+            StockUnitChanges.Outcome outcome = product == null ? null : stockUnits.get(product.getId());
+            return outcome == null ? () -> { } : outcome.store();
         }
     }
 
     /** Reads it; the products are locked, so no booking comes between this and the change. */
     Shared shared(List<Subject> subjects) {
         return new Shared(references.shared(subjects.stream().map(Subject::draft).toList()),
-                stockUnits.outcomes(stockUnits.of(subjects)));
+                stockUnits.outcomes(subjects));
     }
 
-    /** The answer to products that are not saved: 422 when only the stock does not convert (FM-U-6), else 400. */
+    /** The answer to products that are not saved: 422 when only a change of the stock unit is refused, else 400. */
     static RuntimeException refusal(List<FieldViolation> violations) {
         return StockUnitChanges.refusal(violations).orElseGet(() -> new ValidationException(violations));
     }

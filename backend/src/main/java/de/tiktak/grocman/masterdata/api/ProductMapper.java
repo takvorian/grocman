@@ -61,14 +61,15 @@ public class ProductMapper {
 
     /** @param client value of the header {@link de.tiktak.grocman.common.api.ClientHeader} */
     public @Nullable InitialStock toInitialStock(ProductCreateRequest request, @Nullable String client) {
-        if (request.initialStock() == null || request.initialStock().isEmpty()) {
+        List<InitialStockLineRequest> lines = request.initialStock() == null ? List.of() : request.initialStock();
+        if (lines.isEmpty() && request.initialStockBooking() == null) {
             return null;
         }
         InitialStockBookingRequest booking = request.initialStockBooking() == null
                 ? new InitialStockBookingRequest(null, null, null, null, null) : request.initialStockBooking();
         return new InitialStock(orElse(booking.type(), InitialStockType.INVENTORY), booking.keyId(),
                 booking.occurredAt(), booking.note(), client,
-                request.initialStock().stream().map(ProductMapper::toLine).toList(),
+                lines.stream().map(ProductMapper::toLine).toList(),
                 orElse(booking.useDefaults(), true));
     }
 

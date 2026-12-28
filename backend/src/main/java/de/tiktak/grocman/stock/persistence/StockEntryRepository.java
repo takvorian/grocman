@@ -1,6 +1,7 @@
 package de.tiktak.grocman.stock.persistence;
 
 import de.tiktak.grocman.masterdata.domain.UsageCount;
+import de.tiktak.grocman.stock.domain.ClosedPackage;
 import de.tiktak.grocman.stock.domain.StockEntry;
 import jakarta.persistence.LockModeType;
 import jakarta.persistence.QueryHint;
@@ -49,6 +50,12 @@ public interface StockEntryRepository extends JpaRepository<StockEntry, Long>, J
     /** The entries of the products that are in stock. */
     @Query("select e.id from StockEntry e where e.closedAt is null and e.product.id in :productIds")
     Set<Long> findOpenIds(@Param("productIds") Collection<Long> productIds);
+
+    /** What the used-up entries of the products were bought with, each once (FM-U-6). */
+    @Query("select distinct new de.tiktak.grocman.stock.domain.ClosedPackage(e.product.id, "
+            + "e.content.productBarcodeId) from StockEntry e "
+            + "where e.closedAt is not null and e.product.id in :productIds")
+    List<ClosedPackage> findClosedPackages(@Param("productIds") Collection<Long> productIds);
 
     /** The entries locked for update, in the order of their ids (so that concurrent bookings cannot deadlock). */
     @Lock(LockModeType.PESSIMISTIC_WRITE)

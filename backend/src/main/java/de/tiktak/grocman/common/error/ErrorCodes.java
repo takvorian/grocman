@@ -256,6 +256,8 @@ public final class ErrorCodes {
     public static final String FIELD_BARCODE_UNKNOWN = "BARCODE_UNKNOWN";
     /** Field: the barcode belongs to another product than the one named beside it (FM-U-3). */
     public static final String FIELD_BARCODE_NOT_OF_PRODUCT = "BARCODE_NOT_OF_PRODUCT";
+    /** Field: the code is not among the barcodes of the new product in the same request (FM-P-6). */
+    public static final String FIELD_BARCODE_NOT_LISTED = "BARCODE_NOT_LISTED";
     /** Field: the content of a package needs both an amount and a unit (FM-P-4). */
     public static final String FIELD_CONTENT_INCOMPLETE = "CONTENT_INCOMPLETE";
     /** Field: a product cannot be its own parent (FM-P-2). */
@@ -388,7 +390,12 @@ public final class ErrorCodes {
     public static final String ALREADY_REVERSED = "ALREADY_REVERSED";
     /** 422: the stock unit of {0} has changed since the booking, so its amounts cannot be restored (FM-BK-3). */
     public static final String REVERSAL_UNIT_CHANGED = "REVERSAL_UNIT_CHANGED";
-    /** 422, also field: the stock of {2} does not convert from {0} into the new stock unit {1} (FM-U-6). */
+    /**
+     * 422, also field: the barcodes of {2} say what one {0} holds; it must be the purchase unit when the stock unit
+     * becomes {1}, or these contents and the prices per {0} would be lost (FM-U-6, FM-P-4).
+     */
+    public static final String PACKAGE_UNIT_REQUIRED = "PACKAGE_UNIT_REQUIRED";
+    /** 422, also field: stock or bookings of {2} do not convert from {0} into the new stock unit {1} (FM-U-6). */
     public static final String STOCK_UNIT_NOT_CONVERTIBLE = "STOCK_UNIT_NOT_CONVERTIBLE";
     /** 422, also field: an amount of {2}, or its price, cannot be stored in the new stock unit {1} (FM-U-6). */
     public static final String STOCK_UNIT_OUT_OF_RANGE = "STOCK_UNIT_OUT_OF_RANGE";

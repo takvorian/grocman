@@ -11,9 +11,9 @@ import de.tiktak.grocman.masterdata.domain.UnitConversionResolver;
 import de.tiktak.grocman.stock.persistence.StockEntryRepository;
 import java.math.BigDecimal;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
@@ -24,7 +24,8 @@ import org.springframework.transaction.annotation.Transactional;
  * The open entries of a product in its new stock unit (FM-U-6). Every amount is converted exactly and rounded once,
  * with the package of the barcode the entry was bought with; its value stays, so the price per unit follows from it
  * ({@link EntryPrice#ofResult}). One entry that cannot be converted refuses the change: none is closed or guessed.
- * Used-up entries and all bookings stay as they are, in the unit of their time.
+ * Used-up entries and all bookings stay as they are, in the unit of their time, but the way into the new unit must
+ * exist for them all the same, judged like that of the open ones.
  */
 @Component
 @Transactional(propagation = Propagation.MANDATORY)
@@ -40,8 +41,12 @@ class StockUnitConversion implements StockUnitFollower {
         this.resolver = resolver;
     }
 
-    /** @param entry {@code null}: nothing is in stock, and only the conversion must exist */
-    private record Part(StockUnitChange change, @Nullable StockEntry entry) {
+    /**
+     * What must convert.
+     *
+     * @param entry {@code null}: used up, only the conversion must exist
+     */
+    private record Part(StockUnitChange change, @Nullable Long barcodeId, @Nullable StockEntry entry) {
 
         private ConversionQuery query() {
             return new ConversionQuery(entry == null ? BigDecimal.ONE : entry.getContent().amount(),
@@ -51,25 +56,21 @@ class StockUnitConversion implements StockUnitFollower {
 
     @Override
     public List<ConvertedStock> convert(List<StockUnitChange> changes) {
-        Map<Long, List<StockEntry>> open = ledger.lock(entries.findOpenIds(changes.stream()
-                        .map(change -> change.product().getId()).toList())).stream()
-                .collect(Collectors.groupingBy(entry -> entry.getProduct().getId()));
+        Map<Long, StockUnitChange> byProduct = changes.stream()
+                .collect(Collectors.toMap(change -> change.product().getId(), Function.identity()));
         List<Part> parts = new ArrayList<>();
-        for (StockUnitChange change : changes) {
-            List<StockEntry> ofProduct = open.getOrDefault(change.product().getId(), List.of());
-            ofProduct.forEach(entry -> parts.add(new Part(change, entry)));
-            if (ofProduct.isEmpty()) {
-                parts.add(new Part(change, null));
-            }
-        }
+        ledger.lock(entries.findOpenIds(byProduct.keySet())).forEach(entry -> parts.add(new Part(
+                byProduct.get(entry.getProduct().getId()), entry.getProductBarcodeId(), entry)));
+        entries.findClosedPackages(byProduct.keySet()).forEach(closed -> parts.add(new Part(
+                byProduct.get(closed.productId()), closed.barcodeId(), null)));
         List<Resolution> resolutions = resolver.tryResolveEach(parts.stream().map(Part::query).toList(),
                 parts.stream().map(part -> ConversionContexts.withBarcode(part.change().product(),
-                        part.entry() == null ? null : part.entry().getProductBarcodeId())).toList());
-        Map<Long, Restated> restated = new HashMap<>();
+                        part.barcodeId())).toList());
+        Map<Long, Restated> restated = byProduct.keySet().stream()
+                .collect(Collectors.toMap(Function.identity(), _ -> new Restated()));
         for (int index = 0; index < parts.size(); index++) {
             Part part = parts.get(index);
-            restated.computeIfAbsent(part.change().product().getId(), _ -> new Restated())
-                    .add(part.entry(), resolutions.get(index));
+            restated.get(part.change().product().getId()).add(part.entry(), resolutions.get(index));
         }
         return changes.stream().map(change -> restated.get(change.product().getId()).toStock(ledger)).toList();
     }

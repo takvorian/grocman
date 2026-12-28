@@ -78,6 +78,8 @@ public record ProductCreateRequest(
                 + "nor the CSV import books stock.")
         @Nullable @Size(max = ProductCreateRequest.MAX_INITIAL_STOCK)
         List<@NotNull @Valid InitialStockLineRequest> initialStock,
+        @Schema(description = "Absent: a correction with the reason 'initial stock', now. NOT_APPLICABLE without "
+                + "initialStock.")
         @Nullable @Valid InitialStockBookingRequest initialStockBooking,
         @Nullable Boolean useDefaults) {
 

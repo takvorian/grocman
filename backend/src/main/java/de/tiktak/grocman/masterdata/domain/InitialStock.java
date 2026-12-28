@@ -12,6 +12,7 @@ import org.jspecify.annotations.Nullable;
  * @param keyId the key of the booking (FM-BK-4); {@code null}: the shipped "initial stock"
  * @param occurredAt {@code null}: now
  * @param client how the caller names itself ({@link de.tiktak.grocman.common.api.ClientHeader})
+ * @param lines none: the request says how to book, but not what
  * @param useDefaults what a line leaves out gets the proposal of a purchase
  */
 public record InitialStock(InitialStockType type, @Nullable Long keyId, @Nullable Instant occurredAt,

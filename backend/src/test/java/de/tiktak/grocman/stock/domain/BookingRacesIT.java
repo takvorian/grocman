@@ -44,6 +44,7 @@ import jakarta.persistence.EntityManager;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.Callable;
 import java.util.concurrent.atomic.AtomicReference;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.jspecify.annotations.Nullable;
@@ -51,6 +52,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -460,6 +462,67 @@ class BookingRacesIT {
         }, () -> restock(product));
 
         assertThat(amountsOf(product)).containsExactly("0.06");
+    }
+
+    /** Another way to the stock unit kilogram than the single save (FM-P-7). */
+    private interface Restocking {
+
+        void restock(JsonNode product);
+    }
+
+    private void restockInBulk(JsonNode product) {
+        expectSaved(() -> stock.patchJson(StockClient.PRODUCTS, body("products", List.of(body("id", id(product),
+                "version", product.get("version"), "stockUnitId", stock.unit(ShippedUnit.KILOGRAM)))),
+                StockClient.MASTER));
+    }
+
+    private void restockByImport(JsonNode product) {
+        expectSaved(() -> stock.importProducts(false, "id,stockUnit", id(product) + ",kg"));
+    }
+
+    private void expectSaved(Callable<ResultActions> request) {
+        try {
+            stock.expect(request.call(), 200);
+        } catch (Exception failed) {
+            throw new IllegalStateException(failed);
+        }
+    }
+
+    @Test // FM-U-6, FM-P-7, Q-NF-2
+    void changedStockUnit_ofABulkChange_racingWithBookings() throws Exception {
+        assertRacesWithBookings(this::restockInBulk);
+    }
+
+    @Test // FM-U-6, W06.5, Q-NF-2
+    void changedStockUnit_ofAnImport_racingWithBookings() throws Exception {
+        assertRacesWithBookings(this::restockByImport);
+    }
+
+    private void assertRacesWithBookings(Restocking change) throws Exception {
+        JsonNode consumed = stock.product();
+        stock.entryOf(consumed, 100, 1);
+        held.race(() -> consumeGrams(consumed, "40"), () -> change.restock(consumed));
+        assertThat(amountsOf(consumed)).containsExactly("0.06");
+
+        JsonNode changed = stock.product();
+        stock.entryOf(changed, 100, 1);
+        held.race(() -> change.restock(changed), () -> buy(changed, (Long) null));
+        assertThat(amountsOf(changed)).containsExactly("0.1", "0.001");
+    }
+
+    @Test // FM-U-6, FM-P-7, Q-NF-2: products before entries here too, or this is a deadlock
+    void changedStockUnitOfSeveral_waitingForTheProduct_holdsNoEntry() throws Exception {
+        for (Restocking change : List.<Restocking>of(this::restockInBulk, this::restockByImport)) {
+            JsonNode product = stock.product();
+            long waiting = id(stock.entryOf(product, 100, 1));
+
+            held.race(() -> {
+                references.lockProducts(List.of(id(product)));
+                whenWaitedFor(() -> actions.consume(waiting, "40"));
+            }, () -> change.restock(product));
+
+            assertThat(amountsOf(product)).containsExactly("0.06");
+        }
     }
 
     /** FM-BK-16: the entry of this test has {@code amount} g, as somebody saw who read it with this version. */
