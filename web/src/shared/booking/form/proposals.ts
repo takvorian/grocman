@@ -79,7 +79,8 @@ export function useProposals<V extends BookingHeadValues, T>(booking: BookingFor
     if (isTold && preview.value.value === undefined) {
       return undefined;
     }
-    const wasShown = !preview.pending.value;
+    // a question that failed is not pending either, but it has told the user nothing
+    const wasShown = !preview.pending.value && preview.value.value !== undefined;
     const answer = await preview.answer();
     if (answer.state === 'answered') {
       const changed = [...changedBy(answer.value).map(({ path }) => path), ...demanded()];

@@ -347,6 +347,30 @@ describe('what a correction does beyond the input (FM-BK-16, D59, D66)', () => {
     expect(state.closed.has(101)).toBe(true);
   });
 
+  it.each([
+    ['Correct amount', MILK, (user: User) => user.type(counted(), '0'), 'The entry is used up by this and leaves the stock', 'Amount corrected: 0 ml Milk'],
+    ['Change due date', FLOUR, (user: User) => user.clear(due()), 'Chill from: 12/20/2026 before, none afterwards', 'Due date changed: 250 g Flour'],
+  ] as const)('D66: "%s": a preview that failed has said nothing: what the server says at the press is shown first', async (item, of, fillIn, more, done) => {
+    let isDown = true;
+    const { user, server } = await renderEntries({ arrange: (state, fake) => {
+      chilledBeforeDue(state);
+      const answer = fake.handlerFor('POST', CORRECTIONS);
+      fake.on('POST', CORRECTIONS, (request) => (isDown ? problem(503, 'UNAVAILABLE') : answer(request)));
+    } });
+    await openFromMenu(user, of, item);
+    await because(user);
+    await fillIn(user);
+    await said('What would be booked could not be determined.');
+    isDown = false;
+    await correct(user);
+    await said(MORE);
+    expect(effect()).toContain(more);
+    expect(bookingsTo(server, CORRECTIONS)).toHaveLength(0);
+    await correct(user);
+    await confirmation(done);
+    expect(bookingsTo(server, CORRECTIONS)).toHaveLength(1);
+  });
+
   it('D66: a correction that does what was entered and nothing else is booked by one press', async () => {
     const { user, server } = await renderEntries({ arrange: chilledBeforeDue });
     await openFromMenu(user, FLOUR, 'Change "chill from"');
@@ -383,7 +407,8 @@ describe('sending a correction (FM-BK-6, D54, D66)', () => {
     await because(user);
     await correct(user);
     await said('Nobody knows whether this was booked.');
-    await onPage(() => within(box).queryByText(/has been used up in the meantime/));
+    await pageBecomes(() => expect(within(box).getByRole('group', { name: 'Stock entry' })).toHaveTextContent(/[^\d,.]0\sml/)); // read again: used up
+    expect(box).not.toHaveTextContent(/Nothing about it can be changed any more/); // the button can still repeat the booking
     expect(counted()).toHaveValue('0');
     await user.type(counted(), '5');
     await user.tab();

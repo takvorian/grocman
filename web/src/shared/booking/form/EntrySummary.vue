@@ -18,6 +18,11 @@ const props = defineProps<{
   nextField: string;
   /** What is said of an entry that has been used up, where something about it can still be changed. */
   closedText?: string | undefined;
+  /**
+   * A booking about it has no answer and can still be repeated (`booking.hasUnanswered`): that it is used up may be the work of that booking,
+   * and `<BookingFields>` says what is going on.
+   */
+  unanswered?: boolean;
 }>();
 const { t } = useText();
 const texts = useStockTexts();
@@ -38,7 +43,7 @@ const further = computed(() => [texts.chillFrom(now.value), now.value.containerT
     <span v-if="further !== ''">{{ further }}</span>
   </div>
   <ReferenceFailure :list="entry.reading" :text="t('web.booking.entry.readFailed')" :next-field="nextField" />
-  <UiMessage v-if="entry.state.value === 'closed'" politeness="polite">{{ closedText ?? t('web.booking.entry.closed') }}</UiMessage>
+  <UiMessage v-if="entry.state.value === 'closed' && !unanswered" politeness="polite">{{ closedText ?? t('web.booking.entry.closed') }}</UiMessage>
   <UiMessage v-else-if="entry.state.value === 'gone'" politeness="polite">{{ t('web.booking.entry.missing') }}</UiMessage>
 </template>
 

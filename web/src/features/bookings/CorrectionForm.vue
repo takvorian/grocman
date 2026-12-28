@@ -22,7 +22,8 @@ defineExpose({ confirmDiscard: () => booking.confirmDiscard() });
 
 <template>
   <BookingFields :booking="booking" :book-label="t('web.bookings.correction.book')" given :incomplete="!isBookable" @cancel="emit('cancel')">
-    <EntrySummary :entry="entry" :due-type="product.details.value.value?.dueType" :next-field="booking.frameId" />
+    <EntrySummary :entry="entry" :due-type="product.details.value.value?.dueType" :next-field="booking.frameId"
+      :unanswered="booking.hasUnanswered.value" />
     <ReferenceFailure :list="product.details" :text="t('web.booking.product.detailsFailed')" :next-field="booking.frameId" />
     <template v-if="!isBookable">
       <p v-if="hasNoDueDate">{{ t('web.bookings.purchase.neverExpires') }}</p>
