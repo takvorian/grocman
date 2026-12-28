@@ -31,7 +31,7 @@ export class Stock {
 
   /** The entry it makes. */
   async purchase(product: NamedRecord, { unit, location, store, ...line }: Purchase): Promise<StockEntry> {
-    const { entries } = await this.book<{ entries: StockEntry[] }>('purchases', { lines: [{ ...line,
+    const { entries } = await this.send<{ entries: StockEntry[] }>('purchases', { lines: [{ ...line,
       productId: product.id, unit: String(unit.id), locationId: location.id,
       ...(store === undefined ? {} : { storeId: store.id }) }] });
     const [entry] = entries;
@@ -43,26 +43,26 @@ export class Stock {
 
   /** Taken in the order "use first" (FM-S-4). */
   async consume(product: NamedRecord, amount: number, unit: Unit): Promise<void> {
-    await this.book('consumptions', { lines: [{ productId: product.id, amount, unit: String(unit.id) }] });
+    await this.send('consumptions', { lines: [{ productId: product.id, amount, unit: String(unit.id) }] });
   }
 
   async spoil(entry: StockEntry, amount: number, unit: Unit, reason: NamedRecord): Promise<void> {
-    await this.book('spoilages', { keyId: reason.id,
+    await this.send('spoilages', { keyId: reason.id,
       lines: [{ stockEntryId: entry.id, amount, unit: String(unit.id) }] });
   }
 
-  /** The first key a booking of this type can have, in the order of the installation. */
-  async keyFor(bookingType: 'SPOIL' | 'INVENTORY' | 'REVERSAL'): Promise<NamedRecord> {
+  /** The key of this name that a booking of this type can have (FM-K-2). */
+  async keyFor(bookingType: 'SPOIL' | 'INVENTORY', name: string): Promise<NamedRecord> {
     const { content } = await this.api.get<{ content: BookingType[] }>('/booking-types');
-    const [key] = content.find((entry) => entry.bookingType === bookingType)?.keys ?? [];
+    const key = content.find((entry) => entry.bookingType === bookingType)?.keys.find((one) => one.name === name);
     if (key === undefined) {
-      throw new Error(`The installation has no key for ${bookingType}`);
+      throw new Error(`The installation has no key "${name}" for ${bookingType}`);
     }
     return key;
   }
 
   /** FM-BK-6: every booking has a key of its own, so that none is booked twice. */
-  private book<T>(what: string, request: unknown): Promise<T> {
+  private send<T>(what: string, request: unknown): Promise<T> {
     return this.api.post(`/stock/${what}`, request, { 'Idempotency-Key': randomUUID() });
   }
 }

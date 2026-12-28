@@ -2,7 +2,7 @@ import type { Locator } from '@playwright/test';
 import { BookingDialog } from '../support/booking';
 import { dateIn, daysAfter, priceIn } from '../support/formats';
 import { JournalPage } from '../support/journalPage';
-import { INSTALLATION_LANGUAGE } from '../support/stack';
+import { CURRENCY, INSTALLATION_LANGUAGE } from '../support/stack';
 import { StockPage } from '../support/stockPage';
 import { expect, test } from '../support/test';
 import { uniqueName } from '../support/unique';
@@ -31,12 +31,12 @@ test('Q-QA-5 W19.5 W03 W04.9 W21.3 FM-BK-3 FM-BK-7 FM-PR-2 FM-PR-5: the price of
     await app.button('web.stock.book').click();
     const dialog = new BookingDialog(app, 'purchase');
     await dialog.chooseProduct(product);
-    await dialog.field('web.booking.amount.amount').fill(String(packs));
-    await dialog.field('web.bookings.purchase.price', ['EUR']).fill(String(price));
-    await dialog.field('web.booking.record.store').selectOption({ label: store.name });
+    await dialog.input('web.booking.amount.amount').fill(String(packs));
+    await dialog.input('web.bookings.purchase.price', [CURRENCY]).fill(String(price));
+    await dialog.input('web.booking.record.store').selectOption({ label: store.name });
 
-    await expect(dialog.field('web.booking.amount.unit')).toHaveValue(String(pack.id));
-    await expect(dialog.field('web.booking.record.location')).toHaveValue(String(shelf.id));
+    await expect(dialog.input('web.booking.amount.unit')).toHaveValue(String(pack.id));
+    await expect(dialog.input('web.booking.record.location')).toHaveValue(String(shelf.id));
     const day = dialog.root.getByLabel(t('web.bookings.purchase.purchasedOn'), { exact: true });
     await expect(day).not.toHaveValue('');
     purchasedOn = await day.inputValue();

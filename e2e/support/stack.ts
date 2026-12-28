@@ -12,6 +12,9 @@ export const BROWSER_LOCALE = 'en-GB';
 /** GROCMAN_INSTALL_LANGUAGE of the Compose file: the language in which shipped units and label formats are named. */
 export const INSTALLATION_LANGUAGE = 'en';
 
+/** The currency of a fresh installation (Q-NF-5). */
+export const CURRENCY = 'EUR';
+
 /**
  * The bootstrap administrator: `initialPassword` is the throw-away value of the Compose file, `password` the one the
  * set-up chooses in the forced password change.

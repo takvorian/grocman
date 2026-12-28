@@ -13,6 +13,8 @@ export interface ShownEntry {
   purchasedOn?: string;
   store?: NamedRecord;
   dueDate?: string;
+  /** It has a day to chill from and is in a fridge. */
+  isChilled?: boolean;
 }
 
 /** The stock page (W03) with the entries of one product, each in a line of its own. */
@@ -36,24 +38,33 @@ export class StockPage {
     await this.app.field('web.stock.search').fill(this.product.name);
   }
 
-  amount(value: number): string {
-    return `${numberIn(this.language, value)} ${this.unit.abbreviation}`;
-  }
+  readonly amount = (value: number): string => `${numberIn(this.language, value)} ${this.unit.abbreviation}`;
 
   /** An amount of the product, as the confirmation of a booking names it. */
-  subject(value: number): string {
-    return this.app.t('web.booking.done.row', [this.amount(value), this.product.name]);
-  }
+  readonly subject = (value: number): string =>
+    this.app.t('web.booking.done.row', [this.amount(value), this.product.name]);
 
   /** What the buttons of the line of an entry call it. */
-  nameOf({ amount, location, opened, purchasedOn, store, dueDate }: ShownEntry): string {
+  nameOf({ amount, location, opened, purchasedOn, store, dueDate, isChilled }: ShownEntry): string {
     const { t } = this.app;
     return [this.product.name, this.amount(amount), location.name,
       ...(opened === true ? [t('common.enum.StockStatus.OPENED')] : []),
       ...(purchasedOn === undefined ? [] : [t('web.stock.named.purchasedOn', [dateIn(this.language, purchasedOn)])]),
       ...(store === undefined ? [] : [store.name]),
       ...(dueDate === undefined ? [] : [t('web.stock.named.dueDate', [dateIn(this.language, dueDate)])]),
+      ...(isChilled === true ? [t('web.stock.chilled')] : []),
     ].join(', ');
+  }
+
+  /** What the dialogs of the bookings say about the entry: place, amount, date and, from a preview, what is taken. */
+  choiceOf({ amount, location, purchasedOn, dueDate }: ShownEntry, taken?: number): string {
+    const { t } = this.app;
+    const dateOf = (key: string, date: string | undefined): string[] =>
+      (date === undefined ? [] : [t(key, [dateIn(this.language, date)])]);
+    return [[location.name, ...dateOf('web.booking.stock.purchased', purchasedOn)].join(' · '), this.amount(amount),
+      ...dateOf('web.booking.stock.due', dueDate),
+      ...(taken === undefined ? []
+        : [t('web.booking.entry.taken', [this.amount(taken), this.amount(amount - taken)])])].join(' ');
   }
 
   /** The product has these entries and no other. */

@@ -16,6 +16,8 @@ const BOOK: Record<BookingKind, string> = {
   amount: 'web.bookings.correction.book',
 };
 
+const SPECIAL = /[.*+?^${}()|[\]\\]/g;
+
 /** The dialog of a booking (W19, W20, W03.7). */
 export class BookingDialog {
   readonly root: Locator;
@@ -24,7 +26,8 @@ export class BookingDialog {
     this.root = app.dialog(`web.booking.${kind}`);
   }
 
-  field(key: string, args: readonly string[] = []): Locator {
+  /** A control of the dialog by its label. */
+  input(key: string, args: readonly string[] = []): Locator {
     return this.app.field(key, this.root, args);
   }
 
@@ -33,14 +36,17 @@ export class BookingDialog {
     return this.root.getByRole('list', { name: this.app.t(key, args), exact: true }).getByRole('listitem');
   }
 
-  /** The choice of the stock entry (FM-S-4): the suggestion, if there is one, then the entries in their order. */
-  get entries(): Locator {
-    return this.root.getByRole('radiogroup', { name: this.app.t('web.booking.entry.label') }).getByRole('radio');
+  /** The choices of the stock entry say this, in this order (FM-S-4). */
+  async expectChoices(choices: readonly string[]): Promise<void> {
+    const patterns = choices.map((choice) => choice.replace(SPECIAL, '\\$&').replaceAll(' ', '\\s+'));
+    const inOrder = `${patterns.join('\\s*')}\\s*$`;
+    await expect(this.root.getByRole('radiogroup', { name: this.app.t('web.booking.entry.label') }))
+      .toHaveText(new RegExp(inOrder));
   }
 
   /** A product by its unique name is chosen at once. */
   async chooseProduct({ name }: NamedRecord): Promise<void> {
-    await this.field('web.booking.product.search').fill(name);
+    await this.input('web.booking.product.search').fill(name);
     await this.app.button('web.booking.product.find', this.root).click();
     await expect(this.root.getByText(name, { exact: true })).toBeVisible();
   }
