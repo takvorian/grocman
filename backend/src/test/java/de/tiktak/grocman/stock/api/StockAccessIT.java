@@ -201,6 +201,22 @@ class StockAccessIT {
                 stock.userWith(Permission.STOCK_BOOK)), 200);
     }
 
+    @Test // Q-SEC-5, FM-PR-5, API-SCRIPT-2: on purpose, who books sees prices proposed and records with similar names
+    void pricesAndNames_areShownToWhoeverBooks() throws Exception {
+        RequestPostProcessor booker = stock.userWith(Permission.STOCK_BOOK);
+        JsonNode product = stock.product();
+        stock.purchase("productId", id(product), "amount", 1, "unit", "g", "price", 2);
+        String name = product.get("name").asString();
+        Map<String, Object> named = body("lines", List.of(body("productName", name, "amount", 1, "unit", "g")));
+        Map<String, Object> mistyped = body("lines", List.of(body("productName", name + "x", "amount", 1)));
+
+        assertThat(stock.expect(stock.post(PURCHASES + "?preview=true", named, null, booker), 200)
+                .at("/preview/lines/0/priceProposal/price").asInt()).isEqualTo(2);
+        assertThat(stock.assertProblem(stock.post(PURCHASES, mistyped, newKey(), booker), 422, "NAME_NOT_RESOLVED")
+                .at("/candidates/0/records")).isNotEmpty();
+        stock.assertProblem(stock.getAs(StockClient.PRODUCTS + "/" + id(product), booker), 403, "FORBIDDEN");
+    }
+
     @Test // Q-SEC-5, FM-BK-14, FM-BK-15: STOCK_BOOK is needed and enough, for the preview too
     void mergesAndStateChanges_needThePermissionToBook() throws Exception {
         TransitionClient transitions = new TransitionClient(new DivisionClient(mvc, json, units, users));

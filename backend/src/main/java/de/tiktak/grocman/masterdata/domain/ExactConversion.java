@@ -28,6 +28,11 @@ record ExactConversion(BigDecimal amount, List<ConversionStep> steps) {
         return UnitConverter.followExactly(UnitConverter.reversed(steps), value.multiply(portion), amount);
     }
 
+    /** How often {@code portion}, an amount above 0 in the other unit, is in this amount. */
+    Quotient dividedBy(BigDecimal portion) {
+        return UnitConverter.followExactly(steps, amount, portion);
+    }
+
     /** This amount in the other unit, rounded half up to {@code scale} decimal places. */
     BigDecimal rounded(int scale) {
         return UnitConverter.followExactly(steps, amount, BigDecimal.ONE).rounded(scale);

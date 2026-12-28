@@ -4,7 +4,7 @@ import de.tiktak.grocman.security.domain.Permission;
 import de.tiktak.grocman.security.domain.RequiresPermission;
 import de.tiktak.grocman.stock.domain.BookingAnswer;
 import de.tiktak.grocman.stock.domain.BookingRequests;
-import de.tiktak.grocman.stock.domain.PurchaseDraft;
+import de.tiktak.grocman.stock.domain.BookingSource;
 import de.tiktak.grocman.stock.domain.PurchaseService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -50,7 +50,7 @@ public class PurchaseController {
                     + "REFERENCE_INACTIVE, BARCODE_NOT_OF_PRODUCT, PRODUCT_NOT_STOCK_TRACKED, NEVER_EXPIRES, "
                     + "DATE_IN_FUTURE, CONVERSION_NOT_FOUND on unit (it does not convert into the stock unit), "
                     + "CONVERSION_OUT_OF_RANGE on amount (too large or too small in the stock unit), "
-                    + "NOT_FREEZABLE on confirmNotFreezable. "
+                    + "NOT_FREEZABLE on confirmNotFreezable. " + StockApi.NAMES_RULE
                     + "With preview=true the answer has only preview; amount, unit, location and key may then be "
                     + "missing." + StockApi.CONFLICT_RULE)
     @ApiResponse(responseCode = StockApi.OK, description = StockApi.BOOKED,
@@ -64,9 +64,9 @@ public class PurchaseController {
             @RequestHeader(name = StockApi.IDEMPOTENCY_KEY, required = false) @Nullable String idempotencyKey,
             @Parameter(description = StockApi.CLIENT_RULE)
             @RequestHeader(name = BookingSources.CLIENT_HEADER, required = false) @Nullable String client) {
-        PurchaseDraft draft = mapper.toDraft(request, sources.of(client));
-        return preview ? BookingAnswer.of(mapper.toResponse(purchases.preview(draft)))
+        BookingSource source = sources.of(client);
+        return preview ? BookingAnswer.of(mapper.toResponse(purchases.preview(mapper.toDraft(request, source))))
                 : requests.once(idempotencyKey, PATH, request,
-                        () -> mapper.toResponse(purchases.book(draft)));
+                        () -> mapper.toResponse(purchases.book(mapper.toDraft(request, source))));
     }
 }

@@ -412,6 +412,21 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   `MANUAL` are changed or deleted (422 `PRICE_NOT_MANUAL`). Other modules read prices through
   `PriceHistoryService.lastPrice(productId, storeId)` / `lastPrices(productIds, storeId)` and
   `LastPrice.priceOf(amount)`, never the column `price_per_unit`.
+- Prices of purchases (`masterdata`, FM-PR-2, FM-PR-5, FM-P-4, D62): a purchase records and withdraws its prices only
+  through `PurchasePrices`, in its own transaction, by the number of the transaction, never through the stock entry (a
+  merge can empty its barcode). `product_barcode.last_price` is derived, never set: `BarcodePrices.follow` takes the
+  latest purchase that counts, unless the price typed in by hand (`TypedPrice`) is newer (typed on a later day, or the
+  same day after that purchase was recorded); never recognise the origin of a price by its amount. Last prices from
+  before the upgrade count as typed on 1900-01-01, so every purchase replaces them. A purchase with a price raises the
+  version of its barcode: a test or a dialog that changes a barcode afterwards reads it again. `PriceProposals`
+  proposes, in this order: barcode at the store, product at the store, last price of the barcode for whole packages,
+  product anywhere; a proposal is never booked by itself.
+- Names in requests of scripts (API-SCRIPT-2, D62): resolved by `RecordNames` before the locks (`LineNames` in
+  `stock.api`); a line gives each record once, by id or by name (`@RecordsGivenOnce`); a name that cannot be resolved is
+  422 `NAME_NOT_RESOLVED` with up to 10 `candidates`, and a correction reports it after closed entries and the shape of
+  the lines. Similar names are found only by `NameSimilarity`, for the barcode lookup too; words written together count
+  only when one name contains every word of the other exactly, with at most two linking letters left over. A constraint
+  that judges several properties reports its codes with `common.validation.FieldCode`.
 - Labels (`label`, FM-QR): `LabelCodes` alone decides what the code of a label is (`grocman:p:<id>`; `grcy:p:<number>`
   for labels printed by Grocy, found through the one bean of `label.domain.GrocyProductNumbers` that the import module
   declares) and reads it like a barcode; `ScanService` resolves any scanned text, label or barcode. `LabelGeometry` is
