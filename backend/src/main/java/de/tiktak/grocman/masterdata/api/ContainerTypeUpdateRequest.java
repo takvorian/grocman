@@ -29,7 +29,9 @@ public record ContainerTypeUpdateRequest(
         @Schema(description = "What happens when tareWeight changes. true: the entries in stock with the present tare "
                 + "of this container type get the new one (getContainerTypeTareUse counts them); it needs the "
                 + "permission STOCK_BOOK as well (else 403 and no change). Absent or false: only new assignments get "
-                + "it. Entries with another tare keep it in any case.")
+                + "it. Entries with another tare keep it in any case. "
+                + "409 CONCURRENT_MODIFICATION and no change when an entry with the present tare turned up meanwhile: "
+                + "send it again. An entry booked at the very same moment may keep the present tare.")
         @Nullable Boolean stockEntriesFollow,
         @Nullable Long version) {
 }

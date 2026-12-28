@@ -20,6 +20,12 @@ public interface ContainerTareFollower {
      * a booking refers to container types last: so it must be called before the type is changed, in a
      * {@code READ_COMMITTED} transaction.
      *
+     * <p>Afterwards the caller writes the type and looks once more with {@link #count}, so that no entry committed by
+     * then is left out. One can still be missed: a booking under way that has read the old tare and commits after that
+     * look keeps it. On MariaDB only until it writes its entry, which locks the type it refers to; on PostgreSQL until
+     * it commits, because the lock of a foreign key does not conflict with a change of the tare there. Closing this
+     * would take a lock of the container type in every booking.
+     *
      * @param type not yet changed
      */
     void follow(ContainerType type, BigDecimal newTareWeight);

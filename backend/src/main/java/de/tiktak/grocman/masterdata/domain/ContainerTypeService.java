@@ -12,6 +12,7 @@ import de.tiktak.grocman.masterdata.persistence.ContainerTypeRepository;
 import de.tiktak.grocman.masterdata.persistence.UnitRepository;
 import de.tiktak.grocman.security.domain.CurrentUser;
 import de.tiktak.grocman.security.domain.Permission;
+import java.math.BigDecimal;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -109,6 +110,7 @@ public class ContainerTypeService {
      * assignments; the stock entries that have the present one get it only when asked for, all in this transaction.
      *
      * @param stockFollows whether {@link ContainerTareFollower} takes the stock along
+     * @throws ConflictException 409 {@code CONCURRENT_MODIFICATION} also when an entry would silently be left out
      * @throws AccessDeniedException 403: who changes master data may not change stock without {@code STOCK_BOOK}
      * @throws NotFoundException 404 when the container type does not exist
      * @throws ValidationException 400 as for {@link #create}
@@ -125,11 +127,17 @@ public class ContainerTypeService {
         if (containerTypes.existsByNormalizedNameAndIdNot(UniqueNames.comparisonKey(draft.name()), id)) {
             throw nameNotUnique();
         }
-        if (stockFollows && type.getTareWeight().compareTo(draft.tareWeight()) != 0) {
+        BigDecimal tareBefore = type.getTareWeight();
+        boolean tareFollows = stockFollows && tareBefore.compareTo(draft.tareWeight()) != 0;
+        if (tareFollows) {
             stock.follow(type, draft.tareWeight()); // first: a booking, too, comes to the container type last
         }
         type.change(draft, capacityUnit);
-        return view(saveAndFlush(type));
+        saveAndFlush(type);
+        if (tareFollows) {
+            requireNoneLeftOut(id, tareBefore);
+        }
+        return view(type);
     }
 
     /**
@@ -201,6 +209,17 @@ public class ContainerTypeService {
         }
         return units.findById(draft.capacityUnitId()).orElseThrow(() -> new ValidationException(
                 new FieldViolation(CAPACITY_UNIT_FIELD, ErrorCodes.FIELD_UNIT_UNKNOWN)));
+    }
+
+    /**
+     * Another product got its first entry with the old tare while this waited. Its lock can no longer be taken in the
+     * order of the ids, and a new attempt needs a new transaction, which a service joined to another one cannot begin:
+     * so nothing is changed, and the same request can simply be sent again.
+     */
+    private void requireNoneLeftOut(long id, BigDecimal tareBefore) {
+        if (stock.count(id, tareBefore).following() > 0) {
+            throw new ConflictException(ErrorCodes.CONCURRENT_MODIFICATION);
+        }
     }
 
     /** Saves; a race that only the database's unique constraint catches gets the code of the check before it. */

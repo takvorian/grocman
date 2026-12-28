@@ -87,10 +87,16 @@ public interface StockEntryRepository extends JpaRepository<StockEntry, Long>, J
             + "from StockEntry e where e.content.containerType.id in :ids group by e.content.containerType.id")
     List<UsageCount> countByContainerTypes(@Param("ids") Collection<Long> ids);
 
-    /** The entries in stock in a container of this type with exactly this tare (W08.4). */
+    /** The products of the entries in stock in a container of this type with exactly this tare (W08.4). */
+    @Query("select distinct e.product.id from StockEntry e where e.closedAt is null "
+            + "and e.content.containerType.id = :typeId and e.content.tareWeight = :tareWeight")
+    Set<Long> findProductIdsWithTare(@Param("typeId") long typeId, @Param("tareWeight") BigDecimal tareWeight);
+
+    /** The entries of these products in stock in a container of this type with exactly this tare (W08.4). */
     @Query("select e.id from StockEntry e where e.closedAt is null and e.content.containerType.id = :typeId "
-            + "and e.content.tareWeight = :tareWeight")
-    Set<Long> findOpenIdsWithTare(@Param("typeId") long typeId, @Param("tareWeight") BigDecimal tareWeight);
+            + "and e.content.tareWeight = :tareWeight and e.product.id in :productIds")
+    Set<Long> findOpenIdsWithTare(@Param("typeId") long typeId, @Param("tareWeight") BigDecimal tareWeight,
+            @Param("productIds") Collection<Long> productIds);
 
     /** The entries in stock in a container of this type: with this tare, and with another one or none (W08.4). */
     @Query("select new de.tiktak.grocman.masterdata.domain.ContainerTareUse("

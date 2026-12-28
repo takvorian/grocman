@@ -3,9 +3,11 @@ package de.tiktak.grocman.stock.domain;
 import de.tiktak.grocman.masterdata.domain.ContainerTareFollower;
 import de.tiktak.grocman.masterdata.domain.ContainerTareUse;
 import de.tiktak.grocman.masterdata.domain.ContainerType;
+import de.tiktak.grocman.masterdata.domain.RecordReferences;
 import de.tiktak.grocman.stock.persistence.StockEntryRepository;
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Set;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -21,11 +23,14 @@ class ContainerTares implements ContainerTareFollower {
     private final StockEntryRepository entries;
     private final StockLedger ledger;
     private final StockEntryDetails details;
+    private final RecordReferences references;
 
-    ContainerTares(StockEntryRepository entries, StockLedger ledger, StockEntryDetails details) {
+    ContainerTares(StockEntryRepository entries, StockLedger ledger, StockEntryDetails details,
+            RecordReferences references) {
         this.entries = entries;
         this.ledger = ledger;
         this.details = details;
+        this.references = references;
     }
 
     @Override
@@ -33,17 +38,17 @@ class ContainerTares implements ContainerTareFollower {
         return entries.countTares(containerTypeId, tareWeight);
     }
 
-    /** A booking that ended while this waited for its lock may have changed an entry, so each is judged again. */
+    /**
+     * The entries are looked up once their products are locked: nobody reaches an entry without its product, so what is
+     * found then is all there is of these products, whatever was booked while this waited.
+     */
     @Override
     public void follow(ContainerType type, BigDecimal newTareWeight) {
-        List<StockEntry> locked = ledger.lock(entries.findOpenIdsWithTare(type.getId(), type.getTareWeight()));
-        details.apply(locked.stream().filter(entry -> hasTareOf(type, entry)).map(entry ->
+        Set<Long> products = entries.findProductIdsWithTare(type.getId(), type.getTareWeight());
+        references.lockProducts(products);
+        List<StockEntry> following = ledger.lock(
+                entries.findOpenIdsWithTare(type.getId(), type.getTareWeight(), products));
+        details.apply(following.stream().map(entry ->
                 new StockEntryDetails.Changed(entry, entry.getNote(), type, newTareWeight)).toList());
-    }
-
-    private static boolean hasTareOf(ContainerType type, StockEntry entry) {
-        EntryContent content = entry.getContent();
-        return !entry.isClosed() && type.equals(content.containerType()) && content.tareWeight() != null
-                && content.tareWeight().compareTo(type.getTareWeight()) == 0;
     }
 }
