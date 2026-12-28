@@ -318,15 +318,16 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   transaction, with growing random pauses, at most `common.domain.StartupAttempts.MAX_ATTEMPTS` times, then the start
   fails with an ERROR (`key.domain.KeysBootstrap`, `security.domain.SecurityBootstrap`). Shipped names are texts
   `common.<…>` in `i18n/<module>_*.properties`.
-- Keys (`key`): booking types are the enum `key.domain.BookingType`; a booking dialog reads
-  `BookingTypeService.setup(type)` (key type, required, active keys, default). A module that uses keys (products,
-  bookings) declares a bean implementing `key.domain.KeyUsageCounter`: the key module then refuses to delete used
-  keys (FM-K-3, 409 `KEY_IN_USE`) and shows the counts; reference `booking_key(id)` with a foreign key as well and
-  name that foreign key in `KeyUsageCounter.foreignKeys()`: a deletion it refuses because of a concurrent use is
-  then `KEY_IN_USE` / `KEY_TYPE_IN_USE` too, not the generic `CONSTRAINT_VIOLATION`.
-  A shipped key is found again, whatever it is called now, through the enum `key.domain.ShippedKey` (the bootstrap's
-  source too): `BookingKeyService.findShipped(ShippedKey.INVENTORY_REASON_INITIAL_STOCK)` (or `PURCHASE_KIND_…`,
-  FM-P-6); it may be inactive, and it is empty once the user deleted it. A required key type always has an active key (422 otherwise).
+- Keys (`key`): booking types are the enum `common.domain.BookingType` (it lives in `common` so that shared answers can
+  name it, like `common.domain.UnitKind`); a booking dialog reads `BookingTypeService.setup(type)` (key type, required,
+  active keys, default). A module that uses keys (products, bookings) declares a bean implementing
+  `key.domain.KeyUsageCounter`: the key module then refuses to delete used keys (FM-K-3, 409 `KEY_IN_USE`) and shows the
+  counts; reference `booking_key(id)` with a foreign key as well and name that foreign key in
+  `KeyUsageCounter.foreignKeys()`: a deletion it refuses because of a concurrent use is then `KEY_IN_USE` /
+  `KEY_TYPE_IN_USE` too, not the generic `CONSTRAINT_VIOLATION`. A shipped key is found again, whatever it is called
+  now, through the enum `key.domain.ShippedKey` (the bootstrap's source too):
+  `BookingKeyService.findShipped(ShippedKey.INVENTORY_REASON_INITIAL_STOCK)` (or `PURCHASE_KIND_…`, FM-P-6); it may be
+  inactive, and it is empty once the user deleted it. A required key type always has an active key (422 otherwise).
 - Units (`masterdata`, FM-U): amounts are converted only through `masterdata.domain.UnitConversionResolver`: `resolve`
   (422 `CONVERSION_NOT_FOUND` without a path, 422 `CONVERSION_OUT_OF_RANGE` beyond `DECIMAL(15,4)` or when an amount
   would round to 0), `tryResolve` and `tryResolveAll` for display (no exception, one load of the conversions per call
@@ -338,7 +339,10 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   connect its two units (D32). Scope, product and barcode of a `UnitConversion` are set by its factory methods and never
   change. A request names a unit by id or abbreviation (API-C-9): `UnitService.requireReferenced(UnitReference)`;
   abbreviations are therefore unique by comparison key and never digits only. Responses show a unit as `UnitRef` (name,
-  plural, abbreviation, decimals). A shipped unit is found again through the enum `ShippedUnit`
+  plural, abbreviation, decimals, kind). Which units an amount of a product can be entered in is decided only by
+  `EnterableUnits` (`GET /products/{id}/units?productBarcodeId=`); `EnteredUnits` accepts by the same rule. A dialog
+  asks once per product and package and never offers another unit; the order of that list proposes nothing: the unit a
+  dialog proposes comes from its preview. A shipped unit is found again through the enum `ShippedUnit`
   (`UnitService.findShipped`); it is empty once the user deleted it. Shipped units can be deleted, so their first
   installation is recorded in table `shipped_data`.
 - Master data with a name (`masterdata`, FM-L, FM-ST-1: locations, stores, product groups, states, actions): the
@@ -521,6 +525,17 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   is saved; it needs `STOCK_BOOK` besides `MASTERDATA_WRITE`, and `initialStockBooking` without lines is 400
   `NOT_APPLICABLE`. There is no `Idempotency-Key`: the unique name prevents a double booking only while a product has
   that name. The client of a booking is read through `common.api.ClientHeader` and `BookingSource.of`.
+- Key figures of a product (W04.2, D73) come only from `ProductFiguresService` (`GET /stock/products/{id}`,
+  `STOCK_READ`): stock from `ProductStockService`, the average from `PriceHistoryService` (the mean of the price history
+  over its default period, absent without `MASTERDATA_READ`, D63), the last purchase from the journal (`LastPurchases`:
+  latest effective day, a missing one being that of the booking, then the one recorded last), usage from `JournalPart`
+  sums (`ProductUsages`, today and the 29 days before, of the installation). What cannot be computed is absent or in
+  `notConverted`, also what all of a unit together would round to 0; an amount of 0 means that nothing was booked. Child
+  products are not added. Entries of a product are added up only by `EntrySums`. The first moment of a day comes from
+  `InstallationCalendar.startOf`. Other modules show stock in their answers through `masterdata.domain.StockOfProducts`
+  (`product.stock` at `GET /barcodes/{code}` and `GET /scan`), which is empty without `STOCK_READ`: the property is then
+  absent, never a 403. A refusal for missing stock always carries `missing`; `BlockingRecord.type` is a `BookingType`;
+  the journal can be asked for one transaction (`transactionId`), `GET /stock` for one product or entry.
 - Dividing stock (`stock`, FM-BK-10 to FM-BK-13, D57): a part of an entry becomes an entry of its own only through
   `EntryDivision` (the whole amount changes the entry itself; a part inherits content, product, barcode, store, state
   and note, never `externalRef`; a content amount of 0 is an `IllegalArgumentException`, so a booking type whose result
