@@ -6,9 +6,13 @@ import de.tiktak.grocman.masterdata.domain.RecordRef;
 import de.tiktak.grocman.masterdata.domain.UnitSummary;
 import de.tiktak.grocman.stock.persistence.StockOverviewRepository;
 import java.math.BigDecimal;
+import java.util.Collection;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
@@ -58,6 +62,31 @@ public class StockStatusService {
             throw new IllegalArgumentException("No entry has the status " + status);
         }
         return page(calendar.rules(), entry -> entry.statuses().contains(status), ALL_BY_DUE_DATE).getContent();
+    }
+
+    /** Every status of all stock, only by number: for whoever compares it with what was so before (FM-N-1). */
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public ReachedStatuses statuses() {
+        return ReachedStatuses.of(assessment.products(calendar.rules()));
+    }
+
+    /**
+     * The same for some products and for their parents, for whose minimum stock theirs counts (FM-P-2). As many
+     * statements as for all of them.
+     */
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public ReachedStatuses statusesOf(Collection<Long> productIds) {
+        List<AssessedProduct> all = assessment.products(calendar.rules());
+        Set<Long> wanted = new HashSet<>(productIds);
+        all.stream().map(AssessedProduct::product).filter(product -> productIds.contains(product.id()))
+                .map(StockedProduct::parentProductId).filter(Objects::nonNull).forEach(wanted::add);
+        return ReachedStatuses.of(all.stream().filter(product -> wanted.contains(product.product().id())).toList());
+    }
+
+    /** The entries with these ids as they are now, closed ones too, in no particular order. */
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public List<StockEntryView> entries(Collection<Long> ids) {
+        return entryViews.of(ids);
     }
 
     /**

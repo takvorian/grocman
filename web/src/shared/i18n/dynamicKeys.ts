@@ -1,7 +1,7 @@
 import {
   PERMISSIONS, type ActionResponse, type BookingTypeResponse, type ConversionResponse, type ConversionStepResponse,
   type KeyTypeResponse, type LabelFormatResponse, type LocationResponse, type LookupSourceResponse, type MergeRequest,
-  type NutritionWarningResponse,
+  type NotificationResponse, type NutritionWarningResponse,
   type PermissionAreaResponse, type PermissionEntryResponse, type ProductPriceResponse, type ProductResponse,
   type ProviderPathResponse, type ProviderTestResponse, type StatusCountResponse, type SuggestedNutritionResponse,
   type TextResponse, type TransitionResponse, type UnitResponse,
@@ -217,7 +217,7 @@ export const DECLARED_ENUMS = {
   MergeDueDateRule: MERGE_DUE_DATE_RULES,
   /** `shopping.priceHistoryPeriod`. */
   PriceHistoryPeriod: ['SIX_MONTHS', 'ONE_YEAR', 'ALL'],
-  /** `user.unsubscribedNotifications`. */
+  /** The events of notifications (FM-N) and `user.unsubscribedNotifications`. */
   NotificationType: ['TO_CHILL', 'EXPIRING', 'EXPIRED', 'BELOW_MIN', 'UNMAPPED_INGREDIENTS'],
   /** `notifications.toChillChannels` and the channels of the other events. */
   NotificationChannel: ['UI', 'EMAIL', 'APP'],
@@ -225,6 +225,12 @@ export const DECLARED_ENUMS = {
   SmtpSecurity: ['NONE', 'STARTTLS', 'TLS'],
   StockStatus: STOCK_STATUSES,
 } as const satisfies Record<string, readonly string[]>;
+
+/** FM-N: the type check fails when the contract gains an event that is not listed above. */
+type MissingNotificationType = Exclude<NotificationResponse['type'],
+  (typeof DECLARED_ENUMS.NotificationType)[number]>;
+const everyNotificationTypeListed: [MissingNotificationType] extends [never] ? true : never = true;
+void everyNotificationTypeListed;
 
 export type DeclaredEnum = keyof typeof DECLARED_ENUMS;
 export type EnumValue<E extends DeclaredEnum> = (typeof DECLARED_ENUMS)[E][number];

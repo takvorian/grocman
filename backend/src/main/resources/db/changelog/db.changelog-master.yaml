@@ -45,3 +45,5 @@ databaseChangeLog:
       file: db/changelog/masterdata/007-purchase-prices.yaml
   - include:
       file: db/changelog/stock/006-origin.yaml
+  - include:
+      file: db/changelog/notification/001-notifications.yaml

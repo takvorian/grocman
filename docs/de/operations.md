@@ -270,6 +270,31 @@ haben den Vorsatz `notifications.` in der REST-Ressource `/api/v1/settings` und 
 - **Empfänger:** `mailRecipients` enthält die Nummern der Benutzer, die E-Mails erhalten. Jeder Benutzer kann einzelne
   Ereignisse abbestellen (`user.unsubscribedNotifications` in `/api/v1/me/settings`).
 
+### Benachrichtigungen per E-Mail
+
+GrocMan meldet den Benutzern in `mailRecipients` Bestand, der zu kühlen ist, bald abläuft oder abgelaufen ist, und
+Produkte unter ihrem Mindestbestand. Auch diese Einstellungen haben den Vorsatz `notifications.`; welche Ereignisse
+überhaupt per E-Mail gemeldet werden, stellst du je Ereignis ein, etwa `expiringChannels` mit `EMAIL`.
+
+- **Tägliche E-Mail:** Ab `dailyMailTime` in der Zeitzone der Installation (`general.timeZone`) erhält jeder Empfänger eine
+  E-Mail mit allem, was dann offen ist und ihm noch nicht gemeldet wurde. Gibt es nichts Neues, kommt keine E-Mail.
+  Lief GrocMan zu dieser Zeit nicht, folgt die E-Mail noch am selben Tag. Es gibt höchstens eine pro Tag, auch wenn du
+  die Uhrzeit im Lauf des Tages änderst.
+- **Zu kühlen sofort:** Mit `toChillAtOnce` folgt eine E-Mail über neuen zu kühlenden Bestand innerhalb weniger Minuten.
+  Die tägliche E-Mail wiederholt sie nicht.
+- **Mailserver nicht erreichbar oder überlastet:** GrocMan versucht es nach 5, 15, 45 und 135 Minuten erneut und gibt die
+  E-Mail dann auf. Was dann noch offen ist, steht in der nächsten täglichen E-Mail.
+- **Vom Mailserver abgelehnt** (Anmeldung, Verschlüsselung, Absender, Adresse des Benutzers, Inhalt): Die E-Mail wird am
+  selben Tag nicht erneut versucht. Korrigiere die Einstellungen oder die Adresse und prüfe sie mit der Testmail; was
+  noch offen ist, steht in der nächsten täglichen E-Mail. Manche Mailserver lehnen die Adresse des Benutzers ab, obwohl
+  nur die Anmeldung fehlt („relay access denied“).
+- **Nie doppelt:** Bricht die Verbindung ab oder läuft die Zeit ab, nachdem die ganze E-Mail übergeben war, kann sie
+  angekommen sein und wird nicht noch einmal gesendet. Nur dann ist eine E-Mail endgültig verloren; alles andere wird
+  nachgeholt.
+- **Ohne Mailserver** wird nichts gesendet und auch nichts angesammelt: Sobald einer eingetragen ist, nennt die nächste
+  E-Mail nur, was zu diesem Zeitpunkt offen ist.
+- Das Log nennt die Nummern der E-Mail und des Benutzers und die Art des Fehlers, nie eine Adresse.
+
 ## Sicherung
 
 Bilder, PDFs und Sprachnotizen liegen in der Datenbank, eine Sicherung enthält also alles. Hochladen ist auf 10 MiB je

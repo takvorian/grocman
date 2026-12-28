@@ -590,6 +590,22 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   `_SECURITY` are only defaults of the settings, `GROCMAN_SMTP_TRUSTED_CERTIFICATES_FILE` adds trusted certificates for
   the mail server only; an invalid one stops the start and the message names the variable. Tests send only to GreenMail
   or `SmtpTestServer` on localhost.
+- Notifications (`notification`, FM-N, D64): only `NotificationRun` creates and resolves notifications, always from
+  `StockStatusService.statuses()` / `statusesOf(…)` read after `NotificationGuardRepository.lock()`; one open
+  notification per type and subject is enforced by `open_key`. `notification` names product and stock entry by id
+  **without foreign key** (deliberate exception: the check of a foreign key locks the row, and on MariaDB runs
+  deadlocked with bookings): a run never locks or waits for a product or stock entry (`NotificationLocksIT`); never add
+  such a key. An open notification whose product or entry is gone is shown, counted and mailed nowhere until the next
+  full run resolves it; once resolved, `since` lists it without what is gone (`product` is optional). `StockLedger.book`
+  publishes `StockBooked`; the listener runs after the commit in a thread of its own and never fails or delays the
+  booking. Mails go only through `NotificationMailQueue` / `NotificationMails`, in one thread of their own (`run()`
+  hands over, `sendDue()` is one round): the attempt is noted before sending, at most 5 attempts, a round ends when the
+  server is down or the application stops, and `close()` interrupts the mail under way and waits for its note. Only a
+  mail that may have arrived is final; every other failure, and an attempt that had nothing to send, gives the
+  notifications back for the next daily mail (`giveUp`). A new producer extends `NotificationEvent.type`. Tests use
+  `NotificationFixture` (`runAfterBookings()`, `runAll()`); schedules are off in profile `test`; `NotificationMailsIT`
+  has a database of its own (`grocman_notification_mails`), because the daily mail looks at all stock, and it leaves
+  reversed transactions in place (a transaction and its reversal refer to each other, so MariaDB deletes neither).
 - Users for other modules: `security.domain.UserDirectory` (`displayNames(ids)`, `contact(id)` and `contacts(ids)` with
   language and address, `lock(id)`); never a repository of `security`. A secret that is sent to a configurable server
   names the settings of its destination: `SettingDefinition.secret(…).sentTo(host, port, …)`. Changing one of them while

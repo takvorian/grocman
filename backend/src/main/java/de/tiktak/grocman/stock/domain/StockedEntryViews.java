@@ -4,6 +4,7 @@ import de.tiktak.grocman.masterdata.domain.StateAction;
 import de.tiktak.grocman.masterdata.domain.StateActionLookup;
 import de.tiktak.grocman.stock.persistence.StockEntryRepository;
 import java.math.BigDecimal;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -23,6 +24,11 @@ class StockedEntryViews {
         this.entries = entries;
         this.views = views;
         this.stateActions = stateActions;
+    }
+
+    /** The entries with these ids, closed ones too, in no particular order. */
+    List<StockEntryView> of(Collection<Long> ids) {
+        return ids.isEmpty() ? List.of() : views.entries(entries.findWithReferencesByIdIn(ids));
     }
 
     /**
