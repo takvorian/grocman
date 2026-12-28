@@ -30,7 +30,7 @@ function recorded(first: PresetQuery, stored?: Record<string, unknown>, refuse =
     load(asked) {
       queries.push(asked);
       return refuse() ? Promise.reject(new ApiError(400, 'VALIDATION_FAILED', 'No.'))
-        : Promise.resolve({ content: [], page: asked.page, size: asked.size, totalElements: 1000 });
+        : Promise.resolve({ content: [{ id: asked.page }], page: asked.page, size: asked.size, totalElements: 1000 });
     },
   }));
   const ask = async (next: PresetQuery): Promise<void> => {
