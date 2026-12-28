@@ -7,6 +7,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
 
 import de.tiktak.grocman.common.error.ErrorCodes;
+import de.tiktak.grocman.file.domain.SampleFiles;
 import de.tiktak.grocman.masterdata.domain.ShippedUnit;
 import de.tiktak.grocman.masterdata.domain.UnitService;
 import de.tiktak.grocman.security.domain.Permission;
@@ -29,6 +30,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
@@ -350,26 +352,56 @@ class QueryParametersIT {
                 .contains("Der Wert ist ung\u00FCltig.");
     }
 
-    @Test // API-C-5: a parameter is read from the query only, not from a field of the form beside the file
-    void parameterAsFormField_isRefused() throws Exception {
-        MockPart field = new MockPart("dryRun", "true".getBytes(StandardCharsets.UTF_8));
+    @ParameterizedTest // API-C-5: one rule for every part of a form, with or without a file name (a Blob has one)
+    @CsvSource(textBlock = """
+            dryRn,  '',   UNKNOWN_PARAMETER
+            dryRn,  blob, UNKNOWN_PARAMETER
+            dryRun, '',   INVALID
+            dryRun, blob, INVALID
+            DryRun, blob, INVALID
+            """)
+    void otherPartOfTheForm_isRefusedAndNothingImported(String part, String fileName, String code) throws Exception {
+        String renamed = "Renamed" + UUID.randomUUID();
+        MockPart csv = new MockPart("file", "products.csv", ("id,name\r\n" + productId + "," + renamed)
+                .getBytes(StandardCharsets.UTF_8));
 
-        MockHttpServletResponse response = mvc.perform(multipart("/api/v1/products/import")
-                .file("file", new byte[0]).part(field).with(TestUsers.withPermissions(Permission.values())))
-                .andReturn().getResponse();
-
-        assertThat(problem(response)).isEqualTo("400 dryRun:INVALID");
+        assertThat(problem(sendForm("/api/v1/products/import", csv, extra(part, fileName))))
+                .isEqualTo("400 " + (part.equals("dryRn") ? part : "dryRun") + ":" + code);
+        assertThat(nameOfProduct()).isEqualTo(productName);
+        assertThat(sendForm("/api/v1/products/import", csv).getStatus()).isEqualTo(200);
+        assertThat(nameOfProduct()).isEqualTo(renamed);
     }
 
-    @Test // API-C-5: a mistyped field of the form is as dangerous as a mistyped parameter
-    void unknownFormField_isRefused() throws Exception {
-        MockPart field = new MockPart("dryrn", "true".getBytes(StandardCharsets.UTF_8));
+    @ParameterizedTest // API-C-5, API-C-10: a second file is not dropped silently
+    @ValueSource(strings = {"", "more.png"})
+    void otherPartOfAnUpload_isRefused(String fileName) throws Exception {
+        MockPart file = new MockPart("file", "logo.png", SampleFiles.PNG);
 
-        MockHttpServletResponse response = mvc.perform(multipart("/api/v1/products/import")
-                .file("file", new byte[0]).part(field).with(TestUsers.withPermissions(Permission.values())))
+        assertThat(problem(sendForm("/api/v1/files", file, extra("more", fileName))))
+                .isEqualTo("400 more:UNKNOWN_PARAMETER");
+        assertThat(sendForm("/api/v1/files", file).getStatus()).isEqualTo(201);
+    }
+
+    @Test // API-C-5: the check of the session comes before the query
+    void changeOfASessionWithoutCsrfToken_isForbiddenFirst() throws Exception {
+        MockHttpServletResponse response = mvc.perform(post("/api/v1/stock/consumptions?x=1")
+                .with(users.loginWithPermissions(Permission.STOCK_BOOK).withoutCsrfHeader())).andReturn().getResponse();
+
+        assertThat(answer(response)).startsWith("403 ").contains(ErrorCodes.CSRF_TOKEN_INVALID);
+    }
+
+    private static MockPart extra(String name, String fileName) {
+        return new MockPart(name, fileName.isEmpty() ? null : fileName, "true".getBytes(StandardCharsets.UTF_8));
+    }
+
+    private MockHttpServletResponse sendForm(String path, MockPart... parts) throws Exception {
+        return mvc.perform(multipart(path).part(parts).with(TestUsers.withPermissions(Permission.values())))
                 .andReturn().getResponse();
+    }
 
-        assertThat(problem(response)).isEqualTo("400 dryrn:UNKNOWN_PARAMETER");
+    private String nameOfProduct() throws Exception {
+        return json.readTree(read("/products/" + productId, Map.of()).getContentAsString(StandardCharsets.UTF_8))
+                .get("name").asString();
     }
 
     private MockHttpServletResponse read(String pathAndQuery, Map<String, String> headers) throws Exception {

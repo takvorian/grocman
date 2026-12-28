@@ -13,6 +13,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.core.DefaultParameterNameDiscoverer;
@@ -66,13 +67,13 @@ final class QueryParameters {
      * One {@code INVALID} per parameter sent in a form that is not read.
      *
      * @param sent the parameters of the request
-     * @param formFields names of the fields of a multipart form, which are no query parameters
+     * @param formParts names of the parts of a multipart form, which are no query parameters
      */
-    List<FieldViolation> violations(Map<String, String[]> sent, Set<String> formFields) {
-        Set<String> misspelt = sent.keySet().stream().filter(name -> !declared.containsKey(name))
-                .map(this::meant).flatMap(Optional::stream).collect(Collectors.toSet());
+    List<FieldViolation> violations(Map<String, String[]> sent, Set<String> formParts) {
+        Set<String> misspelt = undeclared(sent.keySet(), formParts).map(this::meant)
+                .flatMap(Optional::stream).collect(Collectors.toSet());
         return declared.entrySet().stream()
-                .filter(parameter -> misspelt.contains(parameter.getKey()) || formFields.contains(parameter.getKey())
+                .filter(parameter -> misspelt.contains(parameter.getKey()) || formParts.contains(parameter.getKey())
                         || !isUsable(sent.get(parameter.getKey()), parameter.getValue(),
                                 parameter.getKey().equals(Paging.SORT)))
                 .map(parameter -> new FieldViolation(parameter.getKey(), ErrorCodes.FIELD_INVALID))
@@ -83,12 +84,16 @@ final class QueryParameters {
      * One {@code UNKNOWN_PARAMETER} per name that is none of this method and resembles none, at most
      * {@value #MAX_UNKNOWN_REPORTED}.
      */
-    List<FieldViolation> unknown(Set<String> sent, Set<String> formFields) {
-        return sent.stream().filter(name -> !declared.containsKey(name) && meant(name).isEmpty()
-                        && !(files.contains(name) && formFields.contains(name)))
+    List<FieldViolation> unknown(Set<String> sent, Set<String> formParts) {
+        return undeclared(sent, formParts)
+                .filter(name -> meant(name).isEmpty() && !(files.contains(name) && formParts.contains(name)))
                 .map(name -> REPEATABLE.matcher(name).matches() ? name : UNNAMED).distinct()
                 .limit(MAX_UNKNOWN_REPORTED)
                 .map(name -> new FieldViolation(name, ErrorCodes.FIELD_UNKNOWN_PARAMETER)).toList();
+    }
+
+    private Stream<String> undeclared(Set<String> sent, Set<String> formParts) {
+        return Stream.concat(sent.stream(), formParts.stream()).filter(name -> !declared.containsKey(name));
     }
 
     /** The parameter a name stands for apart from its case and a path: {@code status} for {@code Status[0]}. */
