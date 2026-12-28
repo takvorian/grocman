@@ -454,6 +454,20 @@ class StockOverviewIT {
         assertThat(one.get("entriesWithoutPrice").asInt()).isEqualTo(1);
     }
 
+    @Test // FM-S-7: a last known price of 0 is known; only a product without any price counts as without one
+    void lastPriceOfZero_isAPrice() throws Exception {
+        JsonNode free = client.product("name", StockClient.unique("Free"));
+        price(free, "2026-01-01", 0, 1);
+        client.buy(free, 1);
+        client.buy(free, 1);
+
+        JsonNode totals = client.overview("q=" + free.get("name").asString()).get("totals");
+
+        assertThat(plain(totals.get("value"))).isEqualTo("0");
+        assertThat(totals.get("entriesAtLastPrice").asInt()).isEqualTo(2);
+        assertThat(totals.get("entriesWithoutPrice").asInt()).isZero();
+    }
+
     private void price(JsonNode product, String date, Object packPrice, Object packAmount) throws Exception {
         stock.createMaster(StockClient.PRODUCTS + "/" + id(product) + "/prices", "date", date, "packPrice", packPrice,
                 "packAmount", packAmount, "packUnitId", product.at("/stockUnit/id").asLong());
