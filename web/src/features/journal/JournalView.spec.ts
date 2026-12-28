@@ -276,7 +276,9 @@ describe('the sums (W21.1, FM-BK-18)', () => {
     await pageBecomes(() => expect(sums()).toHaveProperty('Receipts'));
     await user.selectOptions(select('Source'), 'API');
     await pageBecomes(() => expect(filtersOf(server, TOTALS_PATH)).toEqual(['source=API']));
-    await pageBecomes(() => expect(sums()).toEqual({}));
+    await new Promise((resolve) => { setTimeout(resolve); }); // the new sums have been read
+    await new Promise((resolve) => { setTimeout(resolve); });
+    expect(sums()).toEqual({});
     held.open();
     await pageBecomes(() => expect(sums()['Receipts']).toBe('none'));
   });

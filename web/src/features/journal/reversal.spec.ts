@@ -148,6 +148,7 @@ describe('reversing a booking from the journal (W21.3, FM-BK-3)', () => {
     await routeIs(router, ({ query }) => expect(query).toEqual({ transactionId: '509' }));
     await closed();
     await pageBecomes(() => expect(lines()).toEqual(['12']));
+    expect(screen.queryByText(/^Not reversed/)).toBeNull(); // read in the dialog already
     expect(reverseButton(12)).not.toBeNull();
     await pageBecomes(() => expect(document.body).not.toHaveFocus());
   });
