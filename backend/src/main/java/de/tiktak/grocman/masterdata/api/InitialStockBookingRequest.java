@@ -11,7 +11,8 @@ import org.jspecify.annotations.Nullable;
 public record InitialStockBookingRequest(
         @Schema(description = "Absent: INVENTORY.") @Nullable InitialStockType type,
         @Schema(description = "The key (FM-BK-4). Absent: the shipped key 'initial stock' of the booking type, "
-                + "whatever it is called now; if it is inactive or deleted, none, or REQUIRED when the key type is required.")
+                + "whatever it is called now; if it is inactive or deleted, none, or REQUIRED when the key "
+                + "type is required.")
         @Nullable Long keyId,
         @Schema(description = "Absent: now. Up to 5 minutes ahead counts as now, later is DATE_IN_FUTURE.")
         @Nullable Instant occurredAt,

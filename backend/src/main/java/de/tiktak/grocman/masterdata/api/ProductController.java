@@ -125,7 +125,8 @@ public class ProductController {
     @PostMapping
     @RequiresPermission(Permission.MASTERDATA_WRITE)
     @ResponseStatus(HttpStatus.CREATED)
-    @Operation(operationId = "createProduct", summary = "Create a product without picture, optionally with barcodes and "
+    @Operation(operationId = "createProduct", summary = "Create a product without picture, optionally with "
+            + "barcodes and "
             + "initial stock",
             description = RULES + ". The barcodes are created in the same transaction, with the errors of "
                     + "createProductBarcode on barcodes[i].… and DUPLICATE for a code named twice. "

@@ -251,7 +251,8 @@ class InitialStockIT {
         assertNotCreated();
         assertThat(stock.expect(stock.getAs("/api/v1/barcodes/" + code, MASTER), 404)).isNotNull();
 
-        assertThat(entries(create(with(grams(1, "unit", "g", "locationId", freezer, "confirmNotFreezable", true))))).hasSize(1);
+        assertThat(entries(create(with(grams(1, "unit", "g", "locationId", freezer,
+                "confirmNotFreezable", true))))).hasSize(1);
     }
 
     @Test // FM-P-6, FM-P-3, D35: as a purchase and a correction refuse it

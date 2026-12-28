@@ -43,7 +43,8 @@ public interface StockBookingRepository extends JpaRepository<StockBooking, Long
      * another stock unit now, or had one meanwhile and the entry came back with another amount (FM-U-6).
      */
     @Query("select distinct b.transaction.id from StockBooking b where b.transaction.id in :ids "
-            + "and (b.unit.id <> b.product.stockUnit.id or b.stockEntry.content.amount <> b.after.amount or exists (select later.id from StockBooking later "
+            + "and (b.unit.id <> b.product.stockUnit.id or b.stockEntry.content.amount <> b.after.amount "
+            + "or exists (select later.id from StockBooking later "
             + "where later.stockEntry = b.stockEntry and later.transaction.id > b.transaction.id "
             + "and later.transaction.bookingType <> :reversal "
             + "and later.transaction.reversedByTransactionId is null))")
