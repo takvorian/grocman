@@ -13,8 +13,10 @@ import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
@@ -24,8 +26,9 @@ import org.springframework.transaction.annotation.Transactional;
  * The open entries of a product in its new stock unit (FM-U-6). Every amount is converted exactly and rounded once,
  * with the package of the barcode the entry was bought with; its value stays, so the price per unit follows from it
  * ({@link EntryPrice#ofResult}). One entry that cannot be converted refuses the change: none is closed or guessed.
- * Used-up entries and all bookings stay as they are, in the unit of their time, but the way into the new unit must
- * exist for them all the same, judged like that of the open ones.
+ * Used-up entries and all bookings stay as they are, in the unit of their time, and refuse nothing while there are open
+ * entries. A product that has nothing but such a history still needs one way into the new unit: a conversion of its
+ * own, or the package of the barcode of one used-up entry.
  */
 @Component
 @Transactional(propagation = Propagation.MANDATORY)
@@ -42,9 +45,9 @@ class StockUnitConversion implements StockUnitFollower {
     }
 
     /**
-     * What must convert.
+     * What is converted.
      *
-     * @param entry {@code null}: used up, only the conversion must exist
+     * @param entry {@code null}: a way of the history of the product, only of use when it has no open entry
      */
     private record Part(StockUnitChange change, @Nullable Long barcodeId, @Nullable StockEntry entry) {
 
@@ -61,8 +64,8 @@ class StockUnitConversion implements StockUnitFollower {
         List<Part> parts = new ArrayList<>();
         ledger.lock(entries.findOpenIds(byProduct.keySet())).forEach(entry -> parts.add(new Part(
                 byProduct.get(entry.getProduct().getId()), entry.getProductBarcodeId(), entry)));
-        entries.findClosedPackages(byProduct.keySet()).forEach(closed -> parts.add(new Part(
-                byProduct.get(closed.productId()), closed.barcodeId(), null)));
+        waysOfHistory(byProduct.keySet()).forEach(way -> parts.add(new Part(byProduct.get(way.productId()),
+                way.barcodeId(), null)));
         List<Resolution> resolutions = resolver.tryResolveEach(parts.stream().map(Part::query).toList(),
                 parts.stream().map(part -> ConversionContexts.withBarcode(part.change().product(),
                         part.barcodeId())).toList());
@@ -75,21 +78,28 @@ class StockUnitConversion implements StockUnitFollower {
         return changes.stream().map(change -> restated.get(change.product().getId()).toStock(ledger)).toList();
     }
 
+    /** By the product alone, whatever it was bought with, and by the barcode of each used-up entry. */
+    private Stream<ClosedPackage> waysOfHistory(Set<Long> productIds) {
+        return Stream.concat(productIds.stream().map(productId -> new ClosedPackage(productId, null)),
+                entries.findClosedPackages(productIds).stream()).distinct();
+    }
+
     /** The entries of one product as they become. */
     private static final class Restated {
 
         private final List<StockLedger.Restatement> contents = new ArrayList<>();
-        private boolean withoutPath;
+        private boolean anyPath;
+        private boolean entryWithoutPath;
         private boolean outOfRange;
 
         void add(@Nullable StockEntry entry, Resolution resolution) {
-            switch (resolution) {
-                case Resolution.NoPath _ -> withoutPath = true;
-                case Resolution.OutOfRange _ -> outOfRange |= entry != null;
-                case Resolution.Resolved resolved -> {
-                    if (entry != null) {
-                        add(entry, resolved.result().result());
-                    }
+            boolean path = !(resolution instanceof Resolution.NoPath);
+            anyPath |= path;
+            if (entry != null) {
+                entryWithoutPath |= !path;
+                outOfRange |= resolution instanceof Resolution.OutOfRange;
+                if (resolution instanceof Resolution.Resolved resolved) {
+                    add(entry, resolved.result().result());
                 }
             }
         }
@@ -106,7 +116,7 @@ class StockUnitConversion implements StockUnitFollower {
         }
 
         ConvertedStock toStock(StockLedger ledger) {
-            if (withoutPath) {
+            if (entryWithoutPath || !anyPath) {
                 return ConvertedStock.refused(ErrorCodes.STOCK_UNIT_NOT_CONVERTIBLE);
             }
             return outOfRange ? ConvertedStock.refused(ErrorCodes.STOCK_UNIT_OUT_OF_RANGE)

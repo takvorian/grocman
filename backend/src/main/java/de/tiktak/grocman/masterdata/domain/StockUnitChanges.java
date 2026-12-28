@@ -24,9 +24,10 @@ import org.springframework.stereotype.Component;
 
 /**
  * Products that get another stock unit (FM-U-6). A product with stock or bookings can only get one its present unit
- * converts into; its stock follows ({@link StockUnitFollower}), its bookings keep their unit. Amounts of the product
- * that are in the stock unit are converted unless the request names them ({@link NamedAmounts}); one that does not
- * convert refuses the change too, with or without stock: no number changes its meaning silently.
+ * converts into: every open entry, or in one way when there is only a history. Its stock follows
+ * ({@link StockUnitFollower}), its bookings keep their unit. Amounts of the product that are in the stock unit are
+ * converted unless the request names them ({@link NamedAmounts}); one that does not convert refuses the change too,
+ * with or without stock: no number changes its meaning silently.
  *
  * <p>Nor does the change take a barcode its conversion "1 package = content" (FM-P-4, {@link BarcodeConversions}): the
  * stock is converted with it and past prices are read with it. The unit that stands for the package must therefore stay
@@ -100,6 +101,19 @@ class StockUnitChanges {
     /**
      * The unit of the packages of each product whose barcodes would lose a conversion, because another unit or none
      * would stand for the package. A unit that does not exist is refused elsewhere.
+     *
+     * <p>Known limit: only products that change their stock unit here are judged. A save that changes the purchase unit
+     * alone takes the conversions of the barcodes away or gives them to another unit (FM-P-4), and two saves together
+     * lose what this refuses in one:
+     *
+     * <ul>
+     *   <li>Stock unit pack, barcode of 400 g, bought with prices. First the stock unit becomes gram with the pack as
+     *       purchase unit, then the purchase unit is cleared or changed: the prices recorded in packs cannot be read in
+     *       grams until the pack is the purchase unit again.</li>
+     *   <li>Stock unit pack, barcode of 400 g, and a conversion of the product that contradicts it (1 pack = 500 g).
+     *       First the purchase unit becomes gram, which takes the conversion of the barcode away, then the stock unit
+     *       becomes gram: the entries are converted with 500 g for each pack, and that stays wrong.</li>
+     * </ul>
      */
     private Map<Long, Unit> lostPackages(List<ProductRules.Subject> subjects, Map<Long, Unit> named) {
         Map<Long, ProductLinks> changed = subjects.stream().filter(ProductRules.Subject::changesStockUnit)
