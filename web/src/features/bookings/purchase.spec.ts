@@ -448,6 +448,9 @@ describe('scans (W19.5, W00.4, FM-P-4, FM-QR-2)', () => {
     expect(amount(2)).toHaveValue('1');
     await scan(user, PACKAGE);
     await pageBecomes(() => expect(amount(2)).toHaveValue('2'));
+    await book(user);
+    await confirmation('Purchased: 20 pack Milk, 2 pack Milk');
+    expect(screen.queryByText(/The scanned code/)).toBeNull(); // it was about that booking
   });
 
   it('W19.5: a price the user entered is that of its amount: a further package is another entry', async () => {

@@ -1,5 +1,5 @@
 <script setup lang="ts" generic="V extends BookingHeadValues">
-import { onBeforeUnmount, onMounted, shallowRef, useTemplateRef } from 'vue';
+import { onBeforeUnmount, onMounted, shallowRef, useTemplateRef, watch } from 'vue';
 import { contentOf, putBack, scannerInput, wouldPress, type InputContent } from '@/shared/composables/scannerInput';
 import { FormActions, FormStatus, TRY_AGAIN, useStoredMessages, type StoredText } from '@/shared/form';
 import { textKey, useText } from '@/shared/i18n';
@@ -39,6 +39,12 @@ const root = useTemplateRef<HTMLElement>('root');
 const messages = useStoredMessages();
 /** What is said about the last scan. */
 const notice = shallowRef<StoredText>();
+// it was about the booking that is done or given up by now
+watch(() => props.incomplete, (isIncomplete) => {
+  if (isIncomplete) {
+    notice.value = undefined;
+  }
+});
 /** Keys that lead out of a field or the dialog; every other one can change what a select has chosen. */
 const KEYS_TO_LEAVE: readonly string[] = ['Tab', 'Escape'];
 
