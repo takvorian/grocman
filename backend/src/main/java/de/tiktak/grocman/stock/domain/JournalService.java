@@ -1,11 +1,11 @@
 package de.tiktak.grocman.stock.domain;
 
+import de.tiktak.grocman.common.domain.BookingType;
 import de.tiktak.grocman.common.domain.TimePrecision;
 import de.tiktak.grocman.common.error.ErrorCodes;
 import de.tiktak.grocman.common.error.FieldViolation;
 import de.tiktak.grocman.common.error.ValidationException;
 import de.tiktak.grocman.common.text.UniqueNames;
-import de.tiktak.grocman.key.domain.BookingType;
 import de.tiktak.grocman.masterdata.domain.Unit;
 import de.tiktak.grocman.masterdata.domain.UnitSummary;
 import de.tiktak.grocman.masterdata.domain.UsageCount;
@@ -76,13 +76,23 @@ public class JournalService {
      */
     @Transactional(readOnly = true)
     public JournalTotals totals(JournalFilter filter) {
-        List<JournalSum> sums = bookings.sumRows(checked(filter));
-        Map<Long, UnitSummary> units = sums.isEmpty() ? Map.of()
-                : bookings.findUnits(sums.stream().map(JournalSum::unitId).collect(Collectors.toSet())).stream()
-                        .collect(Collectors.toMap(Unit::getId, UnitSummary::of));
+        List<JournalSum> sums = sums(filter);
+        Map<Long, UnitSummary> units = units(sums);
         return new JournalTotals(total(sums, JournalPart.RECEIPT, units), total(sums, JournalPart.CONSUMPTION, units),
                 total(sums, JournalPart.SPOILAGE, units), new JournalTotals.Corrections(
                         total(sums, JournalPart.INCREASE, units), total(sums, JournalPart.DECREASE, units)));
+    }
+
+    /** What {@link #totals} adds up, still by unit and by barcode, for amounts that are converted. */
+    List<JournalSum> sums(JournalFilter filter) {
+        return bookings.sumRows(checked(filter));
+    }
+
+    /** The units of these sums by id. */
+    Map<Long, UnitSummary> units(List<JournalSum> sums) {
+        return sums.isEmpty() ? Map.of()
+                : bookings.findUnits(sums.stream().map(JournalSum::unitId).collect(Collectors.toSet())).stream()
+                        .collect(Collectors.toMap(Unit::getId, UnitSummary::of));
     }
 
     /**
@@ -148,14 +158,9 @@ public class JournalService {
 
     private static JournalTotals.Total total(List<JournalSum> sums, JournalPart part, Map<Long, UnitSummary> units) {
         List<JournalSum> counted = sums.stream().filter(sum -> sum.part() == part).toList();
-        Map<Long, BigDecimal> byUnit = counted.stream().collect(Collectors.groupingBy(JournalSum::unitId,
-                Collectors.reducing(BigDecimal.ZERO, JournalSum::amount, BigDecimal::add)));
         BigDecimal value = counted.stream().map(JournalSum::value).filter(Objects::nonNull)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
-        return new JournalTotals.Total(byUnit.entrySet().stream()
-                .map(sum -> new JournalTotals.UnitAmount(sum.getValue().abs(), units.get(sum.getKey())))
-                .sorted(Comparator.comparing((JournalTotals.UnitAmount sum) -> sum.unit().name())
-                        .thenComparing(sum -> sum.unit().id())).toList(),
+        return new JournalTotals.Total(JournalTotals.byUnit(counted, units),
                 EntryPrice.shown(value.abs()), counted.stream().mapToLong(sum -> sum.rows() - sum.priced()).sum());
     }
 }

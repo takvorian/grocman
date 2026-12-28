@@ -1,6 +1,5 @@
-package de.tiktak.grocman.stock.api;
+package de.tiktak.grocman.common.api;
 
-import de.tiktak.grocman.common.api.UnitRef;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.math.BigDecimal;
 import org.jspecify.annotations.Nullable;

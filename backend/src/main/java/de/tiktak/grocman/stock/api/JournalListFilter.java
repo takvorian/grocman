@@ -1,6 +1,6 @@
 package de.tiktak.grocman.stock.api;
 
-import de.tiktak.grocman.key.domain.BookingType;
+import de.tiktak.grocman.common.domain.BookingType;
 import de.tiktak.grocman.stock.domain.BookingSource;
 import de.tiktak.grocman.stock.domain.JournalFilter;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -28,10 +28,12 @@ public record JournalListFilter(
         @Nullable Boolean reversed,
         @Schema(description = "Only reversals (true), or none of them (false). Together with reversed=false: only what "
                 + "counts.")
-        @Nullable Boolean reversal) {
+        @Nullable Boolean reversal,
+        @Schema(description = "Only the rows of this transaction; an unknown id finds nothing.")
+        @Nullable Long transactionId) {
 
     JournalFilter toFilter() {
         return new JournalFilter(from, before, type == null ? List.of() : type, keyId, productId, locationId, userId,
-                source, reversed, reversal);
+                source, reversed, reversal, transactionId);
     }
 }

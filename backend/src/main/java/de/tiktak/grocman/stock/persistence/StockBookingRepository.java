@@ -1,6 +1,6 @@
 package de.tiktak.grocman.stock.persistence;
 
-import de.tiktak.grocman.key.domain.BookingType;
+import de.tiktak.grocman.common.domain.BookingType;
 import de.tiktak.grocman.masterdata.domain.Unit;
 import de.tiktak.grocman.masterdata.domain.UsageCount;
 import de.tiktak.grocman.stock.domain.StockBooking;

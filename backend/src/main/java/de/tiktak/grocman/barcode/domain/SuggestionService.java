@@ -75,7 +75,7 @@ public class SuggestionService {
     private Optional<UnitSummary> unit(ShippedUnit shipped) {
         return units.findShipped(shipped)
                 .map(unit -> new UnitSummary(unit.id(), unit.name(), unit.namePlural(), unit.abbreviation(),
-                        unit.decimals(), unit.active()))
+                        unit.decimals(), unit.kind(), unit.active()))
                 .or(() -> Optional.ofNullable(ABBREVIATIONS.get(shipped)).flatMap(units::findByAbbreviation))
                 .filter(UnitSummary::active);
     }

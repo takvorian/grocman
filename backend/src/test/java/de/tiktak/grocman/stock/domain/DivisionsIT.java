@@ -7,11 +7,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.junit.jupiter.api.Assumptions.assumeFalse;
 
+import de.tiktak.grocman.common.domain.BookingType;
 import de.tiktak.grocman.common.error.ErrorCodes;
 import de.tiktak.grocman.common.error.FieldViolation;
 import de.tiktak.grocman.common.error.GrocmanException;
 import de.tiktak.grocman.common.error.ValidationException;
-import de.tiktak.grocman.key.domain.BookingType;
 import de.tiktak.grocman.masterdata.domain.LocationService;
 import de.tiktak.grocman.masterdata.domain.State;
 import de.tiktak.grocman.masterdata.domain.UnitService;

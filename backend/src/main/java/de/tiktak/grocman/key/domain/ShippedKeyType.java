@@ -1,5 +1,6 @@
 package de.tiktak.grocman.key.domain;
 
+import de.tiktak.grocman.common.domain.BookingType;
 import java.util.Arrays;
 import java.util.EnumSet;
 import java.util.List;

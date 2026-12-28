@@ -1,6 +1,8 @@
 package de.tiktak.grocman.stock.api;
 
 import de.tiktak.grocman.common.api.Ref;
+import de.tiktak.grocman.common.api.StockAmountResponse;
+import de.tiktak.grocman.common.api.StockStateRef;
 import de.tiktak.grocman.common.api.UnitRef;
 import de.tiktak.grocman.stock.domain.CorrectionWarning;
 import io.swagger.v3.oas.annotations.media.Schema;

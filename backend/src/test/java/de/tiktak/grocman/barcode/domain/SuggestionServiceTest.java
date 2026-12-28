@@ -5,10 +5,10 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import de.tiktak.grocman.common.domain.UnitKind;
 import de.tiktak.grocman.masterdata.domain.NutritionValues;
 import de.tiktak.grocman.masterdata.domain.ShippedUnit;
 import de.tiktak.grocman.masterdata.domain.SimilarNameService;
-import de.tiktak.grocman.masterdata.domain.UnitKind;
 import de.tiktak.grocman.masterdata.domain.UnitService;
 import de.tiktak.grocman.masterdata.domain.UnitSummary;
 import de.tiktak.grocman.masterdata.domain.UnitView;
@@ -41,7 +41,7 @@ class SuggestionServiceTest {
 
     @Test
     void aDeletedShippedUnit_isReplacedByOneWithItsAbbreviation() {
-        UnitSummary own = new UnitSummary(7, "Gramme", "Grammes", "g", 0, true);
+        UnitSummary own = new UnitSummary(7, "Gramme", "Grammes", "g", 0, UnitKind.WEIGHT, true);
         when(units.findShipped(ShippedUnit.GRAM)).thenReturn(Optional.empty());
         when(units.findByAbbreviation("g")).thenReturn(Optional.of(own));
 

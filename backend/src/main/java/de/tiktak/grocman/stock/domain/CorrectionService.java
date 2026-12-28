@@ -1,7 +1,7 @@
 package de.tiktak.grocman.stock.domain;
 
+import de.tiktak.grocman.common.domain.BookingType;
 import de.tiktak.grocman.common.error.FieldViolation;
-import de.tiktak.grocman.key.domain.BookingType;
 import de.tiktak.grocman.masterdata.domain.Product;
 import de.tiktak.grocman.masterdata.domain.RecordReferences;
 import de.tiktak.grocman.stock.persistence.StockEntryRepository;

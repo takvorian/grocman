@@ -1,6 +1,7 @@
 package de.tiktak.grocman.key.domain;
 
 import de.tiktak.grocman.common.domain.BaseEntity;
+import de.tiktak.grocman.common.domain.BookingType;
 import de.tiktak.grocman.common.text.UniqueNames;
 import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;

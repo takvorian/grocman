@@ -2,7 +2,7 @@ package de.tiktak.grocman.stock.domain;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tiktak.grocman.key.domain.BookingType;
+import de.tiktak.grocman.common.domain.BookingType;
 import java.util.EnumSet;
 import java.util.Set;
 import org.junit.jupiter.api.Test;

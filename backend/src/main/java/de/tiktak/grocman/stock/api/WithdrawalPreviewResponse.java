@@ -1,6 +1,8 @@
 package de.tiktak.grocman.stock.api;
 
 import de.tiktak.grocman.common.api.Ref;
+import de.tiktak.grocman.common.api.StockAmountResponse;
+import de.tiktak.grocman.common.api.StockStateRef;
 import de.tiktak.grocman.common.api.UnitAmount;
 import de.tiktak.grocman.common.api.UnitRef;
 import de.tiktak.grocman.common.error.Shortage;

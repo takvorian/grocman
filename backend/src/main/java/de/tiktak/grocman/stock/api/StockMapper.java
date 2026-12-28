@@ -1,16 +1,23 @@
 package de.tiktak.grocman.stock.api;
 
+import de.tiktak.grocman.common.api.ProductStockResponse;
 import de.tiktak.grocman.common.api.Ref;
+import de.tiktak.grocman.common.api.StateAmountResponse;
+import de.tiktak.grocman.common.api.StockAmountResponse;
+import de.tiktak.grocman.common.api.StockStateRef;
 import de.tiktak.grocman.common.api.UnitRef;
 import de.tiktak.grocman.key.domain.KeyTag;
 import de.tiktak.grocman.masterdata.domain.RecordRef;
 import de.tiktak.grocman.masterdata.domain.UnitSummary;
 import de.tiktak.grocman.stock.domain.BookingView;
+import de.tiktak.grocman.stock.domain.ProductStock;
+import de.tiktak.grocman.stock.domain.StateAmount;
 import de.tiktak.grocman.stock.domain.StateView;
 import de.tiktak.grocman.stock.domain.StockAmount;
 import de.tiktak.grocman.stock.domain.StockEntryChanges;
 import de.tiktak.grocman.stock.domain.StockEntryView;
 import de.tiktak.grocman.stock.domain.StockTransactionView;
+import java.util.List;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
@@ -57,13 +64,23 @@ public class StockMapper {
                 : new StockAmountResponse.SecondAmountResponse(second.amount(), toRef(second.unit())));
     }
 
+    static List<StateAmountResponse> toStateAmounts(List<StateAmount> byState) {
+        return byState.stream().map(amount -> new StateAmountResponse(toRef(amount.state()),
+                toResponse(amount.amount()))).toList();
+    }
+
+    static ProductStockResponse toResponse(ProductStock stock) {
+        return new ProductStockResponse(toResponse(stock.amount()), toStateAmounts(stock.byState()));
+    }
+
     static @Nullable Ref toRef(@Nullable RecordRef record) {
         return record == null ? null : new Ref(record.id(), record.name());
     }
 
     static @Nullable UnitRef toRef(@Nullable UnitSummary unit) {
         return unit == null ? null
-                : new UnitRef(unit.id(), unit.name(), unit.namePlural(), unit.abbreviation(), unit.decimals());
+                : new UnitRef(unit.id(), unit.name(), unit.namePlural(), unit.abbreviation(), unit.decimals(),
+                        unit.kind());
     }
 
     static @Nullable BookingKeyRef toRef(@Nullable KeyTag key) {
