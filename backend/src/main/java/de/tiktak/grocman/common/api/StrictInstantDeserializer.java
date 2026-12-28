@@ -3,8 +3,6 @@ package de.tiktak.grocman.common.api;
 import de.tiktak.grocman.common.domain.TimePrecision;
 import java.io.Serial;
 import java.time.Instant;
-import java.time.format.DateTimeParseException;
-import java.time.temporal.ChronoUnit;
 import tools.jackson.core.JsonParser;
 import tools.jackson.core.JsonToken;
 import tools.jackson.databind.DeserializationContext;
@@ -32,16 +30,8 @@ public class StrictInstantDeserializer extends StdScalarDeserializer<Instant> {
         if (!parser.hasToken(JsonToken.VALUE_STRING)) {
             return (Instant) context.handleUnexpectedToken(Instant.class, parser);
         }
-        String text = parser.getString().strip();
-        Instant instant;
-        try {
-            instant = Instant.parse(text).truncatedTo(ChronoUnit.MICROS);
-        } catch (DateTimeParseException e) {
-            return (Instant) context.handleWeirdStringValue(Instant.class, text, "not an ISO-8601 instant");
-        }
-        if (!TimePrecision.isStorable(instant)) {
-            return (Instant) context.handleWeirdStringValue(Instant.class, text, "outside the storable range");
-        }
-        return instant;
+        String text = parser.getString();
+        return IsoTimes.instant(text).orElseGet(() -> (Instant) context.handleWeirdStringValue(Instant.class, text,
+                "not a storable ISO-8601 instant"));
     }
 }

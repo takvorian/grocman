@@ -269,7 +269,6 @@ class StockOverviewIT {
         assertThat(search(mark)).containsExactly(id(creme), id(plain));
         assertThat(search(code.toLowerCase(Locale.ROOT))).containsExactly(id(plain));
         assertThat(search(code.substring(0, 10))).isEmpty();
-        assertThat(search("  ")).as("blank: any").hasSize(2);
         assertThat(search("grocman:p:1/;\u0000")).isEmpty();
     }
 
@@ -334,11 +333,12 @@ class StockOverviewIT {
         });
     }
 
-    @Test // an empty parameter is what a form sends for "any"
-    void emptyValues_meanAny() throws Exception {
-        client.buy(client.product(), 1);
-
-        assertThat(client.overview("q=&status=&keyId=&locationId=&locationType=").get("content")).hasSize(1);
+    @ParameterizedTest // API-C-5: an empty parameter is refused here as everywhere; "any" is the absent one
+    @ValueSource(strings = {"q", "status", "keyId", "locationId", "locationType", "grouped", "size", "sort"})
+    void emptyValues_areRefused(String parameter) throws Exception {
+        for (String empty : List.of("=", "= ")) {
+            stock.assertViolations(client.send(parameter + empty), parameter + ":INVALID");
+        }
     }
 
     // --- status ------------------------------------------------------------------------------------------------
