@@ -12,8 +12,9 @@ import { completeProducts } from '@/test/products/productsServer';
 import { BOOKER, renderStock } from '@/test/stock/stockPages';
 import { installStockServer, stockHousehold } from '@/test/stock/stockServer';
 import { bookingHousehold, installBookingServer, type BookingState } from './bookingServer';
+import { installStockInServer } from './stockInServer';
 
-/** Test support only: the forms of consumption and spoilage in the whole application, as pages and as dialogs. */
+/** Test support only: the forms of the bookings in the whole application, as pages and as dialogs. */
 export const UNDOER: Permission[] = [...BOOKER, 'STOCK_REVERSE'];
 
 export interface BookingPageOptions {
@@ -36,6 +37,7 @@ export async function renderBooking(path: string, { permissions = UNDOER, german
       installLabelsServer(server, labels);
       installStockServer(server, state.stock);
       installBookingServer(server, state);
+      installStockInServer(server, state);
       arrange?.(state, server);
     },
   });
@@ -49,6 +51,7 @@ export async function renderStockForBooking({ permissions = UNDOER, arrange, fea
   let state: BookingState | undefined;
   const app = await renderStock({ permissions, ...(features === undefined ? {} : { features }), arrange: (stock, server) => {
     state = installBookingServer(server, bookingHousehold(stock));
+    installStockInServer(server, state);
     arrange?.(state, server);
   } });
   return { ...app, booking: state as BookingState };
@@ -58,13 +61,25 @@ export async function renderStockForBooking({ permissions = UNDOER, arrange, fea
 export async function openedDialog(name: string): Promise<HTMLElement> {
   const dialog = await onPage(() => screen.queryByRole('dialog', { name }));
   await pageBecomes(() => expect(dialog).toContainElement(document.activeElement as HTMLElement));
+  await clockMovesOn();
   return dialog;
 }
 
-/** Finds a product by its name and waits for its fields. */
-export async function chooseProduct(user: User, name: string): Promise<void> {
+/** With a faked clock: Vue takes an event for older than a handler added within the same millisecond, and drops it. */
+async function clockMovesOn(): Promise<void> {
+  const shown = Date.now();
+  await vi.waitUntil(() => Date.now() > shown);
+}
+
+/** Finds a product by its name; the form then has it. */
+export async function findProduct(user: User, name: string): Promise<void> {
   await user.type(screen.getByRole('searchbox'), `${name}{Enter}`);
   await onPage(() => screen.queryByText(name, { selector: 'strong' }));
+}
+
+/** Finds a product by its name and waits for its entries. */
+export async function chooseProduct(user: User, name: string): Promise<void> {
+  await findProduct(user, name);
   await onPage(() => screen.queryByRole('radiogroup', ENTRY_CHOICE));
 }
 
@@ -76,8 +91,7 @@ export async function chooseAnother(user: User): Promise<HTMLElement> {
   await user.click(screen.getByRole('button', { name: 'Choose another product' }));
   // the one with the focus: the page behind a dialog has a search field as well
   const field = await onPage(() => document.activeElement?.closest<HTMLElement>('[type="search"]') ?? null);
-  const shown = Date.now();
-  await vi.waitUntil(() => Date.now() > shown);
+  await clockMovesOn();
   return field;
 }
 

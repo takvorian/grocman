@@ -1083,6 +1083,23 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   `renderStockForBooking` and `installBookingServer` (`test/booking`), which answers like the backend
   (`bookingServer.spec.ts`); type into a dialog only after `openedDialog`, and call `likePerson()` of `simulateKeys`
   before a longer text followed by Enter, or it counts as a scan.
+- Bookings with proposals (W19.4, W19.5, D62, D66): what is booked is what the form showed at the press.
+  `request(values)` is built from its argument only, never from the live form. Ask the preview with the entered fields
+  only (`isEntered`; `isEmptied` for a field left empty on purpose) and with the same decisions the booking will send.
+  Put its answer into the form only through `useProposals(booking, preview, { proposed, fields, demanded })`: `fields`
+  names every field on the page a proposal can go into, `demanded` the confirmations asked for but not given
+  (`useFreezerConfirmations(…).unconfirmed`). It checks at the press: a change nobody has seen books nothing and is
+  named by `labels` (give every proposed field one); if the server cannot be asked, that is said once and the next press
+  books what is shown. From the press to the answer, and while an input would repeat a lost request, the form does not
+  change: `booking.propose` holds values back, `<BookingFields>` refuses keys, presses, choices and scans. Work begun
+  before a press and finished later (a scan) takes `const isUnsent = booking.mark()` first and is dropped when
+  `isUnsent()` is false. A notice of a press speaks of that press only ("This time nothing was booked"), never of
+  earlier ones: while a booking without an answer can still be repeated, `booking.unanswered` says so and
+  `<BookingFields>` shows the warning beside every other message; a booking form writes no text of its own about it. A
+  scan is never dropped silently: `scannerInput({ dropped })` reports one that came while keys were blocked, and what
+  became of a scan that arrived another way is said with `say` of `<BookingFields>`. The purchase and opening dialogs
+  (`features/bookings`) are the examples; tests hold requests with `holdBookings` (`test/booking/heldBookings.ts`), and
+  the fake of the stock-in endpoints is `installStockInServer` (`stockInServer.spec.ts` pins it against the backend).
 - Texts only screen readers hear go through `useAnnouncer()` and `<UiLiveRegion :announcer politeness>`; never add
   marks to repeat a text. A visible message that reports a state, not a failure, is
   `<UiMessage politeness="polite">`.

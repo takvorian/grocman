@@ -1,9 +1,11 @@
-import { render, screen } from '@testing-library/vue';
+import { createEvent, fireEvent, render, screen } from '@testing-library/vue';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { defineComponent, h } from 'vue';
 import type { BookingResult, BookingStart } from '../requests';
-import { appI18n } from '@/shared/i18n';
+import type { StoredText } from '@/shared/form';
+import { clearPageNotices, pageNotices } from '@/shared/composables/pageNotices';
+import { appI18n, textKey } from '@/shared/i18n';
 import { installUiKit } from '@/shared/ui';
 import { setUpApp } from '@/test/app';
 import { onPage, pageBecomes } from '@/test/events';
@@ -27,7 +29,7 @@ const QUICK = { id: 'quick', label: '200 g', amount: '200', unitId: '1' };
 afterEach(() => vi.restoreAllMocks());
 
 /** The smallest form of a booking, as a later dialog builds it from the shared parts. */
-function renderForm(start: BookingStart = {}) {
+function renderForm(start: BookingStart = {}, furtherScan?: (code: string) => Promise<StoredText | undefined>) {
   const { pinia } = setUpApp({ before: (server) => server
     .on('GET', '/api/v1/booking-types', () => jsonResponse({ content: [] }))
     .on('GET', '/api/v1/products/2', () => jsonResponse({ ...JAM, version: 1, kind: 'FOOD', active: true, stockTracked: true }))
@@ -43,13 +45,13 @@ function renderForm(start: BookingStart = {}) {
       request: ({ lines }) => ({ lines }), send, events: { booked: heard.booked, changed: vi.fn() } });
     subject = made;
     const { form } = made.booking;
-    return () => h('main', h(BookingFields, { booking: made.booking, bookLabel: 'Book', given: made.given.value, onScan: heard.scan, onCancel: heard.cancel }, () => [
+    return () => h('main', h(BookingFields, { booking: made.booking, bookLabel: 'Book', given: made.given.value, furtherScan, onScan: heard.scan, onCancel: heard.cancel }, () => [
       h(AmountFields, { amount: form.bind<string>('lines[0].amount'), unit: form.bind<string>('lines[0].unit'), units: [GRAM], quickAmounts: [QUICK],
         onQuick: ({ amount }: typeof QUICK) => form.set('lines[0].amount', amount) }),
       h(BookingHeadFields, { booking: made.booking })]));
   } });
-  render(Form, { global: { plugins: [pinia, appI18n, { install: installUiKit }] } });
-  return { user: userEvent.setup(), send, heard, subject: () => subject as ProductBooking<Values> };
+  const { unmount } = render(Form, { global: { plugins: [pinia, appI18n, { install: installUiKit }] } });
+  return { user: userEvent.setup(), unmount, send, heard, subject: () => subject as ProductBooking<Values> };
 }
 const amount = () => screen.getByRole('textbox', { name: 'Amount' });
 
@@ -113,5 +115,77 @@ describe('the frame and the fields of a booking (W19, W04.4)', () => {
     expect(amount()).toHaveValue('5');
     expect(heard.scan).toHaveBeenCalledTimes(1);
     expect(send).not.toHaveBeenCalled();
+  });
+
+  it('FM-BK-6: while a booking is sent each way into the form is closed by itself, and a scan is said to be unused', async () => {
+    const { user, send, heard, subject } = renderForm();
+    await subject().choose(JAM);
+    await user.type(amount(), '5');
+    let answer: (result: BookingResult) => void = () => undefined;
+    send.mockImplementationOnce(() => new Promise((resolve) => { answer = resolve; }));
+    await user.click(screen.getByRole('button', { name: 'Book' }));
+    await pageBecomes(() => expect(send).toHaveBeenCalledTimes(1));
+    const unit = screen.getByRole<HTMLSelectElement>('combobox', { name: 'Unit' });
+    const quick = screen.getByRole('button', { name: '200 g' });
+    const isRefused = async (element: Element, event: Event): Promise<boolean> => {
+      await fireEvent(element, event);
+      return event.defaultPrevented;
+    };
+    expect(await isRefused(amount(), createEvent('beforeinput', amount(), { bubbles: true, cancelable: true }))).toBe(true);
+    expect(await isRefused(unit, createEvent.mouseDown(unit))).toBe(true);
+    expect(await isRefused(unit, createEvent.keyDown(unit, { key: 'k' }))).toBe(true);
+    expect(await isRefused(unit, createEvent.keyDown(unit, { key: 'Tab' }))).toBe(false);
+    await fireEvent.click(quick);
+    expect(subject().booking.form.values.lines[0]?.amount).toBe('5');
+    (amount() as HTMLInputElement).value = '6'; // what cannot be refused
+    fireEvent.input(amount()).catch(() => undefined);
+    expect(amount()).toHaveValue('5');
+    unit.selectedIndex = -1;
+    fireEvent.change(unit).catch(() => undefined);
+    expect(unit).toHaveValue('1');
+    expect(subject().booking.form.values.lines[0]).toEqual({ amount: '5', unit: '1' });
+    simulateKeys().likeScanner();
+    await user.keyboard('4001234567893{Enter}');
+    const unused = 'The scanned code 4001234567893 was not used because a booking was just being sent. Please scan it again.';
+    await onPage(() => screen.queryByText(unused));
+    expect(heard.scan).not.toHaveBeenCalled();
+    answer({});
+    await pageBecomes(() => expect(heard.booked).toHaveBeenCalledTimes(1));
+    expect(screen.getByText(unused)).toBeInTheDocument(); // the end of the booking does not take it away
+    await user.click(screen.getByRole('button', { name: /Dismiss|Close/ }));
+    expect(screen.queryByText(unused)).toBeNull();
+  });
+
+  it('W04.4, W19.5: a scan dropped by a booking whose dialog closes with it is said in the notice area', async () => {
+    const { user, send, unmount } = renderForm({ product: { ...JAM, kind: 'FOOD' } });
+    send.mockReturnValueOnce(new Promise(() => undefined));
+    await user.type(amount(), '5');
+    await user.click(screen.getByRole('button', { name: 'Book' }));
+    simulateKeys().likeScanner();
+    await user.keyboard('4001234567893{Enter}');
+    unmount();
+    expect(pageNotices().value.map(({ message }) => message)).toEqual([{ key: 'web.booking.form.scanWhileSending', args: ['4001234567893'] }]);
+    clearPageNotices();
+  });
+
+  it('W19.5: a form with lines decides about every scan, also with input; one after another, and says what it did', async () => {
+    const answers: ((said: StoredText | undefined) => void)[] = [];
+    const further = vi.fn<(code: string) => Promise<StoredText | undefined>>(() => new Promise((resolve) => { answers.push(resolve); }));
+    const { user, heard, subject } = renderForm({ product: { ...JAM, kind: 'FOOD' } }, further);
+    await pageBecomes(() => expect(amount()).toHaveFocus());
+    await user.type(amount(), '5');
+    const keys = simulateKeys();
+    keys.likeScanner();
+    await user.keyboard('4001234567893{Enter}');
+    await user.keyboard('4001234567894{Enter}');
+    keys.likePerson();
+    await pageBecomes(() => expect(further).toHaveBeenCalledTimes(1));
+    answers[0]?.({ key: textKey('web.booking.product.unknownBarcode'), args: ['4001234567893'] });
+    await onPage(() => screen.queryByText('No product has the barcode 4001234567893.'));
+    await pageBecomes(() => expect(further).toHaveBeenLastCalledWith('4001234567894'));
+    answers[1]?.(undefined);
+    await pageBecomes(() => expect(screen.queryByText(/No product has/)).toBeNull());
+    expect(heard.scan).not.toHaveBeenCalled();
+    expect(subject().booking.form.values.lines[0]?.amount).toBe('5');
   });
 });

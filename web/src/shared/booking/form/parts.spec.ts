@@ -3,15 +3,16 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { computed, h } from 'vue';
 import type { StockEntryResponse } from '@/api';
-import { appI18n } from '@/shared/i18n';
+import { appI18n, textKey } from '@/shared/i18n';
 import { installUiKit, UiDateTimeField, UiRadioGroup } from '@/shared/ui';
 import { setUpApp } from '@/test/app';
 import { shippedTexts } from '@/test/shippedTexts';
 import { plain } from '@/test/pageActions';
-import { amountInput, amountRequest, exactly } from './amounts';
+import { amountInput, amountRequest, exactly, fieldOfLine, lineAt, lineOf } from './amounts';
 import { requestedProduct } from './bookedProduct';
 import { stillInStock, useEntryOptions } from './entries';
 import EntryChoice from './EntryChoice.vue';
+import { dateOf, idOf, numberOf, present, textOf } from './requestValues';
 import ShortageNote from './ShortageNote.vue';
 
 const GRAM = { id: 1, name: 'Gram', namePlural: 'Grams', abbreviation: 'g', decimals: 0 };
@@ -32,6 +33,19 @@ describe('amounts of a booking (W19.2, FM-U-5)', () => {
     for (const input of [['', '9'], ['0', '9'], ['1.23456', '9'], ['x', '9'], ['1', '']]) {
       expect(amountRequest({ amount: input[0] ?? '', unit: input[1] ?? '' })).toBeUndefined();
     }
+  });
+
+  it('W19.4: a request without lines has the line without a path', () => {
+    expect([lineOf('lines[1].amount'), lineOf('amount')]).toEqual([lineAt(1), '']);
+    expect([fieldOfLine(lineAt(1), 'amount'), fieldOfLine('', 'amount')]).toEqual(['lines[1].amount', 'amount']);
+  });
+
+  it('W19.5: what is empty or not usable yet is absent in a request; 0 is a value where the rule allows it', () => {
+    expect([numberOf('0', { fractionDigits: 4, integerDigits: 8, min: 0 }), numberOf('', { fractionDigits: 4, integerDigits: 8 }),
+      numberOf('1.23456', { fractionDigits: 4, integerDigits: 8 })]).toEqual([0, undefined, undefined]);
+    expect([dateOf('2026-12-31'), dateOf(''), dateOf('2026-02-30')]).toEqual(['2026-12-31', undefined, undefined]);
+    expect([idOf('7'), idOf(''), textOf(' a '), textOf('  ')]).toEqual([7, undefined, 'a', undefined]);
+    expect(Object.keys(present<{ a?: number; b?: number }>({ a: undefined, b: 0 }))).toEqual(['b']);
   });
 
   it('D58: amounts of the server go back unchanged', () => {
@@ -59,6 +73,12 @@ describe('product and entries (W19.1, FM-S-4)', () => {
     expect(rule([entry(4)])('')).toBeUndefined();
     expect(rule([entry(5)])('4')).toMatchObject({ code: 'UNAVAILABLE' });
     expect(rule([entry(5)], true)('4')).toBeUndefined(); // what had no answer is repeated as it was
+  });
+
+  it('W19.4: an entry in stock that the booking cannot be about says so', () => {
+    const usable = { is: ({ opened }: StockEntryResponse) => !opened, otherwise: textKey('web.bookings.opening.alreadyOpened') };
+    const rule = stillInStock(() => [entry(4), entry(5, { opened: true })], () => false, usable);
+    expect([rule('4'), rule('5'), rule('6')]).toMatchObject([undefined, { code: 'NOT_USABLE', key: usable.otherwise }, { code: 'UNAVAILABLE' }]);
   });
 
   it('W19.2, FM-U-8, D35: an entry is told apart by place, state, amount with its second unit and date', () => {
