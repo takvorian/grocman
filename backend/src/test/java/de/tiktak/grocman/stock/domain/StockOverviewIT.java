@@ -9,7 +9,9 @@ import static de.tiktak.grocman.stock.domain.OverviewClient.statuses;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tiktak.grocman.masterdata.domain.UnitService;
+import de.tiktak.grocman.stock.api.DivisionClient;
 import de.tiktak.grocman.stock.api.StockClient;
+import de.tiktak.grocman.stock.api.TransitionClient;
 import de.tiktak.grocman.testsupport.IntegrationTest;
 import de.tiktak.grocman.testsupport.TestUsers;
 import jakarta.persistence.EntityManager;
@@ -172,6 +174,27 @@ class StockOverviewIT {
         JsonNode other = client.product();
         client.buy(other, 1);
         assertThat(client.row(other).at("/entries/0/stateActions")).isEmpty();
+    }
+
+    @Test // FM-ST-3, D61: an action that leads to an inactive state would be refused, so it is not offered
+    void stateActions_leaveOutInactiveTargets() throws Exception {
+        TransitionClient transitions = new TransitionClient(new DivisionClient(mvc, json, units, users));
+        JsonNode product = client.product();
+        JsonNode retired = stock.state();
+        JsonNode freeze = action("Freeze", "FREEZE", true);
+        JsonNode cook = action("Cook", "COOK", true);
+        transition(product, freeze, null, retired);
+        transition(product, cook, null, stock.state());
+        long entry = id(client.buy(product, 1));
+        assertThat(client.row(product).at("/entries/0/stateActions")).hasSize(2);
+
+        transitions.deactivateState(retired);
+
+        assertThat(client.row(product).at("/entries/0/stateActions")).singleElement()
+                .satisfies(action -> assertThat(id(action)).isEqualTo(id(cook)));
+        stock.assertViolations(stock.post(TransitionClient.STATE_CHANGES, StockClient.body("lines", List.of(
+                StockClient.body("stockEntryId", entry, "actionId", id(freeze), "amount", 1, "unit", "g"))),
+                StockClient.newKey(), stock.user()), "lines[0].actionId:TARGET_STATE_INACTIVE");
     }
 
     private JsonNode action(String name, String icon, boolean active) throws Exception {
