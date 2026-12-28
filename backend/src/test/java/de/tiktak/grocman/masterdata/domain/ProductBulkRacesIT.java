@@ -28,6 +28,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 @IntegrationTest
 class ProductBulkRacesIT {
 
+    private static final NamedAmounts NOTHING_NAMED = new NamedAmounts(false, false);
+
     /** Every database writes it at the end of the statement. */
     private static final Pattern LOCKING = Pattern.compile("(?i)\\bfor (no key )?update\\b");
 
@@ -79,7 +81,7 @@ class ProductBulkRacesIT {
     }
 
     private static ProductChange rename(ProductView product, String name) {
-        return new ProductChange(product.id(), product.version(), null, renamed(name));
+        return new ProductChange(product.id(), product.version(), null, NOTHING_NAMED, renamed(name));
     }
 
     @Test // FM-P-7, W06.4: of two bulk changes of the same products, in whatever order, the second one is stale
@@ -112,7 +114,8 @@ class ProductBulkRacesIT {
 
         held.race(() -> products.update(second.id(), second.version(), below(third).apply(draft(second.name()))),
                 () -> assertThatThrownBy(() -> bulk.change(List.of(
-                        new ProductChange(first.id(), first.version(), second.id(), below(second)))))
+                        new ProductChange(first.id(), first.version(), second.id(), NOTHING_NAMED,
+                                below(second)))))
                         .isInstanceOfSatisfying(ValidationException.class, refused -> assertThat(
                                 refused.getViolations()).containsExactly(new FieldViolation(
                                         "products[0].parentProductId", ErrorCodes.FIELD_PARENT_IS_CHILD))));

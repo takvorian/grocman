@@ -117,7 +117,7 @@ public class ProductService {
         lockHierarchy(draft.links().parentProductId(), null);
         List<FieldViolation> violations = new ArrayList<>();
         List<ProductBarcodes.Checked> checkedBarcodes = barcodes.checkNew(newBarcodes, violations);
-        ProductReferences found = check(draft, null, violations);
+        ProductReferences found = check(draft, null, violations).references();
         barcodes.requireFree(checkedBarcodes, null);
         Product product = save(new Product(draft, found));
         barcodes.add(product, checkedBarcodes);
@@ -131,16 +131,18 @@ public class ProductService {
      * @throws ValidationException 400 with every violated rule
      * @throws ConflictException 409 {@code CONCURRENT_MODIFICATION} (also when a record the product refers to was
      *     deleted meanwhile), {@code NAME_NOT_UNIQUE}
-     * @throws de.tiktak.grocman.common.error.BusinessRuleException 422 {@code STOCK_UNIT_IN_USE} (FM-U-6)
+     * @throws de.tiktak.grocman.common.error.BusinessRuleException 422 {@code STOCK_UNIT_NOT_CONVERTIBLE} or
+     *     {@code STOCK_UNIT_OUT_OF_RANGE} for another stock unit (FM-U-6, {@link StockUnitChanges})
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public ProductView update(long id, long version, ProductDraft draft) {
         lockHierarchy(draft.links().parentProductId(), id);
         Product product = NamedRecords.find(products, id);
         OptimisticLocking.verify(version, product);
-        ProductReferences found = check(draft, product, new ArrayList<>());
-        product.change(draft, found);
+        ProductRules.Checked checked = check(draft, product, new ArrayList<>());
+        product.change(draft, checked.references());
         Product saved = save(product);
+        checked.stock().run();
         barcodes.productsChanged(List.of(saved));
         return views.view(saved);
     }
@@ -220,9 +222,10 @@ public class ProductService {
     }
 
     /** Checks the name first, then every other rule; those violated are reported together with the given ones. */
-    private ProductReferences check(ProductDraft draft, @Nullable Product current, List<FieldViolation> violations) {
+    private ProductRules.Checked check(ProductDraft draft, @Nullable Product current,
+            List<FieldViolation> violations) {
         NamedRecords.requireValidUniqueName(products, draft.name(), current == null ? null : current.getId());
-        ProductReferences found = rules.check(draft, current, violations);
+        ProductRules.Checked found = rules.check(draft, current, violations);
         if (!violations.isEmpty()) {
             throw ProductRules.refusal(violations);
         }

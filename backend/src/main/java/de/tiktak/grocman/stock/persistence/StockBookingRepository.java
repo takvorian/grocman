@@ -39,15 +39,24 @@ public interface StockBookingRepository extends JpaRepository<StockBooking, Long
 
     /**
      * FM-BK-3: which of these transactions cannot be reversed because of their entries: a later transaction that still
-     * counts changed one of them (as {@code StockTransactionRepository.findBlocking} finds it), or the product has
-     * another stock unit now.
+     * counts changed one of them (as {@code StockTransactionRepository.findBlocking} finds it), the product has
+     * another stock unit now, or had one meanwhile and the entry came back with another amount (FM-U-6).
      */
     @Query("select distinct b.transaction.id from StockBooking b where b.transaction.id in :ids "
-            + "and (b.unit.id <> b.product.stockUnit.id or exists (select later.id from StockBooking later "
+            + "and (b.unit.id <> b.product.stockUnit.id or b.stockEntry.content.amount <> b.after.amount or exists (select later.id from StockBooking later "
             + "where later.stockEntry = b.stockEntry and later.transaction.id > b.transaction.id "
             + "and later.transaction.bookingType <> :reversal "
             + "and later.transaction.reversedByTransactionId is null))")
     Set<Long> findBlockedTransactions(@Param("ids") Collection<Long> ids, @Param("reversal") BookingType reversal);
+
+    /**
+     * FM-U-6: those of these closed entries whose last row is in another unit than the product has now. Their price is
+     * one per unit of then: a changed stock unit converts only what is in stock.
+     */
+    @Query("select b.stockEntry.id from StockBooking b where b.stockEntry.id in :entryIds "
+            + "and b.unit.id <> b.product.stockUnit.id and not exists (select later.id from StockBooking later "
+            + "where later.stockEntry = b.stockEntry and later.id > b.id)")
+    Set<Long> findClosedInAnotherUnit(@Param("entryIds") Collection<Long> entryIds);
 
     /** The units with these ids. */
     @Query("select u from Unit u where u.id in :ids")

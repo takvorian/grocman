@@ -8,6 +8,8 @@ import de.tiktak.grocman.masterdata.domain.RecordRef;
 import de.tiktak.grocman.masterdata.domain.Store;
 import de.tiktak.grocman.masterdata.domain.UnitSummary;
 import de.tiktak.grocman.security.domain.UserDirectory;
+import de.tiktak.grocman.stock.persistence.StockBookingRepository;
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -25,11 +27,13 @@ class StockViews {
     private final StockAmounts amounts;
     private final BookingKeyService keys;
     private final UserDirectory users;
+    private final StockBookingRepository bookings;
 
-    StockViews(StockAmounts amounts, BookingKeyService keys, UserDirectory users) {
+    StockViews(StockAmounts amounts, BookingKeyService keys, UserDirectory users, StockBookingRepository bookings) {
         this.amounts = amounts;
         this.keys = keys;
         this.users = users;
+        this.bookings = bookings;
     }
 
     BookingView booking(BookedTransaction booked) {
@@ -41,19 +45,29 @@ class StockViews {
     List<StockEntryView> entries(List<StockEntry> entries) {
         List<StockAmount> described = amounts.describe(entries.stream().map(entry -> new StockAmounts.Item(
                 entry.getProduct(), entry.getProductBarcodeId(), entry.getContent().amount())).toList());
+        Set<Long> inOtherUnit = closedInAnotherUnit(entries);
         List<StockEntryView> views = new ArrayList<>();
         for (int index = 0; index < entries.size(); index++) {
-            views.add(entry(entries.get(index), described.get(index)));
+            StockEntry entry = entries.get(index);
+            views.add(entry(entry, described.get(index),
+                    inOtherUnit.contains(entry.getId()) ? null : entry.getContent().pricePerUnit()));
         }
         return views;
     }
 
-    private static StockEntryView entry(StockEntry entry, StockAmount amount) {
+    /** FM-U-6: a used-up entry keeps the price per unit it was closed with, which means nothing in another unit. */
+    private Set<Long> closedInAnotherUnit(List<StockEntry> entries) {
+        Set<Long> closed = entries.stream().filter(StockEntry::isClosed).map(StockEntry::getId)
+                .collect(Collectors.toSet());
+        return closed.isEmpty() ? Set.of() : bookings.findClosedInAnotherUnit(closed);
+    }
+
+    private static StockEntryView entry(StockEntry entry, StockAmount amount, @Nullable BigDecimal pricePerUnit) {
         EntryContent content = entry.getContent();
         return new StockEntryView(entry.getId(), entry.getVersion(), RecordRef.of(entry.getProduct()),
                 StateView.of(content.state()), amount, RecordRef.of(content.location()), content.dueDate(),
-                content.chillFrom(), content.purchasedOn(), EntryPrice.shown(content.pricePerUnit()),
-                EntryPrice.value(content.pricePerUnit(), content.amount()), store(entry.getStore()),
+                content.chillFrom(), content.purchasedOn(), EntryPrice.shown(pricePerUnit),
+                EntryPrice.value(pricePerUnit, content.amount()), store(entry.getStore()),
                 entry.getProductBarcodeId(), content.opened(), content.openedOn(), content.frozenOn(),
                 containerType(content.containerType()), content.tareWeight(), entry.getNote(), entry.getClosedAt(),
                 entry.getExternalRef(), entry.getCreatedAt());

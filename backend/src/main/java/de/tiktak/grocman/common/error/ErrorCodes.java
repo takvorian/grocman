@@ -388,8 +388,10 @@ public final class ErrorCodes {
     public static final String ALREADY_REVERSED = "ALREADY_REVERSED";
     /** 422: the stock unit of {0} has changed since the booking, so its amounts cannot be restored (FM-BK-3). */
     public static final String REVERSAL_UNIT_CHANGED = "REVERSAL_UNIT_CHANGED";
-    /** 422, also field: the stock unit of a product with stock or bookings stays, their amounts are in it (FM-U-6). */
-    public static final String STOCK_UNIT_IN_USE = "STOCK_UNIT_IN_USE";
+    /** 422, also field: the stock of {2} does not convert from {0} into the new stock unit {1} (FM-U-6). */
+    public static final String STOCK_UNIT_NOT_CONVERTIBLE = "STOCK_UNIT_NOT_CONVERTIBLE";
+    /** 422, also field: an amount of {2}, or its price, cannot be stored in the new stock unit {1} (FM-U-6). */
+    public static final String STOCK_UNIT_OUT_OF_RANGE = "STOCK_UNIT_OUT_OF_RANGE";
     /** 409: the {@code Idempotency-Key} was used for another request (FM-BK-6). */
     public static final String IDEMPOTENCY_KEY_REUSED = "IDEMPOTENCY_KEY_REUSED";
     /** Field: no stock is kept of this product (FM-P-3). */

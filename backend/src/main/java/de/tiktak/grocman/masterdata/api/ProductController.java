@@ -50,6 +50,13 @@ public class ProductController {
 
     static final String PATH = "/api/v1/products";
     static final String NAME = "name";
+    /** FM-U-6. */
+    private static final String STOCK_UNIT_RULE = "Another stockUnitId for a product with stock or bookings converts "
+            + "its open stock entries in the same transaction: amounts are rounded once to 4 places, values stay, "
+            + "used-up entries and bookings keep their unit, and a booking from before can no longer be reversed. 422 "
+            + "STOCK_UNIT_NOT_CONVERTIBLE on stockUnitId: no conversion from the present unit; 422 "
+            + "STOCK_UNIT_OUT_OF_RANGE: an amount or price could not be stored in the new unit (400 when other rules "
+            + "are violated as well). ";
     private static final String RULES = "400 names every violated rule: NOT_NULL on stockUnitId (none given and no "
             + "default), UNIT_UNKNOWN, UNKNOWN_ID, REFERENCE_INACTIVE (an inactive record chosen anew), "
             + "PARENT_IS_SELF, PARENT_IS_CHILD, PRODUCT_HAS_CHILDREN (one level of parents only), DUPLICATE on keyIds, "
@@ -58,8 +65,7 @@ public class ProductController {
             + "on defaultDueDays, dueDaysAfterOpen, dueDaysAfterFreezing, dueDaysAfterThawing and on chillMode "
             + "DAYS_BEFORE_DUE (neverExpires: such a product has no due date). "
             + "Implausible nutrition values are saved and reported in nutrition.warnings of the answer. "
-            + "422 STOCK_UNIT_IN_USE on stockUnitId: a product with stock or bookings keeps its stock unit (400 when "
-            + "other rules are violated as well). "
+            + STOCK_UNIT_RULE
             + "409 NAME_NOT_UNIQUE, CONCURRENT_MODIFICATION (also when a record the product refers to was deleted "
             + "meanwhile)";
     private static final String PICTURE_ERRORS = " 400 on field file: FILE_EMPTY, FILE_TYPE_NOT_ALLOWED (only PNG, "
@@ -120,7 +126,8 @@ public class ProductController {
     @RequiresPermission(Permission.MASTERDATA_WRITE)
     @Operation(operationId = "updateProduct", summary = "Replace every field of a product; picture and barcodes stay",
             description = "The conversions of the barcodes follow the purchase unit, without one a stock unit of "
-                    + "kind PACKAGE (FM-P-4). Deactivate a product in use instead of deleting it. " + RULES + ".")
+                    + "kind PACKAGE (FM-P-4). minStockAmount and quickConsumeAmount count in the stock unit of the "
+                    + "request. Deactivate a product in use instead of deleting it. " + RULES + ".")
     public ProductResponse update(@PathVariable long id, @Valid @RequestBody ProductUpdateRequest request,
             @RequestHeader(name = HttpHeaders.IF_MATCH, required = false) @Nullable String ifMatch) {
         long version = OptimisticLocking.requestedVersion(request.version(), ifMatch);
@@ -142,7 +149,11 @@ public class ProductController {
                     + "id, CONCURRENT_MODIFICATION on version (changed since it was read), NAME_NOT_UNIQUE on name "
                     + "(also for two products of the request), and the other codes of updateProduct. The status is 409 "
                     + "when there are only conflicts (code CONCURRENT_MODIFICATION if a version is among them, else "
-                    + "NAME_NOT_UNIQUE), 422 when there is only STOCK_UNIT_IN_USE, otherwise 400. 409 "
+                    + "NAME_NOT_UNIQUE), 422 when there is only STOCK_UNIT_NOT_CONVERTIBLE or "
+                    + "STOCK_UNIT_OUT_OF_RANGE, otherwise 400. When the stock unit of a product changes, a "
+                    + "minStockAmount or quickConsumeAmount that is absent is converted with it (unchanged without a "
+                    + "conversion; STOCK_UNIT_OUT_OF_RANGE on the field when it cannot be stored), one that is sent "
+                    + "counts in the new unit. 409 "
                     + "CONCURRENT_MODIFICATION without errors: a record was "
                     + "deleted or a name taken in the same moment, try again. The answer has the nutrition warnings of "
                     + "every product (FM-NU-4).")
