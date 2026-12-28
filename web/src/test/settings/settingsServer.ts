@@ -1,10 +1,12 @@
 import type { SettingResponse, SystemInfoResponse } from '@/api';
 import { installationSettings, jsonResponse, problemResponse, type FakeServer } from '../fakeServer';
+import { shippedTexts } from '../shippedTexts';
 
 /**
  * The settings endpoints of the backend for tests of the settings pages (W23): `GET`/`PUT /settings` with a version per
  * entry as `SettingsAdministration` does it (all or nothing, 409 when a version does not match, `null` resets and keeps
- * the row, an absent value keeps a secret, secrets never returned), plus `GET /system/info`.
+ * the row, an absent value keeps a secret, secrets never returned; a stored secret is led to another destination only
+ * together with a new value or its deletion, D56 (b)), plus `GET /system/info`.
  */
 export interface SettingsServer {
   /** The values of the secrets as the server stored them (never sent to the client). */
@@ -56,20 +58,39 @@ function stripSecret(setting: SettingResponse): SettingResponse {
   return setting.secret ? withoutValue(setting) : setting;
 }
 
-/** Installs the endpoints on the fake server; the settings live in `server.settings` (read by the preferences too). */
-export function installSettingsServer(server: FakeServer, settings: SettingResponse[],
-  options: { check?: ValueCheck; systemInfo?: SystemInfoResponse } = {}): SettingsServer {
-  server.settings = settings.map(stripSecret);
-  const secrets = new Map<string, string>();
+/** The server's text in the language the request asks for. */
+export function answerText(request: Request, key: string): string {
+  const language = request.headers.get('Accept-Language')?.startsWith('de') === true ? 'de' : 'en';
+  const text = shippedTexts(language).get(key);
+  if (text === undefined) {
+    throw new Error(`no text ${key}`);
+  }
+  return text;
+}
 
-  function write(setting: SettingResponse, value: unknown): SettingResponse {
+/** The settings of one owner (the installation, a user), as `SettingsAdministration` changes them. */
+class SettingRows {
+  readonly secrets = new Map<string, string>();
+
+  constructor(private readonly rows: { settings: SettingResponse[] }, private readonly check: ValueCheck | undefined,
+    private readonly destinations: Readonly<Record<string, readonly string[]>>) {}
+
+  find(key: string): SettingResponse | undefined {
+    return this.rows.settings.find((setting) => setting.key === key);
+  }
+
+  write(key: string, value: unknown): void {
+    this.rows.settings = this.rows.settings.map((setting) => (setting.key === key ? this.written(setting, value) : setting));
+  }
+
+  private written(setting: SettingResponse, value: unknown): SettingResponse {
     const version = (setting.version ?? -1) + 1;
     const rest = withoutValue(setting);
     if (setting.secret) {
       if (typeof value === 'string') {
-        secrets.set(setting.key, value);
+        this.secrets.set(setting.key, value);
       } else {
-        secrets.delete(setting.key);
+        this.secrets.delete(setting.key);
       }
       return { ...rest, stored: typeof value === 'string', version };
     }
@@ -77,49 +98,92 @@ export function installSettingsServer(server: FakeServer, settings: SettingRespo
       : { ...rest, value: value as SettingResponse['value'], stored: true, version };
   }
 
-  function fieldErrors(changes: Change[]): { field: string; code: string; message: string }[] {
+  /** The secrets whose destination a change gives another value. */
+  private ledElsewhere(changes: readonly Change[]): { secret: SettingResponse; by: string[] }[] {
+    const changed = changes.filter(({ key, value }) => {
+      const setting = this.find(key);
+      return JSON.stringify(value ?? setting?.defaultValue) !== JSON.stringify(setting?.value ?? setting?.defaultValue);
+    }).map(({ key }) => key);
+    return Object.entries(this.destinations).flatMap(([key, sentTo]) => {
+      const secret = this.find(key);
+      const by = sentTo.filter((destination) => changed.includes(destination));
+      return secret === undefined || by.length === 0 ? [] : [{ secret, by }];
+    });
+  }
+
+  private fieldErrors(changes: readonly Change[]): { field: string; code: string; message: string }[] {
     return changes.flatMap((change, index) => {
-      const setting = server.settings.find((candidate) => candidate.key === change.key);
+      const setting = this.find(change.key);
       if (setting === undefined) {
         return [{ field: `settings[${index}].key`, code: 'SETTING_UNKNOWN', message: 'Unknown setting.' }];
       }
       if (!('value' in change)) {
         return setting.secret ? [] : [{ field: `settings[${index}].value`, code: 'REQUIRED', message: 'Required.' }];
       }
-      const problem = change.value === null ? undefined : options.check?.(change.key, change.value);
+      const problem = change.value === null ? undefined : this.check?.(change.key, change.value);
       return problem === undefined ? [] : [{ field: `settings[${index}].value`, ...problem }];
     });
   }
 
-  server.on('GET', '/api/v1/settings', () => jsonResponse(server.settingsForCaller()));
-  server.on('PUT', '/api/v1/settings', async (request) => {
+  /** Changes all or nothing: the refusal, or `undefined` when it is done. */
+  async change(request: Request): Promise<Response | undefined> {
     const { settings: changes } = await request.json() as { settings: Change[] };
-    const errors = fieldErrors(changes);
+    const errors = this.fieldErrors(changes);
     if (errors.length > 0) {
       return problemResponse(400, 'VALIDATION_FAILED', 'Invalid input.', { errors });
     }
     // each conflicting entry is named (M1-B0 (9)); absent secrets are no change and never conflict
-    const conflicts = changes.flatMap((change, index) => ('value' in change && change.version
-      !== server.settings.find((setting) => setting.key === change.key)?.version
+    const conflicts = changes.flatMap((change, index) => ('value' in change
+      && change.version !== this.find(change.key)?.version
       ? [{ field: `settings[${index}].version`, code: 'CONCURRENT_MODIFICATION', message: 'Changed meanwhile.' }]
       : []));
     if (conflicts.length > 0) {
       return problemResponse(409, 'CONCURRENT_MODIFICATION', 'Changed meanwhile.', { errors: conflicts });
     }
-    server.settings = server.settings.map((setting) => {
-      const change = changes.find((candidate) => candidate.key === setting.key);
-      return change === undefined || !('value' in change) ? setting : write(setting, change.value);
-    });
-    return jsonResponse(server.settingsForCaller());
-  });
-  server.on('GET', '/api/v1/system/info', () => jsonResponse(options.systemInfo ?? SYSTEM_INFO));
+    const written = changes.filter((change) => 'value' in change);
+    const led = this.ledElsewhere(written).filter(({ secret }) => !written.some(({ key }) => key === secret.key));
+    const bound = led.filter(({ secret }) => secret.stored).flatMap(({ by }) => by);
+    if (bound.length > 0) {
+      return problemResponse(400, 'VALIDATION_FAILED', 'Invalid input.', { errors: changes.flatMap(({ key }, index) =>
+        (bound.includes(key) ? [{ field: `settings[${index}].value`, code: 'STORED_SECRET_BOUND',
+          message: answerText(request, 'server.validation.STORED_SECRET_BOUND') }] : [])) });
+    }
+    written.forEach(({ key, value }) => this.write(key, value));
+    led.forEach(({ secret }) => this.write(secret.key, null)); // only its version is raised
+    return undefined;
+  }
+}
 
+function bodiesOf(server: FakeServer, path: string): Promise<unknown[]> {
+  return Promise.all(server.requestsTo('PUT', path).map((request) => request.clone().json() as Promise<unknown>));
+}
+
+/** Installs the endpoints on the fake server; the settings live in `server.settings` (read by the preferences too). */
+export function installSettingsServer(server: FakeServer, settings: SettingResponse[],
+  options: { check?: ValueCheck; systemInfo?: SystemInfoResponse;
+    destinations?: Readonly<Record<string, readonly string[]>> } = {}): SettingsServer {
+  server.settings = settings.map(stripSecret);
+  const rows = new SettingRows(server, options.check, options.destinations ?? {});
+  server.on('GET', '/api/v1/settings', () => jsonResponse(server.settingsForCaller()));
+  server.on('PUT', '/api/v1/settings', async (request) =>
+    await rows.change(request) ?? jsonResponse(server.settingsForCaller()));
+  server.on('GET', '/api/v1/system/info', () => jsonResponse(options.systemInfo ?? SYSTEM_INFO));
   return {
-    secrets,
-    changeElsewhere(key, value) {
-      server.settings = server.settings.map((setting) => (setting.key === key ? write(setting, value) : setting));
-    },
-    putBodies: () => Promise.all(server.requestsTo('PUT', '/api/v1/settings')
-      .map((request) => request.clone().json() as Promise<unknown>)),
+    secrets: rows.secrets,
+    changeElsewhere: (key, value) => rows.write(key, value),
+    putBodies: () => bodiesOf(server, '/api/v1/settings'),
+  };
+}
+
+/** `GET`/`PUT /me/settings`: the signed-in user's own settings (W23.5). */
+export function installOwnSettingsServer(server: FakeServer, settings: SettingResponse[]):
+  Pick<SettingsServer, 'changeElsewhere' | 'putBodies'> {
+  const own = { settings };
+  const rows = new SettingRows(own, undefined, {});
+  server.on('GET', '/api/v1/me/settings', () => jsonResponse(own.settings));
+  server.on('PUT', '/api/v1/me/settings', async (request) => await rows.change(request) ?? jsonResponse(own.settings));
+  return {
+    changeElsewhere: (key, value) => rows.write(key, value),
+    putBodies: () => bodiesOf(server, '/api/v1/me/settings'),
   };
 }

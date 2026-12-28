@@ -13,9 +13,27 @@ import type { ChoiceOption, FieldMessage } from '@/shared/ui';
 import { knowsValues } from './settingDisplay';
 import type { SettingText, SettingTexts } from './settingTexts';
 import {
-  changeOf, currentEditorValue, editorProblem, MAX_INTEGER_DIGITS, sameEditorValue, toApiValue, toEditor,
-  type EditorProblem, type EditorValue,
+  changeOf, currentEditorValue, editorProblem, keptEditorValue, MAX_INTEGER_DIGITS, sameEditorValue, toApiValue,
+  toEditor, type EditorProblem, type EditorValue, type SettingEditing,
 } from './settingValues';
+
+/** Where the settings of a page are read and saved. */
+export interface SettingSource {
+  read(): Promise<SettingResponse[]>;
+  change(settings: SettingChangeRequest[]): Promise<SettingResponse[]>;
+}
+
+/** `/settings`: the settings of the installation. */
+const INSTALLATION_SETTINGS: SettingSource = {
+  read: () => call(api.getSettings()),
+  change: (settings) => call(api.changeSettings({ body: { settings } })),
+};
+
+/** W23.5, `/me/settings`: the signed-in user's own settings. */
+export const OWN_SETTINGS: SettingSource = {
+  read: () => call(api.getMySettings()),
+  change: (settings) => call(api.changeMySettings({ body: { settings } })),
+};
 
 /**
  * One setting on the page: the state the server sent with it (value, default, version) and what the user did.
@@ -26,7 +44,8 @@ export interface SettingEntry {
   /** As last read from the server; its version is sent with a change (API-C-6). */
   readonly setting: SettingResponse;
   readonly texts: SettingText;
-  /** The records a setting that names one offers (`SettingEntriesOptions.choices`). */
+  readonly editing: SettingEditing;
+  /** The records a setting that names one or several offers (`SettingEntriesOptions.choices`). */
   readonly choices?: readonly ChoiceOption[] | undefined;
   /** The field's value; for a secret unused (see `secretInput`). */
   readonly input: EditorValue;
@@ -34,15 +53,24 @@ export interface SettingEntry {
   readonly resetRequested: boolean;
   /** A secret being changed: the typed new value; `undefined` while the stored secret is kept. */
   readonly secretInput: string | undefined;
+  /** The stored secret is deleted with the next save, together with the change of its destination. */
+  readonly removalRequested: boolean;
+  /**
+   * D56 (b): the settings that say where the stored secret is sent are being changed; the server takes that only
+   * together with a new secret or its deletion.
+   */
+  readonly isLedElsewhere: boolean;
   readonly errors: readonly FieldMessage[];
 }
 
 interface MutableEntry {
   setting: SettingResponse;
   texts: SettingText;
+  editing: SettingEditing;
   input: EditorValue;
   resetRequested: boolean;
   secretInput: string | undefined;
+  removalRequested: boolean;
   /** Resolved when drawn, so they follow a language switch (Q-I18N-3). */
   errors: StoredFieldMessage[];
 }
@@ -57,7 +85,9 @@ export interface SettingsMessage {
 }
 
 export interface SettingEntriesOptions {
-  /** Which of the global settings belong on this page (a group: `(setting) => setting.key.startsWith('general.')`). */
+  /** Where the settings come from; by default those of the installation, `OWN_SETTINGS` for the user's own. */
+  source?: SettingSource;
+  /** Which of the settings belong on this page (a group: `(setting) => setting.key.startsWith('general.')`). */
   include: (setting: SettingResponse) => boolean;
   /** The texts of the settings, by key (the rule of `settingTexts.ts`); a setting without texts is not shown. */
   texts: SettingTexts;
@@ -65,9 +95,17 @@ export interface SettingEntriesOptions {
    * W27.5: for a setting whose value is the id of a record (`labels.defaultFormatId`, 0 = none), by its key: the records
    * as choices, `'0'` among them; read reactively. `named`: the ids the setting has and the field shows, to be named also
    * when they are inactive or deleted. The setting is then a choice, also in its default and when it is only shown,
-   * never a number.
+   * never a number. A TEXT setting with choices lists the ids of several records (`notifications.mailRecipients`) and is
+   * a multiple choice.
    */
   choices?: Readonly<Record<string, (named: readonly string[]) => readonly ChoiceOption[]>>;
+  /** W23.5: sets of enum values that name what is not wanted, by key; the page shows and asks what is wanted. */
+  inverted?: readonly string[];
+  /**
+   * D56 (b): the settings that say where a secret is sent, by the key of the secret. While one of them differs from what
+   * is saved, a stored secret has to be entered again or deleted with the same save (the contract does not name them).
+   */
+  secretDestinations?: Readonly<Record<string, readonly string[]>>;
   /**
    * Called with every list of settings the server answered after a save or a conflict, so that the running UI follows
    * (the settings pages pass `usePreferencesStore().applySettings`: time zone, currency, week start, Q-NF-5).
@@ -83,6 +121,8 @@ const PROBLEM_TEXTS: Record<EditorProblem, TextKey> = {
   notExact: textKey('web.settings.invalid.notExact'),
 };
 const CONFLICT_CODE = 'CONFLICT';
+/** D56 (b): the server's code for a stored secret that would go somewhere else; also of the page's own check. */
+const SECRET_BOUND_CODE = 'STORED_SECRET_BOUND';
 /** Field errors of `PUT /settings` name the entry by its position: `settings[2].value`. */
 const ENTRY_FIELD = /^settings\[(\d+)\]\./;
 
@@ -102,6 +142,7 @@ export function settingFieldId(key: string): string {
  */
 export function useSettingEntries(options: SettingEntriesOptions) {
   const { t, locale } = useText();
+  const source = options.source ?? INSTALLATION_SETTINGS;
   const stored = useStoredMessages();
   const entries = ref<MutableEntry[]>([]);
   const loading = ref(true);
@@ -110,11 +151,27 @@ export function useSettingEntries(options: SettingEntriesOptions) {
   /** The id of the element around the message; it has the focus after a refusal that belongs to no entry. */
   const statusId = useId();
 
-  function changed(entry: Omit<SettingEntry, 'errors'>): boolean {
+  /** Whether the value that applies would be another one (a reset to the same value changes nothing). */
+  function hasOtherValue(entry: Omit<MutableEntry, 'errors'>): boolean {
+    return !sameEditorValue(entry.input, currentEditorValue(entry));
+  }
+
+  function changed(entry: Omit<MutableEntry, 'errors'>): boolean {
     if (entry.setting.secret) {
-      return entry.secretInput !== undefined && entry.secretInput !== '';
+      return entry.removalRequested || isEntered(entry);
     }
-    return entry.resetRequested || !sameEditorValue(entry.input, currentEditorValue(entry.setting));
+    return entry.resetRequested || hasOtherValue(entry);
+  }
+
+  function isEntered(entry: Pick<MutableEntry, 'secretInput'>): boolean {
+    return entry.secretInput !== undefined && entry.secretInput !== '';
+  }
+
+  function isLedElsewhere({ setting }: Pick<MutableEntry, 'setting'>): boolean {
+    return setting.secret && setting.stored && (options.secretDestinations?.[setting.key] ?? []).some((key) => {
+      const destination = find(key);
+      return destination !== undefined && hasOtherValue(destination);
+    });
   }
 
   const dirty = computed(() => entries.value.some(changed));
@@ -122,9 +179,17 @@ export function useSettingEntries(options: SettingEntriesOptions) {
   let saving: Promise<unknown> | undefined;
   onBeforeUnmount(trackUnsavedChanges(() => dirty.value, () => saving));
 
+  function editingOf({ key, type }: SettingResponse): SettingEditing {
+    if (type === 'TEXT' && options.choices?.[key] !== undefined) {
+      return 'ids';
+    }
+    return type === 'ENUM_SET' && options.inverted?.includes(key) === true ? 'inverted' : 'plain';
+  }
+
   function fresh(setting: SettingResponse, texts: SettingText): MutableEntry {
-    return { setting, texts, input: currentEditorValue(setting), resetRequested: false, secretInput: undefined,
-      errors: [] };
+    const editing = editingOf(setting);
+    return { setting, texts, editing, input: currentEditorValue({ setting, editing }), resetRequested: false,
+      secretInput: undefined, removalRequested: false, errors: [] };
   }
 
   /** The settings of the page in the order of the texts table (the order of FM-SET), not the server's (by key). */
@@ -169,7 +234,7 @@ export function useSettingEntries(options: SettingEntriesOptions) {
   async function load(): Promise<void> {
     loading.value = true;
     try {
-      const settings = await call(api.getSettings());
+      const settings = await source.read();
       entries.value = withTexts(settings).map(({ setting, texts }) => fresh(setting, texts));
     } finally {
       loading.value = false;
@@ -188,19 +253,26 @@ export function useSettingEntries(options: SettingEntriesOptions) {
   function setInput(key: string, value: EditorValue): void {
     const entry = find(key);
     if (entry !== undefined) {
-      entry.input = value;
+      entry.input = keptEditorValue(entry, value);
       entry.resetRequested = false;
       edited(entry);
     }
   }
 
-  /** Back to the default: a stored value is removed on save (`null`); else the field just shows the default. */
-  function resetToDefault(key: string): void {
+  /**
+   * Back to the default: a stored value is removed on save (`null`); else the field just shows the default. The pressed
+   * button goes then: the focus is in the field (Q-UX-1).
+   */
+  async function resetToDefault(key: string): Promise<void> {
     const entry = find(key);
     if (entry !== undefined) {
-      entry.input = toEditor(entry.setting.type, entry.setting.defaultValue);
+      entry.input = toEditor(entry, entry.setting.defaultValue);
       entry.resetRequested = entry.setting.value !== undefined;
       edited(entry);
+      await nextTick();
+      if (isFocusLost()) {
+        document.getElementById(settingFieldId(key))?.focus();
+      }
     }
   }
 
@@ -209,6 +281,7 @@ export function useSettingEntries(options: SettingEntriesOptions) {
     const entry = find(key);
     if (entry !== undefined) {
       entry.secretInput = value;
+      entry.removalRequested = false;
       edited(entry);
     }
   }
@@ -231,7 +304,7 @@ export function useSettingEntries(options: SettingEntriesOptions) {
     if (entry.setting.secret) {
       return changeOf(entry.setting, entry.secretInput ?? null);
     }
-    return changeOf(entry.setting, entry.resetRequested ? null : toApiValue(entry.setting.type, entry.input));
+    return changeOf(entry.setting, entry.resetRequested ? null : toApiValue(entry, entry.input));
   }
 
   async function focusFirstError(): Promise<void> {
@@ -260,7 +333,13 @@ export function useSettingEntries(options: SettingEntriesOptions) {
         : editorProblem(entry.setting.type, entry.input);
       entry.errors = problem === undefined ? [] : [problemMessage(problem)];
     }
-    return toSend.every((entry) => entry.errors.length === 0);
+    const unresolved = entries.value.filter((entry) => entry.setting.changeable && isLedElsewhere(entry)
+      && !changed(entry));
+    for (const entry of unresolved) {
+      entry.secretInput = ''; // the field to enter it opens, with the reason
+      entry.errors = [{ code: SECRET_BOUND_CODE, key: textKey('web.settings.secret.enterAgain') }];
+    }
+    return unresolved.length === 0 && toSend.every((entry) => entry.errors.length === 0);
   }
 
   /** The sent entry a field error names: `settings[i].…` is the i-th one. */
@@ -285,12 +364,28 @@ export function useSettingEntries(options: SettingEntriesOptions) {
   }
 
   /**
+   * D56 (b): the server knows of a stored secret this page does not (stored meanwhile): the settings are read again, so
+   * that the page asks for the secret. Input and messages stay; if they cannot be read, the server's reason has to do.
+   */
+  async function readSecretsAgain(): Promise<void> {
+    try {
+      const current = await source.read();
+      adopt(current, () => false);
+      options.applied(current);
+    } catch (error) {
+      if (!isApiError(error)) {
+        throw error;
+      }
+    }
+  }
+
+  /**
    * 409: someone else saved meanwhile. The settings are read again; every sent entry whose version moved shows the
    * current value with a message. An entry the server names although its version is still the one sent (both saved at
    * the same moment) keeps the input and shows the server's reason; every other change stays to be saved again.
    */
   async function resolveConflict(error: ApiError, sent: readonly MutableEntry[], language: string): Promise<void> {
-    const current = await call(api.getSettings());
+    const current = await source.read();
     const sentKeys = new Set(sent.map((entry) => entry.setting.key));
     const conflicting = new Set(current.filter((setting) => sentKeys.has(setting.key)
       && setting.version !== find(setting.key)?.setting.version).map((setting) => setting.key));
@@ -298,7 +393,8 @@ export function useSettingEntries(options: SettingEntriesOptions) {
     for (const key of conflicting) {
       const entry = find(key);
       if (entry !== undefined) {
-        entry.errors = [{ code: CONFLICT_CODE, key: textKey('web.settings.conflict.field') }];
+        entry.errors = [{ code: CONFLICT_CODE, key: entry.setting.secret ? textKey('web.settings.conflict.secret')
+          : textKey('web.settings.conflict.field') }];
       }
     }
     let marked = conflicting.size > 0;
@@ -333,7 +429,7 @@ export function useSettingEntries(options: SettingEntriesOptions) {
     message.value = undefined;
     const language = locale.value; // of the server's messages in the answer
     try {
-      const answer = await call(api.changeSettings({ body: { settings: sent.map(changeFor) } }));
+      const answer = await source.change(sent.map(changeFor));
       adopt(answer, (entry) => sent.includes(entry));
       options.applied(answer);
       message.value = { tone: 'info', key: textKey('web.settings.saved') };
@@ -344,6 +440,9 @@ export function useSettingEntries(options: SettingEntriesOptions) {
       } else if (isApiError(error) && (error.status === BAD_REQUEST
         || (error.status === UNPROCESSABLE && error.fieldErrors.length > 0))) {
         showFieldErrors(error, sent, language);
+        if (error.fieldErrors.some(({ code }) => code === SECRET_BOUND_CODE)) {
+          await readSecretsAgain();
+        }
       } else if (isApiError(error) && error.status === UNPROCESSABLE) {
         // M1-W0 (9): a business rule refused the change; the server says which (plain text, shown literally)
         message.value = { tone: 'error', key: textKey('web.settings.refused'), args: [error.detail], language };
@@ -371,10 +470,18 @@ export function useSettingEntries(options: SettingEntriesOptions) {
     return toSend.length === 0 || send(toSend);
   }
 
-  /** W23.4, Q-SEC-9: deletes a stored secret (`null`) after the user confirmed; nothing else is sent. */
+  /**
+   * W23.4, Q-SEC-9: deletes a stored secret (`null`) after the user confirmed; nothing else is sent. While its
+   * destination is being changed (D56 (b)) it is deleted together with that change instead, by saving the page.
+   */
   async function deleteSecret(key: string): Promise<void> {
     const entry = find(key);
     if (entry === undefined || busy.value) {
+      return;
+    }
+    if (isLedElsewhere(entry)) {
+      setSecretInput(key, undefined);
+      entry.removalRequested = true;
       return;
     }
     const confirmed = await confirm({
@@ -390,8 +497,9 @@ export function useSettingEntries(options: SettingEntriesOptions) {
 
   return {
     entries: computed<readonly SettingEntry[]>(() => entries.value
-      .map((entry) => ({ ...entry, choices: options.choices?.[entry.setting.key]?.([
-        currentEditorValue(entry.setting), entry.input].filter((value) => typeof value === 'string')),
+      .map((entry) => ({ ...entry, isLedElsewhere: isLedElsewhere(entry),
+        choices: options.choices?.[entry.setting.key]?.([...new Set([currentEditorValue(entry), entry.input].flat())]
+          .filter((value) => typeof value === 'string')),
         errors: stored.fieldMessages(entry.errors) }))),
     loading, busy, message, statusId, dirty, load, setInput, resetToDefault, setSecretInput, discard, save, deleteSecret, changed,
   };
