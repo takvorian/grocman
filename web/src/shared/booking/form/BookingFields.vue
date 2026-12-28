@@ -8,6 +8,7 @@ import { takesKeys } from '@/shared/scan';
 import { UiMessage } from '@/shared/ui';
 import type { BookingForm, BookingNotice } from './bookingForm';
 import type { BookingHeadValues } from './bookingHead';
+import { keepInView } from './keepInView';
 
 /**
  * W19, W04.4, FM-QR-2: the frame of the fields of a booking, in a dialog as on a page: the fields (default slot), the message of
@@ -195,12 +196,15 @@ const bookingNotice = computed(() => {
 
 const nothingBooked = useTemplateRef<{ $el: HTMLElement }>('nothingBooked');
 /** Why nothing was booked stands at the end of a form that can be longer than the dialog, below its buttons: it is brought into view. */
+let stopShowing = (): void => undefined;
+onBeforeUnmount(() => stopShowing());
 watch(() => props.booking.form.busy.value, async (isSending) => {
+  stopShowing();
   await nextTick();
   const said = nothingBooked.value?.$el
     ?? (props.booking.form.message.value === undefined ? null : document.getElementById(props.booking.form.statusId));
-  if (!isSending && document.activeElement?.matches('input, select, textarea') !== true) { // a refused field leads the user itself
-    said?.scrollIntoView?.({ block: 'center' });
+  if (!isSending && said !== null && root.value !== null && document.activeElement?.matches('input, select, textarea') !== true) { // a refused field leads the user itself
+    stopShowing = keepInView(said, root.value);
   }
 }, { flush: 'post' });
 
