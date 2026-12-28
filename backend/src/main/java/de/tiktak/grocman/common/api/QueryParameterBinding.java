@@ -4,6 +4,7 @@ import jakarta.servlet.ServletRequest;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.webmvc.autoconfigure.WebMvcRegistrations;
+import org.springframework.core.MethodParameter;
 import org.springframework.stereotype.Component;
 import org.springframework.web.bind.ServletRequestDataBinder;
 import org.springframework.web.bind.WebDataBinder;
@@ -56,9 +57,18 @@ public class QueryParameterBinding implements WebMvcRegistrations {
             setFieldDefaultPrefix(null);
         }
 
+        /** Every value passes here, a parameter as well as a component of a record: its type is known only now. */
+        @Override
+        public <T> @Nullable T convertIfNecessary(@Nullable Object value, @Nullable Class<T> type,
+                @Nullable MethodParameter parameter) {
+            QueryValues.registerEnumEditor(this, parameter);
+            return super.convertIfNecessary(value, type, parameter);
+        }
+
         @Override
         public void bind(ServletRequest request) {
-            // Nothing is left to bind: the constructor has taken every component.
+            // Nothing is left to bind: the constructor has taken every component. A second safeguard: names with a path
+            // of a known parameter are refused by QueryParameterCheck before, all others are not read.
         }
     }
 }

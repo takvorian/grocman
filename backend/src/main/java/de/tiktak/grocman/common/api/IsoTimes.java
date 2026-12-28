@@ -33,7 +33,7 @@ final class IsoTimes {
     /** Truncated to the stored precision, so that the response equals the stored value. */
     static Optional<Instant> instant(String text) {
         try {
-            return Optional.of(Instant.parse(text.strip()).truncatedTo(ChronoUnit.MICROS))
+            return Optional.of(Instant.parse(text).truncatedTo(ChronoUnit.MICROS))
                     .filter(TimePrecision::isStorable);
         } catch (DateTimeParseException noInstant) {
             return Optional.empty();

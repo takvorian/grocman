@@ -5,11 +5,12 @@ import de.tiktak.grocman.common.error.FieldViolation;
 import java.lang.reflect.RecordComponent;
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
-import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
@@ -18,6 +19,7 @@ import org.springframework.core.DefaultParameterNameDiscoverer;
 import org.springframework.core.MethodParameter;
 import org.springframework.core.ParameterNameDiscoverer;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -32,8 +34,16 @@ final class QueryParameters {
     /** What Spring's data binding would read as a path into the parameter: {@code status[0]}, {@code status.x}. */
     private static final Pattern PATH = Pattern.compile("[\\[.]");
 
+    /** What an answer repeats of a name the client made up: short and harmless, anything else is {@value #UNNAMED}. */
+    private static final Pattern REPEATABLE = Pattern.compile("[A-Za-z0-9_.\\[\\]-]{1,64}");
+    private static final String UNNAMED = "query";
+    private static final int MAX_UNKNOWN_REPORTED = 10;
+
     /** Name to whether it takes several values, in the order of their declaration. */
     private final Map<String, Boolean> declared = new LinkedHashMap<>();
+
+    /** Parts of a multipart request that are read as files. */
+    private final Set<String> files = new HashSet<>();
 
     private QueryParameters() {
     }
@@ -45,13 +55,11 @@ final class QueryParameters {
                 parameters.addComponents(parameter.getParameterType());
             } else if (isQueryParameter(parameter)) {
                 parameters.add(nameOf(parameter), parameter.getParameterType());
+            } else if (parameter.hasParameterAnnotation(RequestPart.class)) {
+                parameters.files.add(parameter.getParameterAnnotation(RequestPart.class).name());
             }
         }
         return parameters;
-    }
-
-    Set<String> names() {
-        return declared.keySet();
     }
 
     /**
@@ -61,14 +69,32 @@ final class QueryParameters {
      * @param formFields names of the fields of a multipart form, which are no query parameters
      */
     List<FieldViolation> violations(Map<String, String[]> sent, Set<String> formFields) {
-        Set<String> withPath = sent.keySet().stream().map(QueryParameters::beforePath)
-                .collect(Collectors.toSet());
+        Set<String> misspelt = sent.keySet().stream().filter(name -> !declared.containsKey(name))
+                .map(this::meant).flatMap(Optional::stream).collect(Collectors.toSet());
         return declared.entrySet().stream()
-                .filter(parameter -> withPath.contains(parameter.getKey()) || formFields.contains(parameter.getKey())
+                .filter(parameter -> misspelt.contains(parameter.getKey()) || formFields.contains(parameter.getKey())
                         || !isUsable(sent.get(parameter.getKey()), parameter.getValue(),
                                 parameter.getKey().equals(Paging.SORT)))
                 .map(parameter -> new FieldViolation(parameter.getKey(), ErrorCodes.FIELD_INVALID))
                 .toList();
+    }
+
+    /**
+     * One {@code UNKNOWN_PARAMETER} per name that is none of this method and resembles none, at most
+     * {@value #MAX_UNKNOWN_REPORTED}.
+     */
+    List<FieldViolation> unknown(Set<String> sent, Set<String> formFields) {
+        return sent.stream().filter(name -> !declared.containsKey(name) && meant(name).isEmpty()
+                        && !(files.contains(name) && formFields.contains(name)))
+                .map(name -> REPEATABLE.matcher(name).matches() ? name : UNNAMED).distinct()
+                .limit(MAX_UNKNOWN_REPORTED)
+                .map(name -> new FieldViolation(name, ErrorCodes.FIELD_UNKNOWN_PARAMETER)).toList();
+    }
+
+    /** The parameter a name stands for apart from its case and a path: {@code status} for {@code Status[0]}. */
+    private Optional<String> meant(String name) {
+        String withoutPath = PATH.split(name, 2)[0];
+        return declared.keySet().stream().filter(withoutPath::equalsIgnoreCase).findFirst();
     }
 
     private void addComponents(Class<?> queryObject) {
@@ -98,12 +124,6 @@ final class QueryParameters {
         return parameter.getParameterName();
     }
 
-    /** {@code status} for {@code status[0]} and {@code status.x}; empty for a name without path. */
-    private static String beforePath(String name) {
-        Matcher path = PATH.matcher(name);
-        return path.find() ? name.substring(0, path.start()) : "";
-    }
-
     /**
      * One value, or for a list one text with commas or the name repeated. Both at once is read for {@code sort} only,
      * whose values contain a comma ({@code name,desc}).
@@ -117,11 +137,13 @@ final class QueryParameters {
         }
         boolean mixed = values.length > 1 && !withCommas
                 && Arrays.stream(values).anyMatch(value -> value != null && value.contains(SEPARATOR));
-        return !mixed && Arrays.stream(values).noneMatch(QueryParameters::hasEmptyElement);
+        return !mixed && Arrays.stream(values).allMatch(QueryParameters::hasUsableElements);
     }
 
-    private static boolean hasEmptyElement(@Nullable String value) {
-        return value == null || Arrays.stream(value.split(SEPARATOR, -1)).anyMatch(QueryParameters::isEmpty);
+    /** Spring would drop white space and control characters around an element of a list. */
+    private static boolean hasUsableElements(@Nullable String value) {
+        return value != null && Arrays.stream(value.split(SEPARATOR, -1)).allMatch(element -> !isEmpty(element)
+                && element.trim().equals(element) && element.strip().equals(element));
     }
 
     /** {@code null} is what some containers make of a name without {@code =}. */

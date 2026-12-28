@@ -31,7 +31,7 @@ public class StrictInstantDeserializer extends StdScalarDeserializer<Instant> {
             return (Instant) context.handleUnexpectedToken(Instant.class, parser);
         }
         String text = parser.getString();
-        return IsoTimes.instant(text).orElseGet(() -> (Instant) context.handleWeirdStringValue(Instant.class, text,
+        return IsoTimes.instant(text.strip()).orElseGet(() -> (Instant) context.handleWeirdStringValue(Instant.class, text,
                 "not a storable ISO-8601 instant"));
     }
 }

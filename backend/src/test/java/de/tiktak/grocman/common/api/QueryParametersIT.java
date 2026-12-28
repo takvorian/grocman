@@ -22,6 +22,9 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -164,7 +167,8 @@ class QueryParametersIT {
                 }
             }
             for (String unknown : List.of("_=1735392000", "unknown=1", "unknown=", "unknown[0]=1", "unknown.x=1",
-                    "unknown=1&unknown=2", "[0]=1", ".x=1", "class.name=1", "[=1", "%5D=1", "=1")) {
+                    "unknown=1&unknown=2", "[0]=1", ".x=1", "class.name=1", "[=1", "%5D=1",
+                    "x".repeat(5000) + "=1")) {
                 compare(wrong, operation, required + unknown, Map.of(), plain);
             }
         }
@@ -210,11 +214,83 @@ class QueryParametersIT {
         assertThat(wrong).as("%s requests", wrong.size()).isEmpty();
     }
 
+    /** What Spring's firewall rejects in a name: control characters, and what is not assigned to a character. */
+    private static final List<String> REJECTED_NAMES = List.of("x%00", "%00", "a%00b", "%0A", "x%0D%0A", "%09x", "%7F",
+            "x%C2%85");
+
+    @Test // API-C-5: a name the firewall rejects, or none at all, is an unreadable request for every operation
+    void unusableNames_areMalformed() throws Exception {
+        List<String> wrong = new ArrayList<>();
+        for (ApiOperation operation : operations()) {
+            List<String> names = new ArrayList<>(REJECTED_NAMES);
+            operation.parameters().forEach(parameter -> names.addAll(List.of(parameter.name() + "%00",
+                    parameter.name() + "%0A")));
+            for (String query : Stream.concat(names.stream().map(name -> name + "=1"), Stream.of("=1", "=", "a=1&=1"))
+                    .toList()) {
+                MockHttpServletResponse response = send(operation, query, Map.of());
+                if (!isMalformed(response)) {
+                    wrong.add(operation.method() + " " + operation.path() + "?" + query + " -> " + problem(response));
+                }
+            }
+        }
+
+        assertThat(wrong).as("%s requests", wrong.size()).isEmpty();
+    }
+
+    private boolean isMalformed(MockHttpServletResponse response) throws Exception {
+        return response.getStatus() == 400 && json.readTree(response.getContentAsString(StandardCharsets.UTF_8))
+                .path("code").asString().equals(ErrorCodes.MALFORMED_REQUEST);
+    }
+
+    @Test // API-C-5: a mistyped "preview" must not book: whatever changes something refuses names it does not know
+    void unknownNames_areRefusedByEveryChange() throws Exception {
+        List<String> wrong = new ArrayList<>();
+        List<ApiOperation> changes = operations().stream().filter(found -> !GET.equals(found.method())).toList();
+        for (ApiOperation operation : changes) {
+            for (String name : List.of("previw", "_", "_preview", "_csrf", "unknown.x", "unknown[0]", "x".repeat(64))) {
+                requireUnknown(wrong, operation, name + "=1", name);
+            }
+            requireUnknown(wrong, operation, "%21preview=1", "query");
+            requireUnknown(wrong, operation, "%3Cb%3E=1&caf%C3%A9=1", "query");
+            requireUnknown(wrong, operation, "x".repeat(65) + "=", "query");
+        }
+
+        assertThat(changes).hasSizeGreaterThan(MINIMUM_OPERATIONS);
+        assertThat(wrong).as("%s requests", wrong.size()).isEmpty();
+    }
+
+    private void requireUnknown(List<String> wrong, ApiOperation operation, String query, String field)
+            throws Exception {
+        MockHttpServletResponse response = send(operation, query, Map.of());
+        String found = problem(response);
+        if (!found.equals("400 " + field + ":" + ErrorCodes.FIELD_UNKNOWN_PARAMETER)) {
+            wrong.add(operation.method() + " " + operation.path() + "?" + query + " -> " + found);
+        }
+    }
+
+    @Test // API-C-5: known and unknown names together, not more than ten of the unknown ones, in both languages
+    void unknownNames_areReportedWithTheOthers() throws Exception {
+        ApiOperation purchase = operations().stream().filter(found -> found.path().equals("/api/v1/stock/purchases"))
+                .findFirst().orElseThrow();
+        String many = IntStream.range(0, 30).mapToObj(number -> "n" + number + "=1").collect(Collectors.joining("&"));
+
+        assertThat(problem(send(purchase, "Preview=true&previw=true", Map.of())))
+                .isEqualTo("400 preview:INVALID previw:UNKNOWN_PARAMETER");
+        assertThat(problem(send(purchase, many, Map.of())).split(" ")).hasSize(1 + 10);
+        assertThat(send(purchase, "previw=true", Map.of("Accept-Language", "de"))
+                .getContentAsString(StandardCharsets.UTF_8)).contains("Dieser Abfrageparameter ist nicht bekannt.");
+        assertThat(send(purchase, "previw=true", Map.of("Accept-Language", "en"))
+                .getContentAsString(StandardCharsets.UTF_8)).contains("This query parameter is not known.");
+    }
+
     private void requireInvalid(List<String> wrong, ApiOperation operation, QueryParameter parameter,
             String malformed) throws Exception {
         String query = operation.query(parameter) + malformed;
         String found = problem(send(operation, query, Map.of()));
-        if (!found.equals("400 " + parameter.name() + ":" + ErrorCodes.FIELD_INVALID)) {
+        // The format of a QR code is a text that its endpoint compares with the formats there are.
+        boolean refusedByFormat = operation.path().endsWith("/qr-code")
+                && found.equals("400 format:" + ErrorCodes.FIELD_VALUE_NOT_ALLOWED);
+        if (!refusedByFormat && !found.equals("400 " + parameter.name() + ":" + ErrorCodes.FIELD_INVALID)) {
             wrong.add(operation.method() + " " + operation.path() + "?" + query + " -> " + found);
         }
     }
@@ -285,6 +361,17 @@ class QueryParametersIT {
         assertThat(problem(response)).isEqualTo("400 dryRun:INVALID");
     }
 
+    @Test // API-C-5: a mistyped field of the form is as dangerous as a mistyped parameter
+    void unknownFormField_isRefused() throws Exception {
+        MockPart field = new MockPart("dryrn", "true".getBytes(StandardCharsets.UTF_8));
+
+        MockHttpServletResponse response = mvc.perform(multipart("/api/v1/products/import")
+                .file("file", new byte[0]).part(field).with(TestUsers.withPermissions(Permission.values())))
+                .andReturn().getResponse();
+
+        assertThat(problem(response)).isEqualTo("400 dryrn:UNKNOWN_PARAMETER");
+    }
+
     private MockHttpServletResponse read(String pathAndQuery, Map<String, String> headers) throws Exception {
         MockHttpServletRequestBuilder sent = get(URI.create("/api/v1" + pathAndQuery))
                 .with(TestUsers.withPermissions(Permission.values()));
@@ -299,9 +386,11 @@ class QueryParametersIT {
         List<String> malformed = new ArrayList<>(List.of(name + "[0]=" + value, name + "[300]=" + value,
                 name + "[]=" + value, name + "[x]=" + value, name + ".x=" + value, name + ".=" + value,
                 name + "[=" + value, given + "&" + name + "[0]=" + value, name, name + "=", name + "=%20",
-                given + "&" + name + "="));
+                given + "&" + name + "=", otherCase(name) + "=" + value, given + "&" + otherCase(name) + "=" + value,
+                name.toUpperCase(Locale.ROOT) + "[0]=" + value, otherCase(name) + ".x=" + value));
         if (parameter.isList()) {
-            malformed.addAll(List.of(given + ",", name + "=," + value, given + ",," + value, name + "=,"));
+            malformed.addAll(List.of(given + ",", name + "=," + value, given + ",," + value, name + "=,",
+                    name + "=%20" + value, given + "%20", given + "%00", given + ",%20" + value));
         } else {
             malformed.add(given + "&" + given);
         }
@@ -311,21 +400,27 @@ class QueryParametersIT {
         return malformed;
     }
 
+    private static String otherCase(String name) {
+        return name.substring(0, 1).toUpperCase(Locale.ROOT) + name.substring(1);
+    }
+
     /** Values that Spring's own conversion partly accepts: {@code yes}, {@code 0x1}, a lower-case constant. */
     private static List<String> ofWrongType(QueryParameter parameter) {
         if ("boolean".equals(parameter.type())) {
-            return List.of("yes", "on", "0", "TRUE", "maybe");
+            return List.of("yes", "on", "0", "TRUE", "maybe", "%20true", "true%20");
         }
         if ("integer".equals(parameter.type())) {
-            return List.of("0x1", "%231", "1%202", "1.0", "x", "9".repeat(30));
+            return List.of("0x1", "%231", "1%202", "1.0", "x", "%201", "1%20", "9".repeat(30));
         }
         if ("number".equals(parameter.type())) {
-            return List.of("1%202", "1,5", "x", "NaN");
+            return List.of("1%202", "1,5", "x", "NaN", "%201", "1%20");
         }
         if (parameter.format() != null && DATES.contains(parameter.format())) {
-            return List.of("20260101", "2026-02-30", "1767225600000", "2026-01-01%2B01:00", "0001-01-01", "today");
+            return List.of("20260101", "2026-02-30", "1767225600000", "2026-01-01%2B01:00", "0001-01-01", "today",
+                    "%20" + parameter.value(), parameter.value() + "%20", parameter.value() + "%0A");
         }
-        return parameter.choices().stream().limit(1).map(choice -> choice.toLowerCase(Locale.ROOT))
+        return parameter.choices().stream().limit(1)
+                .flatMap(choice -> Stream.of(choice.toLowerCase(Locale.ROOT), "%20" + choice, choice + "%20"))
                 .filter(choice -> !parameter.choices().contains(choice)).toList();
     }
 
@@ -377,7 +472,7 @@ class QueryParametersIT {
             List<QueryParameter> parameters = operation.getValue().path("parameters").valueStream()
                     .filter(parameter -> parameter.path("in").asString().equals("query"))
                     .map(this::parameter).toList();
-            if (!parameters.isEmpty()) {
+            if (!GET.equals(operation.getKey()) || !parameters.isEmpty()) {
                 operations.add(new ApiOperation(operation.getKey(), path.getKey(), operation.getValue()
                         .at("/requestBody/content").propertyNames().stream().findFirst().orElse(null), parameters));
             }

@@ -7,7 +7,10 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.function.Function;
 import java.util.regex.Pattern;
+import org.jspecify.annotations.Nullable;
 import org.springframework.beans.PropertyEditorRegistry;
+import org.springframework.core.MethodParameter;
+import org.springframework.core.ResolvableType;
 import org.springframework.core.convert.converter.Converter;
 import org.springframework.core.convert.converter.ConverterFactory;
 import org.springframework.format.FormatterRegistry;
@@ -55,6 +58,26 @@ public class QueryValues implements WebMvcConfigurer {
         registry.registerCustomEditor(boolean.class, new FormEditor(formOf(Boolean.class)));
         registry.registerCustomEditor(int.class, new FormEditor(formOf(Integer.class)));
         registry.registerCustomEditor(long.class, new FormEditor(formOf(Long.class)));
+    }
+
+    /**
+     * The same for the enum of a parameter or of the elements of a list: Spring's fallback would read the constant
+     * with white space around it.
+     */
+    static void registerEnumEditor(PropertyEditorRegistry registry, @Nullable MethodParameter parameter) {
+        if (parameter != null) {
+            ResolvableType type = ResolvableType.forMethodParameter(parameter);
+            Class<?> value = (type.hasGenerics() ? type.getGeneric(0) : type).resolve(Object.class);
+            if (value.isEnum()) {
+                registry.registerCustomEditor(value, new FormEditor(new Form<>(Object.class,
+                        text -> constant(value, text))));
+            }
+        }
+    }
+
+    @SuppressWarnings({"rawtypes", "unchecked"})
+    private static Object constant(Class<?> type, String text) {
+        return Enum.valueOf((Class<? extends Enum>) type, text);
     }
 
     private static Form<?> formOf(Class<?> type) {

@@ -11,15 +11,21 @@ import java.io.IOException;
 import java.net.InetAddress;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.test.web.server.LocalServerPort;
 
 /** API-C-5: query parameters as a real Tomcat hands them over; sent as bytes, because no client writes such a query. */
+@ExtendWith(OutputCaptureExtension.class)
 @IntegrationTest(webEnvironment = WebEnvironment.RANDOM_PORT)
 class QueryParametersContainerIT {
 
@@ -33,7 +39,7 @@ class QueryParametersContainerIT {
     @Autowired
     private TestUsers users;
 
-    private TestToken token;
+    private @Nullable TestToken token;
 
     @BeforeEach
     void signIn() throws Exception {
@@ -75,6 +81,52 @@ class QueryParametersContainerIT {
                 .contains("\"field\":\"version\"");
     }
 
+    @ParameterizedTest // API-C-5: what the firewall rejects and what cannot be decoded, wherever it is read first
+    @CsvSource(delimiter = '|', textBlock = """
+            GET /api/v1/i18n/en?scope=web&x%00=1
+            GET /api/v1/i18n/en?scope%00=1
+            GET /api/v1/i18n/languages?x%0A=1
+            GET /api/v1/i18n/languages?%00=1
+            GET /api/v1/i18n/en?scope=web&=1
+            GET /api/v1/i18n/languages?=
+            GET /api/v1/i18n/languages?x=%zz
+            GET /actuator/health?x=%zz
+            GET /actuator/health?x%00=1
+            GET /api/v1/i18n/languages;x=1
+            POST /api/v1/auth/login?x=%zz
+            POST /api/v1/auth/tokens?x=%zz
+            POST /api/v1/auth/tokens?x%00=1
+            """)
+    void unusableRequest_isMalformedWithoutSignIn(String target, CapturedOutput log) throws Exception {
+        token = null;
+        assertThat(send(target, "Content-Type: application/json\r\nContent-Length: 2\r\n", "{}"))
+                .startsWith("HTTP/1.1 400 ").contains(ErrorCodes.MALFORMED_REQUEST)
+                .contains("application/problem+json").doesNotContain("%00");
+        assertThat(log.getAll()).doesNotContain("Unexpected error", "RequestRejectedException",
+                "InvalidParameterException");
+    }
+
+    @Test // the CSRF check looks for its parameter only and comes first
+    void rejectedNameOfASignInWithoutCsrfToken_isForbidden() throws Exception {
+        token = null;
+        assertThat(send("POST /api/v1/auth/login?x%00=1", "", "")).startsWith("HTTP/1.1 403 ")
+                .contains(ErrorCodes.CSRF_TOKEN_INVALID);
+    }
+
+    @ParameterizedTest // API-C-5: 401 comes before everything on a protected endpoint
+    @ValueSource(strings = {"x%00=1", "active%0A=1", "=1", "%00=1", "active%00=true"})
+    void unusableName_onAProtectedEndpoint(String query) throws Exception {
+        assertThat(answer(query, "")).startsWith("HTTP/1.1 400 ").contains(ErrorCodes.MALFORMED_REQUEST);
+        token = null;
+        assertThat(answer(query, "")).startsWith("HTTP/1.1 401 ").contains(ErrorCodes.UNAUTHENTICATED);
+    }
+
+    @Test // API-C-5: refused once, not again by the error page of a request that failed outside Spring MVC
+    void unknownNameOfAChange_isNamed() throws Exception {
+        assertThat(send("DELETE /api/v1/stores/1?verson=0", "", "")).startsWith("HTTP/1.1 400 ")
+                .contains("\"field\":\"verson\"").contains("UNKNOWN_PARAMETER");
+    }
+
     private String answer(String query, String headers) throws IOException {
         return send("GET /api/v1/stores?" + query, headers, "");
     }
@@ -83,7 +135,7 @@ class QueryParametersContainerIT {
         try (Socket socket = new Socket(InetAddress.getLoopbackAddress(), port)) {
             socket.setSoTimeout(TIMEOUT_MILLIS);
             socket.getOutputStream().write((target + " HTTP/1.1\r\nHost: localhost\r\n"
-                    + "Authorization: Bearer " + token.token() + "\r\n" + headers + "Connection: close\r\n\r\n" + body)
+                    + (token == null ? "" : "Authorization: Bearer " + token.token() + "\r\n") + headers + "Connection: close\r\n\r\n" + body)
                     .getBytes(StandardCharsets.US_ASCII));
             return new String(socket.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
         }

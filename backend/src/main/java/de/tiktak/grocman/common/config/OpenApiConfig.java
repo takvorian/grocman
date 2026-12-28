@@ -16,15 +16,20 @@ import org.springframework.context.annotation.Configuration;
 public class OpenApiConfig {
 
     /** API-C-4, API-C-5: the rule of {@code common.api.QueryParameterCheck}, said once for all operations. */
-    private static final String QUERY_PARAMETERS = "Query parameters are read alike by every operation. Values are "
-            + "written as in JSON: true or false, whole numbers in digits, enum values by their exact name, dates as "
-            + "YYYY-MM-DD, instants as ISO 8601 in UTC. A parameter that is not wanted is left out: an empty one "
-            + "(also only white space) is refused. A parameter of type array takes its values either as repeated name "
+    private static final String QUERY_PARAMETERS = "Query parameters are read alike by every operation. Values: true "
+            + "or false; whole numbers in digits (leading zeros are accepted); enum values by their exact name; dates "
+            + "as YYYY-MM-DD; instants as ISO 8601 with Z or an offset (a plus sign is encoded as %2B). No white space "
+            + "around a value, only in a single free text. A parameter that is not wanted is left out: an empty one (also "
+            + "only white space) is refused. A parameter of type array takes its values either as repeated name "
             + "(status=A&status=B) or as one text with commas (status=A,B), not both at once; only sort, whose values "
             + "contain a comma, may be repeated in any case. Every other parameter is sent at most once. Names with "
-            + "an index or a dot (status[0], status.x) are refused. Whatever is refused is 400 VALIDATION_FAILED with "
-            + "INVALID on the name of the parameter. Names an operation does not know are ignored, and headers or "
-            + "form fields are never read as parameters.";
+            + "an index or a dot (status[0], status.x) or in another case (Status) are refused. Whatever is refused "
+            + "is 400 VALIDATION_FAILED with INVALID on the name of the parameter. A name an operation does not know "
+            + "is ignored by GET and HEAD; every other method refuses it with UNKNOWN_PARAMETER on that name (on "
+            + "\"query\" if the name is longer than 64 characters or has others than letters, digits and _ . - [ ]; "
+            + "at most 10 are named). A query that cannot be decoded, a parameter without name and control characters "
+            + "in a name are 400 MALFORMED_REQUEST. Headers and form fields are never read as parameters. "
+            + "Whoever is signed in gets these answers before 403; without sign-in 401 comes first.";
 
     @Bean
     OpenAPI grocmanOpenApi() {
