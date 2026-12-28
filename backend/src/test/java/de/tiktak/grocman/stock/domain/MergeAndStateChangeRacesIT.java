@@ -189,10 +189,11 @@ class MergeAndStateChangeRacesIT {
         long barcode = id(stock.barcode(product, 400));
         JsonNode packed = client.entry(product, "productBarcodeId", barcode);
         JsonNode alsoPacked = client.entry(product, "productBarcodeId", barcode);
+        long version = barcodes.get(id(product), barcode).version(); // raised by the prices of the purchases (FM-P-4)
 
         held.race(() -> {
             references.lockProducts(List.of(id(product)));
-            whenWaitedFor(() -> barcodes.delete(id(product), barcode, 0));
+            whenWaitedFor(() -> barcodes.delete(id(product), barcode, version));
         }, () -> merge(packed, alsoPacked));
 
         assertThat(amount(packed)).isEqualTo("1000");

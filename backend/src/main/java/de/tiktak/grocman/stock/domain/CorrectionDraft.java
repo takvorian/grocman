@@ -1,5 +1,6 @@
 package de.tiktak.grocman.stock.domain;
 
+import de.tiktak.grocman.common.error.BusinessRuleException;
 import de.tiktak.grocman.common.error.FieldViolation;
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -44,11 +45,21 @@ public record CorrectionDraft(BookingHead head, List<Line> lines, boolean useDef
     }
 
     /**
-     * A line that is neither, or only half of one.
+     * A line that is neither, or only half of one; and stock that was found beside such a line, whose names are then
+     * not looked up.
      *
      * @param stockEntryId the entry it names; a closed one is reported before the violations
-     * @param violations what is wrong with it, never empty
+     * @param violations what is wrong with it; empty only when another line has some
      */
     public record Invalid(@Nullable Long stockEntryId, List<FieldViolation> violations) implements Line {
+    }
+
+    /**
+     * Stock that was found, where the lines name records that do not exist (API-SCRIPT-2). The names are looked up
+     * before anything is locked, but a closed entry is reported before them.
+     *
+     * @param refusal what the correction is refused with, about all such lines
+     */
+    public record Unresolved(BusinessRuleException refusal) implements Line {
     }
 }

@@ -1015,6 +1015,12 @@
             "format" : "int64",
             "type" : "integer"
           },
+          "locationName" : {
+            "description" : "For scripts: the name of an active record, compared without case and accents; beside its id it is NOT_APPLICABLE. Replaces locationId.",
+            "maxLength" : 100,
+            "minLength" : 0,
+            "type" : "string"
+          },
           "note" : {
             "description" : "Note of the new entry.",
             "maxLength" : 500,
@@ -1040,6 +1046,12 @@
             "format" : "int64",
             "type" : "integer"
           },
+          "productName" : {
+            "description" : "Like the other names only for stock that was found. For scripts: the name of an active record, compared without case and accents; beside its id it is NOT_APPLICABLE. Replaces productId.",
+            "maxLength" : 100,
+            "minLength" : 0,
+            "type" : "string"
+          },
           "purchasedOn" : {
             "description" : "Proposal: the day of the booking. Never in the future (DATE_IN_FUTURE).",
             "format" : "date",
@@ -1059,6 +1071,12 @@
             "format" : "int64",
             "type" : "integer"
           },
+          "storeName" : {
+            "description" : "For scripts: the name of an active record, compared without case and accents; beside its id it is NOT_APPLICABLE. Replaces storeId.",
+            "maxLength" : 100,
+            "minLength" : 0,
+            "type" : "string"
+          },
           "tareWeight" : {
             "description" : "In grams. Proposal: the tare of the container type, else that of the product.",
             "minimum" : 0,
@@ -1066,6 +1084,12 @@
           },
           "unit" : {
             "description" : "Id (digits only) or abbreviation. Required beside amount with stockEntryId; for stock that was found the proposal is the purchase unit of the product, else its stock unit.",
+            "maxLength" : 100,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "unitName" : {
+            "description" : "For scripts: the name of an active record, compared without case and accents; beside its id it is NOT_APPLICABLE. Replaces unit; the name or the abbreviation of a unit.",
             "maxLength" : 100,
             "minLength" : 0,
             "type" : "string"
@@ -2891,6 +2915,38 @@
         "required" : [ "amount", "available", "incomplete", "missing" ],
         "type" : "object"
       },
+      "NameCandidate" : {
+        "description" : "An active record a name may have meant.",
+        "properties" : {
+          "id" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "id", "name" ],
+        "type" : "object"
+      },
+      "NameCandidates" : {
+        "description" : "The records a name of the request may have meant.",
+        "properties" : {
+          "field" : {
+            "description" : "Path of the name, as in errors, e.g. lines[0].productName.",
+            "type" : "string"
+          },
+          "records" : {
+            "description" : "For an ambiguous name every record with it, else active records with a similar name, the closest first, at most 10; empty when there is none.",
+            "items" : {
+              "$ref" : "#/components/schemas/NameCandidate"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [ "field", "records" ],
+        "type" : "object"
+      },
       "NotificationResponse" : {
         "properties" : {
           "createdAt" : {
@@ -2906,7 +2962,8 @@
             "description" : "Only for BELOW_MIN, and only while the stock is below the minimum."
           },
           "product" : {
-            "$ref" : "#/components/schemas/Ref"
+            "$ref" : "#/components/schemas/Ref",
+            "description" : "Absent only for a resolved one: the product has been deleted."
           },
           "read" : {
             "description" : "Whether the signed-in user has read it.",
@@ -2919,7 +2976,7 @@
           },
           "stockEntry" : {
             "$ref" : "#/components/schemas/NotifiedStockEntry",
-            "description" : "The stock entry it is about. Absent: it is about the product as a whole."
+            "description" : "The stock entry it is about. Absent: it is about the product as a whole, or it is resolved and the entry does not exist any more."
           },
           "targetLocation" : {
             "$ref" : "#/components/schemas/Ref",
@@ -2930,7 +2987,7 @@
             "type" : "string"
           }
         },
-        "required" : [ "createdAt", "id", "product", "read", "type" ],
+        "required" : [ "createdAt", "id", "read", "type" ],
         "type" : "object"
       },
       "NotifiedMinimumStock" : {
@@ -4084,6 +4141,25 @@
         "required" : [ "entries", "unit" ],
         "type" : "object"
       },
+      "PriceProposalResponse" : {
+        "properties" : {
+          "date" : {
+            "description" : "The day of the price it is calculated from. Absent: the last price of the barcode.",
+            "format" : "date",
+            "type" : "string"
+          },
+          "price" : {
+            "description" : "Of the whole amount, like price.",
+            "type" : "number"
+          },
+          "store" : {
+            "$ref" : "#/components/schemas/Ref",
+            "description" : "The store of that price; absent: unknown."
+          }
+        },
+        "required" : [ "price" ],
+        "type" : "object"
+      },
       "PriceStatisticsResponse" : {
         "properties" : {
           "change" : {
@@ -4228,6 +4304,13 @@
             "description" : "The records that stand in the way: for REVERSAL_BLOCKED the later stock transactions, oldest first.",
             "items" : {
               "$ref" : "#/components/schemas/BlockingRecord"
+            },
+            "type" : "array"
+          },
+          "candidates" : {
+            "description" : "What the names may have meant: for NAME_NOT_RESOLVED, one per name that names no active record or several.",
+            "items" : {
+              "$ref" : "#/components/schemas/NameCandidates"
             },
             "type" : "array"
           },
@@ -4921,6 +5004,11 @@
             "description" : "What packAmount is in unit, converted when the package was recorded; a conversion changed later does not change it. pricePerUnit is packPrice divided by it. It has up to 10 decimal places, more than an amount of the stock, because prices are calculated from it: one piece of a pack of six is 0.1666666667 packs.",
             "type" : "number"
           },
+          "stockTransactionId" : {
+            "description" : "The stock transaction of the purchase that recorded the price (source PURCHASE); its reversal deletes the entry.",
+            "format" : "int64",
+            "type" : "integer"
+          },
           "store" : {
             "$ref" : "#/components/schemas/PriceStoreRef"
           },
@@ -5475,6 +5563,12 @@
             "format" : "int64",
             "type" : "integer"
           },
+          "locationName" : {
+            "description" : "For scripts: the name of an active record, compared without case and accents; beside its id it is NOT_APPLICABLE. Replaces locationId.",
+            "maxLength" : 100,
+            "minLength" : 0,
+            "type" : "string"
+          },
           "note" : {
             "maxLength" : 500,
             "minLength" : 0,
@@ -5485,7 +5579,7 @@
             "type" : "boolean"
           },
           "price" : {
-            "description" : "What the entered amount cost, not the price of one unit.",
+            "description" : "What the entered amount cost, not the price of one unit. It goes into the price history (not for a dish, nor if the price per stock unit is too small or large to be stored). Without one the preview has a priceProposal; the booking takes no price by itself.",
             "minimum" : 0,
             "type" : "number"
           },
@@ -5495,8 +5589,15 @@
             "type" : "integer"
           },
           "productId" : {
+            "description" : "Required, unless productName is given (NOT_NULL).",
             "format" : "int64",
             "type" : "integer"
+          },
+          "productName" : {
+            "description" : "For scripts: the name of an active record, compared without case and accents; beside its id it is NOT_APPLICABLE. Replaces productId.",
+            "maxLength" : 100,
+            "minLength" : 0,
+            "type" : "string"
           },
           "purchasedOn" : {
             "description" : "Proposal: the day of the booking. Never in the future (DATE_IN_FUTURE).",
@@ -5506,6 +5607,12 @@
           "storeId" : {
             "format" : "int64",
             "type" : "integer"
+          },
+          "storeName" : {
+            "description" : "For scripts: the name of an active record, compared without case and accents; beside its id it is NOT_APPLICABLE. Replaces storeId.",
+            "maxLength" : 100,
+            "minLength" : 0,
+            "type" : "string"
           },
           "tareWeight" : {
             "description" : "In grams. Proposal: the tare of the container type, else that of the product.",
@@ -5517,9 +5624,14 @@
             "maxLength" : 100,
             "minLength" : 0,
             "type" : "string"
+          },
+          "unitName" : {
+            "description" : "For scripts: the name of an active record, compared without case and accents; beside its id it is NOT_APPLICABLE. Replaces unit; the name or the abbreviation of a unit.",
+            "maxLength" : 100,
+            "minLength" : 0,
+            "type" : "string"
           }
         },
-        "required" : [ "productId" ],
         "type" : "object"
       },
       "PurchasePreviewLineResponse" : {
@@ -5566,6 +5678,10 @@
           "pricePerUnit" : {
             "description" : "Price of one stock unit, rounded for display.",
             "type" : "number"
+          },
+          "priceProposal" : {
+            "$ref" : "#/components/schemas/PriceProposalResponse",
+            "description" : "Only for a line with an amount and no price, and not with useDefaults=false: what the amount probably costs (FM-PR-5). The first that is known: the last price of the barcode at the store of the line; that of the product at this store; for whole packages of the barcode its last price; the last price of the product at any store. A booking does not take it by itself: send it as price."
           },
           "product" : {
             "$ref" : "#/components/schemas/Ref"
@@ -12787,7 +12903,7 @@
     },
     "/api/v1/notifications" : {
       "get" : {
-        "description" : "Events that the settings switch off for this client, or that the user has unsubscribed from, are left out. Without sort parameter the newest first. With unread=true and without since, totalElements is the number of open notifications the user has not read.",
+        "description" : "Events that the settings switch off for this client, or that the user has unsubscribed from, are left out. Without sort parameter the newest first. With unread=true and without since, totalElements is the number of open notifications the user has not read. When the product or the stock entry of a notification has been deleted, an open one is neither shown nor counted; the next hourly run resolves it, and from then on since lists it without what is gone.",
         "operationId" : "listNotifications",
         "parameters" : [ {
           "description" : "0-based page number.",
@@ -17491,7 +17607,7 @@
     },
     "/api/v1/stock/corrections" : {
       "post" : {
-        "description" : "Books an INVENTORY transaction, all lines or none. A line with stockEntryId says what is there now: the amount, the due date, the day to chill from; the row shows the difference, 0 when only dates change. A line with productId creates an entry by the rules of a purchase. 400 names every violated rule on lines[i].…: REQUIRED (neither stockEntryId nor productId, version, unit beside amount; what a purchase needs), NOT_APPLICABLE (a property of the other kind of line, false included, or a date both given and cleared), UNKNOWN_ID, DUPLICATE (an entry twice), NOTHING_CHANGED, NEVER_EXPIRES, CONVERSION_NOT_FOUND on unit, CONVERSION_OUT_OF_RANGE on amount, and those of a purchase line for stock that was found, which has to be of an active product whose stock is tracked (REFERENCE_INACTIVE, PRODUCT_NOT_STOCK_TRACKED); REQUIRED on keyId. 422 STOCK_ENTRY_CLOSED on lines[i].stockEntryId, before all of these: the entry is used up; reverse the booking that closed it, or enter the stock as found. With preview=true the answer has only preview, and the same is refused with three exceptions: a missing confirmNotFreezable (shown as notFreezable), a missing key (keyRequired), and a missing amount, unit or location of stock that was found, which gets the proposals as in the preview of a purchase. 409 CONCURRENT_MODIFICATION when a record involved was changed or deleted meanwhile. It names lines[i].version when the entry is not as the user has seen it, also when only its note, container or tare was changed.",
+        "description" : "Books an INVENTORY transaction, all lines or none. A line with stockEntryId says what is there now: the amount, the due date, the day to chill from; the row shows the difference, 0 when only dates change. A line with productId creates an entry by the rules of a purchase. 400 names every violated rule on lines[i].…: REQUIRED (neither stockEntryId nor productId, version, unit beside amount; what a purchase needs), NOT_APPLICABLE (a property of the other kind of line, false included, or a date both given and cleared), UNKNOWN_ID, DUPLICATE (an entry twice), NOTHING_CHANGED, NEVER_EXPIRES, CONVERSION_NOT_FOUND on unit, CONVERSION_OUT_OF_RANGE on amount, and those of a purchase line for stock that was found, which has to be of an active product whose stock is tracked (REFERENCE_INACTIVE, PRODUCT_NOT_STOCK_TRACKED); REQUIRED on keyId. 422 NAME_NOT_RESOLVED, judged before the records are looked at, when a name does not name exactly one active record: NAME_UNKNOWN, NAME_AMBIGUOUS or REFERENCE_INACTIVE on each such name and what it may have meant in candidates. 422 STOCK_ENTRY_CLOSED on lines[i].stockEntryId, before all of these but the form of the single values, to which a record given twice or by a blank name belongs: the entry is used up; reverse the booking that closed it, or enter the stock as found. With preview=true the answer has only preview, and the same is refused with three exceptions: a missing confirmNotFreezable (shown as notFreezable), a missing key (keyRequired), and a missing amount, unit or location of stock that was found, which gets the proposals as in the preview of a purchase. 409 CONCURRENT_MODIFICATION when a record involved was changed or deleted meanwhile. It names lines[i].version when the entry is not as the user has seen it, also when only its note, container or tare was changed.",
         "operationId" : "bookCorrection",
         "parameters" : [ {
           "description" : "true: only show what would be booked; nothing is booked and Idempotency-Key is not needed.",
@@ -17885,7 +18001,7 @@
     },
     "/api/v1/stock/purchases" : {
       "post" : {
-        "description" : "All lines or none. 400 names every violated rule on lines[i].…: REQUIRED (amount, unit and location without a proposal; keyId when the key type requires one), UNKNOWN_ID, UNIT_UNKNOWN, REFERENCE_INACTIVE, BARCODE_NOT_OF_PRODUCT, PRODUCT_NOT_STOCK_TRACKED, NEVER_EXPIRES, DATE_IN_FUTURE, CONVERSION_NOT_FOUND on unit (it does not convert into the stock unit), CONVERSION_OUT_OF_RANGE on amount (too large or too small in the stock unit), NOT_FREEZABLE on confirmNotFreezable. With preview=true the answer has only preview; amount, unit, location and key may then be missing. 409 CONCURRENT_MODIFICATION when a record involved was changed or deleted meanwhile.",
+        "description" : "All lines or none. 400 names every violated rule on lines[i].…: REQUIRED (amount, unit and location without a proposal; keyId when the key type requires one), UNKNOWN_ID, UNIT_UNKNOWN, REFERENCE_INACTIVE, BARCODE_NOT_OF_PRODUCT, PRODUCT_NOT_STOCK_TRACKED, NEVER_EXPIRES, DATE_IN_FUTURE, CONVERSION_NOT_FOUND on unit (it does not convert into the stock unit), CONVERSION_OUT_OF_RANGE on amount (too large or too small in the stock unit), NOT_FREEZABLE on confirmNotFreezable. 422 NAME_NOT_RESOLVED, judged before the records are looked at, when a name does not name exactly one active record: NAME_UNKNOWN, NAME_AMBIGUOUS or REFERENCE_INACTIVE on each such name and what it may have meant in candidates. With preview=true the answer has only preview; amount, unit, location and key may then be missing. 409 CONCURRENT_MODIFICATION when a record involved was changed or deleted meanwhile.",
         "operationId" : "bookPurchase",
         "parameters" : [ {
           "description" : "true: only show what would be booked, with all proposals; nothing is booked and Idempotency-Key is not needed.",

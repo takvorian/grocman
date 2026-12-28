@@ -36,6 +36,10 @@ record Quotient(BigDecimal dividend, BigDecimal divisor) {
         return dividend.signum() == 0;
     }
 
+    boolean isWhole() {
+        return dividend.remainder(divisor).signum() == 0;
+    }
+
     /** Rounded half up to {@code scale} decimal places. */
     BigDecimal rounded(int scale) {
         return dividend.divide(divisor, scale, RoundingMode.HALF_UP);

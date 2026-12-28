@@ -8,8 +8,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Function;
 import java.util.function.ToLongFunction;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
 /**
@@ -42,10 +45,60 @@ class PriceConversions {
      *     the stock unit (FM-U-4)
      */
     Optional<StockUnitPrice> perStockUnit(Product product, PriceDraft draft, PriceReferences references) {
-        BigDecimal content = require(draft.packAmount(), references.packUnit(), product.getStockUnit(), product,
-                ConversionContexts.of(product, references.barcode())).rounded(ProductPrice.STOCK_AMOUNT_SCALE);
-        return content.signum() == 0 || !UnitConverter.fitsAmount(content) ? Optional.empty()
-                : perUnit(draft.packPrice(), content, product.getStockUnit());
+        return perStockUnit(List.of(ObservedPrice.of(product, draft, references))).getFirst();
+    }
+
+    /** Likewise for many packages, one result per package; the number of queries does not grow with their number. */
+    List<Optional<StockUnitPrice>> perStockUnit(List<ObservedPrice> packages) {
+        List<Optional<ExactConversion>> contents = conversions.findEachExact(packages.stream()
+                .map(price -> new ConversionQuery(price.amount(), price.unit().getId(),
+                        price.product().getStockUnit().getId())).toList(),
+                packages.stream().map(price -> ConversionContexts.of(price.product(), price.barcode())).toList());
+        List<Optional<StockUnitPrice>> found = new ArrayList<>();
+        for (int index = 0; index < packages.size(); index++) {
+            ObservedPrice price = packages.get(index);
+            Unit stockUnit = price.product().getStockUnit();
+            BigDecimal content = contents.get(index).orElseThrow(() -> notFound(price.unit(), stockUnit,
+                    price.product())).rounded(ProductPrice.STOCK_AMOUNT_SCALE);
+            found.add(content.signum() == 0 || !UnitConverter.fitsAmount(content) ? Optional.empty()
+                    : perUnit(price.price(), content, stockUnit));
+        }
+        return found;
+    }
+
+    private static BusinessRuleException notFound(Unit from, Unit to, Product product) {
+        return new BusinessRuleException(ErrorCodes.CONVERSION_NOT_FOUND, from.getName(), to.getName(),
+                product.getName());
+    }
+
+    /**
+     * Amounts that are bought, in the present stock unit of their products and as {@link #convert} reads the prices:
+     * packages of a barcode go on with their content, everything else is converted as the product does it. Where only
+     * the barcode knows a way, that one counts, as for the stock (FM-U-3).
+     *
+     * @return one per amount, with {@value ProductPrice#STOCK_AMOUNT_SCALE} decimal places; empty without a conversion
+     */
+    List<Optional<BigDecimal>> inStockUnit(List<BoughtAmount> amounts) {
+        List<Optional<ConversionStep>> packages = packages(amounts, BoughtAmount::barcode, BoughtAmount::unit);
+        List<ConversionQuery> queries = new ArrayList<>();
+        List<ConversionContext> contexts = new ArrayList<>();
+        for (int index = 0; index < amounts.size(); index++) {
+            BoughtAmount bought = amounts.get(index);
+            long stockUnitId = bought.product().getStockUnit().getId();
+            queries.add(new ConversionQuery(bought.amount(), packages.get(index).map(ConversionStep::toUnitId)
+                    .orElse(bought.unit().getId()), stockUnitId));
+            contexts.add(ConversionContexts.of(bought.product(), null));
+        }
+        for (BoughtAmount bought : amounts) {
+            queries.add(new ConversionQuery(bought.amount(), bought.unit().getId(),
+                    bought.product().getStockUnit().getId()));
+            contexts.add(ConversionContexts.of(bought.product(), bought.barcode()));
+        }
+        List<Optional<ExactConversion>> found = conversions.findEachExact(queries, contexts);
+        return IntStream.range(0, amounts.size())
+                .mapToObj(index -> content(queries.get(index), packages.get(index), found.get(index))
+                        .or(() -> found.get(amounts.size() + index))
+                        .map(amount -> amount.rounded(ProductPrice.STOCK_AMOUNT_SCALE))).toList();
     }
 
     /**
@@ -79,8 +132,7 @@ class PriceConversions {
     private ExactConversion require(BigDecimal amount, Unit from, Unit to, Product product,
             ConversionContext context) {
         return conversions.findExact(List.of(new ConversionQuery(amount, from.getId(), to.getId())), context)
-                .getFirst().orElseThrow(() -> new BusinessRuleException(ErrorCodes.CONVERSION_NOT_FOUND,
-                        from.getName(), to.getName(), product.getName()));
+                .getFirst().orElseThrow(() -> notFound(from, to, product));
     }
 
     /**
@@ -94,7 +146,8 @@ class PriceConversions {
      *     the price is too large or too small to be shown
      */
     List<Optional<ConvertedPrice>> convert(List<ProductPrice> prices, ToLongFunction<ProductPrice> unitIdOf) {
-        List<Optional<ConversionStep>> packages = packages(prices);
+        List<Optional<ConversionStep>> packages = packages(prices, ProductPrice::getProductBarcode,
+                ProductPrice::getUnit);
         List<ConversionQuery> queries = new ArrayList<>();
         for (int index = 0; index < prices.size(); index++) {
             ProductPrice price = prices.get(index);
@@ -114,14 +167,14 @@ class PriceConversions {
         return converted;
     }
 
-    /** For each price whose content counts packages of its barcode, what one of them holds. */
-    private List<Optional<ConversionStep>> packages(List<ProductPrice> prices) {
-        Map<Long, ConversionStep> contents = conversions.findPackages(prices.stream()
-                .map(ProductPrice::getProductBarcode).filter(Objects::nonNull).map(ProductBarcode::getId)
-                .collect(Collectors.toSet()));
-        return prices.stream().map(price -> Optional.ofNullable(price.getProductBarcode())
+    /** For each record that counts packages of its barcode in {@code unit}, what one of them holds. */
+    private <T> List<Optional<ConversionStep>> packages(List<T> records,
+            Function<T, @Nullable ProductBarcode> barcodeOf, Function<T, Unit> unit) {
+        Map<Long, ConversionStep> contents = conversions.findPackages(records.stream().map(barcodeOf)
+                .filter(Objects::nonNull).map(ProductBarcode::getId).collect(Collectors.toSet()));
+        return records.stream().map(counted -> Optional.ofNullable(barcodeOf.apply(counted))
                 .map(barcode -> contents.get(barcode.getId()))
-                .filter(content -> content.fromUnitId() == price.getUnit().getId())).toList();
+                .filter(content -> content.fromUnitId() == unit.apply(counted).getId())).toList();
     }
 
     /**
@@ -144,7 +197,8 @@ class PriceConversions {
         return UnitConverter.fitsAmount(price.perUnit()) && !vanishes(packPrice, price.perUnit());
     }
 
-    private static boolean vanishes(BigDecimal price, BigDecimal converted) {
+    /** Whether a price above 0 has become 0 by rounding. */
+    static boolean vanishes(BigDecimal price, BigDecimal converted) {
         return price.signum() != 0 && converted.signum() == 0;
     }
 }

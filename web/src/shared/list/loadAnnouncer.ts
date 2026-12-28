@@ -2,6 +2,7 @@ import { watch } from 'vue';
 import { useFormat } from '@/shared/format';
 import { useText } from '@/shared/i18n';
 import { useAnnouncer, type Announcer } from '@/shared/ui';
+import { countTextOf } from './arrangement';
 import type { FilterDefinitions } from './filters';
 import type { ListView } from './useListView';
 
@@ -13,7 +14,8 @@ export function useLoadAnnouncer<Row, F extends FilterDefinitions, S extends str
   const announcer = useAnnouncer();
   watch(() => list.status.value === 'ready' && !list.loading.value, (loaded) => {
     if (loaded) {
-      announcer.announce(t('web.list.count', [format.number(list.total.value)]));
+      const count = countTextOf(list.options.arrangements, list.arrangement.value);
+      announcer.announce(t(count, [format.number(list.total.value)]));
     } else {
       announcer.clear();
     }

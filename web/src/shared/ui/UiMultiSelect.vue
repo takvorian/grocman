@@ -22,7 +22,9 @@ const props = withDefaults(defineProps<{
   errors?: readonly FieldMessage[];
   summary?: string;
   disabled?: boolean;
-}>(), { errors: () => [], summary: undefined, disabled: false });
+  /** Not all options are there (yet): chosen values that are not among them stay chosen. */
+  incomplete?: boolean;
+}>(), { errors: () => [], summary: undefined, disabled: false, incomplete: false });
 const emit = defineEmits<{ blur: [] }>();
 const value = defineModel<readonly string[]>({ required: true });
 const passed = usePassedAttributes();
@@ -42,7 +44,9 @@ function toggle(option: string, checked: boolean): void {
   } else {
     chosen.delete(option);
   }
-  value.value = props.options.map((entry) => entry.value).filter((entry) => chosen.has(entry));
+  const offered = props.options.map((entry) => entry.value);
+  const unknown = props.incomplete ? value.value.filter((entry) => !offered.includes(entry)) : [];
+  value.value = [...offered.filter((entry) => chosen.has(entry)), ...unknown];
 }
 
 const closing = usePopupClosing({

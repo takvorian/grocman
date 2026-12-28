@@ -60,7 +60,8 @@ public class ProblemResponseFactory {
         List<FieldViolation> violations = exception.getFieldViolations();
         return problem(exception.getStatus(), exception.getCode(), exception.getArgs(),
                 violations.isEmpty() ? null : fieldErrors(violations),
-                new Obstacles(exception.getBlockedBy(), exception.getShortages()), instance, exception.getHeaders());
+                new Obstacles(exception.getBlockedBy(), exception.getShortages(), exception.getCandidates()), instance,
+                exception.getHeaders());
     }
 
     /** The violations with their texts in the language of the request, also for an answer that is no problem. */
@@ -83,9 +84,10 @@ public class ProblemResponseFactory {
     }
 
     /** What stands in the way of a request; an empty list is absent from the answer. */
-    private record Obstacles(List<BlockingRecord> blockedBy, List<Shortage> shortages) {
+    private record Obstacles(List<BlockingRecord> blockedBy, List<Shortage> shortages,
+            List<NameCandidates> candidates) {
 
-        private static final Obstacles NONE = new Obstacles(List.of(), List.of());
+        private static final Obstacles NONE = new Obstacles(List.of(), List.of(), List.of());
 
         private static <T> @Nullable List<T> shown(List<T> obstacles) {
             return obstacles.isEmpty() ? null : obstacles;
@@ -100,7 +102,8 @@ public class ProblemResponseFactory {
                 .map(arg -> MessageNumbers.localize(arg, locale)).toArray());
         String title = status instanceof HttpStatus known ? known.getReasonPhrase() : null;
         ProblemResponse body = new ProblemResponse(ProblemResponse.TYPE, title, status.value(), detail, instance, code,
-                errors, Obstacles.shown(obstacles.blockedBy()), Obstacles.shown(obstacles.shortages()));
+                errors, Obstacles.shown(obstacles.blockedBy()), Obstacles.shown(obstacles.shortages()),
+                Obstacles.shown(obstacles.candidates()));
         HttpHeaders headers = new HttpHeaders();
         headers.addAll(extraHeaders);
         headers.setContentType(MediaType.APPLICATION_PROBLEM_JSON);

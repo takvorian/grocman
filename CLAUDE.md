@@ -412,6 +412,21 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   `MANUAL` are changed or deleted (422 `PRICE_NOT_MANUAL`). Other modules read prices through
   `PriceHistoryService.lastPrice(productId, storeId)` / `lastPrices(productIds, storeId)` and
   `LastPrice.priceOf(amount)`, never the column `price_per_unit`.
+- Prices of purchases (`masterdata`, FM-PR-2, FM-PR-5, FM-P-4, D62): a purchase records and withdraws its prices only
+  through `PurchasePrices`, in its own transaction, by the number of the transaction, never through the stock entry (a
+  merge can empty its barcode). `product_barcode.last_price` is derived, never set: `BarcodePrices.follow` takes the
+  latest purchase that counts, unless the price typed in by hand (`TypedPrice`) is newer (typed on a later day, or the
+  same day after that purchase was recorded); never recognise the origin of a price by its amount. Last prices from
+  before the upgrade count as typed on 1900-01-01, so every purchase replaces them. A purchase with a price raises the
+  version of its barcode: a test or a dialog that changes a barcode afterwards reads it again. `PriceProposals`
+  proposes, in this order: barcode at the store, product at the store, last price of the barcode for whole packages,
+  product anywhere; a proposal is never booked by itself.
+- Names in requests of scripts (API-SCRIPT-2, D62): resolved by `RecordNames` before the locks (`LineNames` in
+  `stock.api`); a line gives each record once, by id or by name (`@RecordsGivenOnce`); a name that cannot be resolved is
+  422 `NAME_NOT_RESOLVED` with up to 10 `candidates`, and a correction reports it after closed entries and the shape of
+  the lines. Similar names are found only by `NameSimilarity`, for the barcode lookup too; words written together count
+  only when one name contains every word of the other exactly, with at most two linking letters left over. A constraint
+  that judges several properties reports its codes with `common.validation.FieldCode`.
 - Labels (`label`, FM-QR): `LabelCodes` alone decides what the code of a label is (`grocman:p:<id>`; `grcy:p:<number>`
   for labels printed by Grocy, found through the one bean of `label.domain.GrocyProductNumbers` that the import module
   declares) and reads it like a barcode; `ScanService` resolves any scanned text, label or barcode. `LabelGeometry` is
@@ -998,6 +1013,28 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   damaged codes again, with a fresh seed. Tests use `installFakeCamera()` (`test/scan/fakeCamera.ts`) and drawn codes
   (`test/scan/drawnCodes.ts`). The licence check understands SPDX expressions (`OR`, `AND`;
   `web/scripts/dependencyRules.mjs`): never add an exception for one package.
+- Stock pages and bookings (W03, W00.8): a page that shows stock calls `useStockBooking(reload)` from `@/shared/booking`
+  in its setup and opens bookings only through its `book(request)`: `reload` runs once for every change of the stock,
+  whoever made it, and `book` answers after it with the focus returned; never reload again after a booking. A `reload`
+  that rejects is reported once by the global handler, and `book` still answers what was booked. Whoever changes stock
+  without a booking dialog (an undone booking) calls `stockChanged()`. A booking dialog is registered in
+  `features/<feature>/bookingDialogs.ts` with `defineBookingDialogs` (one dialog per kind, checked by the types; found
+  by the shell by itself); it gets the read-only prop `request` (copy what is edited, field by field) and emits
+  `booked(result)`, `changed` (the stock may differ: a lost answer, a conflict; the dialog stays open) and `close`. A
+  request made while a dialog is open or loading is answered `undefined`: one booking dialog cannot open another. An
+  action is offered only if `isBookingAvailable(kind)` and the permission in `BOOKING_KINDS` allow it, with label and
+  pictogram (W00.9) from there; the names of bookings are `web.booking.*` (`web-booking_*.properties`). Tests register
+  dialogs with `withBookings` (`test/booking`). The stock page (`features/stock/StockView.vue`) shows amounts, second
+  units, statuses, counters and sums as the server sends them and computes none; the name of an entry for assistive
+  technology tells it apart by everything the page shows apart (`stockTexts.ts`).
+- More of the shared list (W03): rows below rows (`subRows`; they are not counted or exported), marks (`canMark`,
+  `list.marks`, slot `marks`; marks exist only for rows that are shown and only while the list is ready), buttons in
+  rows (`rowButtons`, each with an icon), a remembered choice of `arrangements` (with `count`: what the pager counts),
+  sums of the server (slot `summary`), a column's `wordInstead` (a word for a missing value, also in the export), a
+  filter's `offered`, `open` and `complete` (while it is `false`, chosen values that are not among the options stay,
+  also when the user changes the choice). Demo `src/test/demo/DemoNestedView.vue`. A button that shows only its icon has
+  an `aria-label` and `tooltip` (`UiTooltip`: shown under the mouse and at keyboard focus; the Escape that hides it is
+  used up, so a dialog around it stays), never a `title`.
 - Texts only screen readers hear go through `useAnnouncer()` and `<UiLiveRegion :announcer politeness>`; never add
   marks to repeat a text. A visible message that reports a state, not a failure, is
   `<UiMessage politeness="polite">`.

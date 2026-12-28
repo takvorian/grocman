@@ -4,6 +4,7 @@ import { keepingFocus } from '@/shared/composables/focusReturn';
 import { useFormat } from '@/shared/format';
 import { useText } from '@/shared/i18n';
 import { UiButton, UiSelectField } from '@/shared/ui';
+import { countTextOf } from './arrangement';
 import type { FilterDefinitions } from './filters';
 import type { ListView } from './useListView';
 
@@ -11,6 +12,7 @@ import type { ListView } from './useListView';
 const props = defineProps<{ list: ListView<Row, F>; idPrefix: string }>();
 const { t } = useText();
 const format = useFormat();
+const countText = computed(() => countTextOf(props.list.options.arrangements, props.list.arrangement.value));
 const page = computed(() => props.list.page.value);
 const last = computed(() => props.list.pageCount.value - 1);
 const sizes = computed(() => props.list.pageSizes.map((size) => ({ value: String(size), label: format.number(size) })));
@@ -23,7 +25,7 @@ function goTo(target: number): void {
 
 <template>
   <div class="list-pager">
-    <span class="list-pager__count">{{ t('web.list.count', [format.number(list.total.value)]) }}</span>
+    <span class="list-pager__count">{{ t(countText, [format.number(list.total.value)]) }}</span>
     <UiSelectField
       :id="`${idPrefix}-size`"
       class="list-pager__size"

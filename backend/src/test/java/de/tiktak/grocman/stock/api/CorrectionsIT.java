@@ -465,8 +465,10 @@ class CorrectionsIT {
         assertNumber(row.get("enteredAmount"), "0.5");
         assertThat(row.at("/stateTo/id").asLong()).isEqualTo(state);
         assertThat(row.has("stateFrom")).isFalse();
-        assertThat(stock.master("/api/v1/products/" + id(product) + "/prices")
-                .get("entries")).as("no price entry").isEmpty();
+        assertThat(stock.master("/api/v1/products/" + id(product) + "/prices").get("entries"))
+                .as("only the price of the purchase the test starts with (FM-PR-2)").singleElement()
+                .satisfies(price -> assertThat(price.at("/entry/stockTransactionId").asLong())
+                        .isNotEqualTo(id(answer.get("transaction"))));
     }
 
     @Test // FM-BK-16, FM-BK-7: what a found entry leaves out gets the proposals of a purchase, or stays empty

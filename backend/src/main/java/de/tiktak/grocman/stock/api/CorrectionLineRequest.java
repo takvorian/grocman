@@ -3,6 +3,7 @@ package de.tiktak.grocman.stock.api;
 import de.tiktak.grocman.common.validation.Amount;
 import de.tiktak.grocman.common.validation.Price;
 import de.tiktak.grocman.common.validation.StorableText;
+import de.tiktak.grocman.masterdata.domain.NamedRecord;
 import de.tiktak.grocman.stock.domain.StockEntry;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.PositiveOrZero;
@@ -13,8 +14,9 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * A line of a correction (FM-BK-16): either an entry that is set right ({@code stockEntryId}) or stock that was found
- * ({@code productId}). A property of the other kind is refused with {@code NOT_APPLICABLE}.
+ * ({@code productId} or {@code productName}). A property of the other kind is refused with {@code NOT_APPLICABLE}.
  */
+@RecordsGivenOnce
 public record CorrectionLineRequest(
         @Schema(description = "The entry to set right; absent for stock that was found.") @Nullable Long stockEntryId,
         @Schema(description = "Required with stockEntryId: the version of the entry the user has seen. Another one is "
@@ -23,12 +25,17 @@ public record CorrectionLineRequest(
         @Schema(description = "The product of stock that was found: the line creates an entry. Its proposals are those "
                 + "of a purchase.")
         @Nullable Long productId,
+        @Schema(description = "Like the other names only for stock that was found. " + StockApi.NAME_RULE
+                + "productId.")
+        @Nullable @Size(max = NamedRecord.NAME_MAX_LENGTH) @StorableText String productName,
         @Schema(description = "What is there, not the difference, without the container. With stockEntryId absent "
                 + "means unchanged, and 0 closes the entry; stock that was found has more than 0.")
         @Nullable @PositiveOrZero @Amount BigDecimal amount,
         @Schema(description = "Id (digits only) or abbreviation. Required beside amount with stockEntryId; for stock "
                 + "that was found the proposal is the purchase unit of the product, else its stock unit.")
         @Nullable @Size(max = PurchaseLineRequest.UNIT_MAX_LENGTH) String unit,
+        @Schema(description = StockApi.NAME_RULE + "unit; the name or the abbreviation of a unit.")
+        @Nullable @Size(max = NamedRecord.NAME_MAX_LENGTH) @StorableText String unitName,
         @Schema(description = "With stockEntryId absent means unchanged; for stock that was found the proposal "
                 + "is that of a purchase. NEVER_EXPIRES for a product without due date.")
         @Nullable LocalDate dueDate,
@@ -43,11 +50,15 @@ public record CorrectionLineRequest(
                 + "counts for the conversion of the amount.")
         @Nullable Long productBarcodeId,
         @Schema(description = "Proposal: the default location of the product.") @Nullable Long locationId,
+        @Schema(description = StockApi.NAME_RULE + "locationId.")
+        @Nullable @Size(max = NamedRecord.NAME_MAX_LENGTH) @StorableText String locationName,
         @Schema(description = "Absent: fresh.") @Nullable Long stateId,
         @Schema(description = "What the entered amount is worth, not the price of one unit. It makes no entry in the "
                 + "price history.")
         @Nullable @PositiveOrZero @Price BigDecimal price,
         @Nullable Long storeId,
+        @Schema(description = StockApi.NAME_RULE + "storeId.")
+        @Nullable @Size(max = NamedRecord.NAME_MAX_LENGTH) @StorableText String storeName,
         @Schema(description = "Proposal: the day of the booking. Never in the future (DATE_IN_FUTURE).")
         @Nullable LocalDate purchasedOn,
         @Schema(description = "Absent: false.") @Nullable Boolean opened,
@@ -56,5 +67,10 @@ public record CorrectionLineRequest(
         @Nullable @PositiveOrZero @Amount BigDecimal tareWeight,
         @Schema(description = "Note of the new entry.")
         @Nullable @Size(max = StockEntry.NOTE_MAX_LENGTH) @StorableText String note,
-        @Schema(description = StockApi.FREEZER_RULE) @Nullable Boolean confirmNotFreezable) {
+        @Schema(description = StockApi.FREEZER_RULE) @Nullable Boolean confirmNotFreezable) implements LineOfRecords {
+
+    /** Stock that was found, not an entry that is set right. */
+    boolean isFound() {
+        return stockEntryId == null && (productId != null || productName != null);
+    }
 }

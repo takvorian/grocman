@@ -14,14 +14,20 @@ import org.springframework.stereotype.Component;
 public class CorrectionMapper {
 
     private final StockMapper stock;
+    private final LineNames names;
 
-    public CorrectionMapper(StockMapper stock) {
+    public CorrectionMapper(StockMapper stock, LineNames names) {
         this.stock = stock;
+        this.names = names;
     }
 
+    /**
+     * Finds the records the lines name (API-SCRIPT-2) before anything is locked; what is wrong with a line or a name
+     * stands in the draft, because a closed entry is reported before it.
+     */
     public CorrectionDraft toDraft(CorrectionRequest request, BookingSource source) {
         return new CorrectionDraft(new BookingHead(request.keyId(), request.occurredAt(), request.note(), source),
-                CorrectionLines.toDraft(request.lines()), !Boolean.FALSE.equals(request.useDefaults()));
+                CorrectionLines.toDraft(request.lines(), names), !Boolean.FALSE.equals(request.useDefaults()));
     }
 
     public CorrectionResponse toResponse(BookingView booking) {

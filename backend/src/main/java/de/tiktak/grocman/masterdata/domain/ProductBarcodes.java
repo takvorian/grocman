@@ -42,14 +42,16 @@ class ProductBarcodes {
     private final StoreRepository stores;
     private final BarcodeConversions conversions;
     private final ProductPriceRepository prices;
+    private final InstallationCalendar calendar;
 
     ProductBarcodes(ProductBarcodeRepository barcodes, UnitRepository units, StoreRepository stores,
-            BarcodeConversions conversions, ProductPriceRepository prices) {
+            BarcodeConversions conversions, ProductPriceRepository prices, InstallationCalendar calendar) {
         this.barcodes = barcodes;
         this.units = units;
         this.stores = stores;
         this.conversions = conversions;
         this.prices = prices;
+        this.calendar = calendar;
     }
 
     /**
@@ -124,7 +126,8 @@ class ProductBarcodes {
     List<ProductBarcode> add(Product product, List<Checked> checked) {
         List<ProductBarcode> added = new ArrayList<>();
         for (Checked next : checked) {
-            added.add(saveAndFlush(new ProductBarcode(product, next.draft(), next.unit(), next.store()), next));
+            added.add(saveAndFlush(new ProductBarcode(product, next.draft(), next.unit(), next.store(),
+                    calendar.today()), next));
         }
         updateConversions(added);
         return added;
@@ -132,7 +135,8 @@ class ProductBarcodes {
 
     /** Replaces a barcode and its conversion. */
     ProductBarcode change(ProductBarcode barcode, Checked checked) {
-        barcode.change(checked.draft(), checked.unit(), checked.store());
+        barcode.change(checked.draft(), checked.unit(), checked.store(), calendar.today(),
+                prices.findLastIdOfBarcode(barcode.getId()));
         ProductBarcode saved = saveAndFlush(barcode, checked);
         updateConversions(List.of(saved));
         return saved;
