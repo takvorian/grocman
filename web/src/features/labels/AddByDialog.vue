@@ -8,7 +8,7 @@ import { useReading } from '@/shared/composables/useReading';
 import { UiCheckbox, UiDateField, UiDecimalField, UiDialog, UiSelectField, type ChoiceOption } from '@/shared/ui';
 import { MAX_COPIES, MAX_LIST_PRODUCTS } from './limits';
 import type { PrintList } from './printList';
-import ScanGuard from './ScanGuard.vue';
+import { ScanGuard } from '@/shared/scan';
 import {
   findProducts, isEmpty, isTooMany, loadLocations, loadProductGroups, loadTags, newItems, NO_CRITERIA, type Criteria,
 } from './productsToAdd';

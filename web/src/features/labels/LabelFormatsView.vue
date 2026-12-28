@@ -5,7 +5,7 @@ import { enumKey, textKey, useText } from '@/shared/i18n';
 import { UiMessage, UiPageHeader } from '@/shared/ui';
 import LabelFormatsSection from './LabelFormatsSection.vue';
 import { LabelsRoute } from './routeNames';
-import ScanGuard from './ScanGuard.vue';
+import { ScanGuard } from '@/shared/scan';
 
 /** W27.5: the label formats, reached from the page of the labels. */
 const { t } = useText();
