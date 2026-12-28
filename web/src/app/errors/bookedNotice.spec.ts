@@ -2,7 +2,7 @@ import { fireEvent, screen, within } from '@testing-library/vue';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { StockBookingResponse, StockTransactionResponse } from '@/api';
 import { bookingDone, type BookingKind } from '@/shared/booking';
-import { confirmation, renderStockForBooking, UNDOER, type BookingPageOptions } from '@/test/booking/bookingPages';
+import { confirmation, renderBooking, renderStockForBooking, UNDOER, type BookingPageOptions } from '@/test/booking/bookingPages';
 import { EVERY_KIND, withBookings } from '@/test/booking/testBookings';
 import { loseAnswers, reversalOf, type BookingState } from '@/test/booking/bookingServer';
 import { onPage, pageBecomes, removed } from '@/test/events';
@@ -112,6 +112,15 @@ describe('confirmation of a booking (W00.8, Q-UX-5)', () => {
     expect(used).toHaveLength(2);
     expect(new Set(used).size).toBe(1);
     expect(booking.transactions.filter(({ type }) => type === 'REVERSAL')).toHaveLength(1);
+  });
+
+  it('W00.8, Q-I18N: German, with the amounts of the language', async () => {
+    const booked = transaction(501, [row({ amount: -1000.5, amountNew: 0 })]);
+    const { user } = await renderBooking('/bookings/consumption', { german: true, arrange: (state: BookingState) => state.transactions.push(booked) });
+    bookingDone('consumption', { transaction: booked });
+    await confirmation('Verbraucht: 1.000,5 ml Milk');
+    await user.click(screen.getByRole('button', { name: 'Rückgängig' }));
+    await confirmation('Rückgängig gemacht. Verbraucht: 1.000,5 ml Milk');
   });
 
   it('W00.8: a conflict can be tried again', async () => {

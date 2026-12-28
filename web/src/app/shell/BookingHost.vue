@@ -17,7 +17,8 @@ import {
 /**
  * W03.3: draws the dialog of the booking a page asked for (`openBooking`) above that page. The caller gets its answer in any
  * case: when the page below changes, the session ends, the dialog cannot be loaded or the user may not book, that nothing was
- * booked. What was booked is confirmed with "undo" (W00.8, `bookingDone`). Whatever a dialog reports about the stock reaches every page through the revision of the stock (`stockChanged`).
+ * booked. What was booked is confirmed with "undo" (W00.8, `bookingDone`). Whatever a dialog reports about the stock reaches
+ * every page through the revision of the stock (`stockChanged`).
  */
 const route = useRoute();
 const session = useSessionStore();
