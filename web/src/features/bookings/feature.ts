@@ -4,6 +4,7 @@ import { defineFeature } from '@/app/features/feature';
 export default defineFeature({
   name: 'bookings',
   routes: [
+    { path: 'bookings/purchase', name: 'bookingPurchase', component: () => import('./PurchaseView.vue') },
     { path: 'bookings/consumption', name: 'bookingConsume', component: () => import('./ConsumptionView.vue') },
     { path: 'bookings/spoilage', name: 'bookingSpoil', component: () => import('./SpoilageView.vue') },
   ],
