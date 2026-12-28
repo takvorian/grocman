@@ -3,10 +3,12 @@ package de.tiktak.grocman.stock.persistence;
 import de.tiktak.grocman.common.domain.BookingType;
 import de.tiktak.grocman.masterdata.domain.Unit;
 import de.tiktak.grocman.masterdata.domain.UsageCount;
+import de.tiktak.grocman.stock.domain.PurchaseDay;
 import de.tiktak.grocman.stock.domain.StockBooking;
 import java.util.Collection;
 import java.util.List;
 import java.util.Set;
+import org.springframework.data.domain.Limit;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
@@ -31,6 +33,25 @@ public interface StockBookingRepository extends JpaRepository<StockBooking, Long
         "after.state", "after.location"})
     @Query("select b from StockBooking b where b.id in :ids")
     List<StockBooking> findJournalRows(@Param("ids") Collection<Long> ids);
+
+    /**
+     * W04.2: the purchases of a product that still count, those of the latest day first, of one day the one recorded
+     * last; without those whose day of purchase is not known ({@link #findPurchasesWithoutDay}).
+     */
+    @Query("select new de.tiktak.grocman.stock.domain.PurchaseDay(t.id, b.id, b.after.purchasedOn, t.occurredAt) "
+            + "from StockBooking b join b.transaction t where b.product.id = :productId and t.bookingType = :purchase "
+            + "and t.reversedByTransactionId is null and b.after.purchasedOn is not null "
+            + "order by b.after.purchasedOn desc, b.id desc")
+    List<PurchaseDay> findPurchasesByDay(@Param("productId") long productId, @Param("purchase") BookingType purchase,
+            Limit limit);
+
+    /** Likewise those whose day of purchase was left out, the latest booking first. */
+    @Query("select new de.tiktak.grocman.stock.domain.PurchaseDay(t.id, b.id, b.after.purchasedOn, t.occurredAt) "
+            + "from StockBooking b join b.transaction t where b.product.id = :productId and t.bookingType = :purchase "
+            + "and t.reversedByTransactionId is null and b.after.purchasedOn is null "
+            + "order by t.occurredAt desc, b.id desc")
+    List<PurchaseDay> findPurchasesWithoutDay(@Param("productId") long productId,
+            @Param("purchase") BookingType purchase, Limit limit);
 
     /** Rows per transaction (W21.3). */
     @Query("select new de.tiktak.grocman.masterdata.domain.UsageCount(b.transaction.id, count(b)) "
