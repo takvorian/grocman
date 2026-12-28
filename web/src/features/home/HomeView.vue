@@ -4,11 +4,11 @@ import { api, call } from '@/api';
 import { useSessionStore } from '@/app/stores/session';
 import { useStockBooking, type BookingRequest, type BookingResult } from '@/shared/booking';
 import { useRegularRefresh } from '@/shared/composables/regularRefresh';
-import { useReading } from '@/shared/composables/useReading';
+import { useReading, type ReadingOptions } from '@/shared/composables/useReading';
 import { useFormat } from '@/shared/format';
 import { useText } from '@/shared/i18n';
 import { PageNote } from '@/shared/record';
-import { UiPageHeader } from '@/shared/ui';
+import { UiMessage, UiPageHeader } from '@/shared/ui';
 import HomeBookings from './HomeBookings.vue';
 import HomeFirstSteps from './HomeFirstSteps.vue';
 import HomeLeftovers from './HomeLeftovers.vue';
@@ -45,18 +45,20 @@ const looksEmpty = computed(() => tiles.value.value?.every(({ count }) => count 
   && leftovers.value.value?.totalElements === 0);
 const isEmpty = computed(() => looksEmpty.value && stocked.value.value === false);
 
-async function reload(): Promise<void> {
+async function reload(how?: ReadingOptions): Promise<void> {
   await Promise.all([
-    ...(seesStock.value ? [tiles.load(), leftovers.load()] : []), ...(seesBookings.value ? [bookings.load()] : [])]);
+    ...(seesStock.value ? [tiles.load(how), leftovers.load(how)] : []), ...(seesBookings.value ? [bookings.load(how)] : [])]);
   if (looksEmpty.value) {
-    await stocked.load();
+    await stocked.load(how);
   }
 }
-const stockBooking = useStockBooking(reload);
+const stockBooking = useStockBooking(() => reload());
 const book = (request: BookingRequest): Promise<BookingResult | undefined> => stockBooking.book(request);
-onMounted(reload);
-watch([seesStock, seesBookings], reload);
-useRegularRefresh(reload); // with the notifications, whatever they say
+onMounted(() => reload());
+watch([seesStock, seesBookings], () => reload());
+useRegularRefresh(() => reload({ background: true })); // with the notifications, whatever they say
+/** The page names no time of reading, so it says when what it shows is not of now. */
+const isOutdated = computed(() => [tiles, leftovers, bookings].some(({ outdated }) => outdated.value));
 </script>
 
 <template>
@@ -69,6 +71,7 @@ useRegularRefresh(reload); // with the notifications, whatever they say
       <p class="home__today">{{ t('web.home.today', [today]) }}</p>
     </div>
     <PageNote v-if="!seesStock">{{ t('web.home.withoutStock') }}</PageNote>
+    <UiMessage v-if="isOutdated" tone="info" politeness="polite">{{ t('web.home.outdated') }}</UiMessage>
     <HomeFirstSteps v-if="isEmpty" :book="book" />
     <HomeTiles v-else-if="seesStock" :reading="tiles" />
     <div class="home__columns">

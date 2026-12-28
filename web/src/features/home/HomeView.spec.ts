@@ -287,4 +287,27 @@ describe('who sees what (W02, Q-SEC-7)', () => {
       document.dispatchEvent(new Event('visibilitychange'));
       await pageBecomes(() => expect(counts()).toEqual(paths.map(() => 3)));
     });
+
+  it('W02.1, W02.4: a regular reading that fails keeps what is shown and says quietly that it may be old, until the next', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true });
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    const { server } = await renderNotified();
+    await tile(/1 Expired/);
+    const leftovers = lines(await part('leftovers'));
+    await part('bookings');
+    const paths = [SUMMARY, LEFTOVERS, TRANSACTIONS];
+    const answers = paths.map((path) => server.handlerFor('GET', path));
+    paths.forEach((path) => server.on('GET', path, () => problem(503, 'INTERNAL_ERROR')));
+    await vi.advanceTimersByTimeAsync(REGULAR_REFRESH_MS);
+    const note = await onPage(() => screen.queryByText(/could not be read again just now and may be out of date/));
+    expect(note.closest('[role="status"]')).not.toBeNull();
+    expect(tiles()).toHaveLength(4);
+    expect(lines(await part('leftovers'))).toEqual(leftovers);
+    expect(screen.queryByRole('alert')).toBeNull();
+    paths.forEach((path, index) => server.on('GET', path, (request) => answers[index]?.(request) ?? problem(404, 'NOT_FOUND')));
+    await vi.advanceTimersByTimeAsync(REGULAR_REFRESH_MS);
+    await removed(note);
+  });
 });
