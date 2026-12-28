@@ -20,10 +20,18 @@ import de.tiktak.grocman.key.domain.BookingTypeService;
 import de.tiktak.grocman.key.domain.KeyDraft;
 import de.tiktak.grocman.key.domain.KeyView;
 import de.tiktak.grocman.key.domain.ShippedKey;
+import de.tiktak.grocman.masterdata.domain.ChillMode;
+import de.tiktak.grocman.masterdata.domain.DueType;
 import de.tiktak.grocman.masterdata.domain.LocationService;
+import de.tiktak.grocman.masterdata.domain.ProductAmounts;
 import de.tiktak.grocman.masterdata.domain.ProductBarcodeService;
+import de.tiktak.grocman.masterdata.domain.ProductBehaviour;
+import de.tiktak.grocman.masterdata.domain.ProductDraft;
+import de.tiktak.grocman.masterdata.domain.ProductKind;
+import de.tiktak.grocman.masterdata.domain.ProductLinks;
 import de.tiktak.grocman.masterdata.domain.ProductService;
 import de.tiktak.grocman.masterdata.domain.RecordReferences;
+import de.tiktak.grocman.masterdata.domain.ShelfLife;
 import de.tiktak.grocman.masterdata.domain.ShippedUnit;
 import de.tiktak.grocman.masterdata.domain.UnitService;
 import de.tiktak.grocman.stock.api.StockClient;
@@ -72,6 +80,8 @@ class BookingRacesIT {
     private PurchaseService purchases;
     @Autowired
     private CorrectionService corrections;
+    @Autowired
+    private WithdrawalService withdrawals;
     @Autowired
     private ProductService products;
     @Autowired
@@ -373,15 +383,83 @@ class BookingRacesIT {
                 List.of(line(product, null)), true));
     }
 
-    @Test // FM-U-6, Q-NF-2: a purchase and another stock unit: the second one sees the first
+    /** FM-U-6: the product gets the stock unit kilogram. */
+    private void restock(JsonNode product) {
+        products.update(id(product), product.get("version").asLong(), new ProductDraft(
+                product.get("name").asString(), null, ProductKind.FOOD, null, true, new ProductLinks(null, null,
+                        stock.unit(ShippedUnit.KILOGRAM), null, null, null, product.at("/defaultLocation/id").asLong(),
+                        null, null), ProductBehaviour.DEFAULT, new ProductAmounts(null, null, null),
+                new ShelfLife(DueType.BEST_BEFORE, false, null, null, null, null, ChillMode.NONE, null), null,
+                List.of()));
+    }
+
+    private List<String> amountsOf(JsonNode product) throws Exception {
+        List<String> amounts = new ArrayList<>();
+        stock.expect(stock.getAs(ENTRIES + "?sort=id&productId=" + id(product), stock.user()), 200).get("content")
+                .forEach(read -> amounts.add(decimal(read.at("/stockAmount/amount")).stripTrailingZeros()
+                        .toPlainString()));
+        return amounts;
+    }
+
+    @Test // FM-U-6, Q-NF-2: a purchase in grams and another stock unit: the second one sees the first
     void changedStockUnit_racingWithAPurchase() throws Exception {
         JsonNode bought = stock.product();
-        AtomicReference<Integer> status = new AtomicReference<>();
-        held.race(() -> buy(bought, (Long) null), unchecked(() -> status.set(stock.patchJson(StockClient.PRODUCTS,
-                body("products", List.of(body("id", id(bought), "version", bought.get("version"), "stockUnitId",
-                        stock.unit(ShippedUnit.KILOGRAM)))), StockClient.MASTER).andReturn().getResponse()
-                .getStatus())));
-        assertThat(status.get()).isEqualTo(422);
+        held.race(() -> buy(bought, (Long) null), () -> restock(bought));
+        assertThat(amountsOf(bought)).containsExactly("0.001");
+
+        JsonNode changed = stock.product();
+        stock.entryOf(changed, 100, 1);
+        held.race(() -> restock(changed), () -> buy(changed, (Long) null));
+        assertThat(amountsOf(changed)).containsExactly("0.1", "0.001");
+    }
+
+    private void consumeGrams(JsonNode product, String amount) {
+        withdrawals.book(new WithdrawalDraft(BookingType.CONSUME, HEAD, null, null, List.of(new WithdrawalDraft.Line(
+                null, id(product), null, null, new BigDecimal(amount), Long.toString(stock.unit(ShippedUnit.GRAM))))));
+    }
+
+    @Test // FM-U-6, FM-BK-8, Q-NF-2: grams stay grams, whether they are taken before or after the change
+    void changedStockUnit_racingWithAConsumption() throws Exception {
+        JsonNode consumed = stock.product();
+        stock.entryOf(consumed, 100, 1);
+        held.race(() -> consumeGrams(consumed, "40"), () -> restock(consumed));
+        assertThat(amountsOf(consumed)).containsExactly("0.06");
+
+        JsonNode changed = stock.product();
+        stock.entryOf(changed, 100, 1);
+        held.race(() -> restock(changed), () -> consumeGrams(changed, "40"));
+        assertThat(amountsOf(changed)).containsExactly("0.06");
+    }
+
+    @Test // FM-U-6, FM-BK-3, Q-NF-2: a reversal that waits for the change is refused; one that came first counts
+    void changedStockUnit_racingWithAReversal() throws Exception {
+        JsonNode product = stock.product();
+        long booked = id(stock.purchase("productId", id(product), "amount", 5, "unit", "g").get("transaction"));
+        held.race(() -> restock(product),
+                () -> assertRefused(() -> reversals.reverse(booked, HEAD), ErrorCodes.REVERSAL_UNIT_CHANGED));
+        assertThat(amountsOf(product)).containsExactly("0.005");
+
+        JsonNode reversed = stock.product();
+        long undone = id(stock.purchase("productId", id(reversed), "amount", 5, "unit", "g").get("transaction"));
+        held.race(() -> reversals.reverse(undone, HEAD), () -> restock(reversed));
+        assertThat(amountsOf(reversed)).isEmpty();
+    }
+
+    /**
+     * FM-U-6, Q-NF-2: the change locks the product before its entries, as every booking does. One that took the entries
+     * first would hold them while it waits for the product, and the first transaction could not go on.
+     */
+    @Test
+    void changedStockUnit_waitingForTheProduct_holdsNoEntry() throws Exception {
+        JsonNode product = stock.product();
+        long waiting = id(stock.entryOf(product, 100, 1));
+
+        held.race(() -> {
+            references.lockProducts(List.of(id(product)));
+            whenWaitedFor(() -> actions.consume(waiting, "40"));
+        }, () -> restock(product));
+
+        assertThat(amountsOf(product)).containsExactly("0.06");
     }
 
     /** FM-BK-16: the entry of this test has {@code amount} g, as somebody saw who read it with this version. */

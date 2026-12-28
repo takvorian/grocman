@@ -186,6 +186,16 @@ final class LedgerActions {
         });
     }
 
+    /** FM-U-6: the entry has this amount in another unit. */
+    void restate(long entryId, boolean locked, String amount) {
+        inTransaction(() -> {
+            StockEntry entry = locked ? lock(entryId) : entityManager.find(StockEntry.class, entryId);
+            ledger.restate(List.of(new StockLedger.Restatement(entry,
+                    entry.getContent().withAmount(new BigDecimal(amount)))));
+            return entryId;
+        });
+    }
+
     /** Every component of the content of an entry, references by their ids. */
     Map<String, Object> fields(long entryId) {
         return inTransaction(() -> fields(entityManager.find(StockEntry.class, entryId)));

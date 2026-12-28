@@ -10,6 +10,7 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 
 import de.tiktak.grocman.key.domain.BookingKeyService;
 import de.tiktak.grocman.key.domain.ShippedKey;
+import de.tiktak.grocman.masterdata.domain.ShippedUnit;
 import de.tiktak.grocman.masterdata.domain.Store;
 import de.tiktak.grocman.masterdata.domain.UnitService;
 import de.tiktak.grocman.testsupport.IntegrationTest;
@@ -357,6 +358,49 @@ class StockStatementCountsIT {
     void names_areResolvedTogether() throws Exception {
         assertNothingPerLine(count -> statementsOfPurchase(namedLines(count), false));
         assertThat(statementsOfPurchase(namedLines(MANY), true)).isEqualTo(statementsOfPurchase(namedLines(FEW), true));
+    }
+
+    /** Products with several priced entries each, one of them used up, all to be counted in kilograms (FM-U-6). */
+    private List<JsonNode> restocked(int products, int entriesEach) throws Exception {
+        List<JsonNode> restocked = new ArrayList<>();
+        for (int index = 0; index < products; index++) {
+            JsonNode product = stock.product("purchaseUnitId", id(pack), "minStockAmount", 500, "parentProductId",
+                    id(stock.product()));
+            for (int entry = 0; entry < entriesEach; entry++) {
+                stock.purchase("productId", id(product), "productBarcodeId", id(stock.barcode(product, 100)),
+                        "amount", 1, "unit", Long.toString(id(pack)), "price", 2);
+            }
+            long usedUp = id(stock.entryOf(product, 5, 1));
+            stock.expect(stock.post(WithdrawalClient.CONSUMPTIONS, body("lines", List.of(body("stockEntryId",
+                    usedUp))), newKey(), stock.user()), 200);
+            restocked.add(product);
+        }
+        return restocked;
+    }
+
+    private long statementsOfNewStockUnit(int products, int entriesEach) throws Exception {
+        long kilogram = stock.unit(ShippedUnit.KILOGRAM);
+        List<Map<String, Object>> changes = restocked(products, entriesEach).stream().map(product -> body("id",
+                id(product), "version", product.get("version"), "stockUnitId", kilogram)).toList();
+        return statementsOf(() -> stock.patchMaster(StockClient.PRODUCTS, body("products", changes)));
+    }
+
+    @Test // Q-NF-1, FM-U-6, FM-P-7: neither per product nor per entry
+    void newStockUnit_loadsNothingPerProductOrEntry() throws Exception {
+        long few = statementsOfNewStockUnit(FEW, FEW);
+        assertThat(statementsOfNewStockUnit(MANY, FEW)).isEqualTo(few);
+        assertThat(statementsOfNewStockUnit(FEW, MANY)).isEqualTo(few);
+    }
+
+    private long statementsOfImportedStockUnit(int products, int entriesEach) throws Exception {
+        List<String> file = new ArrayList<>(List.of("id,stockUnit"));
+        restocked(products, entriesEach).forEach(product -> file.add(id(product) + ",kg"));
+        return statementsOf(() -> stock.expect(stock.importProducts(false, file.toArray(String[]::new)), 200));
+    }
+
+    @Test // Q-NF-1, FM-U-6, W06.5
+    void importedStockUnit_loadsNothingPerProductOrEntry() throws Exception {
+        assertThat(statementsOfImportedStockUnit(MANY, FEW)).isEqualTo(statementsOfImportedStockUnit(FEW, MANY));
     }
 
     /** Entries of one product, each with a place, a store and a container of its own. */
