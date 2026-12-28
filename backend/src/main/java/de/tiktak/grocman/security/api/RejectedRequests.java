@@ -14,7 +14,8 @@ import org.springframework.stereotype.Component;
 /**
  * API-C-5: a request Spring Security's firewall rejects in the filter chain (a semicolon in the path, a control
  * character in the name of a parameter or in a header) is 400 {@code MALFORMED_REQUEST}, like one it rejects only when
- * a controller reads it ({@link SecurityExceptionHandler}).
+ * a controller reads it ({@link SecurityExceptionHandler}). Spring's own handler leaves that to the error page, which
+ * runs through the firewall again: a rejected {@code Authorization} or {@code Accept-Language} got a 400 without body.
  */
 @Component
 class RejectedRequests implements RequestRejectedHandler {

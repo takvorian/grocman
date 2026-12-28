@@ -28,8 +28,13 @@ public class OpenApiConfig {
             + "is ignored by GET and HEAD; every other method refuses it with UNKNOWN_PARAMETER on that name (on "
             + "\"query\" if the name is longer than 64 characters or has others than letters, digits and _ . - [ ]; "
             + "at most 10 are named). A query that cannot be decoded, a parameter without name and control characters "
-            + "in a name are 400 MALFORMED_REQUEST. Headers and form fields are never read as parameters. "
-            + "Whoever is signed in gets these answers before 403; without sign-in 401 comes first.";
+            + "in a name are 400 MALFORMED_REQUEST. Headers and parts of a form are never read as parameters: a part "
+            + "named like a parameter is refused with INVALID, any other part that is not declared, with or without a "
+            + "file name, with UNKNOWN_PARAMETER. These answers come before the 403 of a missing permission "
+            + "(FORBIDDEN), but after 401 and after the 403 answers about the session (CSRF_TOKEN_INVALID, "
+            + "SESSION_REQUIRED, PASSWORD_CHANGE_REQUIRED). One exception: the CSRF check reads the query of a "
+            + "changing request that carries neither an access token nor the header X-XSRF-TOKEN, so a query that "
+            + "cannot be decoded or has a parameter without name is 400 MALFORMED_REQUEST there, before 401 and 403.";
 
     @Bean
     OpenAPI grocmanOpenApi() {

@@ -127,6 +127,48 @@ class QueryParametersContainerIT {
                 .contains("\"field\":\"verson\"").contains("UNKNOWN_PARAMETER");
     }
 
+    @ParameterizedTest // API-C-5: the filter chain reads these headers; its answer must not depend on reading them again
+    @ValueSource(strings = {"Authorization: Bearer a\u0085b", "Accept-Language: a\u0085b"})
+    void rejectedHeader_isMalformedWithProblemDetails(String header) throws Exception {
+        token = null;
+        assertThat(send("GET /api/v1/stores", header + "\r\n", "")).startsWith("HTTP/1.1 400 ")
+                .contains("application/problem+json").contains(ErrorCodes.MALFORMED_REQUEST).doesNotContain("\u0085");
+    }
+
+    @ParameterizedTest // API-C-5: 401 and the answers about the session come first, except for what the CSRF check reads
+    @CsvSource(delimiter = '|', textBlock = """
+            POST /api/v1/stock/consumptions?previw=true | 403 | CSRF_TOKEN_INVALID
+            POST /api/v1/units?x%00=1                   | 403 | CSRF_TOKEN_INVALID
+            POST /api/v1/units?x=%zz                    | 400 | MALFORMED_REQUEST
+            POST /api/v1/units?=1                       | 400 | MALFORMED_REQUEST
+            GET /api/v1/units?x=%zz                     | 401 | UNAUTHENTICATED
+            """)
+    void refusals_withoutSignIn_comeInThisOrder(String target, int status, String code) throws Exception {
+        token = null;
+        assertThat(send(target, "", "")).startsWith("HTTP/1.1 " + status + " ").contains(code);
+    }
+
+    @ParameterizedTest // API-C-5, D15
+    @ValueSource(strings = {"x=1", "x=%zz", "=1"})
+    void sessionOnlyEndpoint_withToken_refusesTheTokenFirst(String query) throws Exception {
+        assertThat(send("POST /api/v1/auth/pairing?" + query, "", "")).startsWith("HTTP/1.1 403 ")
+                .contains(ErrorCodes.SESSION_REQUIRED);
+    }
+
+    @Test // API-C-5: a browser gives every Blob a file name, so such a part is no other than a text
+    void undeclaredFilePart_isNamed() throws Exception {
+        String form = part("file", "id,name") + part("dryRn", "true") + "--limit--\r\n";
+
+        assertThat(send("POST /api/v1/products/import", "Content-Type: multipart/form-data; boundary=limit\r\n"
+                + "Content-Length: " + form.length() + "\r\n", form)).startsWith("HTTP/1.1 400 ")
+                .contains("\"field\":\"dryRn\"").contains(ErrorCodes.FIELD_UNKNOWN_PARAMETER);
+    }
+
+    private static String part(String name, String content) {
+        return "--limit\r\nContent-Disposition: form-data; name=\"" + name + "\"; filename=\"blob\"\r\n\r\n" + content
+                + "\r\n";
+    }
+
     private String answer(String query, String headers) throws IOException {
         return send("GET /api/v1/stores?" + query, headers, "");
     }
@@ -136,7 +178,7 @@ class QueryParametersContainerIT {
             socket.setSoTimeout(TIMEOUT_MILLIS);
             socket.getOutputStream().write((target + " HTTP/1.1\r\nHost: localhost\r\n"
                     + (token == null ? "" : "Authorization: Bearer " + token.token() + "\r\n") + headers + "Connection: close\r\n\r\n" + body)
-                    .getBytes(StandardCharsets.US_ASCII));
+                    .getBytes(StandardCharsets.ISO_8859_1));
             return new String(socket.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
         }
     }
