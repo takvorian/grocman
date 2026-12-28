@@ -116,10 +116,14 @@ describe('the preview of a booking (W19, D58)', () => {
     const answers: ((value: string) => void)[] = [];
     const { subject, preview } = previewing(() => new Promise((resolve) => { answers.push(resolve); }));
     const answer = preview.answer();
+    const heard = vi.fn();
+    void answer.then(heard);
     expect(answers).toHaveLength(1);
     stockChanged();
     await flushPromises();
     answers[0]?.('before');
+    await flushPromises();
+    expect(heard).not.toHaveBeenCalled(); // the newer question has no answer yet
     answers[1]?.('now');
     expect(await answer).toEqual({ state: 'answered', value: 'now' });
     subject.value = undefined;
