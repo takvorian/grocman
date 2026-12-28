@@ -44,6 +44,12 @@ public class UserDirectory {
                 .sorted(Comparator.comparing(UserContact::id)).toList();
     }
 
+    /** Every user, active or not, ordered by id; for whoever chooses among them. */
+    @Transactional(readOnly = true)
+    public List<UserContact> allContacts() {
+        return users.findAll().stream().map(UserContact::of).sorted(Comparator.comparing(UserContact::id)).toList();
+    }
+
     /**
      * Locks the user until the end of the caller's transaction. Deleting a user takes the same lock first, so whoever
      * holds it changes records that go with the user without ever running into a deadlock with that deletion. Take it

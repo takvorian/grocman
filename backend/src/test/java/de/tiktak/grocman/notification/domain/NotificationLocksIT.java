@@ -6,18 +6,25 @@ import static de.tiktak.grocman.stock.api.StockClient.id;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tiktak.grocman.masterdata.persistence.ProductRepository;
+import de.tiktak.grocman.notification.persistence.NotificationReadRepository;
 import de.tiktak.grocman.notification.persistence.NotificationRepository;
+import de.tiktak.grocman.security.domain.AuthenticatedUser;
+import de.tiktak.grocman.security.domain.Permission;
 import de.tiktak.grocman.stock.api.StockClient;
 import de.tiktak.grocman.stock.persistence.StockEntryRepository;
 import de.tiktak.grocman.testsupport.HeldTransactions;
 import de.tiktak.grocman.testsupport.IntegrationTest;
 import de.tiktak.grocman.testsupport.MutableClockConfiguration;
+import de.tiktak.grocman.testsupport.TestUsers;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Import;
+import org.springframework.security.authentication.TestingAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -43,6 +50,12 @@ class NotificationLocksIT {
     private StockEntryRepository entries;
     @Autowired
     private PlatformTransactionManager transactionManager;
+    @Autowired
+    private NotificationService service;
+    @Autowired
+    private NotificationReadRepository reads;
+    @Autowired
+    private TestUsers users;
 
     private StockClient stock;
 
@@ -161,6 +174,43 @@ class NotificationLocksIT {
 
         assertThat(fixture.reported(product)).containsExactly("TO_CHILL");
         assertThat(fixture.reported(chilled)).containsExactly("-TO_CHILL");
+    }
+
+    @Test // W00.5, FM-N-1: marking many as read needs neither the products nor the entries they are about
+    void readAll_besideABookingThatHoldsTheEntries() throws Exception {
+        JsonNode product = stock.product();
+        JsonNode entry = fixture.buyToChill(product);
+        long reported = fixture.only(product).getId();
+        long user = users.existing(Permission.STOCK_READ).id();
+
+        assertDoesNotWait(() -> {
+            products.findLockedByIdIn(List.of(id(product)));
+            entries.findLockedByIdIn(List.of(id(entry)));
+        }, () -> markRead(user, reported), () -> { });
+
+        assertThat(reads.findReadIds(user, List.of(reported))).containsExactly(reported);
+    }
+
+    @Test // W00.5, FM-N-1: marks that are written but not committed yet keep no booking from its entry
+    void booking_besideMarksBeingWritten() throws Exception {
+        JsonNode product = stock.product();
+        fixture.buyToChill(product);
+        long reported = fixture.only(product).getId();
+        long user = users.existing(Permission.STOCK_READ).id();
+
+        assertDoesNotWait(() -> markRead(user, reported), () -> consumeOne(product), () -> { });
+
+        assertThat(reads.findReadIds(user, List.of(reported))).containsExactly(reported);
+    }
+
+    private void markRead(long user, long notification) {
+        SecurityContextHolder.getContext().setAuthentication(new TestingAuthenticationToken(new AuthenticatedUser(user,
+                "reader", Set.of(Permission.STOCK_READ), false), null));
+        try {
+            service.markRead(List.of(notification));
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
     }
 
     @Test // FM-N-1: nor does it keep a product from being changed or deleted

@@ -7,13 +7,13 @@ import de.tiktak.grocman.stock.domain.StockStatusService;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Collection;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -78,19 +78,34 @@ public class NotificationRun {
         });
     }
 
+    /**
+     * What would be open if a run had just been, the new ones not stored and without id; changes and locks nothing
+     * (W23.2). The caller's transaction must be a snapshot ({@code REPEATABLE_READ}).
+     */
+    List<Notification> openAfterwards() {
+        Comparison comparison = Comparison.of(stock.statuses(), notifications.findOpen());
+        return Stream.concat(comparison.still().stream(), comparison.added().stream()).toList();
+    }
+
     private void compare(ReachedStatuses statuses, List<Notification> open) {
-        Map<String, NotificationEvent> events = statuses.reached().stream().map(NotificationEvent::of)
-                .flatMap(Optional::stream).collect(Collectors.toMap(NotificationEvent::key, Function.identity()));
+        Comparison comparison = Comparison.of(statuses, open);
         Instant now = clock.instant();
-        Set<String> known = new HashSet<>();
-        for (Notification notification : open) {
-            if (events.containsKey(notification.getOpenKey())) {
-                known.add(notification.getOpenKey());
-            } else {
-                notification.resolve(now);
-            }
+        comparison.over().forEach(notification -> notification.resolve(now));
+        notifications.saveAll(comparison.added());
+    }
+
+    /** Open notifications beside the status of the stock: what is still so, what is over and what is new. */
+    private record Comparison(List<Notification> still, List<Notification> over, List<Notification> added) {
+
+        static Comparison of(ReachedStatuses statuses, List<Notification> open) {
+            Map<String, NotificationEvent> events = statuses.reached().stream().map(NotificationEvent::of)
+                    .flatMap(Optional::stream).collect(Collectors.toMap(NotificationEvent::key, Function.identity()));
+            Map<Boolean, List<Notification>> isStillSo = open.stream()
+                    .collect(Collectors.partitioningBy(one -> events.containsKey(one.getOpenKey())));
+            Set<String> known = isStillSo.get(true).stream().map(Notification::getOpenKey)
+                    .collect(Collectors.toSet());
+            return new Comparison(isStillSo.get(true), isStillSo.get(false), events.values().stream()
+                    .filter(event -> !known.contains(event.key())).map(Notification::new).toList());
         }
-        notifications.saveAll(events.values().stream().filter(event -> !known.contains(event.key()))
-                .map(Notification::new).toList());
     }
 }

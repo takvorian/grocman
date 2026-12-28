@@ -1267,6 +1267,25 @@
         "required" : [ "entries" ],
         "type" : "object"
       },
+      "DailyMailPreviewResponse" : {
+        "properties" : {
+          "mail" : {
+            "$ref" : "#/components/schemas/PreviewedMail",
+            "description" : "What the mail would say. Absent: nothing. Also there for the obstacles NO_MAIL_SERVER and ADDRESS_INVALID, where only the sending would fail."
+          },
+          "obstacle" : {
+            "description" : "Why the signed-in user would get no mail whatever there is to say. Absent: nothing is in the way; without mail there is then nothing new to say.",
+            "enum" : [ "USER_INACTIVE", "NOT_A_RECIPIENT", "ADDRESS_MISSING", "EVENT_NOT_MAILED", "UNSUBSCRIBED", "NO_MAIL_SERVER", "ADDRESS_INVALID" ],
+            "type" : "string"
+          },
+          "wouldBeSent" : {
+            "description" : "Whether a mail would be sent now: nothing is in its way and there is something to say.",
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "wouldBeSent" ],
+        "type" : "object"
+      },
       "DivisionPreviewLineResponse" : {
         "properties" : {
           "parts" : {
@@ -2790,6 +2809,47 @@
         "required" : [ "lookupField", "value" ],
         "type" : "object"
       },
+      "MailReachResponse" : {
+        "properties" : {
+          "mailed" : {
+            "description" : "Whether a mail about it would be sent to the signed-in user.",
+            "type" : "boolean"
+          },
+          "obstacle" : {
+            "description" : "Why not. Absent: it would be sent.",
+            "enum" : [ "USER_INACTIVE", "NOT_A_RECIPIENT", "ADDRESS_MISSING", "EVENT_NOT_MAILED", "UNSUBSCRIBED", "NO_MAIL_SERVER", "ADDRESS_INVALID" ],
+            "type" : "string"
+          },
+          "type" : {
+            "enum" : [ "TO_CHILL", "EXPIRING", "EXPIRED", "BELOW_MIN", "UNMAPPED_INGREDIENTS" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "mailed", "type" ],
+        "type" : "object"
+      },
+      "MailRecipientResponse" : {
+        "properties" : {
+          "active" : {
+            "description" : "An inactive user gets no mails.",
+            "type" : "boolean"
+          },
+          "hasAddress" : {
+            "description" : "Whether the user has an e-mail address; without one no mail can reach them.",
+            "type" : "boolean"
+          },
+          "id" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "name" : {
+            "description" : "The display name; not unique.",
+            "type" : "string"
+          }
+        },
+        "required" : [ "active", "hasAddress", "id", "name" ],
+        "type" : "object"
+      },
       "MeResponse" : {
         "properties" : {
           "colorScheme" : {
@@ -3109,6 +3169,22 @@
           }
         },
         "required" : [ "field", "records" ],
+        "type" : "object"
+      },
+      "NotificationReadRequest" : {
+        "properties" : {
+          "ids" : {
+            "description" : "As the list named them. One that does not exist any more, or is there twice, is no error.",
+            "items" : {
+              "format" : "int64",
+              "type" : "integer"
+            },
+            "maxItems" : 500,
+            "minItems" : 0,
+            "type" : "array"
+          }
+        },
+        "required" : [ "ids" ],
         "type" : "object"
       },
       "NotificationResponse" : {
@@ -4251,6 +4327,29 @@
           }
         },
         "required" : [ "lines", "position", "productId" ],
+        "type" : "object"
+      },
+      "PreviewedMail" : {
+        "properties" : {
+          "language" : {
+            "description" : "Language tag of the texts: that of the recipient, not of the request.",
+            "type" : "string"
+          },
+          "paragraphs" : {
+            "description" : "Plain text: each paragraph is a list of lines.",
+            "items" : {
+              "items" : {
+                "type" : "string"
+              },
+              "type" : "array"
+            },
+            "type" : "array"
+          },
+          "subject" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "language", "paragraphs", "subject" ],
         "type" : "object"
       },
       "PriceBarcodeRef" : {
@@ -6299,6 +6398,13 @@
           "defaultValue" : {
             "description" : "Same JSON type as value",
             "type" : [ "string", "integer", "number", "boolean", "array" ]
+          },
+          "destinationKeys" : {
+            "description" : "Only for a secret that is bound to where it is sent (Q-SEC-9): the keys of the settings that name its destination. While the secret is stored, a change of one of them is 400 STORED_SECRET_BOUND unless the same request sets or deletes the secret. Absent for every other setting.",
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
           },
           "enumName" : {
             "type" : "string"
@@ -12734,6 +12840,45 @@
         "x-access" : "authenticated"
       }
     },
+    "/api/v1/me/notification-mails" : {
+      "get" : {
+        "description" : "One entry per event, in the order of the events. Of several obstacles the first is named, in the order USER_INACTIVE, NOT_A_RECIPIENT, ADDRESS_MISSING, EVENT_NOT_MAILED (mailed to nobody), UNSUBSCRIBED, NO_MAIL_SERVER, ADDRESS_INVALID.",
+        "operationId" : "listMyNotificationMails",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/MailReachResponse"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Error as RFC 9457 problem details (API-C-5)."
+          }
+        },
+        "security" : [ {
+          "sessionCookie" : [ ]
+        }, {
+          "bearerToken" : [ ]
+        } ],
+        "summary" : "Which events are mailed to the signed-in user",
+        "tags" : [ "notifications" ],
+        "x-access" : "authenticated"
+      }
+    },
     "/api/v1/me/password" : {
       "put" : {
         "description" : "Clears a pending password change, ends all other web sessions of the user (with an access token: all of them) and renews the session id. The user's access tokens stay valid; they are revoked one by one (DELETE /me/tokens/{id}). A wrong current password is a field error WRONG_PASSWORD and counts as failed sign-in (Q-SEC-4).",
@@ -13271,6 +13416,124 @@
         "x-access" : "permission",
         "x-required-permission" : "STOCK_READ",
         "x-sortable-fields" : [ "createdAt", "type" ]
+      }
+    },
+    "/api/v1/notifications/daily-mail-preview" : {
+      "get" : {
+        "description" : "With the saved settings and the stock as it is, in the language of the user; sends and changes nothing. It names what a mail of this moment would name: what is so now and has not been in a mail to the user yet, nor is in one that is about to be sent or tried again. An obstacle that holds for some events only leaves these out; one that holds for all is named.",
+        "operationId" : "previewDailyMail",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DailyMailPreviewResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Error as RFC 9457 problem details (API-C-5)."
+          }
+        },
+        "security" : [ {
+          "sessionCookie" : [ ]
+        }, {
+          "bearerToken" : [ ]
+        } ],
+        "summary" : "The daily mail to the signed-in user as it would be now",
+        "tags" : [ "notifications" ],
+        "x-access" : "permission",
+        "x-required-permission" : "SETTINGS_ADMIN"
+      }
+    },
+    "/api/v1/notifications/mail-recipients" : {
+      "get" : {
+        "description" : "All users, by name, inactive ones and those without address too. An id of the setting that is not listed belongs to a user who has been deleted.",
+        "operationId" : "listMailRecipientChoices",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/MailRecipientResponse"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Error as RFC 9457 problem details (API-C-5)."
+          }
+        },
+        "security" : [ {
+          "sessionCookie" : [ ]
+        }, {
+          "bearerToken" : [ ]
+        } ],
+        "summary" : "The users to choose from for the setting notifications.mailRecipients",
+        "tags" : [ "notifications" ],
+        "x-access" : "permission",
+        "x-required-permission" : "SETTINGS_ADMIN"
+      }
+    },
+    "/api/v1/notifications/read" : {
+      "post" : {
+        "description" : "For the signed-in user only. Exactly the ones named: what was reported after the client read its list stays unread. Marking one again changes nothing, and one that does not exist any more needs no mark. At most 500; for more unread ones read the next page and send again.",
+        "operationId" : "markNotificationsRead",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/NotificationReadRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Error as RFC 9457 problem details (API-C-5)."
+          }
+        },
+        "security" : [ {
+          "csrfHeader" : [ ],
+          "sessionCookie" : [ ]
+        }, {
+          "bearerToken" : [ ]
+        } ],
+        "summary" : "Mark several notifications as read, all or nothing",
+        "tags" : [ "notifications" ],
+        "x-access" : "permission",
+        "x-required-permission" : "STOCK_READ"
       }
     },
     "/api/v1/notifications/test-mail" : {

@@ -72,6 +72,14 @@ public class NotificationMail extends BaseEntity {
         return givenUp;
     }
 
+    /**
+     * Whether what it says may go into the collected mail of the day: it is given up, or that mail takes its place
+     * because it still waits since an earlier day.
+     */
+    boolean yieldsTo(LocalDate day) {
+        return givenUp || nextAttemptAt != null && collectedOn != null && collectedOn.isBefore(day);
+    }
+
     void beginAttempt() {
         attempts++;
         nextAttemptAt = null;

@@ -13,6 +13,7 @@ import de.tiktak.grocman.masterdata.persistence.ProductRepository;
 import de.tiktak.grocman.notification.persistence.NotificationMailRepository;
 import de.tiktak.grocman.notification.persistence.NotificationReadRepository;
 import de.tiktak.grocman.notification.persistence.NotificationRepository;
+import de.tiktak.grocman.security.domain.Permission;
 import de.tiktak.grocman.security.domain.UserAdministrationService;
 import de.tiktak.grocman.security.persistence.UserAccountRepository;
 import de.tiktak.grocman.stock.api.DivisionClient;
@@ -31,6 +32,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -397,6 +399,152 @@ class NotificationMailsIT {
 
         assertThat(received()).isEmpty();
         assertThat(fixture.only(product).getMailedAt()).isNull();
+    }
+
+    // --- the preview (W23.2) -----------------------------------------------------------------------------------------
+
+    private JsonNode preview(long userId) throws Exception {
+        return stock.expect(stock.getAs("/api/v1/notifications/daily-mail-preview",
+                NotificationTestData.as(userId, Permission.SETTINGS_ADMIN)), 200);
+    }
+
+    /** The body as the mail has it. */
+    private static String text(JsonNode preview) {
+        return preview.at("/mail/paragraphs").valueStream().map(paragraph -> paragraph.valueStream()
+                .map(JsonNode::asString).collect(Collectors.joining("\n"))).collect(Collectors.joining("\n\n"));
+    }
+
+    private void assertObstacle(JsonNode preview, String obstacle, boolean withMail) {
+        assertThat(preview.get("wouldBeSent").asBoolean()).isFalse();
+        assertThat(preview.get("obstacle").asString()).isEqualTo(obstacle);
+        assertThat(preview.has("mail")).isEqualTo(withMail);
+    }
+
+    @Test // W23.2, FM-N-2, FM-N-4: word for word what is sent a moment later, to each recipient in their language
+    void preview_isTheMail() throws Exception {
+        change(Map.of("notifications.belowMinChannels", List.of("EMAIL")));
+        fixture.buy(stock.product("minStockAmount", 2.5), 1, "dueDate", "2026-03-10", "chillFrom", "2026-03-09");
+        fixture.buy(stock.product(), 2, "dueDate", "2026-03-12", "opened", true);
+        data.changeOwn(ben, Map.of("user.unsubscribedNotifications", List.of("BELOW_MIN")));
+        JsonNode forAnna = preview(anna);
+        JsonNode forBen = preview(ben);
+
+        runAt(SEVEN);
+
+        assertThat(forAnna.get("wouldBeSent").asBoolean()).isTrue();
+        assertThat(forAnna.has("obstacle")).isFalse();
+        assertThat(forAnna.at("/mail/language").asString()).isEqualTo("en");
+        assertThat(forAnna.at("/mail/subject").asString()).isEqualTo(mailTo("anna").getSubject());
+        assertThat(text(forAnna)).isEqualTo(textTo("anna")).contains("Below minimum stock:");
+        assertThat(forBen.at("/mail/language").asString()).isEqualTo("de");
+        assertThat(forBen.at("/mail/subject").asString()).isEqualTo(mailTo("ben").getSubject());
+        assertThat(text(forBen)).isEqualTo(textTo("ben")).doesNotContain("Mindestbestand unterschritten");
+    }
+
+    @Test // W23.2, FM-N-1: the day has changed since the last run: the preview knows it as the mail does
+    void preview_saysWhatIsSoNow() throws Exception {
+        change(Map.of(DAILY_TIME, "00:01"));
+        fixture.at(SEVEN);
+        JsonNode expired = stock.product();
+        fixture.buy(expired, 1, "dueDate", TODAY.toString());
+        fixture.at(Instant.parse("2026-03-11T23:01:00Z"));
+
+        JsonNode preview = preview(anna);
+
+        assertThat(fixture.reported(expired)).as("no run").containsExactly("EXPIRING");
+        assertThat(text(preview)).startsWith("Expired:").doesNotContain("Expiring soon");
+        mails.sendDue();
+        assertThat(text(preview)).isEqualTo(textTo("anna"));
+    }
+
+    @Test // W23.2: nothing is sent, stored or noted, and the mail of the day comes as if nobody had looked
+    void preview_changesNothing() throws Exception {
+        JsonNode product = stock.product();
+        stock.purchase("productId", id(product), "amount", 1, "unit", "g", "dueDate", TODAY.toString());
+
+        assertThat(preview(anna).get("wouldBeSent").asBoolean()).isTrue();
+
+        assertThat(fixture.of(product)).isEmpty();
+        assertThat(mailRows.count()).isZero();
+        assertThat(received()).isEmpty();
+        runAt(SEVEN);
+        assertThat(received()).hasSize(2);
+    }
+
+    @Test // W23.2, FM-N-2: nothing to say, also once everything has been mailed; then only what is new
+    void preview_namesOnlyNews() throws Exception {
+        assertNothingToSay(preview(anna));
+        JsonNode first = expiring();
+        runAt(SEVEN);
+        assertNothingToSay(preview(anna));
+
+        JsonNode second = expiring();
+
+        assertThat(text(preview(anna))).contains(second.get("name").asString())
+                .doesNotContain(first.get("name").asString());
+    }
+
+    private void assertNothingToSay(JsonNode preview) {
+        assertThat(preview.propertyNames()).containsExactly("wouldBeSent");
+        assertThat(preview.get("wouldBeSent").asBoolean()).isFalse();
+    }
+
+    @Test // W23.2, D56 h: a mail tried again today says it itself; the next day the daily mail takes its place
+    void preview_besideAMailThatWaits() throws Exception {
+        String name = expiring().get("name").asString();
+        try (SmtpTestServer server = new SmtpTestServer(null, false).reply("RCPT", "451 come back")) {
+            change(body(RECIPIENTS, Long.toString(anna), "notifications.smtpPort", server.port()));
+            runAt(SEVEN);
+            assertNothingToSay(preview(anna));
+
+            fixture.at(SEVEN.plus(DAY));
+            assertThat(text(preview(anna))).contains(name);
+        }
+        change(Map.of("notifications.smtpPort", mailbox.getSmtp().getPort()));
+        JsonNode preview = preview(anna);
+        mails.sendDue();
+        assertThat(text(preview)).isEqualTo(textTo("anna"));
+    }
+
+    @Test // W23.2, D56 h: what was in a mail that was given up is news again
+    void preview_afterAMailThatWasGivenUp() throws Exception {
+        String name = expiring().get("name").asString();
+        try (SmtpTestServer server = new SmtpTestServer(null, false).reply("MAIL", "530 sign in, secret-reply")) {
+            change(Map.of("notifications.smtpPort", server.port()));
+            runAt(SEVEN);
+            JsonNode preview = preview(anna);
+            assertThat(text(preview)).contains(name);
+            assertThat(preview.toString()).as("Q-SEC-9").doesNotContain("secret-reply");
+        }
+    }
+
+    @Test // W23.2, FM-N-2: why nothing would come; what only the sending lacks does not hide the mail
+    void preview_namesTheObstacle() throws Exception {
+        String name = expiring().get("name").asString();
+        long carl = data.createUser("Carl", "carl@example.org", "en");
+        long without = data.createUser("Cleo", null, "en");
+        long invalid = data.createUser("Jörg", "jörg@example.org", "en");
+        change(body(RECIPIENTS, anna + "," + without + "," + invalid));
+
+        assertObstacle(preview(carl), "NOT_A_RECIPIENT", false);
+        assertObstacle(preview(without), "ADDRESS_MISSING", false);
+        assertObstacle(preview(invalid), "ADDRESS_INVALID", true);
+        assertObstacle(preview(999_999_999), "USER_INACTIVE", false);
+
+        data.changeOwn(anna, Map.of("user.unsubscribedNotifications", List.of("EXPIRING")));
+        assertNothingToSay(preview(anna));
+        data.changeOwn(anna, Map.of("user.unsubscribedNotifications", List.of("EXPIRING", "EXPIRED", "TO_CHILL")));
+        assertObstacle(preview(anna), "UNSUBSCRIBED", false);
+
+        data.changeOwn(anna, Map.of("user.unsubscribedNotifications", List.of()));
+        change(body("notifications.smtpHost", null));
+        JsonNode withoutServer = preview(anna);
+        assertObstacle(withoutServer, "NO_MAIL_SERVER", true);
+        assertThat(text(withoutServer)).contains(name);
+        for (String event : List.of("toChill", "expiring", "expired")) {
+            change(Map.of("notifications." + event + "Channels", List.of("UI")));
+        }
+        assertObstacle(preview(anna), "EVENT_NOT_MAILED", false);
     }
 
     // --- "to chill" at once ----------------------------------------------------------------------------------------
