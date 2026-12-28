@@ -182,7 +182,7 @@ onMounted(() => {
 const NOTICES: Readonly<Record<Exclude<BookingNotice['reason'], 'changed'>, TextKey>> = {
   unchecked: textKey('web.booking.form.unchecked'), effect: textKey('web.booking.form.effect'), unforeseen: textKey('web.booking.form.unforeseen'),
   entryChanged: textKey('web.booking.form.entryChanged'), entryGone: textKey('web.booking.form.entryGone'),
-  entryUnread: textKey('web.booking.form.entryUnread'),
+  entryUnread: textKey('web.booking.form.entryUnread'), entryNotShown: textKey('web.booking.form.entryNotShown'),
 };
 /** Why the last press booked nothing although nothing is wrong. */
 const bookingNotice = computed(() => {

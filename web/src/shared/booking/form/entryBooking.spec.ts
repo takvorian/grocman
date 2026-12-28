@@ -42,7 +42,7 @@ async function renderForm({ answer = () => jsonResponse(JAM), isApplicable, whol
   unnamed?: boolean;
 } = {}) {
   let answers = answer;
-  const { pinia } = setUpApp({ before: (server) => server
+  const { pinia, server } = setUpApp({ before: (fake) => fake
     .on('GET', '/api/v1/booking-types', () => jsonResponse({ content: [] }))
     .on('GET', '/api/v1/stock-entries/9', () => answers()) });
   appI18n.global.setLocaleMessage('en', Object.fromEntries(shippedTexts('en')));
@@ -66,7 +66,7 @@ async function renderForm({ answer = () => jsonResponse(JAM), isApplicable, whol
       made.isBookable.value ? h(AmountFields, { amount: form.bind<string>('entries[0].amount'), unit: form.bind<string>('entries[0].unit'), units: [GRAM] }) : undefined]));
   } }), { global: { plugins: [pinia, appI18n, { install: installUiKit }] } });
   await pageBecomes(() => expect(screen.getByRole('textbox', { name: 'Amount' })).toHaveFocus());
-  return { user: userEvent.setup(), send, subject: subject as unknown as EntryBooking<Values>, answerWith: (next: Answer) => {
+  return { user: userEvent.setup(), send, server, subject: subject as unknown as EntryBooking<Values>, answerWith: (next: Answer) => {
     answers = next;
     stockChanged();
   } };
@@ -129,6 +129,20 @@ describe('a booking about one entry (W03.7, FM-BK-16, D59)', () => {
     expect([versionOf(subject), subject.booking.form.values.entries[0]?.amount]).toEqual(['4', '5']);
     await user.click(screen.getByRole('button', { name: 'Book' }));
     await pageBecomes(() => expect(send).toHaveBeenCalledTimes(1));
+  });
+
+  it('D59: changed by others, but not read again: that is said, not that it is shown; the next press tries again', async () => {
+    const { user, send, server } = await renderForm({ unnamed: true });
+    await user.type(amount() as HTMLElement, '5');
+    let readings = 0;
+    server.on('GET', '/api/v1/stock-entries/9', () => (++readings === 1 ? jsonResponse({ ...JAM, version: 4 }) : problem(503, 'UNAVAILABLE')));
+    await user.click(screen.getByRole('button', { name: 'Book' }));
+    await onPage(() => screen.queryByText(/how it is now could not be loaded/));
+    expect(screen.queryByText(/It is shown as it is now/)).toBeNull();
+    server.on('GET', '/api/v1/stock-entries/9', () => jsonResponse({ ...JAM, version: 4 }));
+    await user.click(screen.getByRole('button', { name: 'Book' }));
+    await onPage(() => screen.queryByText(/It is shown as it is now/));
+    expect(send).not.toHaveBeenCalled();
   });
 
   it('D59: a state that cannot be read is said; what was known stays and can be read again', async () => {

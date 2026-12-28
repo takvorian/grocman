@@ -92,7 +92,8 @@ export function useSplit(start: BookingStart, events: { booked: (result: Booking
     fields: () => rows.items.flatMap((_part, index) => CONTENT_FIELDS.map((field) => fieldOfLine(partAt(index), field))),
     demanded: () => freezer.unconfirmed(),
   });
-  useSeenEntry(booking, { seen: () => entry.value, refresh: () => entries.load(), changed: events.changed });
+  useSeenEntry(booking, { seen: () => (form.values.stockEntryId === '' ? undefined
+    : { id: Number(form.values.stockEntryId), version: entry.value?.version }), refresh: () => entries.load(), changed: events.changed });
 
   const ownRecord = (of: (own: StockEntryResponse) => RecordRef | undefined) => (): RecordRef[] =>
     [entry.value === undefined ? undefined : of(entry.value)].filter((record) => record !== undefined);

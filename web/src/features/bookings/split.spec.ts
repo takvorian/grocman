@@ -4,7 +4,7 @@ import type { StockEntryResponse } from '@/api';
 import {
   chooseProduct, chooseWithKeys, confirmation, discardInput, effectOf, entryRadios, openFromButton, pressButton, renderBooking, renderEntries, said, tabTo,
 } from '@/test/booking/bookingPages';
-import { bookingsTo, entriesOf, isBooking, loseAnswers, reversalOf, useUp, type BookingState } from '@/test/booking/bookingServer';
+import { bookingsTo, ENTRIES, entriesOf, isBooking, loseAnswers, reversalOf, useUp, type BookingState } from '@/test/booking/bookingServer';
 import { SPLITS } from '@/test/booking/entryServer';
 import { holdBookings, type HeldRequests } from '@/test/booking/heldBookings';
 import { onPage, pageBecomes, removed } from '@/test/events';
@@ -397,6 +397,40 @@ describe('an entry somebody else changes (D59, D66)', () => {
     await book(user);
     await confirmation('Split: 250 g Flour');
     expect(await booked(server)).toMatchObject({ parts: [{ amount: 250, locationId: 1, dueDate: '2027-02-03' }] });
+  });
+
+  it('W03.7, D66: changed, but the entries cannot be read: the stock page is told, and nothing is booked until the entry is shown', async () => {
+    const { user, server, booking: state } = await renderEntries();
+    await openFromButton(user, `Split: ${FLOUR}`, 'Split');
+    await choicesRead();
+    await user.type(amount(1), '250');
+    await pageBecomes(() => expect(rest()).toEqual(['1,000 g stays in this entry: Pantry']));
+    const reads = server.requestsTo('GET', STOCK_PATH).length;
+    Object.assign(entry(state, 103), { dueDate: '2027-02-03', version: entry(state, 103).version + 1 });
+    const answer = server.handlerFor('GET', ENTRIES);
+    server.on('GET', ENTRIES, () => problem(503, 'UNAVAILABLE'));
+    for (let press = 1; press <= 2; press += 1) { // the form shows what the page handed over
+      await book(user);
+      await pageBecomes(() => expect(server.requestsTo('GET', STOCK_PATH)).toHaveLength(reads + press));
+      await said('how it is now could not be loaded');
+    }
+    server.on('GET', ENTRIES, answer);
+    await book(user);
+    await said('It is shown as it is now');
+    await pageBecomes(() => expect(due(1)).toHaveValue('2027-02-03'));
+    expect(bookingsTo(server, SPLITS)).toHaveLength(0);
+  });
+
+  it('D59, D66: on the page of its own, too, nothing is booked while the entry is not shown', async () => {
+    const { user, server, state } = await opening();
+    Object.assign(entry(state, 103), { dueDate: '2027-02-03', version: entry(state, 103).version + 1 });
+    server.on('GET', ENTRIES, () => problem(503, 'UNAVAILABLE'));
+    await book(user);
+    await said('how it is now could not be loaded');
+    await pageBecomes(() => expect(due(1)).toHaveValue('2027-02-03')); // the preview knows it already
+    await book(user);
+    await said('whether the stock entry is still as shown could not be checked');
+    expect(bookingsTo(server, SPLITS)).toHaveLength(0);
   });
 
   it('D57: an entry used up meanwhile: said, nothing booked, the focus stays in the form', async () => {

@@ -47,8 +47,9 @@ export interface BookingNotice {
    * `changed`: these fields have another proposal by now, or ask for something; `unchecked`: the proposals could not be asked for.
    * `effect`: the booking does something beyond the input that the page had not said yet; `unforeseen`: that could not be asked for.
    * `entryChanged`, `entryGone`, `entryUnread`: the entry is not as it was shown, is not in stock any more, could not be read.
+   * `entryNotShown`: it is not as it was shown, and the form could not read how it is now.
    */
-  readonly reason: 'changed' | 'unchecked' | 'effect' | 'unforeseen' | 'entryChanged' | 'entryGone' | 'entryUnread';
+  readonly reason: 'changed' | 'unchecked' | 'effect' | 'unforeseen' | 'entryChanged' | 'entryGone' | 'entryUnread' | 'entryNotShown';
   /** Paths (`lines[1].dueDate`), called as in `labels`. */
   readonly fields: readonly string[];
 }

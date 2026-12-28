@@ -5,7 +5,7 @@ import { stockChanged } from '@/shared/booking';
 import {
   chooseProduct, chooseWithKeys, confirmation, deactivate, discardInput, effectOf, entryRadios, openFromButton, pressButton, renderBooking, renderEntries, renderStockForBooking, said, tabTo,
 } from '@/test/booking/bookingPages';
-import { bookingsTo, loseAnswers, reversalOf, type BookingState } from '@/test/booking/bookingServer';
+import { bookingsTo, ENTRIES, entriesOf, loseAnswers, reversalOf, type BookingState } from '@/test/booking/bookingServer';
 import { entryPath, TRANSFERS } from '@/test/booking/entryServer';
 import { holdBookings, type HeldRequests } from '@/test/booking/heldBookings';
 import { onPage, pageBecomes, removed } from '@/test/events';
@@ -252,6 +252,26 @@ describe('proposals and lost answers (FM-BK-6, D54, D66)', () => {
     await confirmation('Moved: 1,250 g Flour');
   });
 
+  it('D66: a preview that failed has shown nothing: the due date the server proposes at the press is shown and named first', async () => {
+    let isDown = true;
+    const { user, server } = await renderBooking(PAGE, { arrange: (state, fake) => {
+      oneFlour()(state);
+      const answer = fake.handlerFor('POST', TRANSFERS);
+      fake.on('POST', TRANSFERS, (request) => (isDown ? problem(503, 'UNAVAILABLE') : answer(request)));
+    } });
+    await chooseProduct(user, 'Flour');
+    await user.selectOptions(target(), 'Freezer');
+    await said('What would be booked could not be determined.');
+    isDown = false;
+    await book(user);
+    await said('Please check them and book again. Changed: Due date.');
+    expect(bookingsTo(server, TRANSFERS)).toHaveLength(0);
+    await pageBecomes(() => expect(due()).toHaveValue('2027-03-26'));
+    await book(user);
+    await confirmation('Moved: 1,250 g Flour');
+    expect(await booked(server)).toMatchObject({ lines: [{ dueDate: '2027-03-26' }] });
+  });
+
   it('W19: what was said of an input before is not shown while the server is asked', async () => {
     let previews: HeldRequests | undefined;
     const { user } = await renderBooking(PAGE, { arrange: (state, fake) => {
@@ -338,6 +358,46 @@ describe('an entry somebody else changes (D59, D66)', () => {
     await confirmation('Moved: 1,250 g Flour');
     expect(await booked(server)).toMatchObject({ lines: [{ dueDate: '2027-02-03' }] });
     expect(readings(server)).toHaveLength(2);
+  });
+
+  it('W03.7: the stock page behind the dialog is told of it: it is read again once', async () => {
+    const { user, server, booking: state } = await renderEntries();
+    await openFromButton(user, `Move: ${FLOUR}`, 'Move');
+    await onPage(() => within(target()).queryByRole('option', { name: 'Fridge' }));
+    await user.selectOptions(target(), 'Fridge');
+    await said('Moves the whole entry');
+    const reads = server.requestsTo('GET', STOCK_PATH).length;
+    const changed = entriesOf(state).find(({ id }) => id === 103) as StockEntryResponse;
+    Object.assign(changed, { dueDate: '2027-02-03', version: changed.version + 1 });
+    await book(user);
+    await said(CHANGED);
+    await pageBecomes(() => expect(server.requestsTo('GET', STOCK_PATH)).toHaveLength(reads + 1));
+    expect(bookingsTo(server, TRANSFERS)).toHaveLength(0);
+  });
+
+  it('D59, D66: changed, but the entries cannot be read: it is not claimed to be shown, and nothing is booked until it is', async () => {
+    const { user, server, state } = await renderBooking(PAGE, { arrange: oneFlour() });
+    await chooseProduct(user, 'Flour');
+    await user.selectOptions(target(), 'Fridge');
+    await said('Moves the whole entry');
+    Object.assign(flour(state), { dueDate: '2027-02-03', version: flour(state).version + 1 });
+    const answer = server.handlerFor('GET', ENTRIES);
+    server.on('GET', ENTRIES, () => problem(503, 'UNAVAILABLE'));
+    await book(user);
+    await said('how it is now could not be loaded');
+    expect(document.body).not.toHaveTextContent('It is shown as it is now');
+    await said('The stock entries could not be loaded');
+    await pageBecomes(() => expect(due()).toHaveValue('2027-02-03')); // the preview knows it already
+    await book(user);
+    await said('whether the stock entry is still as shown could not be checked');
+    server.on('GET', ENTRIES, answer);
+    await book(user);
+    await pageBecomes(() => expect(entryRadios()[0]?.closest('label')).toHaveTextContent(/02\/03\/2027/));
+    await pageBecomes(() => expect(due()).toHaveValue('2027-02-03'));
+    expect(bookingsTo(server, TRANSFERS)).toHaveLength(0);
+    await book(user);
+    await confirmation('Moved: 1,250 g Flour');
+    expect(await booked(server)).toMatchObject({ lines: [{ dueDate: '2027-02-03' }] });
   });
 
   it('D59: an entry that cannot be read is not booked; the next press tries again', async () => {

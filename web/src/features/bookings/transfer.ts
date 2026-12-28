@@ -91,7 +91,8 @@ export function useTransfer(start: BookingStart, events: { booked: (result: Book
     fields: () => [DUE_DATE],
     demanded: () => freezer.unconfirmed(),
   });
-  useSeenEntry(booking, { seen: () => entry.value, refresh: () => entries.load(), changed: events.changed });
+  useSeenEntry(booking, { seen: () => (line.value.stockEntryId === '' ? undefined
+    : { id: Number(line.value.stockEntryId), version: entry.value?.version }), refresh: () => entries.load(), changed: events.changed });
 
   const locations = useRecordField({ load: loadLocations, field: 'locationId', isRepeat: () => booking.isRepeat(),
     chosen: () => [line.value.locationId] });
