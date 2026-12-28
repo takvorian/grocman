@@ -17,6 +17,8 @@ export interface ScannerOptions<S> {
   scanned: (code: string, before: S) => void;
   /** While it says so, no key counts; nor does the rest of a scan that began meanwhile. */
   isBlocked: () => boolean;
+  /** A whole scan came of which at least a part did not count (`isBlocked`): nothing was taken, and the page can say so. */
+  dropped?: (code: string) => void;
 }
 
 /**
@@ -80,8 +82,10 @@ export function putBack({ element, text }: InputContent): void {
  * the whole scan or nothing: one that stalled is not recognised, and what arrived stays where it was typed. Used by the
  * dialog of a barcode, the print list of the labels (W27.1) and their dialogs, which take no scan (`ScanGuard`).
  */
-export function scannerInput<S>({ before, scanned, isBlocked }: ScannerOptions<S>): (event: KeyboardEvent) => ScannerKey {
+export function scannerInput<S>({ before, scanned, isBlocked, dropped }: ScannerOptions<S>): (event: KeyboardEvent) => ScannerKey {
   let burst: { code: string; target: EventTarget | null; before: S } | undefined;
+  /** What came of a scan that does not count. */
+  let ignored = '';
   let lastKey = Number.NEGATIVE_INFINITY;
   let lastCharacter: { time: number; target: EventTarget | null } | undefined;
   let wasBlocked = false;
@@ -99,10 +103,18 @@ export function scannerInput<S>({ before, scanned, isBlocked }: ScannerOptions<S
     isScanOver &&= key === 'Enter';
     wasBlocked = isBlocked() || (wasBlocked && pause <= MAX_GAP_MS);
     const running = !wasBlocked && !event.repeat && pause <= MAX_GAP_MS && burst?.target === target ? burst : undefined;
+    const begun = burst?.code ?? '';
     burst = undefined;
     if (wasBlocked) {
+      ignored = pause <= MAX_GAP_MS ? ignored + begun : '';
+      if (key === 'Enter' && ignored.length >= MIN_LENGTH) {
+        dropped?.(ignored);
+        isScanOver = true;
+      }
+      ignored = key.length !== 1 || event.repeat || event.ctrlKey || event.metaKey || (ignored === '' && !mayBegin) ? '' : ignored + key;
       return 'blocked';
     }
+    ignored = '';
     const kind = lastCharacter?.target === target && time - lastCharacter.time <= QUIET_BEFORE_MS ? 'following' : undefined;
     if (key === 'Enter') {
       if (running === undefined || running.code.length < MIN_LENGTH) {

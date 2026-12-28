@@ -2,7 +2,7 @@ import { computed, watch, type ComputedRef } from 'vue';
 import { api, call, type StockAmountResponse, type StockEntryResponse } from '@/api';
 import { useReading, type Reading } from '@/shared/composables/useReading';
 import type { ValidationMessage } from '@/shared/form';
-import { textKey } from '@/shared/i18n';
+import { textKey, type TextKey } from '@/shared/i18n';
 import { loadAllPages } from '@/shared/list';
 import { useStockRevision } from '../stockRevision';
 
@@ -40,15 +40,27 @@ export function useEntryOptions(preview: () => readonly EntryOption[], entries: 
   });
 }
 
+/** Which entries a booking type can be about (only unopened ones can be opened), and what is said of a chosen one that is none any more. */
+export interface UsableEntries {
+  readonly is: (entry: StockEntryResponse) => boolean;
+  readonly otherwise: TextKey;
+}
+
 /**
  * Rule of an entry field (`''`: none chosen): the entry is still in stock, as far as the entries have been read. What was sent
  * without an answer is repeated as it was (`isRepeat`), even if it used the entry up.
  */
-export function stillInStock(entries: () => readonly StockEntryResponse[] | undefined, isRepeat: () => boolean):
+export function stillInStock(entries: () => readonly StockEntryResponse[] | undefined, isRepeat: () => boolean, usable?: UsableEntries):
   (value: unknown) => ValidationMessage | undefined {
   return (value) => {
     const known = entries();
-    return value === '' || isRepeat() || known === undefined || known.some(({ id }) => String(id) === value) ? undefined
-      : { code: 'UNAVAILABLE', key: textKey('web.booking.entry.gone') };
+    if (value === '' || isRepeat() || known === undefined) {
+      return undefined;
+    }
+    const chosen = known.find(({ id }) => String(id) === value);
+    if (chosen === undefined) {
+      return { code: 'UNAVAILABLE', key: textKey('web.booking.entry.gone') };
+    }
+    return usable === undefined || usable.is(chosen) ? undefined : { code: 'NOT_USABLE', key: usable.otherwise };
   };
 }
