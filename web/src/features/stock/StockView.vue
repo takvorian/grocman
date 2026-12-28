@@ -1,11 +1,13 @@
 <script setup lang="ts">
-import { computed, shallowRef } from 'vue';
+import { computed, shallowRef, watch } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
 import { api, call } from '@/api';
 import { BOOKING_KINDS } from '@/shared/booking';
+import { keepingFocus } from '@/shared/composables/focusReturn';
 import { TRY_AGAIN, useStoredMessages } from '@/shared/form';
 import { textKey, useText } from '@/shared/i18n';
 import { DataTable, listColumns, listHeaders, pageParams, useListView } from '@/shared/list';
-import { ReferenceFailure } from '@/shared/record';
+import { PageNote, ReferenceFailure } from '@/shared/record';
 import { UiButton, UiMessage, UiPageHeader } from '@/shared/ui';
 import { useLabelPrinting } from './labelPrinting';
 import StockAmountCell from './StockAmountCell.vue';
@@ -26,7 +28,11 @@ import { useStockTexts } from './stockTexts';
  * W03, FM-S-5: what is in the house, a line per product with its entries below it or a line per entry. Everything the page
  * says about the stock (amounts, statuses, counters, sums) is the server's; the actions open their dialogs through
  * `@/shared/booking` and are there only when such a dialog exists.
+ *
+ * Other pages lead here with filters in the address, called by their keys (`stockFilters.ts`): `/stock?status=EXPIRED` (tiles of
+ * the start page), `?locationType=COOLING` (leftovers), `?status=TO_CHILL&search=Milk` (a notification).
  */
+const STOCK_ROUTE = 'stock';
 const LIST_ID = 'stock-list';
 const LABELS_MESSAGE_ID = 'stock-labels-message';
 const { t } = useText();
@@ -34,6 +40,17 @@ const texts = useStockTexts();
 const messages = useStoredMessages();
 /** What the server said beside the rows shown: the counters of the filter and the sums. */
 const overview = shallowRef<Pick<StockOverview, 'statusCounts' | 'totals'>>();
+
+const route = useRoute();
+const router = useRouter();
+/** Not the query of the next page, which is there before this one goes. */
+const address = shallowRef(route.query);
+watch(() => route.query, (query) => {
+  if (route.name === STOCK_ROUTE) {
+    address.value = query;
+  }
+});
+const showOwnFilters = (): Promise<unknown> => keepingFocus(() => router.push({ name: STOCK_ROUTE }));
 
 const reload = (): Promise<void> => stock.reload();
 const actions = useStockActions(reload);
@@ -84,6 +101,7 @@ const stock = useListView({
   showRowActions: () => actions.any.value,
   rowActionsDisabled: () => labels.busy.value,
   filters,
+  preset: () => address.value,
   async load(query, signal) {
     const answer = await call(api.getStockOverview({
       query: { ...pageParams(query), ...stockFilterParams(query), grouped: query.arrangement !== Arranged.BY_ENTRY },
@@ -104,6 +122,10 @@ const stock = useListView({
     </template>
   </UiPageHeader>
   <div class="stock">
+    <PageNote v-if="stock.presetActive.value" class="stock__preset">
+      <span>{{ t('web.stock.preset') }}</span>
+      <UiButton variant="secondary" icon="resetFilters" :label="t('web.stock.presetEnd')" @click="showOwnFilters" />
+    </PageNote>
     <div v-if="labels.failure.value !== undefined" :id="LABELS_MESSAGE_ID" tabindex="-1">
       <UiMessage :dismiss-label="t('web.list.dismiss')" @dismiss="labels.dismiss()">
         {{ messages.text(labels.failure.value.headline) }}
@@ -132,5 +154,12 @@ const stock = useListView({
   display: flex;
   flex-direction: column;
   gap: var(--app-space-4);
+}
+
+.stock__preset {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--app-space-2) var(--app-space-4);
 }
 </style>
