@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { computed, defineAsyncComponent } from 'vue';
+import { useSessionStore } from '@/app/stores/session';
 import { useText } from '@/shared/i18n';
 import { UiButton } from '@/shared/ui';
 import AppBreadcrumb from './AppBreadcrumb.vue';
@@ -6,12 +8,16 @@ import LanguageSwitcher from './LanguageSwitcher.vue';
 import UserMenu from './UserMenu.vue';
 
 /**
- * W00.1: menu button (narrow screens), path, the places of the global search (W00.4) and the bell (W00.5), language
- * switcher and user menu. Search and bell come with later milestones; their places stay empty until then.
+ * W00.1: menu button (narrow screens), path, the place of the global search (W00.4), the bell (W00.5), language switcher and
+ * user menu. The search comes with a later milestone; its place stays empty until then. The bell is there for who may read
+ * the stock, and is loaded after the start.
  */
+const NotificationBell = defineAsyncComponent(() => import('@/app/notifications/NotificationBell.vue'));
 defineProps<{ navigationId: string; navigationOpen: boolean }>();
 const emit = defineEmits<{ openNavigation: [] }>();
 const { t } = useText();
+const session = useSessionStore();
+const showsBell = computed(() => session.holdsAny(['STOCK_READ']));
 </script>
 
 <template>
@@ -27,7 +33,7 @@ const { t } = useText();
     />
     <AppBreadcrumb class="app-header__path" />
     <div class="app-header__search" data-reserved="W00.4"></div>
-    <div class="app-header__bell" data-reserved="W00.5"></div>
+    <div class="app-header__bell" data-reserved="W00.5"><NotificationBell v-if="showsBell" /></div>
     <LanguageSwitcher class="app-header__language" />
     <UserMenu />
   </header>

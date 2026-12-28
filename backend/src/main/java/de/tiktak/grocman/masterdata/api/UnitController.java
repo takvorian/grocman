@@ -52,7 +52,7 @@ public class UnitController {
     }
 
     @GetMapping
-    @RequiresPermission(Permission.MASTERDATA_READ)
+    @RequiresPermission({Permission.MASTERDATA_READ, Permission.STOCK_READ})
     @Operation(operationId = "listUnits", summary = "Units, active or not, with their use count",
             description = "Without sort parameter in creation order (the shipped ones first). Sorting by name, "
                     + "namePlural or abbreviation ignores case and accents.")
@@ -69,7 +69,7 @@ public class UnitController {
     }
 
     @GetMapping("/{id}")
-    @RequiresPermission(Permission.MASTERDATA_READ)
+    @RequiresPermission({Permission.MASTERDATA_READ, Permission.STOCK_READ})
     @Operation(operationId = "getUnit", summary = "One unit")
     public UnitResponse get(@PathVariable long id) {
         return mapper.toResponse(units.get(id));

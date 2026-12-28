@@ -52,7 +52,7 @@ public class ContainerTypeController {
     }
 
     @GetMapping
-    @RequiresPermission(Permission.MASTERDATA_READ)
+    @RequiresPermission({Permission.MASTERDATA_READ, Permission.STOCK_READ})
     @Operation(operationId = "listContainerTypes", summary = "Container types, active or not, with their use count",
             description = "Without sort parameter in their order (sortOrder); equal positions (two container types "
                     + "created at the same moment) by id, like every sort.")
@@ -68,7 +68,7 @@ public class ContainerTypeController {
     }
 
     @GetMapping("/{id}")
-    @RequiresPermission(Permission.MASTERDATA_READ)
+    @RequiresPermission({Permission.MASTERDATA_READ, Permission.STOCK_READ})
     @Operation(operationId = "getContainerType", summary = "One container type")
     public ContainerTypeResponse get(@PathVariable long id) {
         return mapper.toResponse(containerTypes.get(id));

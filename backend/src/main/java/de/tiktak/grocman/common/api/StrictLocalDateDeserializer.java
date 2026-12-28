@@ -3,8 +3,6 @@ package de.tiktak.grocman.common.api;
 import de.tiktak.grocman.common.domain.TimePrecision;
 import java.io.Serial;
 import java.time.LocalDate;
-import java.time.format.DateTimeParseException;
-import java.util.regex.Pattern;
 import tools.jackson.core.JsonParser;
 import tools.jackson.core.JsonToken;
 import tools.jackson.databind.DeserializationContext;
@@ -20,7 +18,6 @@ public class StrictLocalDateDeserializer extends StdScalarDeserializer<LocalDate
 
     @Serial
     private static final long serialVersionUID = 1L;
-    private static final Pattern ISO_DATE = Pattern.compile("\\d{4}-\\d{2}-\\d{2}");
 
     public StrictLocalDateDeserializer() {
         super(LocalDate.class);
@@ -32,16 +29,7 @@ public class StrictLocalDateDeserializer extends StdScalarDeserializer<LocalDate
             return (LocalDate) context.handleUnexpectedToken(LocalDate.class, parser);
         }
         String text = parser.getString();
-        try {
-            if (ISO_DATE.matcher(text).matches()) {
-                LocalDate date = LocalDate.parse(text);
-                if (TimePrecision.isStorable(date)) {
-                    return date;
-                }
-            }
-        } catch (DateTimeParseException invalidDate) {
-            // falls through to the error below, e.g. 2026-02-30
-        }
-        return (LocalDate) context.handleWeirdStringValue(LocalDate.class, text, "not a storable date YYYY-MM-DD");
+        return IsoTimes.date(text).orElseGet(() -> (LocalDate) context.handleWeirdStringValue(LocalDate.class, text,
+                "not a storable date YYYY-MM-DD"));
     }
 }

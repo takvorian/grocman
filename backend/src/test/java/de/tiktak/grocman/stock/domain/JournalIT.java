@@ -402,10 +402,9 @@ class JournalIT {
                     "type=PURCHASE&type=NOTHING", "type=PURCHASE&type=PURCHASE,OPEN")) {
                 assertInvalid(path + "?" + query, "type");
             }
-            for (String query : List.of("!type=PURCHASE,", "!type=PURCHASE,,OPEN")) { // Spring's "default" marker
-                assertInvalid(path + "?" + query, "type");
-            }
         }
+        assertThat(transactions(ofProduct() + "&!type=PURCHASE,&_type=on")) // Spring's markers are unknown names
+                .isEqualTo(transactions(ofProduct()));
         assertThat(transactions(ofProduct() + "&type=PURCHASE&type=PURCHASE")).isEmpty();
     }
 

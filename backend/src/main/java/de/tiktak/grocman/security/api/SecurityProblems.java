@@ -110,7 +110,7 @@ public class SecurityProblems implements AuthenticationEntryPoint, AccessDeniedH
     }
 
     /** Filters run before the DispatcherServlet sets the request language: set it for the texts, then restore it. */
-    private void write(HttpServletRequest request, HttpServletResponse response, HttpStatus status, String code)
+    void write(HttpServletRequest request, HttpServletResponse response, HttpStatus status, String code)
             throws IOException {
         LocaleContext previous = LocaleContextHolder.getLocaleContext();
         LocaleContextHolder.setLocale(localeResolver.resolveLocale(request));

@@ -140,7 +140,7 @@ public class StockStatusService {
                 .flatMap(product -> product.entries().stream().filter(wanted)
                         .map(entry -> new StockSelection.Part(product, List.of(entry)))).toList();
         Map<Long, BigDecimal> values = stockValues.of(parts.stream().map(part -> part.entries().getFirst().entry())
-                .toList());
+                .toList()).byEntry();
         Page<OverviewRow> page = OverviewRow.page(parts.stream()
                 .map(part -> OverviewRow.of(part, part.entries(), values)).toList(), pageable);
         return new PageImpl<>(entryViews.of(page.getContent().stream().map(row -> row.entries().getFirst()).toList(),

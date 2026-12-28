@@ -24,7 +24,7 @@ public class ScanController {
     }
 
     @GetMapping("/api/v1/scan")
-    @RequiresPermission(Permission.MASTERDATA_READ)
+    @RequiresPermission({Permission.MASTERDATA_READ, Permission.STOCK_READ})
     @Operation(operationId = "resolveScan", summary = "What a scanned code stands for (FM-QR-2, FM-QR-7)",
             description = "A barcode gives its product and package, as GET /barcodes/{code} does; the QR code of a "
                     + "label (grocman:p:<id>, grcy:p:<number> of an imported product) gives its product without "
