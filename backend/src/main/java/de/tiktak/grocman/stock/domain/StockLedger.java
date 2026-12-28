@@ -113,6 +113,37 @@ class StockLedger {
         return ReferenceDeletions.translate(() -> write(draft, changes), REFERENCE_FOREIGN_KEYS);
     }
 
+    /** An open entry with its content in another unit. */
+    record Restatement(StockEntry entry, EntryContent content) {
+    }
+
+    /**
+     * Restates open entries in another stock unit of their product (FM-U-6). That is no booking and leaves no row:
+     * nothing happened to the stock. The caller answers for the contents and flushes.
+     *
+     * @param restated each entry at most once; the amounts are above 0
+     * @throws IllegalStateException when an entry was not locked
+     * @throws IllegalArgumentException for an entry that is closed or would be
+     */
+    void restate(List<Restatement> restated) {
+        ReadCommitted.require("Changing a stock unit (FM-U-6)");
+        Instant now = TimePrecision.toStored(clock.instant());
+        for (Restatement next : restated) {
+            requireLocked(next.entry());
+            if (next.entry().isClosed() || next.content().amount().signum() <= 0) {
+                throw new IllegalArgumentException("Another unit neither opens nor closes an entry (FM-U-6)");
+            }
+            next.entry().apply(next.content(), now);
+        }
+        entries.saveAll(restated.stream().map(Restatement::entry).toList());
+    }
+
+    private void requireLocked(StockEntry entry) {
+        if (entityManager.getLockMode(entry) != LockModeType.PESSIMISTIC_WRITE) {
+            throw new IllegalStateException("Whoever changes entries locks them with lock()");
+        }
+    }
+
     private void requireAllowed(EntryChange change, boolean reversal) {
         switch (change) {
             case EntryChange.Create create -> {
@@ -121,9 +152,7 @@ class StockLedger {
                 }
             }
             case EntryChange.Change changed -> {
-                if (entityManager.getLockMode(changed.entry()) != LockModeType.PESSIMISTIC_WRITE) {
-                    throw new IllegalStateException("A booking locks the entries it changes with lock()");
-                }
+                requireLocked(changed.entry());
                 if (changed.entry().isClosed() && !reversal) {
                     throw new BusinessRuleException(ErrorCodes.STOCK_ENTRY_CLOSED);
                 }

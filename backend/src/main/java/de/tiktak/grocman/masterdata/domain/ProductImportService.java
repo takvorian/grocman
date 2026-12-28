@@ -120,7 +120,9 @@ public class ProductImportService {
         if (newParent != null) {
             values.set(ProductColumn.PARENT_PRODUCT, null);
         }
-        return new ProductBatch.Row(row.index(), current, values.toDraft(), newParent);
+        return new ProductBatch.Row(row.index(), current, values.toDraft(), newParent,
+                new NamedAmounts(row.cells().containsKey(ProductColumn.QUICK_CONSUME_AMOUNT),
+                        row.cells().containsKey(ProductColumn.MIN_STOCK_AMOUNT)));
     }
 
     private List<ProductBatch.Checked> check(List<ProductImportRow> rows, List<ProductBatch.Row> batchRows) {

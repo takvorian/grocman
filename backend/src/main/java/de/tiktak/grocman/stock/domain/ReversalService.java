@@ -15,6 +15,7 @@ import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Predicate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -84,14 +85,21 @@ public class ReversalService {
         if (original.getReversedByTransactionId() != null) {
             throw new ConflictException(ErrorCodes.ALREADY_REVERSED);
         }
+        requireUnchangedUnits(rows, row -> row.getUnit().equals(row.getProduct().getStockUnit()));
         List<StockTransaction> later = transactions.findBlocking(original.getId(), entryIds, BookingType.REVERSAL);
         if (!later.isEmpty()) {
             throw new ReversalBlockedException(later);
         }
-        rows.stream().filter(row -> !row.getUnit().equals(row.getProduct().getStockUnit())).findFirst()
-                .ifPresent(row -> {
-                    throw new BusinessRuleException(ErrorCodes.REVERSAL_UNIT_CHANGED, row.getProduct().getName());
-                });
+        // A unit changed there and back leaves another amount where it was rounded or the conversion has changed.
+        requireUnchangedUnits(rows, row -> row.getStockEntry().getContent().amount()
+                .compareTo(row.getAfter().amount()) == 0);
+    }
+
+    /** FM-U-6: what a row says about its entry must still be in the unit, and of the amount, that the entry has. */
+    private static void requireUnchangedUnits(List<StockBooking> rows, Predicate<StockBooking> unchanged) {
+        rows.stream().filter(unchanged.negate()).findFirst().ifPresent(row -> {
+            throw new BusinessRuleException(ErrorCodes.REVERSAL_UNIT_CHANGED, row.getProduct().getName());
+        });
     }
 
     private static EntryChange undone(StockBooking row) {

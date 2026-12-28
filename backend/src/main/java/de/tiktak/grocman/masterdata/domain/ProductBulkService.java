@@ -50,8 +50,9 @@ public class ProductBulkService {
      * @throws de.tiktak.grocman.common.error.ConflictException 409 when there are only conflicts:
      *     {@code CONCURRENT_MODIFICATION} on {@code version}, {@code NAME_NOT_UNIQUE} on {@code name}; without fields
      *     when a record was deleted or a name taken since the check
-     * @throws de.tiktak.grocman.common.error.BusinessRuleException 422 {@code STOCK_UNIT_IN_USE} on
-     *     {@code products[i].stockUnitId} when nothing else is wrong (FM-U-6)
+     * @throws de.tiktak.grocman.common.error.BusinessRuleException 422 {@code STOCK_UNIT_NOT_CONVERTIBLE},
+     *     {@code STOCK_UNIT_OUT_OF_RANGE} or {@code PACKAGE_UNIT_REQUIRED} when only changes of stock units are refused
+     *     (FM-U-6, {@link StockUnitChanges})
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public List<ProductView> change(List<ProductChange> changes) {
@@ -83,7 +84,8 @@ public class ProductBulkService {
                 if (product.getVersion() != change.version()) {
                     violations.add(violation(index, VERSION_FIELD, ErrorCodes.FIELD_CONCURRENT_MODIFICATION));
                 }
-                rows.add(new ProductBatch.Row(index, product, change.change().apply(product.toDraft()), null));
+                rows.add(new ProductBatch.Row(index, product, change.change().apply(product.toDraft()), null,
+                        change.namedAmounts()));
             }
         }
         return rows;

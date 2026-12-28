@@ -8,6 +8,8 @@ import de.tiktak.grocman.key.domain.BookingType;
 import de.tiktak.grocman.key.domain.BookingTypeService;
 import de.tiktak.grocman.key.domain.BookingTypeSetup;
 import de.tiktak.grocman.key.domain.KeyTag;
+import de.tiktak.grocman.key.domain.KeyView;
+import de.tiktak.grocman.key.domain.ShippedKey;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -76,6 +78,12 @@ class BookingHeads {
     Optional<Long> proposedKey(BookingType type, BookingHead head) {
         return head.keyId() != null ? Optional.of(head.keyId())
                 : bookingTypes.setup(type).defaultKey().map(BookingTypeSetup.KeyChoice::id);
+    }
+
+    /** A shipped key a booking of the type can carry now, whatever it is called. */
+    Optional<Long> findOffered(BookingType type, ShippedKey shipped) {
+        return keys.findShipped(shipped).map(KeyView::id).filter(id -> bookingTypes.setup(type).keys().stream()
+                .anyMatch(key -> key.id() == id));
     }
 
     /** A key that is given must be an active one of the booking type's key type; a required one must be given. */

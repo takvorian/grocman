@@ -738,6 +738,76 @@ export type ImportRowResponse = {
     warnings: Array<NutritionWarningResponse>;
 };
 
+export type InitialStockBookingRequest = {
+    /**
+     * The key (FM-BK-4). Absent: the shipped key 'initial stock' of the booking type, whatever it is called now; if it is inactive or deleted, none, or REQUIRED when the key type is required.
+     */
+    keyId?: number;
+    note?: string;
+    /**
+     * Absent: now. Up to 5 minutes ahead counts as now, later is DATE_IN_FUTURE.
+     */
+    occurredAt?: string;
+    /**
+     * Absent: INVENTORY.
+     */
+    type?: 'INVENTORY' | 'PURCHASE';
+    /**
+     * Absent or true: what a line leaves out gets its proposal. false: it stays empty. Apart from useDefaults of the product.
+     */
+    useDefaults?: boolean;
+};
+
+export type InitialStockLineRequest = {
+    amount: number;
+    /**
+     * The code of one of barcodes: its package counts for the conversion of the amount. Any other code is BARCODE_NOT_LISTED; empty: none.
+     */
+    barcode?: string;
+    /**
+     * Proposal: by the chill rule of the product.
+     */
+    chillFrom?: string;
+    /**
+     * Needed to put a product that is not freezable into a freezer (NOT_FREEZABLE).
+     */
+    confirmNotFreezable?: boolean;
+    /**
+     * Proposal: the container type of the product.
+     */
+    containerTypeId?: number;
+    /**
+     * Proposal: like a line of bookPurchase.
+     */
+    dueDate?: string;
+    /**
+     * Proposal: the default location of the product.
+     */
+    locationId?: number;
+    note?: string;
+    /**
+     * Absent: false.
+     */
+    opened?: boolean;
+    /**
+     * What the entered amount cost, not the price of one unit. It goes into the price history only with type PURCHASE.
+     */
+    price?: number;
+    /**
+     * Proposal: the day of the booking. Never in the future (DATE_IN_FUTURE).
+     */
+    purchasedOn?: string;
+    storeId?: number;
+    /**
+     * In grams. Proposal: the tare of the container type, else that of the product.
+     */
+    tareWeight?: number;
+    /**
+     * Id (digits only) or abbreviation. Proposal: the purchase unit of the product, else its stock unit.
+     */
+    unit?: string;
+};
+
 export type IssuedTokenResponse = {
     accessToken: AccessTokenResponse;
     token: string;
@@ -787,7 +857,7 @@ export type JournalRowResponse = {
      */
     reversesTransactionId?: number;
     /**
-     * Whether the transaction could be reversed when this was read: it is no reversal, not reversed, and no later booking that still counts changed one of its entries.
+     * Whether the transaction could be reversed when this was read: it is no reversal, not reversed, no later booking that still counts changed one of its entries, and no change of the stock unit left another amount than it did.
      */
     reversible: boolean;
     source: 'WEB' | 'ANDROID' | 'API' | 'IMPORT' | 'SYSTEM';
@@ -2002,6 +2072,14 @@ export type ProductCreateRequest = {
     dueDaysAfterThawing?: number;
     dueType?: 'BEST_BEFORE' | 'USE_BY';
     freezable?: boolean;
+    /**
+     * Stock entries booked with the product in one transaction, all or nothing (FM-P-6); needs the permission STOCK_BOOK as well (else 403 and no product). Only here: neither patchProducts nor the CSV import books stock.
+     */
+    initialStock?: Array<InitialStockLineRequest>;
+    /**
+     * Absent: a correction with the reason 'initial stock', now. NOT_APPLICABLE without initialStock.
+     */
+    initialStockBooking?: InitialStockBookingRequest;
     keyIds?: Array<number>;
     kind?: 'FOOD' | 'DISH';
     labelText?: string;
@@ -3145,7 +3223,7 @@ export type StockEntryResponse = {
     opened: boolean;
     openedOn?: string;
     /**
-     * Price of one stock unit, rounded for display: never calculate with it, use value.
+     * Price of one stock unit, rounded for display: never calculate with it, use value. Absent as well, like value, for a used-up entry from before a change of the stock unit.
      */
     pricePerUnit?: number;
     product: Ref;
@@ -7041,6 +7119,12 @@ export type PatchProductsResponse = PatchProductsResponses[keyof PatchProductsRe
 
 export type CreateProductData = {
     body: ProductCreateRequest;
+    headers?: {
+        /**
+         * For the booking of initialStock. ANDROID: the booking gets the source ANDROID (FM-BK-1). Sent by the app; it counts only together with an access token, any other value is ignored. Without it the source of a token is API; a web session is always WEB.
+         */
+        'X-Grocman-Client'?: string | null;
+    };
     path?: never;
     query?: never;
     url: '/api/v1/products';
