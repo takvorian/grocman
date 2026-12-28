@@ -90,12 +90,10 @@ export function usePurchase(start: Pick<BookingRequest<'purchase'>, 'product'>, 
     },
   });
   const proposals: Proposals = useProposals<PurchaseValues, PurchasePreview>(booking, effect, {
-    proposed: ({ keys, lines }) => [
+    // an answer counts only while the entries are those it was asked about: their keys are part of `input`
+    proposed: ({ lines }) => [
       { path: 'purchasedOn', value: lines[0]?.purchasedOn ?? '' },
-      ...lines.flatMap((line, asIt) => {
-        const index = keysNow().indexOf(keys[asIt] ?? -1);
-        return index < 0 ? [] : lineProposals(index, line, isEmptied(form, `${lineAt(index)}.dueDate`));
-      }),
+      ...lines.flatMap((line, index) => lineProposals(index, line, isEmptied(form, `${lineAt(index)}.dueDate`))),
     ],
     fields: () => ['purchasedOn', ...rows.items.flatMap((_line, index) => PROPOSED_FIELDS
       .filter((field) => field !== 'dueDate' || product.details.value.value?.neverExpires !== true).map((field) => fieldOfLine(lineAt(index), field)))],

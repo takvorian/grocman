@@ -1,6 +1,7 @@
 import { screen, within } from '@testing-library/vue';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { openBooking, stockChanged } from '@/shared/booking';
+import { settle } from '@/test/app';
 import { chooseAnother, confirmation, findProduct, openedDialog, renderBooking, renderStockForBooking } from '@/test/booking/bookingPages';
 import { bookingsTo, isBooking, loseAnswers, reversalOf, type BookingState } from '@/test/booking/bookingServer';
 import { holdBookings, type HeldRequests } from '@/test/booking/heldBookings';
@@ -758,10 +759,23 @@ describe('scans (W19.5, W00.4, FM-P-4, FM-QR-2)', () => {
     await onPage(() => screen.queryByText('Milk', { selector: 'strong' }));
     await pageBecomes(() => expect(requests).toBe(1));
     await scan(user, PACKAGE);
+    await settle();
+    expect(server.requestsTo('GET', SCAN_PATH)).toHaveLength(1);
     held.open();
     await said('The scanned code 4001234567893 is one more package in entry 1.');
     expect(amount()).toHaveValue('2');
     expect(server.requestsTo('GET', SCAN_PATH)).toHaveLength(2);
+  });
+
+  it('W19.5: scans are taken one after another, in the order in which they were read', async () => {
+    const held = holdAnswers('GET', SCAN_PATH, ({ url }) => url.includes('FLOUR'));
+    const { user, server } = await scanned((_state, fake) => held.before(fake));
+    await scan(user, 'FLOUR-500');
+    await scan(user, PACKAGE);
+    await settle();
+    expect(server.requestsTo('GET', SCAN_PATH)).toHaveLength(2); // the one the product was found with, and FLOUR-500
+    held.open();
+    await said('The scanned code 4001234567893 is one more package in entry 1.');
   });
 
   it('W19.5: a package the server describes only after the booking was sent is not taken', async () => {
