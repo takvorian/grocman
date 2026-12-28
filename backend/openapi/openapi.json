@@ -7497,17 +7497,27 @@
             "format" : "int64",
             "type" : "integer"
           },
+          "entriesAtLastPrice" : {
+            "description" : "How many of the entries count with the last known price of their product: above 0 the value is partly an estimate.",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "entriesWithoutPrice" : {
+            "description" : "How many of the entries count with 0 because no price is known: above 0 the value is incomplete. A price of 0 is a price.",
+            "format" : "int64",
+            "type" : "integer"
+          },
           "products" : {
             "description" : "Different products, those without stock that are shown included.",
             "format" : "int64",
             "type" : "integer"
           },
           "value" : {
-            "description" : "Added up exactly, rounded once to 4 places.",
+            "description" : "Added up exactly, rounded once to 4 places. An entry without a price of its own counts with the last known price of its product, without one with 0.",
             "type" : "number"
           }
         },
-        "required" : [ "entries", "products", "value" ],
+        "required" : [ "entries", "entriesAtLastPrice", "entriesWithoutPrice", "products", "value" ],
         "type" : "object"
       },
       "TransferLineRequest" : {
@@ -8200,6 +8210,7 @@
     }
   },
   "info" : {
+    "description" : "Query parameters are read alike by every operation. Values are written as in JSON: true or false, whole numbers in digits, enum values by their exact name, dates as YYYY-MM-DD, instants as ISO 8601 in UTC. A parameter that is not wanted is left out: an empty one (also only white space) is refused. A parameter of type array takes its values either as repeated name (status=A&status=B) or as one text with commas (status=A,B), not both at once; only sort, whose values contain a comma, may be repeated in any case. Every other parameter is sent at most once. Names with an index or a dot (status[0], status.x) are refused. Whatever is refused is 400 VALIDATION_FAILED with INVALID on the name of the parameter. Names an operation does not know are ignored, and headers or form fields are never read as parameters.",
     "license" : {
       "name" : "GPL-3.0",
       "url" : "https://www.gnu.org/licenses/gpl-3.0.html"
@@ -8302,7 +8313,7 @@
         "summary" : "Actions with their use counts",
         "tags" : [ "actions" ],
         "x-access" : "permission",
-        "x-required-permission" : "MASTERDATA_READ",
+        "x-required-any-permission" : [ "MASTERDATA_READ", "STOCK_READ" ],
         "x-sortable-fields" : [ "name", "icon", "active", "id" ]
       },
       "post" : {
@@ -8448,7 +8459,7 @@
         "summary" : "One action",
         "tags" : [ "actions" ],
         "x-access" : "permission",
-        "x-required-permission" : "MASTERDATA_READ"
+        "x-required-any-permission" : [ "MASTERDATA_READ", "STOCK_READ" ]
       },
       "put" : {
         "description" : "Deactivate an action in use instead of deleting it. 409 NAME_NOT_UNIQUE, CONCURRENT_MODIFICATION.",
@@ -9155,7 +9166,7 @@
         "summary" : "The product and the content of the package with this barcode",
         "tags" : [ "barcodes" ],
         "x-access" : "permission",
-        "x-required-permission" : "MASTERDATA_READ"
+        "x-required-any-permission" : [ "MASTERDATA_READ", "STOCK_READ" ]
       }
     },
     "/api/v1/booking-types" : {
@@ -9277,7 +9288,7 @@
         "summary" : "Container types, active or not, with their use count",
         "tags" : [ "container-types" ],
         "x-access" : "permission",
-        "x-required-permission" : "MASTERDATA_READ",
+        "x-required-any-permission" : [ "MASTERDATA_READ", "STOCK_READ" ],
         "x-sortable-fields" : [ "name", "sortOrder", "tareWeight", "active", "id" ]
       },
       "post" : {
@@ -9471,7 +9482,7 @@
         "summary" : "One container type",
         "tags" : [ "container-types" ],
         "x-access" : "permission",
-        "x-required-permission" : "MASTERDATA_READ"
+        "x-required-any-permission" : [ "MASTERDATA_READ", "STOCK_READ" ]
       },
       "put" : {
         "description" : "Deactivate a container type that is in use instead of deleting it. 400 CAPACITY_INCOMPLETE, UNIT_UNKNOWN; 409 NAME_NOT_UNIQUE, CONCURRENT_MODIFICATION.",
@@ -11992,7 +12003,7 @@
         "summary" : "Storage locations with their use counts",
         "tags" : [ "locations" ],
         "x-access" : "permission",
-        "x-required-permission" : "MASTERDATA_READ",
+        "x-required-any-permission" : [ "MASTERDATA_READ", "STOCK_READ" ],
         "x-sortable-fields" : [ "name", "type", "sortOrder", "active", "id" ]
       },
       "post" : {
@@ -12186,7 +12197,7 @@
         "summary" : "One storage location",
         "tags" : [ "locations" ],
         "x-access" : "permission",
-        "x-required-permission" : "MASTERDATA_READ"
+        "x-required-any-permission" : [ "MASTERDATA_READ", "STOCK_READ" ]
       },
       "put" : {
         "description" : "Deactivate a location in use instead of deleting it. Changing the type does not recalculate due dates of existing stock (W08.2). 409 NAME_NOT_UNIQUE, CONCURRENT_MODIFICATION.",
@@ -12942,7 +12953,7 @@
         "summary" : "Product groups with their use counts",
         "tags" : [ "product-groups" ],
         "x-access" : "permission",
-        "x-required-permission" : "MASTERDATA_READ",
+        "x-required-any-permission" : [ "MASTERDATA_READ", "STOCK_READ" ],
         "x-sortable-fields" : [ "name", "sortOrder", "active", "id" ]
       },
       "post" : {
@@ -13230,7 +13241,7 @@
         "summary" : "One product group",
         "tags" : [ "product-groups" ],
         "x-access" : "permission",
-        "x-required-permission" : "MASTERDATA_READ"
+        "x-required-any-permission" : [ "MASTERDATA_READ", "STOCK_READ" ]
       },
       "put" : {
         "description" : "Deactivate a group in use instead of deleting it. 409 NAME_NOT_UNIQUE, CONCURRENT_MODIFICATION.",
@@ -13405,7 +13416,7 @@
         "summary" : "State transitions per product",
         "tags" : [ "product-transitions" ],
         "x-access" : "permission",
-        "x-required-permission" : "MASTERDATA_READ",
+        "x-required-any-permission" : [ "MASTERDATA_READ", "STOCK_READ" ],
         "x-sortable-fields" : [ "product", "action", "fromState", "toState", "dueMode", "dueDays", "targetLocation", "yieldFactor", "id" ]
       },
       "post" : {
@@ -13551,7 +13562,7 @@
         "summary" : "One state transition",
         "tags" : [ "product-transitions" ],
         "x-access" : "permission",
-        "x-required-permission" : "MASTERDATA_READ"
+        "x-required-any-permission" : [ "MASTERDATA_READ", "STOCK_READ" ]
       },
       "put" : {
         "description" : "The transition stays with its product. 400 names every violated rule: UNKNOWN_ID, REFERENCE_INACTIVE (an inactive record chosen anew), STATE_UNCHANGED on toStateId, NOT_NULL (REPLACE and EARLIEST need dueDays) or DUE_DATE_KEPT (KEEP has none) on dueDays. 409 TRANSITION_EXISTS on actionId: the product has a transition for this action and from-state; CONCURRENT_MODIFICATION (also when a record it refers to was deleted meanwhile).",
@@ -13865,7 +13876,7 @@
         "summary" : "Products, active or not, with their use counts",
         "tags" : [ "products" ],
         "x-access" : "permission",
-        "x-required-permission" : "MASTERDATA_READ",
+        "x-required-any-permission" : [ "MASTERDATA_READ", "STOCK_READ" ],
         "x-sortable-fields" : [ "name", "kind", "productGroup", "defaultLocation", "defaultStore", "stockTracked", "minStockAmount", "active", "id" ]
       },
       "patch" : {
@@ -14318,7 +14329,7 @@
         "summary" : "One product, active or not, with its nutrition warnings",
         "tags" : [ "products" ],
         "x-access" : "permission",
-        "x-required-permission" : "MASTERDATA_READ"
+        "x-required-any-permission" : [ "MASTERDATA_READ", "STOCK_READ" ]
       },
       "put" : {
         "description" : "The conversions of the barcodes follow the purchase unit, without one a stock unit of kind PACKAGE (FM-P-4). Deactivate a product in use instead of deleting it. 400 names every violated rule: NOT_NULL on stockUnitId (none given and no default), UNIT_UNKNOWN, UNKNOWN_ID, REFERENCE_INACTIVE (an inactive record chosen anew), PARENT_IS_SELF, PARENT_IS_CHILD, PRODUCT_HAS_CHILDREN (one level of parents only), DUPLICATE on keyIds, KEY_NOT_FOR_PRODUCTS, STOCK_NOT_TRACKED (minimum stock without tracked stock), NOT_NULL on chillDays, NOT_NULL on nutrition.refUnitId (none given and the default unit is missing or inactive), NEVER_EXPIRES on defaultDueDays, dueDaysAfterOpen, dueDaysAfterFreezing, dueDaysAfterThawing and on chillMode DAYS_BEFORE_DUE (neverExpires: such a product has no due date). Implausible nutrition values are saved and reported in nutrition.warnings of the answer. 422 STOCK_UNIT_IN_USE on stockUnitId: a product with stock or bookings keeps its stock unit (400 when other rules are violated as well). 409 NAME_NOT_UNIQUE, CONCURRENT_MODIFICATION (also when a record the product refers to was deleted meanwhile).",
@@ -14906,7 +14917,7 @@
         "summary" : "The barcodes of a product",
         "tags" : [ "barcodes" ],
         "x-access" : "permission",
-        "x-required-permission" : "MASTERDATA_READ",
+        "x-required-any-permission" : [ "MASTERDATA_READ", "STOCK_READ" ],
         "x-sortable-fields" : [ "barcode", "amount", "store", "lastPrice", "id" ]
       },
       "post" : {
@@ -15077,7 +15088,7 @@
         "summary" : "One barcode of a product",
         "tags" : [ "barcodes" ],
         "x-access" : "permission",
-        "x-required-permission" : "MASTERDATA_READ"
+        "x-required-any-permission" : [ "MASTERDATA_READ", "STOCK_READ" ]
       },
       "put" : {
         "description" : "The barcode stays with its product. With a content the conversion 1 purchase unit = content is kept with the barcode (scope BARCODE in /unit-conversions), if the purchase unit is of kind COUNT or PACKAGE. Without a purchase unit the stock unit takes its place, but only one of kind PACKAGE (a can, not a piece). A content in that same unit has no conversion. 400 names every violated rule: REQUIRED, BARCODE_INVALID, BARCODE_IS_LABEL on barcode, CONTENT_INCOMPLETE on amount or unitId (one without the other), UNIT_UNKNOWN, UNKNOWN_ID, REFERENCE_INACTIVE (an inactive record chosen anew). 409 BARCODE_NOT_UNIQUE on barcode, CONCURRENT_MODIFICATION (also when the unit or the store was deleted meanwhile).",
@@ -15788,7 +15799,7 @@
         "summary" : "What a scanned code stands for (FM-QR-2, FM-QR-7)",
         "tags" : [ "labels" ],
         "x-access" : "permission",
-        "x-required-permission" : "MASTERDATA_READ"
+        "x-required-any-permission" : [ "MASTERDATA_READ", "STOCK_READ" ]
       }
     },
     "/api/v1/settings" : {
@@ -15970,7 +15981,7 @@
         "summary" : "States of stock entries with their use counts",
         "tags" : [ "states" ],
         "x-access" : "permission",
-        "x-required-permission" : "MASTERDATA_READ",
+        "x-required-any-permission" : [ "MASTERDATA_READ", "STOCK_READ" ],
         "x-sortable-fields" : [ "name", "active", "id" ]
       },
       "post" : {
@@ -16116,7 +16127,7 @@
         "summary" : "One state",
         "tags" : [ "states" ],
         "x-access" : "permission",
-        "x-required-permission" : "MASTERDATA_READ"
+        "x-required-any-permission" : [ "MASTERDATA_READ", "STOCK_READ" ]
       },
       "put" : {
         "description" : "Deactivate a state in use instead of deleting it. 409 NAME_NOT_UNIQUE, CONCURRENT_MODIFICATION.",
@@ -16598,7 +16609,7 @@
     },
     "/api/v1/stock-transactions" : {
       "get" : {
-        "description" : "Without sort parameter the latest first. The sort property location is the one after the booking; type and source sort by their codes, not by the labels. 400 INVALID on a filter that is empty or cannot be read, PERIOD_REVERSED on before.",
+        "description" : "Without sort parameter the latest first. The sort property location is the one after the booking; type and source sort by their codes, not by the labels. 400 PERIOD_REVERSED on before.",
         "operationId" : "listStockJournal",
         "parameters" : [ {
           "description" : "0-based page number.",
@@ -16661,14 +16672,14 @@
             "type" : [ "string", "null" ]
           }
         }, {
-          "description" : "Only bookings of these types; repeatable, or one value with commas between them.",
+          "description" : "Only bookings of these types; repeatable.",
           "in" : "query",
           "name" : "type",
           "required" : false,
           "schema" : {
-            "description" : "Only bookings of these types; repeatable, or one value with commas between them.",
+            "description" : "Only bookings of these types; repeatable.",
             "items" : {
-              "description" : "Only bookings of these types; repeatable, or one value with commas between them.",
+              "description" : "Only bookings of these types; repeatable.",
               "enum" : [ "PURCHASE", "CONSUME", "SPOIL", "OPEN", "TRANSFER", "SPLIT", "MERGE", "STATE_CHANGE", "INVENTORY", "PRODUCE", "REVERSAL" ],
               "type" : "string"
             },
@@ -16842,14 +16853,14 @@
             "type" : [ "string", "null" ]
           }
         }, {
-          "description" : "Only bookings of these types; repeatable, or one value with commas between them.",
+          "description" : "Only bookings of these types; repeatable.",
           "in" : "query",
           "name" : "type",
           "required" : false,
           "schema" : {
-            "description" : "Only bookings of these types; repeatable, or one value with commas between them.",
+            "description" : "Only bookings of these types; repeatable.",
             "items" : {
-              "description" : "Only bookings of these types; repeatable, or one value with commas between them.",
+              "description" : "Only bookings of these types; repeatable.",
               "enum" : [ "PURCHASE", "CONSUME", "SPOIL", "OPEN", "TRANSFER", "SPLIT", "MERGE", "STATE_CHANGE", "INVENTORY", "PRODUCE", "REVERSAL" ],
               "type" : "string"
             },
@@ -16984,14 +16995,14 @@
             "type" : [ "string", "null" ]
           }
         }, {
-          "description" : "Only bookings of these types; repeatable, or one value with commas between them.",
+          "description" : "Only bookings of these types; repeatable.",
           "in" : "query",
           "name" : "type",
           "required" : false,
           "schema" : {
-            "description" : "Only bookings of these types; repeatable, or one value with commas between them.",
+            "description" : "Only bookings of these types; repeatable.",
             "items" : {
-              "description" : "Only bookings of these types; repeatable, or one value with commas between them.",
+              "description" : "Only bookings of these types; repeatable.",
               "enum" : [ "PURCHASE", "CONSUME", "SPOIL", "OPEN", "TRANSFER", "SPLIT", "MERGE", "STATE_CHANGE", "INVENTORY", "PRODUCE", "REVERSAL" ],
               "type" : "string"
             },
@@ -18232,7 +18243,7 @@
         "summary" : "Stores with their use counts",
         "tags" : [ "stores" ],
         "x-access" : "permission",
-        "x-required-permission" : "MASTERDATA_READ",
+        "x-required-any-permission" : [ "MASTERDATA_READ", "STOCK_READ" ],
         "x-sortable-fields" : [ "name", "sortOrder", "active", "id" ]
       },
       "post" : {
@@ -18426,7 +18437,7 @@
         "summary" : "One store",
         "tags" : [ "stores" ],
         "x-access" : "permission",
-        "x-required-permission" : "MASTERDATA_READ"
+        "x-required-any-permission" : [ "MASTERDATA_READ", "STOCK_READ" ]
       },
       "put" : {
         "description" : "Deactivate a store in use instead of deleting it. The receipt text is one line of at most 100 characters, counted as stored: trimmed, inner spaces collapsed (400 TEXT_NOT_SINGLE_LINE, TEXT_INVALID_CHARACTER, TEXT_TOO_LONG). 409 NAME_NOT_UNIQUE, CONCURRENT_MODIFICATION.",
@@ -18777,7 +18788,7 @@
         "summary" : "Unit conversions of every scope",
         "tags" : [ "unit-conversions" ],
         "x-access" : "permission",
-        "x-required-permission" : "MASTERDATA_READ",
+        "x-required-any-permission" : [ "MASTERDATA_READ", "STOCK_READ" ],
         "x-sortable-fields" : [ "fromUnit", "toUnit", "factor", "id" ]
       },
       "post" : {
@@ -18903,7 +18914,7 @@
         "summary" : "Convert an amount with its calculation path",
         "tags" : [ "unit-conversions" ],
         "x-access" : "permission",
-        "x-required-permission" : "MASTERDATA_READ"
+        "x-required-any-permission" : [ "MASTERDATA_READ", "STOCK_READ" ]
       }
     },
     "/api/v1/unit-conversions/{id}" : {
@@ -19002,7 +19013,7 @@
         "summary" : "One unit conversion",
         "tags" : [ "unit-conversions" ],
         "x-access" : "permission",
-        "x-required-permission" : "MASTERDATA_READ"
+        "x-required-any-permission" : [ "MASTERDATA_READ", "STOCK_READ" ]
       },
       "put" : {
         "description" : "The scope stays. 400 UNIT_UNKNOWN, SAME_UNIT; 409 CONVERSION_EXISTS, CONCURRENT_MODIFICATION; 422 BARCODE_CONVERSION_READ_ONLY.",
@@ -19167,7 +19178,7 @@
         "summary" : "Units, active or not, with their use count",
         "tags" : [ "units" ],
         "x-access" : "permission",
-        "x-required-permission" : "MASTERDATA_READ",
+        "x-required-any-permission" : [ "MASTERDATA_READ", "STOCK_READ" ],
         "x-sortable-fields" : [ "name", "namePlural", "abbreviation", "kind", "decimals", "active", "id" ]
       },
       "post" : {
@@ -19313,7 +19324,7 @@
         "summary" : "One unit",
         "tags" : [ "units" ],
         "x-access" : "permission",
-        "x-required-permission" : "MASTERDATA_READ"
+        "x-required-any-permission" : [ "MASTERDATA_READ", "STOCK_READ" ]
       },
       "put" : {
         "description" : "Deactivate a unit that is in use instead of deleting it. 409 NAME_NOT_UNIQUE, ABBREVIATION_NOT_UNIQUE, CONCURRENT_MODIFICATION.",

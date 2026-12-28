@@ -3436,11 +3436,19 @@ export type TokenSignInResponse = {
 export type TotalsResponse = {
     entries: number;
     /**
+     * How many of the entries count with the last known price of their product: above 0 the value is partly an estimate.
+     */
+    entriesAtLastPrice: number;
+    /**
+     * How many of the entries count with 0 because no price is known: above 0 the value is incomplete. A price of 0 is a price.
+     */
+    entriesWithoutPrice: number;
+    /**
      * Different products, those without stock that are shown included.
      */
     products: number;
     /**
-     * Added up exactly, rounded once to 4 places.
+     * Added up exactly, rounded once to 4 places. An entry without a price of its own counts with the last known price of its product, without one with 0.
      */
     value: number;
 };
@@ -8270,7 +8278,7 @@ export type ListStockJournalData = {
          */
         before?: string | null;
         /**
-         * Only bookings of these types; repeatable, or one value with commas between them.
+         * Only bookings of these types; repeatable.
          */
         type?: Array<'PURCHASE' | 'CONSUME' | 'SPOIL' | 'OPEN' | 'TRANSFER' | 'SPLIT' | 'MERGE' | 'STATE_CHANGE' | 'INVENTORY' | 'PRODUCE' | 'REVERSAL'> | null;
         /**
@@ -8348,7 +8356,7 @@ export type ExportStockJournalData = {
          */
         before?: string | null;
         /**
-         * Only bookings of these types; repeatable, or one value with commas between them.
+         * Only bookings of these types; repeatable.
          */
         type?: Array<'PURCHASE' | 'CONSUME' | 'SPOIL' | 'OPEN' | 'TRANSFER' | 'SPLIT' | 'MERGE' | 'STATE_CHANGE' | 'INVENTORY' | 'PRODUCE' | 'REVERSAL'> | null;
         /**
@@ -8414,7 +8422,7 @@ export type GetStockJournalTotalsData = {
          */
         before?: string | null;
         /**
-         * Only bookings of these types; repeatable, or one value with commas between them.
+         * Only bookings of these types; repeatable.
          */
         type?: Array<'PURCHASE' | 'CONSUME' | 'SPOIL' | 'OPEN' | 'TRANSFER' | 'SPLIT' | 'MERGE' | 'STATE_CHANGE' | 'INVENTORY' | 'PRODUCE' | 'REVERSAL'> | null;
         /**
