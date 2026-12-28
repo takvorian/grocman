@@ -35,5 +35,11 @@ export function amountRequest({ amount, unit }: AmountInput): { amount: number; 
   return value === null ? undefined : { amount: value, unit };
 }
 
+/** The path of a line in the form and in the request. */
+export const lineAt = (index: number): string => `lines[${index}]`;
+
+/** The path of the line a field belongs to: `lines[1].amount` → `lines[1]`. */
+export const lineOf = (field: string): string => field.replace(/\.[^.]*$/, '');
+
 /** An amount of the server as the part of a request, unchanged. */
 export const exactly = ({ amount, unit }: UnitAmount): { amount: number; unit: string } => ({ amount, unit: String(unit.id) });

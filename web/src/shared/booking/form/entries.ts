@@ -40,12 +40,15 @@ export function useEntryOptions(preview: () => readonly EntryOption[], entries: 
   });
 }
 
-/** Rule of an entry field (`''`: none chosen): the entry is still in stock, as far as the entries have been read. */
-export function stillInStock(entries: () => readonly StockEntryResponse[] | undefined):
+/**
+ * Rule of an entry field (`''`: none chosen): the entry is still in stock, as far as the entries have been read. What was sent
+ * without an answer is repeated as it was (`isRepeat`), even if it used the entry up.
+ */
+export function stillInStock(entries: () => readonly StockEntryResponse[] | undefined, isRepeat: () => boolean):
   (value: unknown) => ValidationMessage | undefined {
   return (value) => {
     const known = entries();
-    return value === '' || known === undefined || known.some(({ id }) => String(id) === value) ? undefined
+    return value === '' || isRepeat() || known === undefined || known.some(({ id }) => String(id) === value) ? undefined
       : { code: 'UNAVAILABLE', key: textKey('web.booking.entry.gone') };
   };
 }

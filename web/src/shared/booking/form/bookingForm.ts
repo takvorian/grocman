@@ -1,10 +1,11 @@
-import { shallowRef, watch, type ShallowRef } from 'vue';
-import { ErrorCode, type ApiError, type Shortage } from '@/api';
+import { nextTick, shallowRef, watch, type ShallowRef } from 'vue';
+import { ErrorCode, type ApiError, type Shortage, type UnitAmount } from '@/api';
 import { isRefusal } from '@/shared/composables/lostAnswer';
 import { localDateTime, maxLength, useForm, type Form, type FormOptions, type FormRules } from '@/shared/form';
 import { textKey, type TextKey } from '@/shared/i18n';
 import { createBookingSender, type IdempotencyHeaders } from '../idempotency';
 import type { BookingKind, BookingResult } from '../requests';
+import { amountInput } from './amounts';
 import { NOTE_MAX_LENGTH, useBookingHead, type BookingHead, type BookingHeadValues, type BookingType } from './bookingHead';
 
 export interface BookingFormOptions<V extends BookingHeadValues, Body> {
@@ -37,6 +38,13 @@ export interface BookingForm<V extends BookingHeadValues> {
   readonly head: BookingHead;
   /** Books; after it was booked the form is as at the beginning and `events.booked` has run. */
   submit(): Promise<void>;
+  /** The id of the frame around the fields (`<BookingFields>`), which has the focus while the field it belongs to is not there. */
+  readonly frameId: string;
+  /**
+   * D58: takes an amount the server named into the line with this path (`lines[0]`), unchanged; its field gets the focus, because
+   * the button that offered the amount goes (Q-UX-1).
+   */
+  takeAmount(line: string, amount: Pick<UnitAmount, 'amount' | 'unit'>): Promise<void>;
   /** Whether the input was sent already without an answer: booking it again repeats that request, so no rule about the stock applies. */
   isRepeat(): boolean;
   /**
@@ -140,6 +148,14 @@ export function useBookingForm<V extends BookingHeadValues, Body>(options: Booki
 
   return {
     form, head, isRepeat, propose, shortages,
+    frameId: `booking-${options.kind}-fields`,
+    async takeAmount(line, available) {
+      const { amount, unit } = amountInput(available);
+      form.set(`${line}.amount`, amount);
+      form.set(`${line}.unit`, unit);
+      await nextTick();
+      document.getElementById(form.idOf(`${line}.amount`))?.focus();
+    },
     clear() {
       sender.forget();
       form.load(beginning());

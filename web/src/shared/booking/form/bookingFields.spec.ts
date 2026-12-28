@@ -39,7 +39,7 @@ function renderForm() {
   const Form = defineComponent({ setup() {
     const made = useProductBooking<Values, object>({ kind: 'transfer', type: 'TRANSFER', start: {},
       initial: { ...EMPTY_HEAD, productId: '', lines: [{ amount: '', unit: '' }] },
-      begin: ({ stockUnit }) => ({ lines: [{ amount: '', unit: String(stockUnit.id) }] }), rules: { 'lines[].amount': AMOUNT_RULES },
+      begin: ({ stockUnit }) => ({ lines: [{ amount: '', unit: String(stockUnit.id) }] }), firstField: () => 'lines[0].amount', rules: { 'lines[].amount': AMOUNT_RULES },
       request: ({ lines }) => ({ lines }), send, events: { booked: heard.booked, changed: vi.fn() } });
     subject = made;
     const { form } = made.booking;

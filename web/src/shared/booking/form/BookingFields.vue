@@ -2,7 +2,7 @@
 import { onBeforeUnmount, onMounted, shallowRef, useTemplateRef } from 'vue';
 import { contentOf, putBack, scannerInput, wouldPress, type InputContent } from '@/shared/composables/scannerInput';
 import { FormActions, FormStatus } from '@/shared/form';
-import { useText } from '@/shared/i18n';
+import { textKey, useText, type TextKey } from '@/shared/i18n';
 import { takesKeys } from '@/shared/scan';
 import { UiMessage } from '@/shared/ui';
 import type { BookingForm } from './bookingForm';
@@ -12,8 +12,10 @@ import type { BookingHeadValues } from './bookingHead';
  * W19, W04.4, FM-QR-2: the frame of the fields of a booking, in a dialog as on a page: the fields (default slot), the message of
  * the form and its buttons. Only the button books, never Enter in a field. A hand scanner may be used wherever the focus is
  * in the dialog or on the page: a field it types into gets back what it had, nothing is pressed, and the code goes to `scan`
- * (the product choice). While something is entered or sent, a scan is not used and that is said, or the input for one product
- * would silently become that of another.
+ * (the product choice). While something is entered or sent, or while the booking is for the product the page has handed over, a
+ * scan is not used and that is said, or the booking for one product would silently become that of another.
+ *
+ * The frame itself can have the focus (`booking.frameId`): while the first field is not there yet, and when a control inside goes.
  */
 const props = defineProps<{
   booking: BookingForm<V>;
@@ -22,11 +24,13 @@ const props = defineProps<{
   cancelLabel?: string;
   /** Nothing can be booked yet (no product): only the slot is shown. */
   incomplete?: boolean;
+  /** The booking was opened for its product: another one only with "choose another product". */
+  given?: boolean;
 }>();
 const emit = defineEmits<{ scan: [code: string]; cancel: [] }>();
 const { t } = useText();
 const root = useTemplateRef<HTMLElement>('root');
-const unused = shallowRef<string>();
+const unused = shallowRef<{ code: string; reason: TextKey }>();
 /** Keys that lead out of a field or the dialog; every other one can change what a select has chosen. */
 const KEYS_TO_LEAVE: readonly string[] = ['Tab', 'Escape'];
 
@@ -37,8 +41,10 @@ const noticeScan = scannerInput<{ content: InputContent | undefined; hadInput: b
     if (content !== undefined) {
       putBack(content);
     }
-    unused.value = hadInput ? code : undefined;
-    if (!hadInput) {
+    const reason = hadInput ? textKey('web.booking.form.scanNotUsed')
+      : props.given ? textKey('web.booking.form.scanNotUsedGiven') : undefined;
+    unused.value = reason === undefined ? undefined : { code, reason };
+    if (reason === undefined) {
       emit('scan', code);
     }
   },
@@ -73,11 +79,11 @@ function refuseWhileSending(event: Event): void {
 </script>
 
 <template>
-  <form ref="root" class="booking-fields" novalidate @beforeinput.capture="refuseWhileSending"
+  <form :id="booking.frameId" ref="root" class="booking-fields" tabindex="-1" data-focus-home novalidate @beforeinput.capture="refuseWhileSending"
     @submit.prevent="booking.submit()">
     <UiMessage v-if="unused !== undefined" tone="info" politeness="polite" :dismiss-label="t('web.list.dismiss')"
       @dismiss="unused = undefined">
-      {{ t('web.booking.form.scanNotUsed', [unused]) }}
+      {{ t(unused.reason, [unused.code]) }}
     </UiMessage>
     <slot />
     <template v-if="!incomplete">
@@ -92,5 +98,6 @@ function refuseWhileSending(event: Event): void {
   display: flex;
   flex-direction: column;
   gap: var(--app-space-4);
+  outline: none;
 }
 </style>

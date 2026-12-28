@@ -6,7 +6,7 @@
  * `<BookingDialog>` and `<BookingPage>` are the two frames around the same form component. Example: `features/bookings`.
  */
 export { default as AmountFields } from './AmountFields.vue';
-export { AMOUNT, AMOUNT_RULES, amountInput, amountRequest, exactly, type AmountInput, type QuickAmount } from './amounts';
+export { AMOUNT, AMOUNT_RULES, amountInput, amountRequest, exactly, lineAt, lineOf, type AmountInput, type QuickAmount } from './amounts';
 export {
   requestedProduct, useBookedProduct, type BookedProduct, type ChosenProduct, type ScannedPackage,
 } from './bookedProduct';
@@ -18,7 +18,7 @@ export {
 } from './bookingHead';
 export { default as BookingHeadFields } from './BookingHeadFields.vue';
 export { default as BookingPage } from './BookingPage.vue';
-export { stillInStock, useEntryOptions, useProductEntries, type EntryOption } from './entries';
+export { useEntryOptions, useProductEntries, type EntryOption } from './entries';
 export { default as EntryChoice } from './EntryChoice.vue';
 export {
   useProductBooking, type ProductBooking, type ProductBookingOptions, type ProductBookingValues,

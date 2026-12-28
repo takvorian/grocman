@@ -1,9 +1,11 @@
 import { computed, watch } from 'vue';
-import { api, call, type ConsumptionLineRequest, type ConsumptionRequest, type StockEntryResponse } from '@/api';
+import {
+  api, call, type ConsumptionLineRequest, type ConsumptionRequest, type StockEntryResponse, type WithdrawalPreviewLineResponse,
+} from '@/api';
 import type { BookingResult, BookingStart } from '@/shared/booking';
 import {
-  AMOUNT_RULES, amountInput, amountRequest, EMPTY_HEAD, exactly, headRequest, stillInStock, useBookingPreview, useEntryOptions,
-  useProductBooking, type AmountInput, type ProductBooking, type ProductBookingValues, type QuickAmount,
+  AMOUNT_RULES, amountRequest, EMPTY_HEAD, exactly, headRequest, useBookingPreview, useEntryOptions, useProductBooking,
+  type AmountInput, type ProductBooking, type ProductBookingValues, type QuickAmount,
 } from '@/shared/booking/form';
 import { required } from '@/shared/form';
 import { fromApiNumber, useFormat } from '@/shared/format';
@@ -34,8 +36,6 @@ const askPreview = async (lines: ConsumptionLineRequest[], signal?: AbortSignal)
 export function useConsumption(start: BookingStart, events: { booked: (result: BookingResult) => void; changed: () => void }) {
   const { t } = useText();
   const format = useFormat();
-  const inStock = stillInStock(() => subject.entries.value.value);
-
   const subject: ProductBooking<ConsumptionValues> = useProductBooking<ConsumptionValues, ConsumptionRequest>({
     kind: 'consumption', type: 'CONSUME', start, initial: INITIAL, events,
     begin: ({ stockUnit }, entry) => ({
@@ -44,17 +44,17 @@ export function useConsumption(start: BookingStart, events: { booked: (result: B
     rules: {
       'lines[].amount': AMOUNT_RULES,
       'lines[].unit': [required()],
-      // what was sent without an answer is repeated as it was, even if it used the entry up
-      'lines[].stockEntryId': [(value) => (subject.booking.isRepeat() ? undefined : inStock(value))],
     },
+    entryField: 'lines[].stockEntryId',
+    firstField: () => 'lines[0].amount',
     labels: {
       'lines[].amount': textKey('web.booking.amount.amount'), 'lines[].unit': textKey('web.booking.amount.unit'),
       'lines[].stockEntryId': textKey('web.booking.entry.label'), 'lines[].productId': textKey('web.booking.product.label'),
     },
-    request: async (values) => ({ ...headRequest(values), lines: await linesOf(values) }),
+    request: async (values) => ({ ...headRequest(values), lines: (await linesOf(values)).lines }),
     send: (body, headers) => call(api.bookConsumption({ body, headers })),
   });
-  const { booking, product, entries, choose } = subject;
+  const { booking, product, entries, known } = subject;
   const form = booking.form;
   const line = computed(() => form.values.lines[0] ?? NO_LINE);
 
@@ -64,26 +64,30 @@ export function useConsumption(start: BookingStart, events: { booked: (result: B
       ...(barcode === undefined ? {} : { productBarcodeId: barcode }) };
   };
 
-  const entryOf = (id: string): StockEntryResponse | undefined => [...entries.value.value ?? [], start.entry?.entry]
-    .find((entry) => String(entry?.id) === id);
+  const entryOf = (id: string): StockEntryResponse | undefined => known.value?.find((entry) => String(entry.id) === id);
 
-  /** D58 (e): an entry that has too little is taken as it is, the rest, as the server names it, from stock like it. */
-  async function linesOf(values: ConsumptionValues, signal?: AbortSignal): Promise<ConsumptionLineRequest[]> {
+  /**
+   * D58 (e): an entry that has too little is taken as it is, the rest, as the server names it, from stock like it. `shown`: the
+   * preview of these very lines, if the server had to be asked for them.
+   */
+  async function linesOf(values: ConsumptionValues, signal?: AbortSignal):
+    Promise<{ lines: ConsumptionLineRequest[]; shown?: readonly WithdrawalPreviewLineResponse[] }> {
     const { stockEntryId, ...entered } = values.lines[0] ?? NO_LINE;
     const amount = amountRequest(entered);
     if (stockEntryId === '') {
-      return [byProduct(Number(values.productId), amount)];
+      return { lines: [byProduct(Number(values.productId), amount)] };
     }
     const named = { stockEntryId: Number(stockEntryId), ...amount };
     if (!values.takeRest) {
-      return [named];
+      return { lines: [named] };
     }
-    const [shown] = await askPreview([named], signal);
-    if (shown?.missing === undefined || shown.available.amount === 0) {
-      return [named];
+    const shown = await askPreview([named], signal);
+    const [ofEntry] = shown;
+    if (ofEntry?.missing === undefined || ofEntry.available.amount === 0) {
+      return { lines: [named], shown };
     }
-    return [{ stockEntryId: named.stockEntryId, ...exactly(shown.available) },
-      byProduct(Number(values.productId), exactly(shown.missing), entryOf(stockEntryId)?.state?.id)];
+    return { lines: [{ stockEntryId: named.stockEntryId, ...exactly(ofEntry.available) },
+      byProduct(Number(values.productId), exactly(ofEntry.missing), entryOf(stockEntryId)?.state?.id)] };
   }
 
   const productId = (): string | undefined => (form.values.productId === '' ? undefined : form.values.productId);
@@ -96,11 +100,14 @@ export function useConsumption(start: BookingStart, events: { booked: (result: B
   const effect = useBookingPreview({
     subject: () => (amountRequest(line.value) === undefined ? undefined : productId()),
     input: () => JSON.stringify([line.value, form.values.takeRest]),
-    read: async (signal) => askPreview(await linesOf(form.values, signal), signal),
+    read: async (signal) => {
+      const { lines, shown } = await linesOf(form.values, signal);
+      return shown ?? askPreview(lines, signal);
+    },
   });
 
   /** Not before the order is known, or the entries would change places under the pointer. */
-  const known = useEntryOptions(() => (order.value.value?.entries ?? []).map(({ entry }) => ({ entry })),
+  const offered = useEntryOptions(() => (order.value.value?.entries ?? []).map(({ entry }) => ({ entry })),
     () => (order.value.value === undefined && !order.failed.value ? undefined : entries.value.value));
   const taken = computed(() => takenByEntry(effect.value.value));
 
@@ -117,7 +124,8 @@ export function useConsumption(start: BookingStart, events: { booked: (result: B
     const scanned = product.chosen.value?.scanned;
     const packageOf = scanned?.amount !== undefined && scanned.unit !== undefined
       ? { amount: scanned.amount, unit: scanned.unit }
-      : purchaseUnit !== undefined && purchaseUnit.id !== stockUnit?.id ? { amount: 1, unit: purchaseUnit } : undefined;
+      // also when it is the stock unit: the product is stocked in packages then
+      : purchaseUnit === undefined ? undefined : { amount: 1, unit: purchaseUnit };
     const everything = line.value.stockEntryId === '' ? order.value.value?.available
       : entryOf(line.value.stockEntryId)?.stockAmount;
     const choice = (id: string, label: string, of: { amount: number; unit: { id: number } }): QuickAmount =>
@@ -134,18 +142,19 @@ export function useConsumption(start: BookingStart, events: { booked: (result: B
     ];
   });
 
-  function setAmount({ amount, unit }: AmountInput): void {
-    form.set('lines[0].amount', amount);
-    form.set('lines[0].unit', unit);
-  }
-
   return {
-    booking, product, entries, choose, order, effect, quickAmounts, line,
+    ...subject, order, effect, quickAmounts, line,
     /** Of the entries in the choice, what is taken. */
-    options: computed(() => withTaken(known.value, taken.value)),
-    /** The entries taken from, for the warnings about their dates. */
-    takenEntries: computed(() => [...taken.value.values()].map(({ entry }) => entry)),
-    chooseAmount: ({ amount, unitId }: QuickAmount): void => setAmount({ amount, unit: unitId }),
-    takeAvailable: (available: Parameters<typeof amountInput>[0]): void => setAmount(amountInput(available)),
+    options: computed(() => withTaken(offered.value, taken.value)),
+    /** The entries taken from, for the warnings about their dates; none while that is being asked. */
+    takenEntries: computed(() => (effect.outdated.value ? [] : [...taken.value.values()].map(({ entry }) => entry))),
+    /** The lines the server would serve, as long as they are those of the input. */
+    shown: computed(() => (effect.outdated.value ? [] : effect.value.value ?? [])),
+    /** What is asked for is one line, that of the form: what is there of it can be taken over. */
+    isOneLine: computed(() => line.value.stockEntryId === '' || !form.values.takeRest),
+    chooseAmount: ({ amount, unitId }: QuickAmount): void => {
+      form.set('lines[0].amount', amount);
+      form.set('lines[0].unit', unitId);
+    },
   };
 }

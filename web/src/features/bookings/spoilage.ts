@@ -2,7 +2,7 @@ import { computed, watch } from 'vue';
 import { api, call, type SpoilageLineRequest, type SpoilageRequest } from '@/api';
 import type { BookingResult, BookingStart } from '@/shared/booking';
 import {
-  AMOUNT_RULES, amountInput, amountRequest, EMPTY_HEAD, headRequest, stillInStock, useBookingPreview, useProductBooking,
+  AMOUNT_RULES, amountRequest, EMPTY_HEAD, headRequest, useBookingPreview, useProductBooking,
   type AmountInput, type EntryOption, type ProductBooking, type ProductBookingValues,
 } from '@/shared/booking/form';
 import { required } from '@/shared/form';
@@ -24,7 +24,6 @@ const INITIAL: SpoilageValues = { ...EMPTY_HEAD, productId: '', lines: [NO_LINE]
 
 /** W19.3, FM-BK-9, D50: the form of a spoilage: always of one entry; what it is worth is what the server's preview says. */
 export function useSpoilage(start: BookingStart, events: { booked: (result: BookingResult) => void; changed: () => void }) {
-  const inStock = stillInStock(() => subject.entries.value.value);
   const subject: ProductBooking<SpoilageValues> = useProductBooking<SpoilageValues, SpoilageRequest>({
     kind: 'spoilage', type: 'SPOIL', start, initial: INITIAL, events,
     begin: ({ stockUnit }, entry) => ({
@@ -33,8 +32,10 @@ export function useSpoilage(start: BookingStart, events: { booked: (result: Book
     rules: {
       'lines[].amount': AMOUNT_RULES,
       'lines[].unit': [required()],
-      'lines[].stockEntryId': [required(), (value) => (subject.booking.isRepeat() ? undefined : inStock(value))],
+      'lines[].stockEntryId': [required()],
     },
+    entryField: 'lines[].stockEntryId',
+    firstField: (known) => ((known ?? []).length > 0 ? 'lines[0].stockEntryId' : undefined),
     labels: {
       'lines[].amount': textKey('web.booking.amount.amount'), 'lines[].unit': textKey('web.booking.amount.unit'),
       'lines[].stockEntryId': textKey('web.booking.entry.label'),
@@ -42,7 +43,7 @@ export function useSpoilage(start: BookingStart, events: { booked: (result: Book
     request: (values) => ({ ...headRequest(values), lines: [lineOf(values)] }),
     send: (body, headers) => call(api.bookSpoilage({ body, headers })),
   });
-  const { booking, product, entries, choose } = subject;
+  const { booking, entries, known } = subject;
   const form = booking.form;
   const line = computed(() => form.values.lines[0] ?? NO_LINE);
 
@@ -68,17 +69,13 @@ export function useSpoilage(start: BookingStart, events: { booked: (result: Book
   });
 
   const options = computed<readonly EntryOption[]>(() => withTaken(
-    (entries.value.value ?? (start.entry === undefined ? [] : [start.entry.entry])).map((entry) => ({ entry })),
-    takenByEntry(effect.value.value)));
+    (known.value ?? []).map((entry) => ({ entry })), takenByEntry(effect.value.value)));
 
   return {
-    booking, product, entries, choose, effect, options,
-    /** What the preview says about the entry chosen. */
-    shown: computed(() => effect.value.value?.[0]),
-    takeAvailable: (available: Parameters<typeof amountInput>[0]): void => {
-      const { amount, unit } = amountInput(available);
-      form.set('lines[0].amount', amount);
-      form.set('lines[0].unit', unit);
-    },
+    ...subject, effect, options,
+    /** There is an entry to choose, or one was chosen that a repetition is about: else nothing can be booked. */
+    isComplete: computed(() => options.value.length > 0 || line.value.stockEntryId !== ''),
+    /** What the preview says about the entry chosen, as long as it is about this input. */
+    shown: computed(() => (effect.outdated.value ? undefined : effect.value.value?.[0])),
   };
 }

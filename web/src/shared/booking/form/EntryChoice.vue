@@ -16,11 +16,13 @@ const props = withDefaults(defineProps<{
   label: string;
   options: readonly EntryOption[];
   suggestion?: string;
+  /** What would be taken is that of an input before (`preview.outdated`): it is not shown until it is known again. */
+  outdated?: boolean;
   /** What the due date of the product means; unknown until its details are read. */
   dueType?: DueType | undefined;
   errors?: readonly FieldMessage[];
   required?: boolean;
-}>(), { suggestion: undefined, dueType: undefined, errors: () => [], required: false });
+}>(), { suggestion: undefined, outdated: false, dueType: undefined, errors: () => [], required: false });
 const emit = defineEmits<{ blur: [] }>();
 const chosen = defineModel<string>({ required: true });
 const { t } = useText();
@@ -46,7 +48,7 @@ const expired = computed(() => (props.dueType === 'USE_BY' ? t('web.booking.stoc
         <span class="entry-choice__due">{{ texts.due(of.entry) }}<strong v-if="texts.isExpired(of.entry)"
           class="entry-choice__expired">{{ ' ' }}{{ expired }}</strong></span>{{ ' ' }}
         <span v-if="of.taken !== undefined && of.rest !== undefined" class="entry-choice__taken">
-          {{ t('web.booking.entry.taken', [texts.single(of.taken), texts.single(of.rest)]) }}</span>
+          {{ outdated ? t('web.booking.entry.updating') : t('web.booking.entry.taken', [texts.single(of.taken), texts.single(of.rest)]) }}</span>
       </span>
     </template>
   </UiRadioGroup>

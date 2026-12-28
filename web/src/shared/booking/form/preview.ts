@@ -10,8 +10,10 @@ export const PREVIEW_DELAY_MS = 300;
 
 /** What a booking would do, as the server says; usable as the `list` of `<ReferenceFailure>`. */
 export interface BookingPreview<T> {
-  /** Of the subject now; while a newer input is asked for, what was said of the one before. */
+  /** Of the subject now; what was said of an input before only as long as `outdated` says so. */
   readonly value: ComputedRef<T | undefined>;
+  /** The input has changed since `value` was asked for: a page never shows its amounts unmarked then. */
+  readonly outdated: ComputedRef<boolean>;
   readonly loading: Readonly<Ref<boolean>>;
   /** The server could not be asked. The booking itself does not need the preview. */
   readonly failed: Readonly<Ref<boolean>>;
@@ -23,19 +25,20 @@ export interface BookingPreview<T> {
 export interface BookingPreviewOptions<T> {
   /** What the preview is about (the product): that of another subject is never shown. `undefined`: there is nothing to ask. */
   subject: () => string | undefined;
-  /** Everything the answer depends on, as one text: when it changes the server is asked again. */
+  /** Everything the answer depends on but the stock, as one text: when it changes the server is asked again, once. */
   input: () => string;
   /** Asks with `preview=true`; changes nothing and needs no key. */
   read: (signal: AbortSignal) => Promise<T>;
 }
 
 /**
- * W19, D58: asks the server what a booking would do, whenever the input has rested for a moment and whenever the stock has
- * changed. Only the answer to the latest question counts.
+ * W19, D58: asks the server what a booking would do, when the input has rested for a moment, and at once when the subject
+ * alone or the stock has changed. One change of the user is one question, also when it changes both subject and input. Only the
+ * answer to the latest question counts.
  */
 export function useBookingPreview<T>({ subject, input, read }: BookingPreviewOptions<T>): BookingPreview<T> {
   const { locale } = useText();
-  const answer = shallowRef<{ subject: string; value?: T; refusal: readonly StoredText[] }>();
+  const answer = shallowRef<{ subject: string; input: string; value?: T; refusal: readonly StoredText[] }>();
   const loading = ref(false);
   const failed = ref(false);
   let latest = new AbortController();
@@ -55,6 +58,7 @@ export function useBookingPreview<T>({ subject, input, read }: BookingPreviewOpt
       loading.value = false;
       return;
     }
+    const asked = { subject: about, input: input() };
     const current = new AbortController();
     latest = current;
     loading.value = true;
@@ -62,7 +66,7 @@ export function useBookingPreview<T>({ subject, input, read }: BookingPreviewOpt
     try {
       const value = await read(current.signal);
       if (latest === current) {
-        answer.value = { subject: about, value, refusal: [] };
+        answer.value = { ...asked, value, refusal: [] };
         failed.value = false;
       }
     } catch (error) {
@@ -71,7 +75,7 @@ export function useBookingPreview<T>({ subject, input, read }: BookingPreviewOpt
       }
       if (latest === current && error.code !== ErrorCode.ABORTED && !isSessionAnswer(error)) {
         const texts = error.fieldErrors.length > 0 ? error.fieldErrors.map(({ message }) => message) : [error.detail];
-        answer.value = { subject: about, refusal: isRefusal(error) ? texts.map((text) => ({ text, language })) : [] };
+        answer.value = { ...asked, refusal: isRefusal(error) ? texts.map((text) => ({ text, language })) : [] };
         failed.value = !isRefusal(error);
       }
     } finally {
@@ -81,15 +85,20 @@ export function useBookingPreview<T>({ subject, input, read }: BookingPreviewOpt
     }
   }
 
-  watch([subject, useStockRevision()], () => void load(), { immediate: true });
-  watch(input, () => {
+  watch([input, subject, useStockRevision()], ([text], [before]) => {
     clearTimeout(timer);
-    timer = setTimeout(() => void load(), PREVIEW_DELAY_MS);
-  });
+    if (before === undefined || text === before || subject() === undefined) {
+      void load();
+    } else {
+      timer = setTimeout(() => void load(), PREVIEW_DELAY_MS);
+    }
+  }, { immediate: true });
 
   const current = computed(() => (answer.value?.subject === subject() ? answer.value : undefined));
+  const isCurrent = computed(() => current.value?.input === input());
   return {
     value: computed(() => current.value?.value), loading: readonly(loading), failed: readonly(failed),
-    refusal: computed(() => current.value?.refusal ?? []), load,
+    outdated: computed(() => current.value?.value !== undefined && !isCurrent.value),
+    refusal: computed(() => (isCurrent.value ? current.value?.refusal ?? [] : [])), load,
   };
 }
