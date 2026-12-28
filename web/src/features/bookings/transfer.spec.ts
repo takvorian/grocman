@@ -1,0 +1,390 @@
+import { screen, within } from '@testing-library/vue';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { stockChanged } from '@/shared/booking';
+import {
+  chooseProduct, confirmation, discardInput, effectOf, entryRadios, openFromButton, pressButton, renderBooking, renderEntries, renderStockForBooking, said,
+} from '@/test/booking/bookingPages';
+import { bookingsTo, loseAnswers, reversalOf, type BookingState } from '@/test/booking/bookingServer';
+import { TRANSFERS } from '@/test/booking/entryServer';
+import { holdBookings, type HeldRequests } from '@/test/booking/heldBookings';
+import { onPage, pageBecomes, removed } from '@/test/events';
+import type { FakeServer } from '@/test/fakeServer';
+import { problem } from '@/test/masterData/masterDataServer';
+import { sent, type User } from '@/test/pageActions';
+import { simulateKeys } from '@/test/products/scannerKeys';
+import { READER } from '@/test/stock/stockPages';
+import { STOCK_PATH } from '@/test/stock/stockServer';
+
+const PAGE = '/bookings/transfer';
+const keys = simulateKeys();
+const FLOUR = 'Flour, 1,250 g, Pantry, purchased 12/01/2026';
+const whole = () => screen.getByRole('checkbox', { name: 'Move the whole entry' });
+const amount = () => screen.getByRole('textbox', { name: 'Amount' });
+const target = () => screen.getByRole('combobox', { name: 'New location' });
+const due = () => screen.getByLabelText('Due date');
+const freezeAnyway = () => screen.queryByRole('checkbox', { name: 'Freeze it anyway' });
+const effect = () => effectOf('What moving changes');
+const book = (user: User) => user.click(within(screen.queryByRole('dialog') ?? document.body).getByRole('button', { name: 'Move' }));
+const booked = async (server: FakeServer) => sent(bookingsTo(server, TRANSFERS).at(-1));
+/** Flour lasts for 90 days when frozen; only the entry in the pantry is there. */
+const oneFlour = (more: Partial<BookingState['details'][number]> = {}) => (state: BookingState): void => {
+  state.details[2] = { ...state.details[2], dueDaysAfterFreezing: 90, ...more };
+  const flour = state.stock.products[1];
+  flour?.entries.splice(0, flour.entries.length, ...flour.entries.filter(({ entry }) => entry.id === 103));
+};
+
+/** It goes on: Vue takes an event for older than a handler added within the same millisecond. */
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'], shouldAdvanceTime: true, now: new Date('2026-12-26T12:00:00Z') });
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe('the transfer (W20.1, FM-BK-11, FM-BK-12)', () => {
+  it('W20.1, W00.2: product, entry and target; the due date the server proposes for the freezer is booked as shown', async () => {
+    const { user, server, state } = await renderBooking(PAGE, { arrange: oneFlour() });
+    expect(screen.getByRole('heading', { level: 1, name: 'Transfer' })).toBeInTheDocument();
+    await chooseProduct(user, 'Flour');
+    await pageBecomes(() => expect(entryRadios()[0]).toBeChecked());
+    expect(entryRadios()[0]).toHaveFocus();
+    expect(server.requestsTo('POST', TRANSFERS)).toHaveLength(0); // without a target there is nothing to ask
+    await user.selectOptions(target(), 'Freezer');
+    await pageBecomes(() => expect(due()).toHaveValue('2027-03-26'));
+    expect(due()).toHaveAccessibleDescription('Proposed');
+    expect(effect()).toEqual(['Moves the whole entry: 1,250 g', 'Moves it from Pantry to Freezer', 'It is frozen by this', 'Due date: none before, 03/26/2027 afterwards']);
+    await book(user);
+    await confirmation('Moved: 1,250 g Flour');
+    expect(await booked(server)).toEqual({ useDefaults: false, lines: [{ stockEntryId: 103, locationId: 2, dueDate: '2027-03-26' }] });
+    expect(state.stock.products[1]?.entries[0]?.entry).toMatchObject({ location: { id: 2 }, frozenOn: '2026-12-26' });
+    expect(screen.getByRole('searchbox')).toHaveFocus();
+  });
+
+  it('FM-BK-11: a part becomes an entry of its own; what stays is said; head and time are booked', async () => {
+    const { user, server, state } = await renderBooking(PAGE, { arrange: oneFlour() });
+    await chooseProduct(user, 'Flour');
+    await user.click(whole());
+    await user.type(amount(), '250');
+    await user.selectOptions(target(), 'Fridge');
+    await said('Moves 250 g, which becomes an entry of its own; 1,000 g stays in: Pantry');
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Key' }), 'Tidying up');
+    await user.type(screen.getByRole('textbox', { name: 'Note' }), ' for bread ');
+    await user.type(screen.getByLabelText('Time'), '2026-12-25T18:30');
+    await book(user);
+    await confirmation('Moved: 250 g Flour');
+    expect(await booked(server)).toEqual({ useDefaults: false, keyId: 88, note: 'for bread', occurredAt: '2026-12-25T17:30:00.000Z',
+      lines: [{ stockEntryId: 103, amount: 250, unit: '1', locationId: 1 }] });
+    expect(state.stock.products[1]?.entries.map(({ entry }) => [entry.stockAmount.amount, entry.location.name])).toEqual([[1000, 'Pantry'], [250, 'Fridge']]);
+  });
+
+  it('W20.1, D57: a due date of the user is booked; an emptied one leaves that of the entry, and the effect says what is booked', async () => {
+    const { user, server } = await renderBooking(PAGE, { arrange: (state) => {
+      oneFlour()(state);
+      Object.assign(state.stock.products[1]?.entries[0]?.entry ?? {}, { dueDate: '2027-06-01' });
+    } });
+    await chooseProduct(user, 'Flour');
+    await user.selectOptions(target(), 'Freezer');
+    await pageBecomes(() => expect(due()).toHaveValue('2027-03-26'));
+    await user.clear(due());
+    await user.type(due(), '2027-02-01');
+    await said('Due date: 06/01/2027 before, 02/01/2027 afterwards');
+    await user.clear(due());
+    expect(due()).toHaveAccessibleDescription('Empty: the entry keeps its due date');
+    await pageBecomes(() => expect(effect()).toEqual(['Moves the whole entry: 1,250 g', 'Moves it from Pantry to Freezer', 'It is frozen by this']));
+    await book(user);
+    await confirmation('Moved: 1,250 g Flour');
+    expect(await booked(server)).toEqual({ useDefaults: false, lines: [{ stockEntryId: 103, locationId: 2 }] });
+  });
+
+  it('FM-CH-3: whether it is chilled at the new location is said for stock that has a day to chill from', async () => {
+    const { user } = await renderBooking(PAGE);
+    await chooseProduct(user, 'Flour');
+    await user.click(screen.getByRole('radio', { name: /Fridge/ })); // to be chilled from 12/20/2026
+    await user.selectOptions(target(), 'Freezer');
+    await said('It is frozen by this');
+    await said('It is chilled there, so "chill from" does not matter while it is there');
+    await user.selectOptions(target(), 'Pantry');
+    await said('It is not chilled there: it is to be chilled from 12/20/2026');
+  });
+
+  it('FM-BK-12: out of the freezer it is thawed, with the due date proposed for that', async () => {
+    const { user } = await renderBooking(PAGE, { arrange: (state) => {
+      state.details[7] = { ...state.details[7], dueDaysAfterThawing: 2 };
+    } });
+    await chooseProduct(user, 'Stew');
+    await user.selectOptions(target(), 'Fridge');
+    await said('It is thawed by this');
+    expect(due()).toHaveValue('2026-12-28');
+  });
+
+  it('FM-BK-12: what is not meant for freezing needs the confirmation, which another location takes back', async () => {
+    const { user, server } = await renderBooking(PAGE, { arrange: oneFlour({ freezable: false }) });
+    await chooseProduct(user, 'Flour');
+    await user.selectOptions(target(), 'Freezer');
+    await pageBecomes(() => expect(freezeAnyway()).toBeInTheDocument());
+    await book(user);
+    expect(freezeAnyway()).toBeInvalid();
+    expect(freezeAnyway()).toHaveFocus();
+    await user.click(freezeAnyway() as HTMLElement);
+    await user.selectOptions(target(), 'Fridge');
+    expect(freezeAnyway()).toBeNull();
+    await user.selectOptions(target(), 'Freezer');
+    await pageBecomes(() => expect(freezeAnyway()).not.toBeChecked());
+    await user.click(freezeAnyway() as HTMLElement);
+    await book(user);
+    await confirmation('Moved: 1,250 g Flour');
+    expect(await booked(server)).toMatchObject({ lines: [{ locationId: 2, confirmNotFreezable: true }] });
+  });
+
+  it('D35: a product that never expires has no due date here', async () => {
+    const { user, server } = await renderBooking(PAGE, { arrange: oneFlour({ neverExpires: true }) });
+    await chooseProduct(user, 'Flour');
+    await user.selectOptions(target(), 'Freezer');
+    await said('It is frozen by this');
+    expect(screen.queryByLabelText('Due date')).toBeNull();
+    await book(user);
+    await confirmation('Moved: 1,250 g Flour');
+    expect(await booked(server)).toEqual({ useDefaults: false, lines: [{ stockEntryId: 103, locationId: 2 }] });
+  });
+});
+
+describe('what is refused (FM-BK-11, D57)', () => {
+  it('W20.1: without entry and target nothing is sent, the first missing field has the focus', async () => {
+    const { user, server } = await renderBooking(PAGE);
+    await chooseProduct(user, 'Milk');
+    await book(user);
+    expect(screen.getByRole('radiogroup', { name: 'Stock entry' })).toHaveAttribute('aria-invalid', 'true');
+    expect(target()).toBeInvalid();
+    expect(entryRadios()[0]).toHaveFocus();
+    expect(bookingsTo(server, TRANSFERS)).toHaveLength(0);
+  });
+
+  it('FM-BK-11: the location it is at is refused, before booking and at the field', async () => {
+    const { user, server } = await renderBooking(PAGE, { arrange: oneFlour() });
+    await chooseProduct(user, 'Flour');
+    await user.selectOptions(target(), 'Pantry');
+    await said('The stock is already at this location.');
+    await book(user);
+    await pageBecomes(() => expect(target()).toBeInvalid());
+    expect(target()).toHaveAccessibleDescription(/already at this location/);
+    expect(target()).toHaveFocus();
+    expect(server.requestsTo('POST', TRANSFERS).length).toBeGreaterThan(0);
+  });
+
+  it('FM-L-1: a location deactivated meanwhile is refused at its field', async () => {
+    const { user, state } = await renderBooking(PAGE, { arrange: (booking, fake) => {
+      oneFlour()(booking);
+      const answer = fake.handlerFor('POST', TRANSFERS);
+      fake.on('POST', TRANSFERS, async (request) => {
+        const text = await request.clone().text();
+        return answer(text.includes('"locationId":1') // Fridge: as if it had been deactivated
+          ? new Request(request, { body: text.replace('"locationId":1', '"locationId":4') }) : request);
+      });
+    } });
+    await chooseProduct(user, 'Flour');
+    await user.selectOptions(target(), 'Fridge');
+    await book(user);
+    await pageBecomes(() => expect(target()).toBeInvalid());
+    expect(target()).toHaveFocus();
+    expect(state.transactions).toHaveLength(0);
+  });
+
+  it('FM-BK-11: more than the entry holds: said before booking, the available amount can be taken', async () => {
+    const { user, server } = await renderBooking(PAGE, { arrange: oneFlour() });
+    await chooseProduct(user, 'Flour');
+    await user.click(whole());
+    await user.type(amount(), '2000');
+    await user.selectOptions(target(), 'Fridge');
+    await said('There is not that much left in this stock entry.');
+    await book(user);
+    await pageBecomes(() => expect(amount()).toBeInvalid());
+    await pressButton(user, 'Use the available amount (1,250 g)');
+    expect(amount()).toHaveValue('1250');
+    expect(amount()).toHaveFocus();
+    await book(user);
+    await confirmation('Moved: 1,250 g Flour');
+    expect(await booked(server)).toMatchObject({ lines: [{ amount: 1250, unit: '1' }] });
+  });
+
+  it('D57: an entry used up meanwhile is refused, the choice read again, and the focus stays in the form', async () => {
+    const { user, state } = await renderBooking(PAGE, { arrange: oneFlour() });
+    await chooseProduct(user, 'Flour');
+    await user.selectOptions(target(), 'Fridge');
+    await said('Moves the whole entry');
+    const [of] = state.stock.products.slice(1, 2);
+    of?.entries.splice(0).forEach((entry) => state.closed.set(entry.entry.id, { of, entry }));
+    await book(user);
+    await said('This stock entry');
+    await pageBecomes(() => expect(screen.queryByRole('radiogroup', { name: 'Stock entry' })).toBeNull());
+    expect(document.body).not.toHaveFocus();
+    expect(state.transactions).toHaveLength(0);
+  });
+});
+
+describe('proposals and lost answers (FM-BK-6, D54, D66)', () => {
+  it('D66: pressed right after a change: the due date nobody has seen is shown and named first', async () => {
+    const { user, server } = await renderBooking(PAGE, { arrange: oneFlour() });
+    await chooseProduct(user, 'Flour');
+    await user.selectOptions(target(), 'Fridge');
+    await said('Moves the whole entry');
+    await user.selectOptions(target(), 'Freezer');
+    await book(user);
+    await said('Please check them and book again. Changed: Due date.');
+    expect(bookingsTo(server, TRANSFERS)).toHaveLength(0);
+    await pageBecomes(() => expect(due()).toHaveValue('2027-03-26'));
+    await book(user);
+    await confirmation('Moved: 1,250 g Flour');
+    expect(await booked(server)).toMatchObject({ lines: [{ dueDate: '2027-03-26' }] });
+  });
+
+  it('D66: a preview the server cannot give is said, and can be asked for again; a second press books what is shown', async () => {
+    let isDown = true;
+    const { user, server } = await renderBooking(PAGE, { arrange: (state, fake) => {
+      oneFlour()(state);
+      const answer = fake.handlerFor('POST', TRANSFERS);
+      fake.on('POST', TRANSFERS, (request) => (isDown ? problem(500, 'INTERNAL_ERROR') : answer(request)));
+    } });
+    await chooseProduct(user, 'Flour');
+    await user.selectOptions(target(), 'Fridge');
+    await said('What would be booked could not be determined.');
+    await book(user);
+    await said('whether the proposals fit your input could not be checked');
+    expect(bookingsTo(server, TRANSFERS)).toHaveLength(0);
+    isDown = false;
+    await book(user);
+    await confirmation('Moved: 1,250 g Flour');
+  });
+
+  it('W19: what was said of an input before is not shown while the server is asked', async () => {
+    let previews: HeldRequests | undefined;
+    const { user } = await renderBooking(PAGE, { arrange: (state, fake) => {
+      oneFlour()(state);
+      previews = holdBookings(fake, TRANSFERS, 'preview');
+    } });
+    await chooseProduct(user, 'Flour');
+    previews?.arm();
+    await user.selectOptions(target(), 'Fridge');
+    await said('What would be booked is being determined.');
+    await pageBecomes(() => expect(previews?.waiting).toHaveLength(1));
+    previews?.waiting[0]?.();
+    await said('Moves the whole entry');
+    await user.selectOptions(target(), 'Freezer');
+    await pageBecomes(() => expect(effect()).toEqual([]));
+    await pageBecomes(() => expect(previews?.waiting).toHaveLength(2));
+    previews?.waiting[1]?.();
+    await said('It is frozen by this');
+  });
+
+  it('FM-BK-6, D54: a lost answer, then the same again: moved once, with the same key and body', async () => {
+    const { user, server, state } = await renderBooking(PAGE, { arrange: oneFlour() });
+    loseAnswers(server, TRANSFERS);
+    await chooseProduct(user, 'Flour');
+    await user.selectOptions(target(), 'Freezer');
+    await pageBecomes(() => expect(due()).toHaveValue('2027-03-26'));
+    await book(user);
+    await said('Nobody knows whether this was booked.');
+    await book(user);
+    await confirmation('Moved: 1,250 g Flour');
+    const [first, second] = bookingsTo(server, TRANSFERS);
+    expect(second?.headers.get('Idempotency-Key')).toBe(first?.headers.get('Idempotency-Key'));
+    expect(await sent(second)).toEqual(await sent(first));
+    expect(state.transactions).toHaveLength(1);
+  });
+
+  it('D66, FM-BK-6: another input after a lost answer: a press that stops names the booking nobody knows about', async () => {
+    const { user, server, state } = await renderBooking(PAGE, { arrange: oneFlour() });
+    loseAnswers(server, TRANSFERS);
+    await chooseProduct(user, 'Flour');
+    await user.click(whole());
+    await user.type(amount(), '250');
+    await user.selectOptions(target(), 'Fridge');
+    await said('Moves 250 g');
+    await book(user);
+    await said('Nobody knows whether this was booked.');
+    await user.selectOptions(target(), 'Freezer');
+    await book(user);
+    await said('The server did not answer to an earlier booking of this form: nobody knows whether it was booked.');
+    expect(state.transactions).toHaveLength(1);
+  });
+
+  it('FM-BK-11: the stock that changes while the form is open is asked about again', async () => {
+    const { user, state } = await renderBooking(PAGE, { arrange: oneFlour() });
+    await chooseProduct(user, 'Flour');
+    await user.selectOptions(target(), 'Fridge');
+    await said('Moves the whole entry: 1,250 g');
+    Object.assign(state.stock.products[1]?.entries[0]?.entry.stockAmount ?? {}, { amount: 900 });
+    stockChanged();
+    await said('Moves the whole entry: 900 g');
+  });
+});
+
+describe('from the stock page (W03.3, W19.1)', () => {
+  it('W03.3: with its entry; the list is read again once; "undo" puts it back', async () => {
+    const { user, server } = await renderEntries();
+    const dialog = await openFromButton(user, `Move: ${FLOUR}`, 'Move');
+    await pageBecomes(() => expect(within(dialog).getByRole('radio', { checked: true })).toHaveFocus());
+    await onPage(() => within(target()).queryByRole('option', { name: 'Fridge' }));
+    await user.selectOptions(target(), 'Fridge');
+    await said('Moves it from Pantry to Fridge');
+    const reads = server.requestsTo('GET', STOCK_PATH).length;
+    await book(user);
+    await removed(dialog);
+    const notice = await confirmation('Moved: 1,250 g Flour');
+    await onPage(() => screen.queryByRole('button', { name: /^Move: Flour, 1,250.g, Fridge/ }));
+    expect(server.requestsTo('GET', STOCK_PATH)).toHaveLength(reads + 1);
+    expect(document.body).not.toHaveFocus();
+    await user.click(within(notice).getByRole('button', { name: /Undo/ }));
+    await onPage(() => screen.queryByRole('button', { name: /^Move: Flour, 1,250.g, Pantry/ }));
+    expect(server.requestsTo('POST', reversalOf(501))).toHaveLength(1);
+  });
+
+  it('W00.7, Q-UX-1: with the keyboard alone; Enter in a field books nothing; Escape asks before input is given up', async () => {
+    const { user, server } = await renderEntries();
+    const dialog = await openFromButton(user, `Move: ${FLOUR}`, 'Move');
+    await pageBecomes(() => expect(within(dialog).getByRole('radio', { checked: true })).toHaveFocus());
+    keys.likePerson();
+    await user.tab();
+    expect(whole()).toHaveFocus();
+    await user.keyboard(' ');
+    await user.tab();
+    await user.keyboard('5{Enter}');
+    expect(amount()).toHaveValue('5');
+    expect(bookingsTo(server, TRANSFERS)).toHaveLength(0);
+    await user.keyboard('{Escape}');
+    await discardInput(user);
+    await removed(dialog);
+    expect(bookingsTo(server, TRANSFERS)).toHaveLength(0);
+    await pageBecomes(() => expect(screen.getByRole('button', { name: /^Move: Flour, 1,250/ })).toHaveFocus());
+  });
+
+  it('W04.4: a scan in the dialog changes no field and books nothing', async () => {
+    const { user, server } = await renderEntries();
+    await openFromButton(user, `Move: ${FLOUR}`, 'Move');
+    await user.click(whole());
+    amount().focus();
+    keys.likeScanner();
+    await user.keyboard('4001234567893{Enter}');
+    await said('The scanned code 4001234567893 was not used');
+    expect(amount()).toHaveValue('');
+    expect(bookingsTo(server, TRANSFERS)).toHaveLength(0);
+  });
+
+  it('W03.3: without the permission to book nothing is offered', async () => {
+    await renderStockForBooking({ permissions: READER });
+    expect(screen.queryByRole('button', { name: /^(Move|Split|Actions for)/ })).toBeNull();
+  });
+});
+
+describe('German (Q-I18N)', () => {
+  it('Q-I18N, W20.1: amounts and dates of the language', async () => {
+    const { user } = await renderBooking(PAGE, { german: true, arrange: oneFlour() });
+    await chooseProduct(user, 'Flour');
+    await user.click(screen.getByRole('checkbox', { name: 'Den ganzen Satz umlagern' }));
+    await user.type(screen.getByRole('textbox', { name: 'Menge' }), '0,5');
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Neuer Lagerort' }), 'Freezer');
+    await said('Lagert 0,5 g als eigenen Satz um; 1.249,5 g bleiben hier: Pantry');
+    await said('Fälligkeit: vorher keine, danach 26.03.2027');
+    await pressButton(user, 'Umlagern');
+    await confirmation('Umgelagert: 0,5 g Flour');
+  });
+});
