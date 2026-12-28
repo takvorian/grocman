@@ -1,5 +1,6 @@
 package de.tiktak.grocman.label.api;
 
+import de.tiktak.grocman.common.api.UnitRef;
 import java.math.BigDecimal;
 import org.jspecify.annotations.Nullable;
 
@@ -11,5 +12,5 @@ import org.jspecify.annotations.Nullable;
  * @param lastPrice last price of the package (FM-PR-5)
  */
 public record ScanPackageResponse(Long barcodeId, String barcode, @Nullable BigDecimal amount,
-        @Nullable ScanUnitResponse unit, @Nullable BigDecimal lastPrice) {
+        @Nullable UnitRef unit, @Nullable BigDecimal lastPrice) {
 }
