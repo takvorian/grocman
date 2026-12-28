@@ -7,6 +7,7 @@ import arrowDown from '@openvue/openicons/raw-svg/arrow-down.svg?url&no-inline';
 import arrows from '@openvue/openicons/raw-svg/arrow-right-arrow-left.svg?url';
 import arrowUp from '@openvue/openicons/raw-svg/arrow-up.svg?url&no-inline';
 import bars from '@openvue/openicons/raw-svg/bars.svg?url';
+import bell from '@openvue/openicons/raw-svg/bell.svg?url';
 import book from '@openvue/openicons/raw-svg/book.svg?url';
 import box from '@openvue/openicons/raw-svg/box.svg?url';
 import calendar from '@openvue/openicons/raw-svg/calendar.svg?url';
@@ -90,6 +91,7 @@ export const ICONS = {
   more: ellipsis,
   close: times,
   user,
+  notifications: bell,
   expand: angleDown,
   check,
   lightScheme: sun,
