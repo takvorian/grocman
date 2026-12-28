@@ -28,8 +28,8 @@ onScopeDispose(actions.attach(PLACE, (request) => booking.book(request)));
 
 const all = computed(() => source.list ?? []);
 const showsAll = ref(false);
-const shown = computed(() => (showsAll.value ? all.value : all.value.slice(0, FIRST)));
-const unread = computed(() => all.value.filter(({ read }) => !read).map(({ id }) => id));
+const shown = computed(() => all.value.filter(({ id }, index) => showsAll.value || index < FIRST || source.isKept(id)));
+const hasUnread = computed(() => (source.unread ?? 0) > 0);
 const marking = ref(false);
 const failure = { failed: computed(() => source.failed), loading: computed(() => source.loading), load: () => source.refresh() };
 
@@ -37,7 +37,7 @@ const failure = { failed: computed(() => source.failed), loading: computed(() =>
 const markAllRead = (): Promise<void> => keepingFocus(async () => {
   marking.value = true;
   try {
-    await source.markRead(unread.value);
+    await source.markAllRead();
   } finally {
     marking.value = false;
   }
@@ -49,7 +49,7 @@ const isNew = ({ read }: Notification): boolean => !read;
 <template>
   <HomePanel :id="HOME_ID" :title="t('web.notifications.title')">
     <template #actions>
-      <UiButton v-if="unread.length > 0 || marking" variant="quiet" icon="check" :label="t('web.notifications.markRead')"
+      <UiButton v-if="hasUnread || marking" variant="quiet" icon="check" :label="t('web.notifications.markRead')"
         :busy="marking" @click="markAllRead" />
     </template>
     <ReferenceFailure :list="failure" :text="t('web.notifications.failed')" :next-field="HOME_ID" />

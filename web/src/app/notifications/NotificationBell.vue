@@ -40,11 +40,17 @@ const open = ref(false);
 /** Shown by the panel since it opened and not read before. */
 const fresh = shallowRef<ReadonlySet<number>>(new Set());
 
-const shown = computed(() => (source.list ?? []).slice(0, SHOWN));
+const shown = computed(() => (source.list ?? []).filter(({ id }, index) => index < SHOWN || source.isKept(id)));
 /** Open ones the panel does not show. */
 const more = computed(() => source.total - shown.value.length);
-const label = computed(() => (source.unread === 0 ? t('web.notifications.bell')
-  : t('web.notifications.bellUnread', [format.number(source.unread)])));
+const unread = computed(() => source.unread ?? 0);
+/** Without a number until one is known. */
+const label = computed(() => {
+  if (source.unread === undefined) {
+    return t('web.notifications.title');
+  }
+  return source.unread === 0 ? t('web.notifications.bell') : t('web.notifications.bellUnread', [format.number(source.unread)]);
+});
 
 const opener = (): HTMLElement | null | undefined => root.value?.querySelector<HTMLElement>('button');
 let detach = (): void => undefined;
@@ -98,10 +104,7 @@ function followed(to: RouteLocationRaw): void {
 }
 
 const closing = usePopupClosing({ root, isOpen: () => open.value, close, opener });
-onScopeDispose(() => {
-  detach();
-  actions.forget();
-});
+onScopeDispose(() => detach());
 
 /** W00.5: only what is new, once; not what was there when the page was opened. */
 watch(() => source.arrived, (arrived) => {
@@ -120,7 +123,7 @@ const failure = { failed: computed(() => source.failed), loading: computed(() =>
   <div ref="root" class="notification-bell" @focusout="closing.onFocusout" @keydown="closing.onKeydown">
     <UiButton icon="notifications" variant="quiet" :aria-label="label" :tooltip="t('web.notifications.title')"
       :aria-expanded="open ? 'true' : 'false'" :aria-controls="open ? PANEL_ID : undefined" @click="toggle" />
-    <span v-if="source.unread > 0" class="notification-bell__count" aria-hidden="true">{{ format.number(source.unread) }}</span>
+    <span v-if="unread > 0" class="notification-bell__count" aria-hidden="true">{{ format.number(unread) }}</span>
     <UiLiveRegion :announcer="announcer" />
     <section v-if="open" :id="PANEL_ID" ref="panel" class="notification-bell__panel" :aria-label="t('web.notifications.title')"
       tabindex="-1" data-focus-home :style="{ zIndex: LAYER.popups }">

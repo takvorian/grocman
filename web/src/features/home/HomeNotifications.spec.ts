@@ -1,24 +1,40 @@
 import { screen, within } from '@testing-library/vue';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { FOLLOW_UPS_MS, REFRESH_INTERVAL_MS } from '@/app/notifications/source';
+import { FOLLOW_UPS_MS } from '@/app/notifications/source';
+import { REGULAR_REFRESH_MS } from '@/shared/composables/regularRefresh';
 import { stockChanged } from '@/shared/booking';
 import { BOOKING_TYPES, loseAnswers } from '@/test/booking/bookingServer';
 import { confirmation, openedDialog } from '@/test/booking/bookingPages';
 import { withBookings } from '@/test/booking/testBookings';
-import { onPage, pageBecomes, removed } from '@/test/events';
+import { onPage, pageBecomes, removed, routeIs } from '@/test/events';
+import { noContent } from '@/test/fakeServer';
 import { switchLanguage } from '@/test/languageSwitch';
 import { invalid, problem, serverText } from '@/test/masterData/masterDataServer';
-import { bell, homeList, HOLDER, itemOf, itemsOf, renderNotified } from '@/test/notifications/notificationPages';
-import { move, NOTIFICATIONS, readOf, run, TRANSFERS } from '@/test/notifications/notificationsServer';
+import {
+  bell, endSession, homeList, HOLDER, itemOf, itemsOf, nextUser, panel, QUIET, renderNotified, signOut,
+} from '@/test/notifications/notificationPages';
+import { move, NOTIFICATIONS, readOf, run, TRANSFERS, type NotificationState } from '@/test/notifications/notificationsServer';
 import { expectBusyWithFocus, expectReady, holdAnswers, sent } from '@/test/pageActions';
+import { SUMMARY } from '@/test/stock/stockListsServer';
 import { removeEntry, STOCK_PATH, stockedEntry } from '@/test/stock/stockServer';
 
 const toFridge = (list: HTMLElement): HTMLElement => within(itemOf(list, 'Cheese')).getByRole('button', { name: 'To Fridge: Cheese' });
 const cheeseOf = (list: HTMLElement): string[] => itemsOf(list).filter((text) => text.startsWith('Cheese'));
 const goneText = (text: string) => onPage(() => screen.queryByText((shown) => shown.startsWith('Cheese: ') && shown.includes(text)));
 
-async function home(options: Parameters<typeof renderNotified>[0] = {}) {
+const many = (count: number) => ({ booking }: NotificationState): void => {
+  const [milk] = booking.stock.products;
+  for (let id = 200; id < 200 + count; id += 1) {
+    milk?.entries.push(stockedEntry(id, { id: 1, name: 'Milk' }, 'Fridge', { amount: 1, unit: milk.unit }, {}, { statuses: ['EXPIRED'] }));
+  }
+};
+
+async function home({ inBell = false, ...options }: Parameters<typeof renderNotified>[0] & { inBell?: boolean } = {}) {
   const app = await renderNotified(options);
+  if (inBell) {
+    await app.user.click(await bell(4));
+    return { ...app, list: await panel() };
+  }
   return { ...app, list: await homeList() };
 }
 
@@ -49,6 +65,36 @@ describe('notifications on the start page (W02.3)', () => {
     await pageBecomes(() => expect(list).toHaveFocus());
   });
 
+  it('FM-N-2: "mark all as read" marks those beyond the hundred of the list, too', async () => {
+    const { state, user, list } = await home({ stock: many(130) });
+    await bell(134);
+    await user.click(within(list).getByRole('button', { name: 'Mark all as read' }));
+    await bell(0);
+    expect(state.read.size).toBe(134);
+  });
+
+  it('FM-N-2: it ends also when the server goes on calling them unread', async () => {
+    const { user, list, server } = await home({ arrange: (_state, server) =>
+      server.on('POST', /\/notifications\/\d+\/read$/, () => noContent()) });
+    await user.click(within(list).getByRole('button', { name: 'Mark all as read' }));
+    await pageBecomes(() => expect(server.requests.filter(({ url }) => url.endsWith('/read'))).toHaveLength(4));
+    await pageBecomes(() => expectReady(within(list).getByRole('button', { name: 'Mark all as read' })));
+    expect(server.requests.filter(({ url }) => url.endsWith('/read'))).toHaveLength(4);
+  });
+
+  it('FM-N-2: a failure in between is said, what was marked is counted, and it goes on from there', async () => {
+    const { user, list, server, state } = await home();
+    const answer = server.handlerFor('POST', readOf(3));
+    server.on('POST', readOf(3), () => problem(503, 'INTERNAL_ERROR'));
+    await user.click(within(list).getByRole('button', { name: 'Mark all as read' }));
+    expect(await onPage(() => screen.queryByRole('alert'))).toBeInTheDocument();
+    await bell(4 - state.read.size);
+    expect(state.read.size).toBeGreaterThan(0);
+    server.on('POST', readOf(3), answer);
+    await user.click(within(list).getByRole('button', { name: 'Mark all as read' }));
+    await bell(0);
+  });
+
   it('FM-N-2: when marking fails the user is told, and can try again', async () => {
     const { user, list, server } = await home();
     server.on('POST', readOf(1), () => Promise.reject(new TypeError('offline')));
@@ -58,12 +104,7 @@ describe('notifications on the start page (W02.3)', () => {
   });
 
   it('W02.3: shows the first six, all on demand, and says how many older ones there are beyond the hundred read', async () => {
-    const { list, user } = await home({ stock: ({ booking }) => {
-      const [milk] = booking.stock.products;
-      for (let id = 200; id < 300; id += 1) {
-        milk?.entries.push(stockedEntry(id, { id: 1, name: 'Milk' }, 'Fridge', { amount: 1, unit: milk.unit }, {}, { statuses: ['EXPIRED'] }));
-      }
-    } });
+    const { list, user } = await home({ stock: many(100) });
     expect(itemsOf(list)).toHaveLength(6);
     const all = within(list).getByRole('button', { name: 'Show all (100)' });
     await user.click(all);
@@ -83,7 +124,7 @@ describe('notifications on the start page (W02.3)', () => {
     expect(await onPage(() => screen.queryByText('There is nothing to report.'))).toBeInTheDocument();
     const answer = server.handlerFor('GET', NOTIFICATIONS);
     server.on('GET', NOTIFICATIONS, () => problem(503, 'INTERNAL_ERROR'));
-    await vi.advanceTimersByTimeAsync(REFRESH_INTERVAL_MS + 500);
+    await vi.advanceTimersByTimeAsync(REGULAR_REFRESH_MS + 500);
     const retry = await onPage(() => screen.queryByRole('button', { name: 'Try again' }));
     server.on('GET', NOTIFICATIONS, answer);
     await user.click(retry);
@@ -112,7 +153,7 @@ describe('quick actions on the start page (FM-CH-4, FM-BK-6)', () => {
     const { user, list, server, state } = await home({ arrange: (_state, server) => loseAnswers(server, TRANSFERS) });
     server.on('GET', NOTIFICATIONS, () => Promise.reject(new TypeError('offline'))); // the whole connection is gone
     await user.click(toFridge(list));
-    const message = await within(list).findByText(/not known whether this was booked/);
+    const message = await within(list).findByText(/not known whether this was moved/);
     await pageBecomes(() => expect(message.closest('[tabindex="-1"]')).toHaveFocus());
     await user.click(toFridge(list));
     await confirmation('Moved: 200 g Cheese');
@@ -123,12 +164,199 @@ describe('quick actions on the start page (FM-CH-4, FM-BK-6)', () => {
     expect(state.booking.transactions).toHaveLength(1);
   });
 
-  it('FM-BK-6: a lost answer of a move that was booked: the list read again has the notification no more', async () => {
-    const { user, list } = await home({ arrange: (_state, server) => loseAnswers(server, TRANSFERS) });
+  it('FM-BK-6: a lost answer of a move that was booked: the notification stays until the request is answered, then "undo" comes', async () => {
+    const { user, list, server, state } = await home({ arrange: (_state, server) => loseAnswers(server, TRANSFERS) });
     await user.click(toFridge(list));
+    await within(list).findByText(/not as reported any more, so it was probably moved/);
+    run(state); // the server has resolved it
+    await vi.advanceTimersByTimeAsync((FOLLOW_UPS_MS.at(-1) ?? 0) + REGULAR_REFRESH_MS);
+    expect(cheeseOf(list)).toHaveLength(1);
+    expect(itemsOf(list)).toHaveLength(4);
+    await user.click(toFridge(list));
+    const confirmed = await confirmation('Moved: 200 g Cheese');
+    expect(within(confirmed).getByRole('button', { name: 'Undo' })).toBeInTheDocument();
+    const [first, second] = server.requestsTo('POST', TRANSFERS);
+    expect(second?.headers.get('Idempotency-Key')).toBe(first?.headers.get('Idempotency-Key'));
+    expect(await sent(second)).toEqual(await sent(first));
+    expect(state.booking.transactions).toHaveLength(1);
     await pageBecomes(() => expect(cheeseOf(list)).toEqual([]));
-    expect(within(list).queryByRole('alert')).toBeNull();
+  });
+
+  it('FM-BK-6: the user can give a request without an answer up; then the list says what the server says', async () => {
+    const { user, list, server } = await home({ arrange: (_state, server) => loseAnswers(server, TRANSFERS) });
+    await user.click(toFridge(list));
+    await user.click(await within(list).findByRole('button', { name: 'Do not repeat: Cheese' }));
+    await pageBecomes(() => expect(cheeseOf(list)).toEqual([]));
     await pageBecomes(() => expect(list).toHaveFocus());
+    expect(server.requestsTo('POST', TRANSFERS)).toHaveLength(1);
+  });
+
+  it('FM-BK-6: a request given up is not repeated: the next press is a request of its own', async () => {
+    const { user, list, server } = await home({ arrange: (_state, server) => server.on('POST', TRANSFERS, () =>
+      Promise.reject(new TypeError('offline'))) });
+    await user.click(toFridge(list));
+    await user.click(await within(list).findByRole('button', { name: 'Do not repeat: Cheese' }));
+    expect(cheeseOf(list)).toHaveLength(1);
+    await user.click(toFridge(list));
+    await within(list).findByText(/not known whether/);
+    const [first, second] = server.requestsTo('POST', TRANSFERS);
+    expect(second?.headers.get('Idempotency-Key')).not.toBe(first?.headers.get('Idempotency-Key'));
+  });
+
+  it('FM-BK-6: after a lost answer the button says and books where the request went, whatever is proposed meanwhile', async () => {
+    const { user, list, server, state } = await home({ arrange: (state, server) => {
+      state.locations.push({ id: 4, name: 'Cellar', type: 'COOLING' });
+      server.on('POST', TRANSFERS, () => Promise.reject(new TypeError('offline')));
+    } });
+    await user.click(toFridge(list));
+    await within(list).findByText(/not known whether/);
+    state.chillAt[3] = 4;
+    await vi.advanceTimersByTimeAsync(REGULAR_REFRESH_MS);
+    await user.click(toFridge(list));
+    await pageBecomes(() => expect(server.requestsTo('POST', TRANSFERS)).toHaveLength(2));
+    const [first, second] = server.requestsTo('POST', TRANSFERS);
+    expect(await sent(second)).toEqual(await sent(first));
+    await user.click(await within(list).findByRole('button', { name: 'Do not repeat: Cheese' }));
+    await user.click(await within(itemOf(list, 'Cheese')).findByRole('button', { name: 'To Cellar: Cheese' }));
+    await pageBecomes(() => expect(server.requestsTo('POST', TRANSFERS)).toHaveLength(3));
+    const third = server.requestsTo('POST', TRANSFERS)[2];
+    expect(await sent(third)).toEqual({ lines: [{ stockEntryId: 105, locationId: 4 }] });
+    expect(third?.headers.get('Idempotency-Key')).not.toBe(first?.headers.get('Idempotency-Key'));
+  });
+
+  it('FM-BK-6: a repetition that is refused without deciding about the first request says so and can go again', async () => {
+    const { user, list, server } = await home({ arrange: (_state, server) => loseAnswers(server, TRANSFERS) });
+    const answer = server.handlerFor('POST', TRANSFERS);
+    await user.click(toFridge(list));
+    await within(list).findByText(/probably moved/);
+    server.on('POST', TRANSFERS, () => problem(409, 'CONCURRENT_MODIFICATION'));
+    await user.click(toFridge(list));
+    const reason = serverText('server.error.CONCURRENT_MODIFICATION');
+    expect(await within(list).findByText((text) => text.startsWith(reason) && text.includes('probably moved'))).toBeInTheDocument();
+    server.on('POST', TRANSFERS, answer);
+    await user.click(toFridge(list));
+    await confirmation('Moved: 200 g Cheese');
+  });
+
+  it('W00.8: signing out waits for a running move, and nothing is asked', async () => {
+    const hold = holdAnswers('POST', TRANSFERS);
+    const { server, user, list, router } = await home({ arrange: (_state, server) => hold.before(server) });
+    await user.click(toFridge(list));
+    await pageBecomes(() => expect(server.requestsTo('POST', TRANSFERS)).toHaveLength(1));
+    await signOut(user);
+    expect(await onPage(() => screen.queryByText(/^Saving\. The page changes/))).toBeInTheDocument();
+    expect(server.requestsTo('POST', '/api/v1/auth/logout')).toHaveLength(0);
+    hold.open();
+    await routeIs(router, (route) => expect(route.name).toBe('login'));
+    expect(document.body).not.toHaveTextContent(/Moved|web\./);
+  });
+
+  it.each([['booked', false], ['lost', true]])(
+    'W00.8, FM-BK-6: an answer after the session has ended (%s) is told to nobody, also not to the next user', async (_name, isLost) => {
+      const hold = holdAnswers('POST', TRANSFERS);
+      const { server, user, list, router } = await home({ arrange: (_state, server) => {
+        if (isLost) {
+          loseAnswers(server, TRANSFERS);
+        }
+        hold.before(server);
+      } });
+      await user.click(toFridge(list));
+      await pageBecomes(() => expect(server.requestsTo('POST', TRANSFERS)).toHaveLength(1));
+      await endSession({ server, router });
+      await nextUser({ server, router, user }, '/');
+      const next = await homeList();
+      expectReady(toFridge(next)); // nothing of theirs is running
+      const asked = server.requestsTo('GET', NOTIFICATIONS).length;
+      hold.open();
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(document.body).not.toHaveTextContent(/Moved|not known|Nothing was booked|web\./);
+      expect(server.requestsTo('GET', NOTIFICATIONS)).toHaveLength(asked);
+    });
+
+  it('W00.8: a lost answer the user did not deal with is not left for the next user', async () => {
+    const { server, user, list, router } = await home({ arrange: (_state, server) => loseAnswers(server, TRANSFERS) });
+    await user.click(toFridge(list));
+    await within(list).findByText(/probably moved/);
+    await signOut(user);
+    await routeIs(router, (route) => expect(route.name).toBe('login'));
+    await nextUser({ server, router, user }, '/');
+    expect(cheeseOf(await homeList())).toEqual([]);
+  });
+
+  it('W00.8: a move that had not been sent when the session ended is never sent', async () => {
+    const hold = holdAnswers('GET', BOOKING_TYPES);
+    const { server, user, list, router } = await home({ arrange: (_state, server) => hold.before(server) });
+    await user.click(toFridge(list));
+    await pageBecomes(() => expect(server.requestsTo('GET', BOOKING_TYPES)).toHaveLength(1));
+    await endSession({ server, router });
+    await nextUser({ server, router, user }, '/');
+    await homeList();
+    hold.open();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(server.requestsTo('POST', TRANSFERS)).toHaveLength(0);
+    expect(document.body).not.toHaveTextContent(/Nothing was booked/);
+  });
+
+  it('FM-BK-6: a lost answer is said in the notice area when the user has left the page, and the bell can repeat it', async () => {
+    const hold = holdAnswers('POST', TRANSFERS);
+    const { user, router } = await home({ path: QUIET, arrange: (_state, server) => {
+      loseAnswers(server, TRANSFERS);
+      hold.before(server);
+    }, inBell: true });
+    await user.click(toFridge(await panel()));
+    await user.keyboard('{Escape}');
+    hold.open();
+    expect(await onPage(() => screen.queryByText(/^It is not known whether Cheese was moved/))).toBeInTheDocument();
+    expect(router.currentRoute.value.path).toBe(QUIET);
+    await user.click(await bell());
+    await user.click(toFridge(await panel()));
+    await confirmation('Moved: 200 g Cheese');
+  });
+
+  it('W00.8: one quick action is one change of the stock, booked or refused', async () => {
+    const { user, list, server } = await home();
+    const count = (): number => server.requestsTo('GET', SUMMARY).length;
+    await pageBecomes(() => expect(count()).toBe(1));
+    await user.click(toFridge(list));
+    await confirmation('Moved: 200 g Cheese');
+    await vi.advanceTimersByTimeAsync((FOLLOW_UPS_MS.at(-1) ?? 0) + 500);
+    expect(count()).toBe(2);
+    expect(server.requestsTo('GET', NOTIFICATIONS)).toHaveLength(2 * (1 + 1 + FOLLOW_UPS_MS.length));
+  });
+
+  it('FM-BK-6: two presses in the same moment book once', async () => {
+    const { list, server } = await home();
+    const button = toFridge(list);
+    button.click();
+    button.click();
+    await confirmation('Moved: 200 g Cheese');
+    await vi.advanceTimersByTimeAsync(500);
+    expect(server.requestsTo('POST', TRANSFERS)).toHaveLength(1);
+    expect(server.requestsTo('GET', BOOKING_TYPES)).toHaveLength(1);
+  });
+
+  it('Q-UX-1: the button is busy until the list shows what became of it', async () => {
+    const { user, list, server } = await home();
+    const hold = holdAnswers('GET', NOTIFICATIONS);
+    hold.before(server);
+    await user.click(toFridge(list));
+    await confirmation('Moved: 200 g Cheese');
+    await vi.advanceTimersByTimeAsync(200);
+    expect(document.activeElement).toBe(toFridge(list)); // not returned anywhere yet
+    hold.open();
+    await pageBecomes(() => expect(cheeseOf(list)).toEqual([]));
+    await pageBecomes(() => expect(list).toHaveFocus());
+  });
+
+  it('W02.3: a refusal is said where the user pressed, not in the other place too', async () => {
+    const { user, list } = await home({ arrange: (_state, server) => server.on('POST', TRANSFERS, () =>
+      invalid({ field: 'lines[0].confirmNotFreezable', code: 'NOT_FREEZABLE' })) });
+    await user.click(toFridge(list));
+    const reason = serverText('server.validation.NOT_FREEZABLE');
+    await within(list).findByText(reason);
+    await user.click(await bell());
+    expect(within(await panel()).queryByText(reason)).toBeNull();
+    expect(screen.getAllByText(reason)).toHaveLength(1);
   });
 
   it('W02.3: an entry somebody else has moved: the reason is said above the list, which is read again', async () => {

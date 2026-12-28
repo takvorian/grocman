@@ -1,16 +1,12 @@
 import { defineStore } from 'pinia';
-import { computed, onScopeDispose, readonly, ref, shallowRef, watch } from 'vue';
+import { computed, onScopeDispose, readonly, ref, shallowReactive, shallowRef, watch } from 'vue';
 import { api, call, ErrorCode, isApiError, requestTimeout, type NotificationResponse } from '@/api';
 import { useSessionStore } from '@/app/stores/session';
 import { useStockRevision } from '@/shared/booking';
+import { isPageVisible, startRegularRefresh } from '@/shared/composables/regularRefresh';
 
 /** The newest notifications a page shows; how many more there are the server says. */
 export const LIST_SIZE = 100;
-/**
- * How often they are read again while the page is seen: the server looks for what a new day brings once an hour, but another
- * device of the household books at any time.
- */
-export const REFRESH_INTERVAL_MS = 5 * 60_000;
 /**
  * The server compares the stock with the notifications after a booking has been answered, in a thread of its own. So a change
  * of the stock is followed by a reading at once, for what the notifications say of their entries, and by these two for what
@@ -22,6 +18,12 @@ const READ_TIMEOUT_MS = 10_000;
 
 export type Notification = NotificationResponse;
 
+interface Answer {
+  readonly content: readonly Notification[];
+  readonly total: number;
+  readonly unread: number;
+}
+
 /**
  * What the server says of the entry and the product now shows that the matter is settled (used up, moved to where it is
  * chilled, not below the minimum any more); its next run resolves the notification, a moment later. Until then it is neither
@@ -32,12 +34,15 @@ function isSettled({ type, stockEntry, targetLocation, minimumStock }: Notificat
     || (type === 'TO_CHILL' && targetLocation !== undefined && stockEntry?.location.id === targetLocation.id);
 }
 
-const isVisible = (): boolean => document.visibilityState === 'visible';
+const reportedAt = ({ createdAt }: Notification): number => Date.parse(createdAt);
+/** The order of the server; those of one run stay as they are. */
+const newestFirst = (left: Notification, right: Notification): number => reportedAt(right) - reportedAt(left);
 
 /**
  * FM-N-1, FM-N-2, W00.5, W02.3: the open notifications of the signed-in user, once for the bell and the start page. They are
  * read while one of the two is on the page (`useNotifications`): when the first comes, after every change of the stock this
- * browser knows of, when the tab is seen again, and at an interval. A hidden tab and an ended session read nothing.
+ * browser knows of, when the tab is seen again, and at an interval (`regularRefresh`). A hidden tab and an ended session read
+ * nothing.
  *
  * A reading nobody asked for that fails is no message to the user: what was read before stays, `failed` says it where the
  * notifications are shown, and the next reading tries again at its time.
@@ -45,39 +50,60 @@ const isVisible = (): boolean => document.visibilityState === 'visible';
 export const useNotificationSource = defineStore('notifications', () => {
   const session = useSessionStore();
   const revision = useStockRevision();
-  /** Open ones, newest first; `undefined` until they have been read. */
-  const list = shallowRef<readonly Notification[]>();
-  const total = ref(0);
-  const unread = ref(0);
+  /** What was read last; `undefined` until something was. */
+  const answer = shallowRef<Answer>();
+  /** Kept in the list whatever is read ({@link keep}), as they were then. */
+  const kept = shallowReactive(new Map<number, Notification>());
   const failed = ref(false);
   const loading = ref(false);
-  /** Those the latest reading brought that none before had; empty for the first reading, which brings nothing new. */
+  /** Those the latest reading brought that are newer than all before; empty for the first reading. */
   const arrived = shallowRef<readonly Notification[]>([]);
 
+  const isHidden = (notification: Notification): boolean => isSettled(notification) && !kept.has(notification.id);
+  /** Kept ones the server does not name any more; there is nothing left to mark as read. */
+  const missing = computed(() => [...kept.values()].filter(({ id }) => answer.value?.content.some((one) => one.id === id) !== true)
+    .map((notification) => ({ ...notification, read: true })));
+  const list = computed<readonly Notification[] | undefined>(() => (answer.value === undefined ? undefined
+    : [...answer.value.content.filter((notification) => !isHidden(notification)), ...missing.value].sort(newestFirst)));
+  const hidden = computed(() => answer.value?.content.filter(isHidden) ?? []);
+  const total = computed(() => (answer.value?.total ?? 0) - hidden.value.length + missing.value.length);
+  /** `undefined` while nobody knows. */
+  const unread = computed(() => (answer.value === undefined ? undefined
+    : Math.max(0, answer.value.unread - hidden.value.filter(({ read }) => !read).length)));
+
   let users = 0;
-  let known = new Set<number>();
+  /**
+   * When the newest one seen was reported. One that is older only came into the list because others have gone; the numbers do
+   * not tell, because the last of a run have the highest and are beyond the list all the same.
+   */
+  let newest = 0;
   let life = new AbortController();
-  let interval: ReturnType<typeof setTimeout> | undefined;
+  let stopRegular = (): void => undefined;
   let followUps: ReturnType<typeof setTimeout>[] = [];
   let running: Promise<void> | undefined;
   let next: Promise<void> | undefined;
+  /**
+   * What the user has just done in this tab is not announced: from a change of the stock (`changed`) to the first reading
+   * after the last follow-up (`due`).
+   */
+  let ownChange: 'none' | 'changed' | 'due' = 'none';
 
   const mayRead = (): boolean => users > 0 && session.holdsAny(['STOCK_READ']);
 
-  function stopTimers(): void {
-    clearTimeout(interval);
+  function stopFollowUps(): void {
     followUps.forEach(clearTimeout);
     followUps = [];
   }
 
-  function take(answer: { content: readonly Notification[]; totalElements: number }, unreadTotal: number): void {
-    const open = answer.content.filter((notification) => !isSettled(notification));
-    const gone = answer.content.filter(isSettled);
-    arrived.value = list.value === undefined ? [] : open.filter(({ id, read }) => !read && !known.has(id));
-    known = new Set([...known, ...answer.content.map(({ id }) => id)]);
-    list.value = open;
-    total.value = answer.totalElements - gone.length;
-    unread.value = Math.max(0, unreadTotal - gone.filter(({ read }) => !read).length);
+  function take(read: Answer): void {
+    const isFirst = answer.value === undefined;
+    arrived.value = isFirst || ownChange !== 'none' ? []
+      : read.content.filter((notification) => !notification.read && reportedAt(notification) > newest && !isSettled(notification));
+    if (ownChange === 'due') {
+      ownChange = 'none';
+    }
+    newest = Math.max(newest, ...read.content.map(reportedAt));
+    answer.value = read;
     failed.value = false;
   }
 
@@ -89,12 +115,12 @@ export const useNotificationSource = defineStore('notifications', () => {
     loading.value = true;
     try {
       const headers = requestTimeout(READ_TIMEOUT_MS);
-      const [answer, news] = await Promise.all([
+      const [open, news] = await Promise.all([
         call(api.listNotifications({ query: { size: LIST_SIZE }, signal, headers })),
         call(api.listNotifications({ query: { unread: true, size: 1 }, signal, headers })),
       ]);
       if (!signal.aborted) {
-        take(answer, news.totalElements);
+        take({ content: open.content, total: open.totalElements, unread: news.totalElements });
       }
     } catch (error) {
       if (!isApiError(error)) {
@@ -106,10 +132,6 @@ export const useNotificationSource = defineStore('notifications', () => {
     } finally {
       if (!signal.aborted) {
         loading.value = false;
-        clearTimeout(interval);
-        if (isVisible()) {
-          interval = setTimeout(() => void refresh(), REFRESH_INTERVAL_MS);
-        }
       }
     }
   }
@@ -119,13 +141,20 @@ export const useNotificationSource = defineStore('notifications', () => {
    * caller has done, so one more follows it, however many ask for it meanwhile.
    */
   function refresh(): Promise<void> {
+    const { signal } = life;
     if (running === undefined) {
-      running = read().finally(() => {
-        running = undefined;
+      const reading = read().finally(() => {
+        if (running === reading) {
+          running = undefined;
+        }
       });
-      return running;
+      running = reading;
+      return reading;
     }
     const again = (): Promise<void> => {
+      if (signal.aborted) {
+        return Promise.resolve();
+      }
       next = undefined;
       return refresh();
     };
@@ -136,44 +165,45 @@ export const useNotificationSource = defineStore('notifications', () => {
   /** Done when the readings asked for so far have ended. */
   const settled = (): Promise<void> => next ?? running ?? Promise.resolve();
 
-  function followStock(): void {
-    stopTimers();
-    if (isVisible()) {
-      void refresh();
-      followUps = FOLLOW_UPS_MS.map((delay) => setTimeout(() => void refresh(), delay));
-    }
-  }
-
-  function followVisibility(): void {
-    stopTimers();
-    if (isVisible()) {
+  const refreshSeen = (): void => {
+    if (isPageVisible()) {
       void refresh();
     }
-  }
+  };
 
   /** At once, so that `settled` of whoever caused the change waits for the reading that shows it. */
   watch(revision, () => {
-    if (users > 0) {
-      followStock();
+    if (users === 0) {
+      return;
     }
+    stopFollowUps();
+    ownChange = 'changed';
+    refreshSeen();
+    followUps = FOLLOW_UPS_MS.map((delay, index) => setTimeout(() => {
+      if (index === FOLLOW_UPS_MS.length - 1) {
+        ownChange = 'due';
+      }
+      refreshSeen();
+    }, delay));
   }, { flush: 'sync' });
 
   function start(): void {
     life = new AbortController();
-    document.addEventListener('visibilitychange', followVisibility);
+    stopRegular = startRegularRefresh(refresh);
     void refresh();
   }
 
   /** Nobody shows them any more, or the session ended: nothing goes on, and nothing is left for the next user. */
   function stop(): void {
-    document.removeEventListener('visibilitychange', followVisibility);
-    stopTimers();
+    stopRegular();
+    stopFollowUps();
     life.abort();
-    known = new Set();
-    list.value = undefined;
+    running = undefined;
+    next = undefined;
+    newest = 0;
+    ownChange = 'none';
+    answer.value = undefined;
     arrived.value = [];
-    total.value = 0;
-    unread.value = 0;
     failed.value = false;
     loading.value = false;
   }
@@ -191,22 +221,24 @@ export const useNotificationSource = defineStore('notifications', () => {
     });
   }
 
-  /**
-   * FM-N-2: marks them as read, one after the other, and reads the counter again. A failure is thrown after that; a
-   * notification that does not exist any more needs no mark.
-   */
-  async function markRead(ids: readonly number[]): Promise<void> {
-    const { signal } = life;
-    try {
-      for (const id of ids) {
-        try {
-          await call(api.markNotificationRead({ path: { id }, signal }));
-        } catch (error) {
-          if (!isApiError(error, ErrorCode.NOT_FOUND)) {
-            throw error;
-          }
+  /** One that does not exist any more needs no mark. */
+  async function mark(ids: readonly number[], signal: AbortSignal): Promise<void> {
+    for (const id of ids) {
+      try {
+        await call(api.markNotificationRead({ path: { id }, signal }));
+      } catch (error) {
+        if (!isApiError(error, ErrorCode.NOT_FOUND)) {
+          throw error;
         }
       }
+    }
+  }
+
+  /** Marks, then reads the counter again, also after a failure, which is thrown afterwards. */
+  async function marking(run: (signal: AbortSignal) => Promise<void>): Promise<void> {
+    const { signal } = life;
+    try {
+      await run(signal);
     } finally {
       if (!signal.aborted) {
         await refresh();
@@ -214,11 +246,39 @@ export const useNotificationSource = defineStore('notifications', () => {
     }
   }
 
+  /** FM-N-2: marks these as read, one after the other. */
+  const markRead = (ids: readonly number[]): Promise<void> => marking((signal) => mark(ids, signal));
+
+  /**
+   * FM-N-2: marks all as read, also those beyond the list: reads on until the server names none that was not marked here, so
+   * every round marks something or is the last.
+   */
+  const markAllRead = (): Promise<void> => marking(async (signal) => {
+    const marked = new Set<number>();
+    for (;;) {
+      const { content } = await call(api.listNotifications({ query: { unread: true, size: LIST_SIZE }, signal }));
+      const ids = content.map(({ id }) => id).filter((id) => !marked.has(id));
+      if (ids.length === 0) {
+        return;
+      }
+      await mark(ids, signal);
+      ids.forEach((id) => marked.add(id));
+    }
+  });
+
+  /**
+   * FM-BK-6: this one stays in the list, whatever is read, until {@link release}: nobody knows what became of its action, and
+   * only here the user can find out.
+   */
+  const keep = (notification: Notification): unknown => kept.set(notification.id, notification);
+  const release = (id: number): boolean => kept.delete(id);
+  const isKept = (id: number): boolean => kept.has(id);
+  /** Whether the server still reports it as it was. */
+  const isStillOpen = (id: number): boolean => answer.value?.content.some((one) => one.id === id && !isSettled(one)) === true;
+
   return {
-    use, refresh, settled, markRead,
-    list: readonly(list),
-    arrived: readonly(arrived),
-    total: readonly(total), unread: readonly(unread), failed: readonly(failed), loading: readonly(loading),
+    use, refresh, settled, markRead, markAllRead, keep, release, isKept, isStillOpen,
+    list, arrived: readonly(arrived), total, unread, failed: readonly(failed), loading: readonly(loading),
     /** How many open ones there are beyond those of the list. */
     beyond: computed(() => Math.max(0, total.value - (list.value?.length ?? 0))),
   };

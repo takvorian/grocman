@@ -1,20 +1,23 @@
 import { screen, within } from '@testing-library/vue';
 import userEvent from '@testing-library/user-event';
+import { expect } from 'vitest';
 import type { Permission } from '@/api';
+import type { Router } from 'vue-router';
 import { h } from 'vue';
 import { defineFeature, type Feature } from '@/app/features/feature';
 import { FEATURES } from '@/app/features/registry';
 import { renderApp } from '@/test/app';
+import { stockChanged } from '@/shared/booking';
 import { bookingHousehold, installBookingServer } from '@/test/booking/bookingServer';
-import { onPage } from '@/test/events';
-import { withPermissions, type FakeServer } from '@/test/fakeServer';
+import { onPage, routeIs } from '@/test/events';
+import { jsonResponse, problemResponse, withPermissions, type FakeServer } from '@/test/fakeServer';
 import { household as labelsHousehold, installLabelsServer } from '@/test/labels/labelsServer';
-import { plain } from '@/test/pageActions';
+import { openMenu, plain, type User } from '@/test/pageActions';
 import { completeProducts } from '@/test/products/productsServer';
 import { household as statesHousehold, installStatesServer } from '@/test/states/statesServer';
 import { installStockServer, stockHousehold } from '@/test/stock/stockServer';
 import { installStockListsServer } from '@/test/stock/stockListsServer';
-import { installNotificationServer, notificationState, run, type NotificationState } from './notificationsServer';
+import { installNotificationServer, NOTIFICATIONS, notificationState, run, type NotificationState } from './notificationsServer';
 
 /** Test support only: bell and start page in the whole application, with a stock that has something to report. */
 export const HOLDER: Permission[] = ['STOCK_READ', 'STOCK_BOOK', 'STOCK_REVERSE', 'MASTERDATA_READ'];
@@ -65,6 +68,35 @@ export async function renderNotified(options: NotificationPageOptions = {}) {
     },
   });
   return { ...app, state, user: userEvent.setup({ delay: null }) };
+}
+
+/** Signs out in the menu; does not wait for it to close, as `chooseFrom` does: it can go with the page, for the sign-in. */
+export async function signOut(user: User): Promise<void> {
+  const menu = await openMenu(user, screen.getByRole('button', { name: /^User menu/ }));
+  await user.click(within(within(menu).getByRole('menuitem', { name: 'Sign out' })).getByText('Sign out'));
+}
+
+/** The session ends as it does when the server knows it no more: with the next answer. */
+export async function endSession({ server, router }: { server: FakeServer; router: Router }): Promise<void> {
+  server.user = null;
+  const answer = server.handlerFor('GET', NOTIFICATIONS);
+  server.on('GET', NOTIFICATIONS, (request) => (server.user === null
+    ? problemResponse(401, 'UNAUTHENTICATED', 'Please sign in.') : answer(request)));
+  stockChanged();
+  await routeIs(router, (route) => expect(route.name).toBe('login'));
+}
+
+/** Somebody else signs in at the same browser, without loading the page anew, and is on the page of before. */
+export async function nextUser({ server, router, user }: { server: FakeServer; router: Router; user: User }, path: string): Promise<void> {
+  server.on('POST', '/api/v1/auth/login', () => {
+    server.user = { ...withPermissions(...HOLDER), id: 77, username: 'next', displayName: 'Next' };
+    return jsonResponse(server.user);
+  });
+  await user.type(screen.getByLabelText('User name'), 'next');
+  await user.type(screen.getByLabelText('Password'), 'secret');
+  await user.click(screen.getByRole('button', { name: 'Sign in' }));
+  await routeIs(router, (route) => expect(route.name).not.toBe('login'));
+  await router.push(path);
 }
 
 const BELL = /^(Notifications|Benachrichtigungen), /;

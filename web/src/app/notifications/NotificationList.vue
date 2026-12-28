@@ -6,9 +6,10 @@ import { BOOKING_KINDS } from '@/shared/booking';
 import { TRY_AGAIN, useStoredMessages } from '@/shared/form/storedMessages';
 import { useFormat } from '@/shared/format';
 import { enumKey, textKey, useText } from '@/shared/i18n';
+import { keepingFocus } from '@/shared/composables/focusReturn';
 import { UiBadge, UiButton, UiMessage } from '@/shared/ui';
 import { useQuickActions, type ActionState, type Place, type QuickAction } from './quickActions';
-import type { Notification } from './source';
+import { useNotificationSource, type Notification } from './source';
 import { useNotificationWords } from './words';
 
 /**
@@ -25,6 +26,7 @@ const format = useFormat();
 const words = useNotificationWords();
 const messages = useStoredMessages();
 const actions = useQuickActions();
+const source = useNotificationSource();
 const leadsTo = useReachable();
 const id = useId();
 /** In place of the reason of the server in the language before. */
@@ -45,7 +47,8 @@ function labelOf({ kind, target }: QuickAction): string {
 const items = computed(() => props.notifications.map((notification) => {
   const state = actions.states.get(notification.id);
   return { notification, action: actions.actionOf(notification), toProduct: productRoute(notification), toStock: stockRoute(notification),
-    isRunning: state?.is === 'running', outcome: state !== undefined && state.place === props.place ? state : undefined };
+    isRunning: state?.is === 'running', lost: state?.is === 'lost' ? state : undefined,
+    refused: state?.is === 'refused' && state.place === props.place ? state : undefined };
 }));
 
 /** Refusals of notifications that are not there any more. */
@@ -55,9 +58,17 @@ const orphans = computed(() => [...actions.states].flatMap(([of, state]) =>
 
 const messageIdOf = (of: number): string => `${id}-message-${of}`;
 
-function reasonOf(state: Extract<ActionState, { is: 'refused' }>): string {
-  return messages.text(state.reason, 'key' in state.reason ? TRY_AGAIN : REFUSED);
+function reasonOf({ reason }: Extract<ActionState, { is: 'refused' }>): string {
+  return messages.text(reason, 'key' in reason ? TRY_AGAIN : REFUSED);
 }
+
+/** FM-BK-6: what is known of a move without an answer; in the other place it is there too, but not announced twice. */
+function lostText({ id: of }: Notification, { reason }: Extract<ActionState, { is: 'lost' }>): string {
+  const lost = source.isStillOpen(of) ? t('web.notifications.lost') : t('web.notifications.lostSettled');
+  return reason === undefined ? lost : t('web.notifications.lostAgain', [messages.text(reason, TRY_AGAIN), lost]);
+}
+const politenessOf = ({ place }: ActionState): 'polite' | 'assertive' => (place === props.place ? 'assertive' : 'polite');
+const giveUp = (of: number): Promise<void> => keepingFocus(() => Promise.resolve(actions.giveUp(of)));
 
 function run(notification: Notification, action: QuickAction): void {
   void actions.run(notification, action, props.place, () => (actions.states.has(notification.id)
@@ -73,7 +84,7 @@ function run(notification: Notification, action: QuickAction): void {
       </UiMessage>
     </div>
     <ul v-if="items.length > 0" class="notification-list__items">
-      <li v-for="{ notification, action, toProduct, toStock, isRunning, outcome } in items" :key="notification.id"
+      <li v-for="{ notification, action, toProduct, toStock, isRunning, lost, refused } in items" :key="notification.id"
         class="notification-list__item" :data-notification="notification.id">
         <div class="notification-list__text">
           <span class="notification-list__head">
@@ -99,11 +110,16 @@ function run(notification: Notification, action: QuickAction): void {
           :icon="BOOKING_KINDS[action.kind].icon" :label="labelOf(action)" :busy="isRunning"
           :aria-label="t('web.notifications.ofProduct', [labelOf(action), words.name(notification)])"
           @click="run(notification, action)" />
-        <div v-if="outcome?.is === 'refused' || outcome?.is === 'lost'" :id="messageIdOf(notification.id)" tabindex="-1"
+        <div v-if="refused !== undefined || lost !== undefined" :id="messageIdOf(notification.id)" tabindex="-1"
           class="notification-list__outcome">
-          <UiMessage v-if="outcome.is === 'refused'" :dismiss-label="t('web.notifications.dismiss')"
-            @dismiss="actions.dismiss(notification.id)">{{ reasonOf(outcome) }}</UiMessage>
-          <UiMessage v-else>{{ t('web.notifications.lost') }}</UiMessage>
+          <UiMessage v-if="refused !== undefined" :dismiss-label="t('web.notifications.dismiss')"
+            @dismiss="actions.dismiss(notification.id)">{{ reasonOf(refused) }}</UiMessage>
+          <template v-else-if="lost !== undefined">
+            <UiMessage :politeness="politenessOf(lost)">{{ lostText(notification, lost) }}</UiMessage>
+            <UiButton variant="quiet" :label="t('web.notifications.giveUp')"
+              :aria-label="t('web.notifications.ofProduct', [t('web.notifications.giveUp'), words.name(notification)])"
+              @click="giveUp(notification.id)" />
+          </template>
         </div>
       </li>
     </ul>

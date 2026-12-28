@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { computed, onMounted, watch } from 'vue';
 import { api, call } from '@/api';
-import { useNotificationSource } from '@/app/notifications/source';
 import { useSessionStore } from '@/app/stores/session';
 import { useStockBooking, type BookingRequest, type BookingResult } from '@/shared/booking';
+import { useRegularRefresh } from '@/shared/composables/regularRefresh';
 import { useReading } from '@/shared/composables/useReading';
 import { useFormat } from '@/shared/format';
 import { useText } from '@/shared/i18n';
@@ -25,7 +25,6 @@ const LINES = 5;
 const { t } = useText();
 const format = useFormat();
 const session = useSessionStore();
-const notifications = useNotificationSource();
 const displayName = computed(() => session.user?.displayName ?? '');
 /** L4: today in the installation's time zone, not the browser's. */
 const today = computed(() => format.date(format.today()));
@@ -57,13 +56,7 @@ const stockBooking = useStockBooking(reload);
 const book = (request: BookingRequest): Promise<BookingResult | undefined> => stockBooking.book(request);
 onMounted(reload);
 watch([seesStock, seesBookings], reload);
-
-/** What another device or a new day has changed shows in the notifications first; the numbers beside them go along. */
-watch(() => notifications.list?.map(({ id }) => id).join(), (now, before) => {
-  if (now !== undefined && before !== undefined) {
-    void reload();
-  }
-});
+useRegularRefresh(reload); // with the notifications, whatever they say
 </script>
 
 <template>

@@ -3,16 +3,22 @@ import type { StockedEntryResponse } from '@/api';
 import { useReachable } from '@/app/navigation/reachable';
 import type { Reading } from '@/shared/composables/useReading';
 import { useFormat } from '@/shared/format';
-import { useText } from '@/shared/i18n';
+import { enumKey, useText } from '@/shared/i18n';
 import { ReferenceFailure } from '@/shared/record';
-import { UiBadge } from '@/shared/ui';
+import { UiBadge, UiColorMarker, type BadgeTone } from '@/shared/ui';
 import HomePanel from './HomePanel.vue';
 
-/** W02.4, FM-S-6: what is to be used up from the cooled locations, by due date as the server gives it. */
+/**
+ * W02.4, FM-S-6: what is to be used up from the cooled locations, by due date as the server gives it, marked as on the stock
+ * page: the statuses of the server (expired, opened, …), the state, and what is to be thrown away.
+ */
 defineProps<{ reading: Reading<{ content: StockedEntryResponse[]; totalElements: number }> }>();
 const PANEL_ID = 'home-leftovers';
 const PRODUCT = 'product';
 const ALL = { name: 'stock', query: { locationType: 'COOLING' } } as const;
+const TONES: Readonly<Partial<Record<StockedEntryResponse['statuses'][number], BadgeTone>>> = {
+  EXPIRED: 'warning', EXPIRING: 'accent', TO_CHILL: 'accent',
+};
 const { t } = useText();
 const format = useFormat();
 const leadsTo = useReachable();
@@ -37,7 +43,11 @@ function dueText({ entry: { dueDate }, dueType }: StockedEntryResponse): string 
           <span v-else>{{ stocked.entry.product.name }}</span>
           <span>{{ format.amount(stocked.entry.stockAmount.amount, stocked.entry.stockAmount.unit.abbreviation) }}</span>
           <span>{{ dueText(stocked) }}</span>
-          <UiBadge v-if="stocked.discard" tone="warning">{{ t('web.home.discard') }}</UiBadge>
+          <UiColorMarker v-if="stocked.entry.state !== undefined" :color="stocked.entry.state.color" :label="stocked.entry.state.name" />
+          <UiBadge v-for="status in stocked.statuses" :key="status" :tone="TONES[status] ?? 'neutral'">
+            {{ t(enumKey('StockStatus', status)) }}
+          </UiBadge>
+          <UiBadge v-if="stocked.discard" tone="warning">{{ t('web.stock.discard') }}</UiBadge>
         </li>
       </ul>
       <RouterLink v-if="reading.value.value.totalElements > reading.value.value.content.length" :to="ALL">

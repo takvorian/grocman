@@ -72,6 +72,14 @@ describe('test server of the notifications', () => {
       closedAt: expect.any(String) as string });
   });
 
+  it('FM-N-1: a resolved one whose product was deleted names neither product nor entry', async () => {
+    await post(TRANSFERS, toFridge(), KEY);
+    run(state);
+    state.booking.stock.products = state.booking.stock.products.filter(({ product }) => product.id !== 3);
+    const resolved = (await list('?since=2026-12-26T00:00:00Z')).content.find(({ type }) => type === 'TO_CHILL');
+    expect(resolved).toEqual({ id: expect.any(Number) as number, type: 'TO_CHILL', createdAt: state.now, resolvedAt: state.now, read: false });
+  });
+
   it('FM-N-2: unread counts what the user has not read; marking twice changes nothing, an unknown one is 404', async () => {
     expect((await post(readOf(1))).status).toBe(204);
     expect((await post(readOf(1))).status).toBe(204);
@@ -88,6 +96,7 @@ describe('test server of the notifications', () => {
 
   it('FM-BK-11, D54: moves an entry once per key and undoes it', async () => {
     expect(codes(await post(TRANSFERS, toFridge()))).toEqual(['Idempotency-Key REQUIRED']);
+    expect(codes(await post(TRANSFERS, toFridge(), 'no-uuid'))).toEqual(['Idempotency-Key INVALID']);
     const first = await post(TRANSFERS, toFridge(), KEY);
     expect(await post(TRANSFERS, toFridge(), KEY)).toEqual(first);
     expect((await post(TRANSFERS, toFridge(101), KEY)).status).toBe(409);
@@ -102,11 +111,16 @@ describe('test server of the notifications', () => {
     expect(await asked(toFridge(101))).toEqual(['lines[0].locationId SAME_LOCATION']);
     expect(await asked(toFridge(999))).toEqual(['lines[0].stockEntryId UNKNOWN_ID']);
     expect(await asked({ lines: [{ stockEntryId: 105, locationId: 9 }] })).toEqual(['lines[0].locationId UNKNOWN_ID']);
+    state.locations.push({ id: 8, name: 'Old fridge', type: 'COOLING', isInactive: true });
+    expect(await asked({ lines: [{ stockEntryId: 105, locationId: 8 }] })).toEqual(['lines[0].locationId REFERENCE_INACTIVE']);
+    expect(await asked({ lines: [...toFridge().lines, ...toFridge().lines] })).toEqual(['lines[1].stockEntryId DUPLICATE']);
     state.notFreezable.add(3);
     expect(await asked({ lines: [{ stockEntryId: 105, locationId: 2 }] })).toEqual(['lines[0].confirmNotFreezable NOT_FREEZABLE']);
     Object.assign(state.booking.types.find(({ bookingType }) => bookingType === 'TRANSFER') ?? {}, { required: true });
     expect(await asked({ ...toFridge() })).toEqual(['keyId REQUIRED']);
     expect(await asked({ ...toFridge(), keyId: 7 })).toEqual(['keyId UNKNOWN_ID']);
+    state.inactiveKeys.add(8);
+    expect(await asked({ ...toFridge(), keyId: 8 })).toEqual(['keyId REFERENCE_INACTIVE']);
     const [cheese] = state.booking.stock.products[2]?.entries ?? [];
     removeEntry(state.booking.stock, 105);
     state.booking.closed.set(105, { of: state.booking.stock.products[2] as never, entry: cheese as never });

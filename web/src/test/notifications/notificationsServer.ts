@@ -11,6 +11,9 @@ import type { StockedProduct } from '@/test/stock/stockServer';
  * transfers their quick action books (TransferService), as a stand-in for `FakeServer`. As there, a booking changes no
  * notification: `run` compares the stock with them, when the test says so. Installed after the server of the bookings, on whose
  * stock and transactions it works.
+ *
+ * Not as there: a transfer changes no due date and marks nothing as frozen or thawed (`useDefaults` has no effect), and the
+ * `amount`, `unit` and `dueDate` of a line are ignored: it always moves the whole entry, as the quick action does.
  */
 export const NOTIFICATIONS = '/api/v1/notifications';
 export const TRANSFERS = '/api/v1/stock/transfers';
@@ -32,6 +35,7 @@ interface Place {
   id: number;
   name: string;
   type: StockedEntryResponse['locationType'];
+  isInactive?: boolean;
 }
 
 export interface NotificationState {
@@ -45,6 +49,8 @@ export interface NotificationState {
   chillAt: Record<number, number>;
   /** Products that must not be frozen (FM-BK-12). */
   notFreezable: Set<number>;
+  /** Keys of the key type of transfers that are not offered any more. */
+  inactiveKeys: Set<number>;
   /** The time of the next run. */
   now: string;
 }
@@ -52,7 +58,8 @@ export interface NotificationState {
 export function notificationState(booking: BookingState): NotificationState {
   const transfer: BookingTypeResponse = { bookingType: 'TRANSFER', required: false, keys: [] };
   booking.types.push(transfer);
-  return { booking, stored: [], read: new Set(), off: new Set(), chillAt: { 3: 1 }, notFreezable: new Set(), now: '2026-12-26T08:00:00Z',
+  return { booking, stored: [], read: new Set(), off: new Set(), chillAt: { 3: 1 }, notFreezable: new Set(), inactiveKeys: new Set(),
+    now: '2026-12-26T08:00:00Z',
     locations: [{ id: 1, name: 'Fridge', type: 'COOLING' }, { id: 2, name: 'Freezer', type: 'FREEZER' }, { id: 3, name: 'Pantry', type: 'NORMAL' }] };
 }
 
@@ -85,7 +92,7 @@ export function run(state: NotificationState): void {
   });
 }
 
-/** NotificationViews: as product and entry are now; `undefined` for an open one whose product or entry was deleted. */
+/** NotificationViews: as product and entry are now; without them an open one is `undefined`, a resolved one names neither. */
 function view(state: NotificationState, stored: Stored): NotificationResponse | undefined {
   const { id, type, createdAt, resolvedAt, productId, entryId } = stored;
   const of = state.booking.stock.products.find(({ product }) => product.id === productId);
@@ -93,12 +100,15 @@ function view(state: NotificationState, stored: Stored): NotificationResponse | 
   if (resolvedAt === undefined && (of === undefined || (entryId !== undefined && found === undefined))) {
     return undefined;
   }
+  if (of === undefined) {
+    return { id, type, createdAt, read: state.read.has(id), ...(resolvedAt === undefined ? {} : { resolvedAt }) };
+  }
   const target = state.locations.find((location) => location.id === state.chillAt[productId] && location.type === 'COOLING');
-  const low = of?.statuses.includes('BELOW_MIN') === true ? of.minimumStock : undefined;
+  const low = of.statuses.includes('BELOW_MIN') ? of.minimumStock : undefined;
   return { id, type, createdAt, read: state.read.has(id), ...(resolvedAt === undefined ? {} : { resolvedAt }),
-    ...(of === undefined ? {} : { product: of.product }),
+    product: of.product,
     ...(found === undefined ? {} : { stockEntry: notifiedEntry(found) }),
-    ...(type !== 'BELOW_MIN' || low === undefined || of === undefined ? {} : { minimumStock: { ...low, unit: of.unit } }),
+    ...(type !== 'BELOW_MIN' || low === undefined ? {} : { minimumStock: { ...low, unit: of.unit } }),
     ...(type !== 'TO_CHILL' || resolvedAt !== undefined || target === undefined ? {}
       : { targetLocation: { id: target.id, name: target.name } }) };
 }
@@ -111,12 +121,14 @@ function notifiedEntry({ stocked: { entry }, isClosed }: { stocked: StockedEntry
     ...(isClosed ? { closedAt: '2026-12-26T12:00:00Z' } : {}) };
 }
 
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+
 /** BookingRequests: the first answer again for the same request; a refused request leaves nothing behind. */
 async function once({ answers }: BookingState, request: Request, answer: (body: TransferRequest) => Response): Promise<Response> {
-  const key = request.headers.get('Idempotency-Key');
+  const key = (request.headers.get('Idempotency-Key') ?? '').trim().toLowerCase();
   const text = await request.text();
-  if (key === null) {
-    return invalid({ field: 'Idempotency-Key', code: 'REQUIRED' });
+  if (!UUID.test(key)) {
+    return invalid({ field: 'Idempotency-Key', code: key === '' ? 'REQUIRED' : 'INVALID' });
   }
   const before = answers.get(key);
   const sentRequest = `${TRANSFERS} ${text}`;
@@ -142,7 +154,10 @@ function transfer(state: NotificationState, body: TransferRequest): Response {
   const setup = state.booking.types.find(({ bookingType }) => bookingType === 'TRANSFER');
   const violations: Violation[] = [
     ...(setup?.required === true && body.keyId === undefined ? [{ field: 'keyId', code: 'REQUIRED' }] : []),
-    ...(body.keyId !== undefined && setup?.keys.some(({ id }) => id === body.keyId) !== true ? [{ field: 'keyId', code: 'UNKNOWN_ID' }] : []),
+    ...(body.keyId !== undefined && setup?.keys.some(({ id }) => id === body.keyId) !== true ? [{ field: 'keyId', code: state.inactiveKeys.has(body.keyId) ? 'REFERENCE_INACTIVE' : 'UNKNOWN_ID' }] : []),
+    ...lines.filter(({ line, found }, index) => found !== undefined
+      && body.lines.findIndex(({ stockEntryId }) => stockEntryId === line.stockEntryId) < index)
+      .map(({ path }) => ({ field: `${path}.stockEntryId`, code: 'DUPLICATE' })),
     ...lines.flatMap(({ line, path, found }): Violation[] => {
       const target = state.locations.find(({ id }) => id === line.locationId);
       if (found === undefined) {
@@ -153,6 +168,9 @@ function transfer(state: NotificationState, body: TransferRequest): Response {
       }
       if (target === undefined) {
         return [{ field: `${path}.locationId`, code: 'UNKNOWN_ID' }];
+      }
+      if (target.isInactive === true) {
+        return [{ field: `${path}.locationId`, code: 'REFERENCE_INACTIVE' }];
       }
       return target.type === 'FREEZER' && state.notFreezable.has(found.of.product.id) && line.confirmNotFreezable !== true
         ? [{ field: `${path}.confirmNotFreezable`, code: 'NOT_FREEZABLE' }] : [];

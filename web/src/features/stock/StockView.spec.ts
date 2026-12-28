@@ -395,4 +395,14 @@ describe('opened with filters of a link (W02.1, Q-UX-2)', () => {
     expect(screen.queryByText(NOTE)).toBeNull();
     expect(document.activeElement).not.toBe(document.body);
   });
+
+  it('W02.1: another page with an address of its own is no filter of the list that is being left', async () => {
+    const { server, router } = await renderStock();
+    await router.push({ name: 'stock', query: { status: 'EXPIRED' } });
+    await pageBecomes(() => expect(lastQuery(server, STOCK_PATH)).toMatchObject({ status: 'EXPIRED' }));
+    const before = server.requestsTo('GET', STOCK_PATH).length;
+    await router.push({ name: 'products', query: { status: 'TO_CHILL' } });
+    await routeIs(router, (route) => expect(route.name).toBe('products'));
+    expect(server.requestsTo('GET', STOCK_PATH)).toHaveLength(before);
+  });
 });

@@ -1,5 +1,5 @@
 import { screen, within } from '@testing-library/vue';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { Permission } from '@/api';
 import { defineFeature } from '@/app/features/feature';
 import { FEATURES } from '@/app/features/registry';
@@ -7,16 +7,17 @@ import { stockChanged } from '@/shared/booking';
 import { confirmation, openedDialog } from '@/test/booking/bookingPages';
 import { withBookings } from '@/test/booking/testBookings';
 import { appeared, onPage, pageBecomes, removed, routeIs } from '@/test/events';
-import { jsonResponse, type FakeServer } from '@/test/fakeServer';
+import { REGULAR_REFRESH_MS } from '@/shared/composables/regularRefresh';
+import { jsonResponse, withPermissions, type FakeServer } from '@/test/fakeServer';
 import { problem } from '@/test/masterData/masterDataServer';
 import { homeList, HOLDER, itemOf, readText, renderNotified } from '@/test/notifications/notificationPages';
-import { move, run } from '@/test/notifications/notificationsServer';
 import { lastQuery } from '@/test/pageActions';
 import { renderProducts } from '@/test/products/productPages';
 import { defaultSettings } from '@/test/products/productsServer';
 import { LEFTOVERS, SUMMARY, TRANSACTIONS } from '@/test/stock/stockListsServer';
 import { STOCK_PATH } from '@/test/stock/stockServer';
 
+const TYPES_OFF = ['TO_CHILL', 'EXPIRING', 'EXPIRED', 'BELOW_MIN'] as const;
 type Options = NonNullable<Parameters<typeof renderNotified>[0]>;
 const tiles = (): string[] => [...document.querySelectorAll('#home-tiles a')].map(readText);
 const tile = (name: RegExp): Promise<HTMLElement> => onPage(() => document.querySelector<HTMLElement>('#home-tiles') === null ? null
@@ -81,6 +82,22 @@ describe('leftovers and latest bookings (W02.4)', () => {
     await pageBecomes(() => expect(lastQuery(server, STOCK_PATH)).toMatchObject({ locationType: 'COOLING' }));
   });
 
+  it('W02.4, FM-S-6: the leftovers say what is expired, opened, in which state, and by which date; what is to be thrown away', async () => {
+    await renderNotified({ stock: ({ booking: { stock: { products: [milk, flour, cheese] } } }) => {
+      const [expired, soon] = milk?.entries ?? [];
+      Object.assign(expired ?? {}, { dueType: 'USE_BY', discard: true, statuses: ['EXPIRED', 'OPENED'] });
+      Object.assign(soon?.entry ?? {}, { state: { id: 1, name: 'cooked', color: '#7A3E8E' } });
+      Object.assign(soon ?? {}, { dueType: 'BEST_BEFORE', discard: false, statuses: ['EXPIRING'] });
+      delete flour?.entries.find(({ locationType }) => locationType === 'COOLING')?.entry.dueDate;
+      Object.assign(cheese?.entries.find(({ locationType }) => locationType === 'COOLING') ?? {}, { statuses: ['TO_CHILL'] });
+    } });
+    const [expired, soon, ...others] = lines(await part('leftovers'));
+    expect(expired).toBe('Milk 1,000 ml Use by 12/20/2026 Expired Opened Throw away');
+    expect(soon).toBe('Milk 500 ml Best before 12/29/2026 cooked Expiring soon');
+    expect(others.find((line) => line.startsWith('Flour'))).toBe('Flour 250 g Without due date cooked');
+    expect(others.join()).not.toContain('Throw away');
+  });
+
   it('W02.4: the latest bookings first; a reversed one says so; without the journal page there is no link to it', async () => {
     const { user, server } = await renderNotified();
     await user.click(within(itemOf(await homeList(), 'Cheese')).getByRole('button', { name: 'To Fridge: Cheese' }));
@@ -142,6 +159,17 @@ describe('quick access (W02.5)', () => {
       await removed(dialog);
       await pageBecomes(() => expect(button).toHaveFocus());
     }
+  });
+
+  it('W02.5: the purchase of the application itself opens above the start page', async () => {
+    const { user } = await renderNotified();
+    const button = await onPage(() => screen.queryByRole('button', { name: 'Purchase' }));
+    await user.click(button);
+    const dialog = await onPage(() => screen.queryByRole('dialog'));
+    expect(within(dialog).getByRole('heading', { name: 'Purchase' })).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    await removed(dialog);
+    await pageBecomes(() => expect(button).toHaveFocus());
   });
 
   it('W02.5, W05.6: creates a product in the dialog of the application, says so, and the focus comes back', async () => {
@@ -226,13 +254,37 @@ describe('who sees what (W02, Q-SEC-7)', () => {
     expect(document.querySelector('#home-tiles, #home-leftovers')).toBeNull();
   });
 
-  it('FM-N-1, W02.1: when the notifications have changed, the numbers are read again', async () => {
-    const { server, state, user } = await renderNotified();
-    await homeList();
-    await pageBecomes(() => expect(server.requestsTo('GET', SUMMARY)).toHaveLength(1));
-    move(state, 105, 1);
-    run(state);
-    await user.click(screen.getByRole('button', { name: 'Mark all as read' }));
-    await pageBecomes(() => expect(server.requestsTo('GET', SUMMARY).length).toBeGreaterThan(1));
+  it('W02: another permission is followed: what it opens is read', async () => {
+    const { server, session } = await renderNotified({ permissions: ['JOURNAL_READ'] });
+    await part('bookings');
+    server.user = withPermissions(...HOLDER);
+    await session.refresh();
+    expect(await tile(/Expired/)).toBeInTheDocument();
+    expect(await part('leftovers')).toBeInTheDocument();
   });
+
+  it.each([[HOLDER, [SUMMARY, LEFTOVERS, TRANSACTIONS]], [['JOURNAL_READ'] as Permission[], [TRANSACTIONS]]])(
+    'W02: numbers and lists are read again at the interval and when the tab is seen again, whatever the notifications say (%s)',
+    async (permissions, paths) => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true });
+      onTestFinished(() => {
+        vi.useRealTimers();
+        vi.restoreAllMocks();
+      });
+      const { server } = await renderNotified({ permissions, arrange: (state) => {
+        TYPES_OFF.forEach((type) => state.off.add(type)); // unsubscribed from everything
+      } });
+      const counts = (): number[] => paths.map((path) => server.requestsTo('GET', path).length);
+      await part('bookings');
+      await pageBecomes(() => expect(counts()).toEqual(paths.map(() => 1)));
+      await vi.advanceTimersByTimeAsync(REGULAR_REFRESH_MS);
+      await pageBecomes(() => expect(counts()).toEqual(paths.map(() => 2)));
+      const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+      document.dispatchEvent(new Event('visibilitychange'));
+      await vi.advanceTimersByTimeAsync(2 * REGULAR_REFRESH_MS);
+      expect(counts()).toEqual(paths.map(() => 2));
+      visibility.mockReturnValue('visible');
+      document.dispatchEvent(new Event('visibilitychange'));
+      await pageBecomes(() => expect(counts()).toEqual(paths.map(() => 3)));
+    });
 });

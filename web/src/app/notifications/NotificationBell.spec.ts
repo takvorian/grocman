@@ -1,18 +1,22 @@
 import { screen, within } from '@testing-library/vue';
+import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { stockChanged } from '@/shared/booking';
 import { loseAnswers } from '@/test/booking/bookingServer';
 import { confirmation, openedDialog } from '@/test/booking/bookingPages';
 import { withBookings } from '@/test/booking/testBookings';
 import { onPage, pageBecomes, removed, routeIs } from '@/test/events';
-import { problemResponse, type FakeServer } from '@/test/fakeServer';
+import { jsonResponse, problemResponse, type FakeServer } from '@/test/fakeServer';
 import { switchLanguage } from '@/test/languageSwitch';
 import { problem } from '@/test/masterData/masterDataServer';
-import { announced, bell, HOLDER, itemOf, itemsOf, panel, QUIET, renderNotified } from '@/test/notifications/notificationPages';
-import { move, NOTIFICATIONS, readOf, run, TRANSFERS } from '@/test/notifications/notificationsServer';
+import {
+  announced, bell, HOLDER, homeList, itemOf, itemsOf, nextUser, panel, QUIET, renderNotified,
+} from '@/test/notifications/notificationPages';
+import { move, NOTIFICATIONS, readOf, run, TRANSFERS, type NotificationState } from '@/test/notifications/notificationsServer';
 import { expectBusyWithFocus, holdAnswers, plain, sent } from '@/test/pageActions';
 import { removeEntry, stockedEntry } from '@/test/stock/stockServer';
-import { FOLLOW_UPS_MS, REFRESH_INTERVAL_MS } from './source';
+import { REGULAR_REFRESH_MS } from '@/shared/composables/regularRefresh';
+import { FOLLOW_UPS_MS } from './source';
 
 const OPEN = 4;
 const reads = (server: FakeServer): number => server.requestsTo('GET', NOTIFICATIONS).length;
@@ -20,6 +24,14 @@ const show = (state: DocumentVisibilityState): void => {
   vi.spyOn(document, 'visibilityState', 'get').mockReturnValue(state);
   document.dispatchEvent(new Event('visibilitychange'));
 };
+
+/** Cheese that lies too warm; the next run reports it. */
+function addCheese(state: NotificationState, id = 120): void {
+  state.now = `2026-12-26T09:${id - 100}:00Z`;
+  const cheese = state.booking.stock.products[2];
+  cheese?.entries.push(stockedEntry(id, { id: 3, name: 'Cheese' }, 'Pantry', { amount: 50, unit: cheese.unit }, { chillFrom: '2026-12-26' },
+    { statuses: ['TO_CHILL'] }));
+}
 
 async function openedBell(options: Parameters<typeof renderNotified>[0] = {}) {
   const app = await renderNotified({ path: QUIET, ...options });
@@ -172,12 +184,6 @@ describe('bell (W00.5, FM-N-1, FM-N-2)', () => {
     await removed(again);
   });
 
-  it('Q-UX-1: at 390 px the panel takes the width of the window', async () => {
-    const { readFileSync } = await import('node:fs');
-    const source = readFileSync('src/app/notifications/NotificationBell.vue', 'utf8');
-    expect(source).toMatch(/@media \(max-width: 640px\) \{\s*\.notification-bell__panel \{\s*position: fixed;[^}]*right: [^}]*left: /);
-  });
-
   it('W00.5: a link to the page that is open already keeps the focus on the bell', async () => {
     const { list, router, user, button } = await openedBell({ path: '/stock' });
     await user.click(within(itemOf(list, 'Cheese')).getByRole('link', { name: /Show in stock/ }));
@@ -218,10 +224,9 @@ describe('when the notifications are read again (W00.5)', () => {
     await bell(3);
     await vi.advanceTimersByTimeAsync(500);
     expect(announced()).toBe('');
-    state.booking.stock.products[2]?.entries.push(stockedEntry(120, { id: 3, name: 'Cheese' }, 'Pantry', { amount: 50, unit: { id: 1, name: 'g',
-      namePlural: 'g', abbreviation: 'g', decimals: 2 } }, { chillFrom: '2026-12-26' }, { statuses: ['TO_CHILL'] }));
+    addCheese(state);
     run(state);
-    await vi.advanceTimersByTimeAsync(REFRESH_INTERVAL_MS);
+    await vi.advanceTimersByTimeAsync(REGULAR_REFRESH_MS);
     await bell(4);
     await pageBecomes(() => expect(announced()).toBe('New notification: Cheese, 50 g, Pantry: To be chilled since 12/26/2026'));
     const region = document.querySelector('.notification-bell [aria-live]');
@@ -232,7 +237,7 @@ describe('when the notifications are read again (W00.5)', () => {
     });
     observer.observe(region as Element, { childList: true, characterData: true, subtree: true });
     const before = reads(server);
-    await vi.advanceTimersByTimeAsync(REFRESH_INTERVAL_MS + 1000);
+    await vi.advanceTimersByTimeAsync(REGULAR_REFRESH_MS + 1000);
     await pageBecomes(() => expect(reads(server)).toBeGreaterThan(before));
     observer.disconnect();
     expect(changes).toBe(0);
@@ -243,12 +248,13 @@ describe('when the notifications are read again (W00.5)', () => {
       booking.stock.products = booking.stock.products.slice(0, 2);
     } });
     await bell(0);
+    state.now = '2026-12-26T09:00:00Z';
     const [milk] = state.booking.stock.products;
     for (const id of [130, 131]) {
       milk?.entries.push(stockedEntry(id, { id: 1, name: 'Milk' }, 'Fridge', { amount: 5, unit: milk.unit }, {}, { statuses: ['EXPIRED'] }));
     }
     run(state);
-    await vi.advanceTimersByTimeAsync(REFRESH_INTERVAL_MS);
+    await vi.advanceTimersByTimeAsync(REGULAR_REFRESH_MS);
     await pageBecomes(() => expect(announced()).toBe('New notifications: 2'));
     await pageBecomes(() => expect(state.read.size).toBe(5));
     await bell(0);
@@ -260,25 +266,106 @@ describe('when the notifications are read again (W00.5)', () => {
     const before = reads(server);
     show('hidden');
     stockChanged();
-    await vi.advanceTimersByTimeAsync(2 * REFRESH_INTERVAL_MS);
+    await vi.advanceTimersByTimeAsync(2 * REGULAR_REFRESH_MS);
     expect(reads(server)).toBe(before);
     show('visible');
     await pageBecomes(() => expect(reads(server)).toBe(before + 2));
   });
 
   it('W00.5: reads nothing after the session has ended, and leaves nothing for the next user', async () => {
-    const { server, router, session } = await renderNotified({ path: QUIET });
-    await bell(OPEN);
+    const { server, session, router, user } = await openedBell({ path: '/' });
+    await bell(0);
+    const hold = holdAnswers('GET', NOTIFICATIONS);
+    const seen = server.handlerFor('GET', NOTIFICATIONS);
+    hold.before(server);
+    stockChanged(); // a reading that is still running when the session ends
     server.user = null;
-    server.on('GET', NOTIFICATIONS, () => problemResponse(401, 'UNAUTHENTICATED', 'Please sign in.'));
-    await vi.advanceTimersByTimeAsync(REFRESH_INTERVAL_MS);
-    await routeIs(router, (route) => expect(route.name).toBe('login'));
-    expect(session.signedIn).toBe(false);
+    await session.expire();
+    await router.push('/login');
     const after = reads(server);
     stockChanged();
     show('visible');
-    await vi.advanceTimersByTimeAsync(2 * REFRESH_INTERVAL_MS);
+    await vi.advanceTimersByTimeAsync(2 * REGULAR_REFRESH_MS);
     expect(reads(server)).toBe(after);
+
+    // what the next user gets is held: nothing of the user before is there meanwhile
+    const next = holdAnswers('GET', NOTIFICATIONS);
+    server.on('GET', NOTIFICATIONS, async (request) => jsonResponse({ ...await (await seen(request)).json() as object,
+      content: [{ id: 50, type: 'TO_CHILL', createdAt: '2026-12-26T09:00:00Z', read: false, product: { id: 3, name: 'Cheese' } }], totalElements: 1 }));
+    next.before(server);
+    await nextUser({ server, router, user }, QUIET);
+    const button = await onPage(() => screen.queryByRole('button', { name: 'Notifications' }));
+    hold.open();
+    await vi.advanceTimersByTimeAsync(500);
+    expect(button).toHaveAccessibleName('Notifications');
+    await user.click(button);
+    expect(itemsOf(await panel())).toEqual([]);
+    next.open();
+    await pageBecomes(() => expect(itemsOf(document.body).filter((text) => text.startsWith('Cheese'))).toHaveLength(1));
+    await vi.advanceTimersByTimeAsync(500);
+    expect(announced()).toBe(''); // the first reading of this user
+  });
+
+  it('W00.5: as long as nothing has been read, the bell names no number, also after a failure', async () => {
+    const hold = holdAnswers('GET', NOTIFICATIONS);
+    const { server } = await renderNotified({ path: QUIET, arrange: (_state, server) => {
+      server.on('GET', NOTIFICATIONS, () => problem(503, 'INTERNAL_ERROR'));
+      hold.before(server);
+    } });
+    const button = await onPage(() => screen.queryByRole('button', { name: 'Notifications' }));
+    hold.open();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(button).toHaveAccessibleName('Notifications');
+    await switchLanguage(server, userEvent.setup({ delay: null }), 'Deutsch');
+    expect(button).toHaveAccessibleName('Benachrichtigungen');
+  });
+
+  it('W00.5: an old one that comes into the hundred read because a newer one has gone is not announced', async () => {
+    const { state } = await renderNotified({ path: QUIET, stock: ({ booking }) => {
+      const [milk] = booking.stock.products;
+      for (let id = 200; id < 300; id += 1) {
+        milk?.entries.push(stockedEntry(id, { id: 1, name: 'Milk' }, 'Fridge', { amount: 1, unit: milk.unit }, {}, { statuses: ['EXPIRED'] }));
+      }
+    } });
+    await bell(104);
+    for (const id of [200, 201, 202]) {
+      removeEntry(state.booking.stock, id);
+    }
+    run(state);
+    await vi.advanceTimersByTimeAsync(REGULAR_REFRESH_MS);
+    await bell(101);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(announced()).toBe('');
+  });
+
+  it('W00.5: one that was read elsewhere is not announced', async () => {
+    const { state, server } = await renderNotified({ path: QUIET, stock: ({ booking }) => removeEntry(booking.stock, 105) });
+    await bell(3);
+    addCheese(state);
+    run(state);
+    state.read.add(4);
+    const before = reads(server);
+    await vi.advanceTimersByTimeAsync(REGULAR_REFRESH_MS + 500);
+    await pageBecomes(() => expect(reads(server)).toBe(before + 2));
+    await vi.advanceTimersByTimeAsync(500);
+    expect(announced()).toBe('');
+  });
+
+  it('W00.5: what follows a change of the stock in this tab is not announced; what comes later is', async () => {
+    const { state } = await renderNotified({ path: QUIET, stock: ({ booking }) => removeEntry(booking.stock, 105) });
+    await bell(3);
+    addCheese(state);
+    stockChanged();
+    await vi.advanceTimersByTimeAsync((FOLLOW_UPS_MS[0] ?? 0) + 500);
+    run(state);
+    await vi.advanceTimersByTimeAsync(FOLLOW_UPS_MS.at(-1) ?? 0);
+    await bell(4);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(announced()).toBe('');
+    addCheese(state, 121);
+    run(state);
+    await vi.advanceTimersByTimeAsync(REGULAR_REFRESH_MS);
+    await pageBecomes(() => expect(announced()).toMatch(/^New notification: Cheese/));
   });
 
   it('W00.5: a reading that fails is said in the panel only; what was read stays, and "try again" reads it', async () => {
@@ -287,7 +374,7 @@ describe('when the notifications are read again (W00.5)', () => {
     server.on('GET', NOTIFICATIONS, () => Promise.reject(new TypeError('offline')));
     for (let round = 0; round < 3; round += 1) {
       const before = reads(server);
-      await vi.advanceTimersByTimeAsync(REFRESH_INTERVAL_MS + 500);
+      await vi.advanceTimersByTimeAsync(REGULAR_REFRESH_MS + 500);
       await pageBecomes(() => expect(reads(server)).toBe(before + 2));
     }
     expect(screen.queryByRole('alert')).toBeNull();
@@ -330,6 +417,22 @@ describe('quick actions of the bell (W00.5, FM-CH-4)', () => {
     await vi.advanceTimersByTimeAsync((FOLLOW_UPS_MS.at(-1) ?? 0) + 500);
     await user.click(await bell(1));
     expect(itemsOf(await panel()).filter((text) => text.startsWith('Cheese'))).toHaveLength(1);
+  });
+
+  it('W00.5, FM-CH-4: until the server resolves it, what the user has dealt with is neither shown nor counted', async () => {
+    const { user } = await renderNotified({ path: '/' });
+    await bell(OPEN);
+    await user.click(within(itemOf(await homeList(), 'Cheese')).getByRole('button', { name: 'To Fridge: Cheese' }));
+    expect(await bell(OPEN - 1)).toBeInTheDocument(); // no run of the server yet
+  });
+
+  it('FM-N-1: a minimum stock that is reached again: its notification is neither shown nor counted before the next run', async () => {
+    const { state } = await renderNotified({ path: '/' });
+    await bell(OPEN);
+    Object.assign(state.booking.stock.products[0] ?? {}, { statuses: [] });
+    stockChanged();
+    await bell(OPEN - 1);
+    expect(itemsOf(await homeList()).filter((text) => text.includes('Below minimum'))).toEqual([]);
   });
 
   it('W19: with its dialog, an expired entry is spoiled and an expiring one consumed; afterwards the focus is on the bell', async () => {

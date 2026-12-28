@@ -30,7 +30,7 @@ function recorded(first: PresetQuery, stored?: Record<string, unknown>, refuse =
     load(asked) {
       queries.push(asked);
       return refuse() ? Promise.reject(new ApiError(400, 'VALIDATION_FAILED', 'No.'))
-        : Promise.resolve({ content: [], page: 0, size: asked.size, totalElements: 0 });
+        : Promise.resolve({ content: [], page: asked.page, size: asked.size, totalElements: 1000 });
     },
   }));
   const ask = async (next: PresetQuery): Promise<void> => {
@@ -92,6 +92,33 @@ describe('filters from the address (W02.1, Q-UX-2)', () => {
     await ask({});
     await ready();
     expect(queries.map(({ filters }) => [filters.status, filters.place])).toEqual([[[], '1']]);
+  });
+
+  it('W02.1: filters of an address start at the first page, and a refusal of them is no fault of the remembered view', async () => {
+    let isRefused = false;
+    const { list, queries, ask, ready, server } = recorded({}, { sort: 'id,desc' }, () => isRefused);
+    await ready();
+    list.setPage(3);
+    await vi.waitFor(() => expect(queries.at(-1)?.page).toBe(3));
+    await ask({ status: 'A' });
+    expect(queries.at(-1)?.page).toBe(0);
+    isRefused = true;
+    await ask({ status: 'B' });
+    expect(list.status.value).toBe('error');
+    await flushViewSaves();
+    expect(server.views.get(PATH)?.content).toMatchObject({ sort: 'id,desc' });
+  });
+
+  it('W02.1: own filters that are refused when they come back fall back to the default', async () => {
+    let refusals = 0;
+    const { queries, ask, ready } = recorded({ status: 'A' }, { filters: { place: '1' } }, () => {
+      refusals -= 1;
+      return refusals >= 0;
+    });
+    await ready();
+    refusals = 1;
+    await ask({});
+    await vi.waitFor(() => expect(queries.slice(-2).map(({ filters }) => filters.place)).toEqual(['1', '']));
   });
 
   it('Q-UX-2: a refused remembered order falls back to the default and keeps the filters of the address', async () => {
