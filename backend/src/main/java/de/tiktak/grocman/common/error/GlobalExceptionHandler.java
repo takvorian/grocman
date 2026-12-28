@@ -4,6 +4,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import java.sql.SQLException;
 import java.util.List;
 import java.util.stream.Stream;
+import org.apache.tomcat.util.http.InvalidParameterException;
 import org.hibernate.exception.ConstraintViolationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -115,6 +116,18 @@ public class GlobalExceptionHandler {
         }
         LOG.debug("Unreadable multipart request in {} {} ({})", request.getMethod(), routePattern(request),
                 NestedExceptionUtils.getMostSpecificCause(ex).getClass().getName());
+        return problems.problem(HttpStatus.BAD_REQUEST, ErrorCodes.MALFORMED_REQUEST, List.of(),
+                request.getRequestURI());
+    }
+
+    /**
+     * A query Tomcat cannot decode ({@code %zz}) or with too many parameters, wherever it is read first, also in an
+     * endpoint of the actuator. The message contains the parameter (user input, Q-NF-4).
+     */
+    @ExceptionHandler(InvalidParameterException.class)
+    ResponseEntity<ProblemResponse> handleUnreadableParameters(InvalidParameterException ex,
+            HttpServletRequest request) {
+        LOG.debug("Unreadable parameters in {} {}", request.getMethod(), routePattern(request));
         return problems.problem(HttpStatus.BAD_REQUEST, ErrorCodes.MALFORMED_REQUEST, List.of(),
                 request.getRequestURI());
     }

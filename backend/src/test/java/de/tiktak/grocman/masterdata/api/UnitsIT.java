@@ -275,11 +275,11 @@ class UnitsIT {
         api.deleteAs(path, 0, WRITER).andExpect(status().isNotFound());
     }
 
-    @Test // Q-SEC-5: MASTERDATA_READ reads, MASTERDATA_WRITE changes
+    @Test // Q-SEC-5, D63: MASTERDATA_READ or STOCK_READ reads, MASTERDATA_WRITE changes
     void permissions() throws Exception {
         JsonNode created = api.createUnit();
         String path = UNITS + "/" + created.get("id").asLong();
-        var withoutRead = TestUsers.withPermissions(Permission.STOCK_READ);
+        var withoutRead = TestUsers.withPermissions(Permission.STOCK_BOOK);
         var writeOnly = TestUsers.withPermissions(Permission.MASTERDATA_WRITE);
 
         mvc.perform(get(UNITS).with(withoutRead)).andExpect(status().isForbidden());

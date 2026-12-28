@@ -4,6 +4,7 @@ import static de.tiktak.grocman.masterdata.api.MasterDataClient.GROUP_ORDER;
 import static de.tiktak.grocman.masterdata.api.MasterDataClient.OUTSIDER;
 import static de.tiktak.grocman.masterdata.api.MasterDataClient.PRODUCT_GROUPS;
 import static de.tiktak.grocman.masterdata.api.MasterDataClient.READER;
+import static de.tiktak.grocman.masterdata.api.MasterDataClient.STOCK_READER;
 import static de.tiktak.grocman.masterdata.api.MasterDataClient.STORES;
 import static de.tiktak.grocman.masterdata.api.MasterDataClient.WRITER;
 import static de.tiktak.grocman.masterdata.api.MasterDataClient.body;
@@ -293,7 +294,7 @@ class ProductGroupsIT {
         String path = GROUP_ORDER + "?storeId=" + store;
         List<Map<String, Object>> entries = entries(api.getJson(path));
 
-        api.getAs(GROUP_ORDER, OUTSIDER).andExpect(status().isForbidden());
+        api.getAs(GROUP_ORDER, STOCK_READER).andExpect(status().isForbidden());
         api.getAs(PRODUCT_GROUPS, OUTSIDER).andExpect(status().isForbidden());
         api.putJson(path, body("productGroups", entries), READER).andExpect(status().isForbidden());
         mvc.perform(delete(GROUP_ORDER).param("storeId", Long.toString(store)).with(READER))
