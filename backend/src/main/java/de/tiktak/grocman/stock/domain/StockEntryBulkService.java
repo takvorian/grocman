@@ -177,17 +177,14 @@ public class StockEntryBulkService {
 
     /** {@code UNKNOWN_ID} and {@code DUPLICATE} on the entries. */
     private static List<FieldViolation> unusable(StockEntryEdits edits, List<Named> named) {
-        Set<Long> known = named.stream().map(next -> next.entry().getId()).collect(Collectors.toSet());
+        Map<Long, StockEntry> found = named.stream().map(Named::entry)
+                .collect(Collectors.toMap(StockEntry::getId, Function.identity(), (first, same) -> first));
         Set<Long> seen = new HashSet<>();
         List<FieldViolation> violations = new ArrayList<>();
         for (int index = 0; index < edits.lines().size(); index++) {
-            long id = edits.lines().get(index).stockEntryId();
-            if (!known.contains(id)) {
-                violations.add(new FieldViolation(path(index) + EntryBookings.ENTRY_FIELD,
-                        ErrorCodes.FIELD_UNKNOWN_ID));
-            } else if (!seen.add(id)) {
-                violations.add(new FieldViolation(path(index) + EntryBookings.ENTRY_FIELD,
-                        ErrorCodes.FIELD_DUPLICATE));
+            String refusal = EntryBookings.refusal(edits.lines().get(index).stockEntryId(), found, seen);
+            if (refusal != null) {
+                violations.add(new FieldViolation(path(index) + EntryBookings.ENTRY_FIELD, refusal));
             }
         }
         return violations;

@@ -153,10 +153,9 @@ class CorrectionPlanner {
             if (draft.lines().get(index) instanceof CorrectionDraft.OfEntry line) {
                 String path = FieldPaths.line(index);
                 StockEntry entry = entries.get(line.stockEntryId());
-                if (entry == null) {
-                    violations.add(new FieldViolation(path + "stockEntryId", ErrorCodes.FIELD_UNKNOWN_ID));
-                } else if (!seen.add(line.stockEntryId())) {
-                    violations.add(new FieldViolation(path + "stockEntryId", ErrorCodes.FIELD_DUPLICATE));
+                String refusal = EntryBookings.refusal(line.stockEntryId(), entries, seen);
+                if (refusal != null) {
+                    violations.add(new FieldViolation(path + EntryBookings.ENTRY_FIELD, refusal));
                 } else if (line.version() != entry.getVersion()) {
                     stale.add(new FieldViolation(path + "version", ErrorCodes.CONCURRENT_MODIFICATION));
                 } else {
