@@ -1,7 +1,7 @@
 package de.tiktak.grocman.masterdata.api;
 
-import static de.tiktak.grocman.masterdata.api.MasterDataClient.OUTSIDER;
 import static de.tiktak.grocman.masterdata.api.MasterDataClient.READER;
+import static de.tiktak.grocman.masterdata.api.MasterDataClient.STOCK_READER;
 import static de.tiktak.grocman.masterdata.api.MasterDataClient.WRITER;
 import static de.tiktak.grocman.masterdata.api.MasterDataClient.body;
 import static de.tiktak.grocman.masterdata.api.MasterDataClient.unique;
@@ -278,7 +278,7 @@ class ProductConversionsIT {
         fixtures.assertViolations(resolve("1", ShippedUnit.GRAM, ShippedUnit.KILOGRAM, "productId", -1, "barcode",
                 code), "productId:UNKNOWN_ID");
         fixtures.assertViolations(resolve("1", ShippedUnit.GRAM, ShippedUnit.KILOGRAM, "barcode", ""),
-                "barcode:BARCODE_UNKNOWN");
+                "barcode:INVALID"); // API-C-5: an empty parameter
     }
 
     @Test // FM-P-4, FM-U-3: a text that cannot be a barcode is unknown, on every database and as in GET /barcodes
@@ -370,7 +370,7 @@ class ProductConversionsIT {
                 "barcode:BARCODE_NOT_OF_PRODUCT");
         String unknown = PRODUCTS + "/" + Long.MAX_VALUE + "/nutrition?amount=1&unit=" + unitId(ShippedUnit.GRAM);
         api.getAs(unknown, READER).andExpect(status().isNotFound());
-        api.getAs(unknown, OUTSIDER).andExpect(status().isForbidden());
+        api.getAs(unknown, STOCK_READER).andExpect(status().isForbidden());
         mvc.perform(get(unknown)).andExpect(status().isUnauthorized());
     }
 }

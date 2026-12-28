@@ -9,7 +9,9 @@ import static de.tiktak.grocman.stock.domain.OverviewClient.statuses;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tiktak.grocman.masterdata.domain.UnitService;
+import de.tiktak.grocman.stock.api.DivisionClient;
 import de.tiktak.grocman.stock.api.StockClient;
+import de.tiktak.grocman.stock.api.TransitionClient;
 import de.tiktak.grocman.testsupport.IntegrationTest;
 import de.tiktak.grocman.testsupport.TestUsers;
 import jakarta.persistence.EntityManager;
@@ -174,6 +176,27 @@ class StockOverviewIT {
         assertThat(client.row(other).at("/entries/0/stateActions")).isEmpty();
     }
 
+    @Test // FM-ST-3, D61: an action that leads to an inactive state would be refused, so it is not offered
+    void stateActions_leaveOutInactiveTargets() throws Exception {
+        TransitionClient transitions = new TransitionClient(new DivisionClient(mvc, json, units, users));
+        JsonNode product = client.product();
+        JsonNode retired = stock.state();
+        JsonNode freeze = action("Freeze", "FREEZE", true);
+        JsonNode cook = action("Cook", "COOK", true);
+        transition(product, freeze, null, retired);
+        transition(product, cook, null, stock.state());
+        long entry = id(client.buy(product, 1));
+        assertThat(client.row(product).at("/entries/0/stateActions")).hasSize(2);
+
+        transitions.deactivateState(retired);
+
+        assertThat(client.row(product).at("/entries/0/stateActions")).singleElement()
+                .satisfies(action -> assertThat(id(action)).isEqualTo(id(cook)));
+        stock.assertViolations(stock.post(TransitionClient.STATE_CHANGES, StockClient.body("lines", List.of(
+                StockClient.body("stockEntryId", entry, "actionId", id(freeze), "amount", 1, "unit", "g"))),
+                StockClient.newKey(), stock.user()), "lines[0].actionId:TARGET_STATE_INACTIVE");
+    }
+
     private JsonNode action(String name, String icon, boolean active) throws Exception {
         return stock.createMaster("/api/v1/actions", "name", StockClient.unique(name), "icon", icon, "active", active);
     }
@@ -269,7 +292,6 @@ class StockOverviewIT {
         assertThat(search(mark)).containsExactly(id(creme), id(plain));
         assertThat(search(code.toLowerCase(Locale.ROOT))).containsExactly(id(plain));
         assertThat(search(code.substring(0, 10))).isEmpty();
-        assertThat(search("  ")).as("blank: any").hasSize(2);
         assertThat(search("grocman:p:1/;\u0000")).isEmpty();
     }
 
@@ -334,11 +356,12 @@ class StockOverviewIT {
         });
     }
 
-    @Test // an empty parameter is what a form sends for "any"
-    void emptyValues_meanAny() throws Exception {
-        client.buy(client.product(), 1);
-
-        assertThat(client.overview("q=&status=&keyId=&locationId=&locationType=").get("content")).hasSize(1);
+    @ParameterizedTest // API-C-5: an empty parameter is refused here as everywhere; "any" is the absent one
+    @ValueSource(strings = {"q", "status", "keyId", "locationId", "locationType", "grouped", "size", "sort"})
+    void emptyValues_areRefused(String parameter) throws Exception {
+        for (String empty : List.of("=", "= ")) {
+            stock.assertViolations(client.send(parameter + empty), parameter + ":INVALID");
+        }
     }
 
     // --- status ------------------------------------------------------------------------------------------------
@@ -423,6 +446,26 @@ class StockOverviewIT {
         assertThat(plain(overview.at("/content/2/value"))).isEqualTo("0");
         assertThat(plain(overview.at("/content/2/entries/0/stockValue"))).isEqualTo("0");
         assertThat(plain(overview.at("/totals/value"))).isEqualTo("2.99");
+        assertThat(overview.at("/totals/entries").asInt()).isEqualTo(6);
+        assertThat(overview.at("/totals/entriesAtLastPrice").asInt()).as("a price of 0 is a price").isEqualTo(3);
+        assertThat(overview.at("/totals/entriesWithoutPrice").asInt()).isEqualTo(1);
+        JsonNode one = client.overview("grouped=false&size=1&q=" + unknown.get("name").asString()).get("totals");
+        assertThat(one.get("entriesAtLastPrice").asInt()).as("only what the filter leaves").isZero();
+        assertThat(one.get("entriesWithoutPrice").asInt()).isEqualTo(1);
+    }
+
+    @Test // FM-S-7: a last known price of 0 is known; only a product without any price counts as without one
+    void lastPriceOfZero_isAPrice() throws Exception {
+        JsonNode free = client.product("name", StockClient.unique("Free"));
+        price(free, "2026-01-01", 0, 1);
+        client.buy(free, 1);
+        client.buy(free, 1);
+
+        JsonNode totals = client.overview("q=" + free.get("name").asString()).get("totals");
+
+        assertThat(plain(totals.get("value"))).isEqualTo("0");
+        assertThat(totals.get("entriesAtLastPrice").asInt()).isEqualTo(2);
+        assertThat(totals.get("entriesWithoutPrice").asInt()).isZero();
     }
 
     private void price(JsonNode product, String date, Object packPrice, Object packAmount) throws Exception {

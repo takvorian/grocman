@@ -55,7 +55,7 @@ public class LocationController {
     }
 
     @GetMapping
-    @RequiresPermission(Permission.MASTERDATA_READ)
+    @RequiresPermission({Permission.MASTERDATA_READ, Permission.STOCK_READ})
     @Operation(operationId = "listLocations", summary = "Storage locations with their use counts",
             description = "Without sort parameter in their order "
                     + "(sortOrder).")
@@ -73,7 +73,7 @@ public class LocationController {
     }
 
     @GetMapping("/{id}")
-    @RequiresPermission(Permission.MASTERDATA_READ)
+    @RequiresPermission({Permission.MASTERDATA_READ, Permission.STOCK_READ})
     @Operation(operationId = "getLocation", summary = "One storage location")
     public LocationResponse get(@PathVariable long id) {
         return mapper.toResponse(locations.get(id));

@@ -283,14 +283,19 @@ class UnitConversionsIT {
                     .andExpect(jsonPath("$.toUnit.id").value(to.get("id").asLong())));
             assertThat(result.get("result").decimalValue()).isEqualByComparingTo("40");
         }
-        mvc.perform(get(RESOLVE).param("amount", "1").param("from", "nothing" + suffix).param("to", " ")
+        mvc.perform(get(RESOLVE).param("amount", "1").param("from", "nothing" + suffix).param("to", "none" + suffix)
                 .with(READER))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors.length()").value(2))
                 .andExpect(jsonPath("$.errors[0].field").value("from"))
                 .andExpect(jsonPath("$.errors[0].code").value(ErrorCodes.FIELD_UNIT_UNKNOWN))
                 .andExpect(jsonPath("$.errors[1].field").value("to"))
-                .andExpect(jsonPath("$.errors[1].code").value(ErrorCodes.FIELD_REQUIRED));
+                .andExpect(jsonPath("$.errors[1].code").value(ErrorCodes.FIELD_UNIT_UNKNOWN));
+        mvc.perform(get(RESOLVE).param("amount", "1").param("from", fromId).param("to", " ").with(READER)) // API-C-5
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.length()").value(1))
+                .andExpect(jsonPath("$.errors[0].field").value("to"))
+                .andExpect(jsonPath("$.errors[0].code").value(ErrorCodes.FIELD_INVALID));
         mvc.perform(get(RESOLVE).param("amount", "1").param("from", "99999999999999999999999")
                 .param("to", "dr" + suffix).with(READER))
                 .andExpect(status().isBadRequest())
