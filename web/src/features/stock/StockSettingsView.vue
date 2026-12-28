@@ -55,8 +55,8 @@ const settings = useSettingEntries({
 });
 onMounted(() => settings.load());
 
-const isReady = computed(() => !settings.loading.value
-  && [units, locations].every((list) => list.records.value !== undefined || list.failed.value));
+const isWaiting = computed(() => [units, locations]
+  .some((list) => list.records.value === undefined && !list.failed.value));
 const groups = computed<SettingGroup[]>(() => [
   { id: 'leadDays', legend: t('web.stockSettings.leadDays'),
     keys: ['stock.bestBeforeLeadDays', 'stock.useByLeadDays', 'stock.chillLeadDays'] },
@@ -66,7 +66,8 @@ const groups = computed<SettingGroup[]>(() => [
 
 <template>
   <UiPageHeader :title="t('web.settings.tab.stock')" />
-  <SettingEntriesForm v-if="isReady" :settings="settings" :legend="t('web.settings.tab.stock')" :groups="groups">
+  <SettingEntriesForm :settings="settings" :legend="t('web.settings.tab.stock')" :groups="groups"
+    :waiting="isWaiting">
     <template #after-newProducts>
       <ReferenceFailure :list="failure" :text="t('web.stockSettings.failed', [failedLabels])"
         :next-field="settingFieldId(UNIT)" />
@@ -75,7 +76,6 @@ const groups = computed<SettingGroup[]>(() => [
       </p>
     </template>
   </SettingEntriesForm>
-  <p v-else role="status">{{ t('web.settings.loading') }}</p>
 </template>
 
 <style scoped>

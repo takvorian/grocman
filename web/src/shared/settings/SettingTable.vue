@@ -12,10 +12,10 @@ import SettingTableRow from './SettingTableRow.vue';
 const props = defineProps<{ entries: readonly SettingEntry[]; label: string; head: string }>();
 const emit = defineEmits<{ input: [key: string, value: EditorValue]; reset: [key: string] }>();
 const display = useSettingDisplay();
-/** The values every row can have; the rows are settings of the same enum. */
+/** Every value a row allows; the rows are settings of the same enum, but need not allow the same of its values. */
 const columns = computed(() => {
-  const [first] = props.entries;
-  return first === undefined ? [] : display.options(first.setting, first.input);
+  const options = props.entries.flatMap((entry) => display.options(entry.setting, entry.input));
+  return options.filter(({ value }, index) => options.findIndex((other) => other.value === value) === index);
 });
 </script>
 

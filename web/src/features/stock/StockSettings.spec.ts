@@ -6,6 +6,7 @@ import { reportedMissingKeys } from '@/shared/i18n';
 import { renderApp, settle } from '@/test/app';
 import { onPage, pageBecomes, titleShown } from '@/test/events';
 import { problemResponse, withPermissions, type FakeServer } from '@/test/fakeServer';
+import { switchLanguage } from '@/test/languageSwitch';
 import { household, installLocationsServer } from '@/test/locations/locationsServer';
 import { replace, type User } from '@/test/pageActions';
 import { stockSettings } from '@/test/settings/notificationSettings';
@@ -90,6 +91,30 @@ describe('settings: stock & shelf life (W23.1, FM-SET)', () => {
     await replace(user, days(/use-by date/), '3');
     await save(user);
     expect(await settings.putBodies()).toEqual([{ settings: [{ key: 'stock.useByLeadDays', value: 3 }] }]);
+  });
+
+  it('W00.7: settings that cannot be loaded: no empty groups, but "try again" with the focus in the first field', async () => {
+    let fails = true;
+    await renderApp('/settings/stock', { user: withPermissions('SETTINGS_ADMIN'), before: (server) => {
+      installSettingsServer(server, stockSettings());
+      const answer = server.handlerFor('GET', '/api/v1/settings');
+      server.on('GET', '/api/v1/settings', (request) => (fails ? problemResponse(500, 'INTERNAL', 'Broken.')
+        : answer(request)));
+    } });
+    expect(await screen.findByText('The settings could not be loaded.')).toBeInTheDocument();
+    expect(within(screen.getByRole('main')).queryByRole('group')).toBeNull();
+    expect(screen.queryByText(/^Units and locations can be seen/)).toBeNull();
+    fails = false;
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Try again' }));
+    await pageBecomes(() => expect(days(/best-before date/)).toHaveFocus());
+  });
+
+  it('D36 (a), Q-I18N-3: the default "none" reads as a sentence in German', async () => {
+    const { user, server } = await open();
+    await switchLanguage(server, user, 'Deutsch');
+    const unit = await onPage(() => screen.queryByRole('combobox', { name: 'Einheit für neue Lebensmittel' }));
+    expect(unit).toHaveDisplayValue('Nicht festgelegt');
+    expect(screen.getAllByText(/ Vorgabe: Nicht festgelegt\.$/)).toHaveLength(2);
   });
 
   it('W00.7: units that cannot be loaded are named with "try again"; the lead times can be changed all the same',

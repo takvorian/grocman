@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { render } from '@testing-library/vue';
+import { render, within } from '@testing-library/vue';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { defineComponent, h, type Component } from 'vue';
@@ -132,6 +132,15 @@ describe('wrappers of the UI kit (D10, N9)', () => {
     expect(box.getByRole('checkbox', { name: 'Active' })).toHaveAccessibleDescription('Always active. Wrong');
     expect(box.getByRole('checkbox', { name: 'Active' })).toBeDisabled();
     box.unmount();
+  });
+
+  it('W23.2: a check box of a row is marked and described by the messages of its row', () => {
+    const { container } = render({ components: { UiCheckbox },
+      template: `<p id="row-errors">Changed meanwhile</p>
+        <UiCheckbox id="box" label="Web" :model-value="true" invalid described-by="row-errors" />` }, { global: KIT });
+    const box = within(container as HTMLElement).getByRole('checkbox', { name: 'Web' });
+    expect(box).toHaveAttribute('aria-invalid', 'true');
+    expect(box).toHaveAccessibleDescription('Changed meanwhile');
   });
 
   it('W00.7, W25.4: text area and file field read their hint and errors with the field', async () => {

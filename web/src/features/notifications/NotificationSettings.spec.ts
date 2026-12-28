@@ -1,7 +1,7 @@
 import { screen, within } from '@testing-library/vue';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
-import type { MeResponse, SettingResponse } from '@/api';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { DEFAULT_REQUEST_TIMEOUT_MS, type MeResponse, type SettingResponse } from '@/api';
 import { reportedMissingKeys } from '@/shared/i18n';
 import { renderApp, settle } from '@/test/app';
 import { onPage, pageBecomes, routeIs, titleShown } from '@/test/events';
@@ -9,7 +9,7 @@ import { problemResponse, testUser, withPermissions, type FakeServer } from '@/t
 import { switchLanguage } from '@/test/languageSwitch';
 import { expectBusyWithFocus, expectReady, holdAnswers, replace, type User } from '@/test/pageActions';
 import {
-  installNotificationSettings, installTestMail, MAIL_FAILURES, TEST_MAIL_PATH,
+  DELIVERY_FAILURES, installNotificationSettings, installTestMail, TEST_MAIL_PATH,
 } from '@/test/settings/notificationSettings';
 import type { SettingsServer, ValueCheck } from '@/test/settings/settingsServer';
 import { shippedTexts } from '@/test/shippedTexts';
@@ -36,7 +36,7 @@ async function open({ settings = {}, me = ADMIN, check, before }: Options = {}) 
   let settingsServer: SettingsServer | undefined;
   const app = await renderApp('/settings/notifications', { user: me, before: (server) => {
     const users = defaultState();
-    users.users.push(userOf(4, 'former', { active: false }));
+    users.users.push(userOf(4, 'former', { active: false }), userOf(5, 'moved', { active: false }));
     installUsersServer(server, users);
     settingsServer = installNotificationSettings(server, settings, check);
     installTestMail(server);
@@ -167,6 +167,28 @@ describe('settings: notifications (W23.1, W23.2, FM-SET)', () => {
     await routeIs(router, (route) => expect(route.name).toBe('settingsStock'));
   });
 
+  it('W00.7: settings that cannot be loaded: no groups, no test mail, but "try again" with the focus in the first field',
+    async () => {
+      let fails = true;
+      const app = await renderApp('/settings/notifications', { user: ADMIN, before: (server) => {
+        installUsersServer(server, defaultState());
+        installNotificationSettings(server);
+        const answer = server.handlerFor('GET', '/api/v1/settings');
+        server.on('GET', '/api/v1/settings', (request) => (fails ? problemResponse(500, 'INTERNAL', 'Broken.')
+          : answer(request)));
+      } });
+      expect(await screen.findByText('The settings could not be loaded.')).toBeInTheDocument();
+      const main = within(screen.getByRole('main'));
+      expect(main.queryByRole('group')).toBeNull();
+      expect(main.queryByRole('table')).toBeNull();
+      expect(main.queryByRole('button', { name: 'Send test mail' })).toBeNull();
+      expect(app.notices.notices).toEqual([]);
+      fails = false;
+      await userEvent.setup().click(main.getByRole('button', { name: 'Try again' }));
+      await pageBecomes(() => expect(field('Mail server')).toHaveFocus());
+      expect(main.queryByRole('button', { name: 'Try again' })).toBeNull();
+    });
+
   it('FM-S-3: the lead times are named where they are set', async () => {
     await open();
     expect(part('Events').getByRole('link')).toHaveAttribute('href', '/settings/stock');
@@ -237,6 +259,21 @@ describe('the mail password (W23.4, Q-SEC-9, D56 (b))', () => {
       expect(screen.queryByText(NOTE)).toBeNull();
     });
 
+  it('D56 (b): the old server typed back after a refused save: the opened field asks for nothing any more', async () => {
+    const { user } = await open({ settings: CONFIGURED });
+    await replace(user, field('Port'), '2525');
+    await save(user);
+    expect(screen.getByLabelText('New value for Password')).toHaveAttribute('aria-invalid', 'true');
+    await replace(user, field('Port'), '587');
+    expect(screen.queryByText(NOTE)).toBeNull();
+    expect(screen.queryByText('Please enter the value again, or delete it when saving.')).toBeNull();
+    expect(screen.getByLabelText('New value for Password')).not.toHaveAttribute('aria-invalid', 'true');
+    await replace(user, field('Port'), '2525');
+    await save(user);
+    await user.click(screen.getByRole('button', { name: 'Reset to default: Port' })); // the other way back
+    expect(screen.queryByText('Please enter the value again, or delete it when saving.')).toBeNull();
+  });
+
   it('D56 (b): the password can be deleted together with the change, and kept after all', async () => {
     const { user, settings } = await open({ settings: CONFIGURED });
     await user.selectOptions(screen.getByRole('combobox', { name: 'Encryption' }), 'TLS');
@@ -245,6 +282,7 @@ describe('the mail password (W23.4, Q-SEC-9, D56 (b))', () => {
     expect(screen.getByRole('group', { name: 'Password' })).toHaveFocus(); // Q-UX-1: the button is gone
     await user.selectOptions(screen.getByRole('combobox', { name: 'Encryption' }), 'STARTTLS');
     await user.click(secret().getByRole('button', { name: 'Keep the stored value' }));
+    expect(screen.getByRole('group', { name: 'Password' })).toHaveFocus(); // Q-UX-1
     expect(screen.getByRole('button', { name: 'Discard changes' })).toBeDisabled();
 
     await user.selectOptions(screen.getByRole('combobox', { name: 'Encryption' }), 'TLS');
@@ -301,14 +339,23 @@ describe('the mail password (W23.4, Q-SEC-9, D56 (b))', () => {
       await user.click(secret().getByRole('button', { name: 'Change' }));
       await user.type(screen.getByLabelText('New value for Password'), 'typed');
       settings.changeElsewhere('notifications.smtpHost', 'other.example.org');
-      settings.changeElsewhere(PASSWORD, null);
       await save(user);
       expect(secret().getByText(/^Someone else changed this secret or where it is sent meanwhile/)).toBeInTheDocument();
-      expect(secret().getByText('Not stored')).toBeInTheDocument();
+      expect(secret().getByText('Stored')).toBeInTheDocument();
       expect(field('Mail server')).toHaveValue('other.example.org');
       expect(document.activeElement).not.toBe(document.body);
       expect(settings.secrets.has(PASSWORD)).toBe(false);
     });
+
+  it('W23.4, API-C-6: a deletion refused because of a change elsewhere speaks of deleting, not of entering', async () => {
+    const { user, settings } = await open({ settings: CONFIGURED });
+    settings.changeElsewhere(PASSWORD, 'from-elsewhere');
+    await user.click(secret().getByRole('button', { name: 'Delete' }));
+    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete' }));
+    expect(await secret().findByText(/nothing was deleted\. .+ then delete it again/)).toBeInTheDocument();
+    expect(secret().queryByText(/enter it again if/)).toBeNull();
+    expect(settings.secrets.get(PASSWORD)).toBe('from-elsewhere');
+  });
 
   it('W23.4: the stored password alone can be deleted at once', async () => {
     const { user, settings } = await open({ settings: CONFIGURED });
@@ -320,6 +367,22 @@ describe('the mail password (W23.4, Q-SEC-9, D56 (b))', () => {
 });
 
 describe('test mail (W23.2, D56 (g))', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('W23.2: waits longer than for other requests: a hanging mail server takes the backend 25 seconds', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true });
+    const held = holdAnswers('POST', TEST_MAIL_PATH);
+    const { user, server } = await open({ settings: CONFIGURED, before: held.before });
+    await user.click(testButton());
+    await vi.waitFor(() => expect(server.requestsTo('POST', TEST_MAIL_PATH)).toHaveLength(1));
+    await vi.advanceTimersByTimeAsync(DEFAULT_REQUEST_TIMEOUT_MS + 5000);
+    expectBusyWithFocus(testButton());
+    held.open();
+    expect(await screen.findByText('The test mail was sent to alex@example.org.')).toBeInTheDocument();
+  });
+
   it('W23.2: sends it to the own address; the button is busy meanwhile and keeps the focus', async () => {
     const held = holdAnswers('POST', TEST_MAIL_PATH);
     const { user, server } = await open({ settings: CONFIGURED, before: held.before });
@@ -328,16 +391,24 @@ describe('test mail (W23.2, D56 (g))', () => {
     expect(screen.getByText(/^The test mail is being sent/)).toBeInTheDocument();
     await user.click(testButton());
     held.open();
-    expect(await screen.findByText('The test mail was sent to alex@example.org.')).toBeInTheDocument();
+    const sent = await screen.findByText('The test mail was sent to alex@example.org.');
+    expect(sent.closest('[role="alert"]')).toBeNull(); // no failure: read when the screen reader is idle
+    expect(sent.closest('[role="status"]')).toHaveAttribute('aria-live', 'polite');
     expectReady(testButton());
     expect(testButton()).toHaveFocus();
     expect(server.requestsTo('POST', TEST_MAIL_PATH)).toHaveLength(1);
   });
 
-  it.each(MAIL_FAILURES)('D56 (g): %s is said in words, in English and in German', async (failure) => {
-    const { user, server } = await open({ before: (fake) => installTestMail(fake, failure) });
+  it.each<[string, Options]>([
+    ['MAIL_NOT_CONFIGURED', {}],
+    ['MAIL_ADDRESS_MISSING', { settings: CONFIGURED, me: testUser({ permissions: ['SETTINGS_ADMIN'] }) }],
+    ...DELIVERY_FAILURES.map((failure): [string, Options] => [failure,
+      { settings: CONFIGURED, before: (server) => installTestMail(server, failure) }]),
+  ])('D56 (g): %s is said in words, in English and in German', async (failure, options) => {
+    const { user, server } = await open(options);
     await user.click(testButton());
-    expect(await screen.findByText(shippedTexts('en').get(`server.error.${failure}`) ?? '')).toBeInTheDocument();
+    const reason = await screen.findByText(shippedTexts('en').get(`server.error.${failure}`) ?? '');
+    expect(reason.closest('[role="alert"]')).not.toBeNull();
     await switchLanguage(server, user, 'Deutsch');
     // Q-I18N-3: the English reason does not stay on a German page
     expect(screen.queryByText(shippedTexts('en').get(`server.error.${failure}`) ?? '')).toBeNull();
@@ -358,6 +429,12 @@ describe('test mail (W23.2, D56 (g))', () => {
     // the result was that of the settings before
     expect(screen.queryByText('The test mail was sent to alex@example.org.')).toBeNull();
     expect(testButton()).toHaveAccessibleDescription(/uses the saved settings\.$/);
+  });
+
+  it.each(['Sender address', 'Sender name'])('W23.2: an unsaved change of "%s" is not tested either', async (name) => {
+    const { user } = await open({ settings: CONFIGURED });
+    await user.type(field(name), 'x');
+    expect(testButton()).toHaveAccessibleDescription(/^You have unsaved changes to the mail settings/);
   });
 
   it('W23.2: settings saved while it runs: the result is not shown as theirs', async () => {
@@ -413,6 +490,11 @@ describe('recipients (W23.2, FM-N-2, D56 (e))', () => {
     expect(await settings.putBodies()).toEqual([{ settings: [
       { key: 'notifications.mailRecipients', value: '1,3,4', version: 4 }] }]);
     expect(screen.queryByText(/^Deleted user/)).toBeNull();
+  });
+
+  it('FM-N-2: an inactive user who is no recipient is not offered', async () => {
+    await open({ settings: NAMED });
+    expect(boxes().map(([label]) => label).filter((label) => String(label).startsWith('moved'))).toEqual([]);
   });
 
   it('FM-N-2: choosing and taking back is no change', async () => {

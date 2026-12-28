@@ -1,13 +1,15 @@
 <script setup lang="ts">
 import { computed } from 'vue';
+import { keepingFocus } from '@/shared/composables/focusReturn';
 import { confirmDiscard, useStoredMessages } from '@/shared/form';
 import { useText } from '@/shared/i18n';
+import { ReferenceFailure } from '@/shared/record';
 import { UiButton, UiMessage } from '@/shared/ui';
 import SecretSettingField from './SecretSettingField.vue';
 import SettingField from './SettingField.vue';
 import type { SettingGroup } from './settingGroups';
 import SettingTable from './SettingTable.vue';
-import type { SettingEntries, SettingEntry } from './useSettingEntries';
+import { settingFieldId, type SettingEntries, type SettingEntry } from './useSettingEntries';
 
 /**
  * FM-SET, W23.4: the settings of a page (from `useSettingEntries`) as a form: one field per setting, the message of
@@ -16,9 +18,15 @@ import type { SettingEntries, SettingEntry } from './useSettingEntries';
  * `groups` splits a longer page into parts with headings of their own; a setting in none of them is shown after them under
  * `legend`, never left out. The slot `after-<id>` stands at the end of a group: a note, an action of its own (its
  * button must not be a submit button).
+ * While the settings are not there nothing of the form is shown, slots included: it says that they are loading, or that
+ * this failed, with "try again". `waiting`: the choices of a setting are still loading.
  */
-const props = withDefaults(defineProps<{ settings: SettingEntries; legend: string; groups?: readonly SettingGroup[] }>(),
-  { groups: () => [] });
+const props = withDefaults(defineProps<{
+  settings: SettingEntries;
+  legend: string;
+  groups?: readonly SettingGroup[];
+  waiting?: boolean;
+}>(), { groups: () => [], waiting: false });
 defineSlots<Record<`after-${string}`, () => unknown>>();
 const { t } = useText();
 const stored = useStoredMessages();
@@ -43,6 +51,12 @@ const parts = computed<ShownGroup[]>(() => {
     ? [...grouped, { id: REST, legend: props.legend, entries: rest }] : grouped;
 });
 
+/** "Try again" goes when the settings are there: the focus is in the first field, without one on the heading (Q-UX-1). */
+const loadedSettings = computed(() => ({ failed: props.settings.failed, loading: props.settings.loading,
+  load: () => keepingFocus(() => props.settings.load()) }));
+const firstField = computed(() => settingFieldId(props.settings.entries.value
+  .find(({ setting }) => setting.changeable)?.setting.key ?? ''));
+
 async function discard(): Promise<void> {
   if (await confirmDiscard()) {
     await props.settings.discard();
@@ -55,7 +69,11 @@ function submit(): void {
 </script>
 
 <template>
-  <form class="setting-entries" novalidate @submit.prevent="submit">
+  <ReferenceFailure :list="loadedSettings" :text="t('web.settings.loadFailed')" :next-field="firstField" />
+  <p v-if="!settings.failed.value && (settings.loading.value || waiting)" role="status">
+    {{ t('web.settings.loading') }}
+  </p>
+  <form v-else-if="settings.entries.value.length > 0" class="setting-entries" novalidate @submit.prevent="submit">
     <fieldset v-for="part in parts" :key="part.id" class="setting-entries__group">
       <legend class="setting-entries__legend">{{ part.legend }}</legend>
       <SettingTable v-if="part.table !== undefined" :entries="part.entries" :label="part.legend" :head="part.table"

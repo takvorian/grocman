@@ -146,6 +146,8 @@ export function useSettingEntries(options: SettingEntriesOptions) {
   const stored = useStoredMessages();
   const entries = ref<MutableEntry[]>([]);
   const loading = ref(true);
+  /** The settings could not be read: nothing is there to show. Stays set while they are read again (`ReferenceFailure`). */
+  const failed = ref(false);
   const busy = ref(false);
   const message = shallowRef<SettingsMessage | undefined>();
   /** The id of the element around the message; it has the focus after a refusal that belongs to no entry. */
@@ -231,11 +233,18 @@ export function useSettingEntries(options: SettingEntriesOptions) {
     });
   }
 
+  /** Reads the settings; the form says when that fails and offers to try again. */
   async function load(): Promise<void> {
     loading.value = true;
     try {
       const settings = await source.read();
       entries.value = withTexts(settings).map(({ setting, texts }) => fresh(setting, texts));
+      failed.value = false;
+    } catch (error) {
+      if (!isApiError(error)) {
+        throw error;
+      }
+      failed.value = true;
     } finally {
       loading.value = false;
     }
@@ -248,6 +257,12 @@ export function useSettingEntries(options: SettingEntriesOptions) {
   function edited(entry: MutableEntry): void {
     entry.errors = [];
     message.value = undefined;
+    // D56 (b): a secret whose destination is the saved one again need not be entered any more
+    for (const secret of entries.value.filter(({ setting }) => setting.secret)) {
+      if (!isLedElsewhere(secret)) {
+        secret.errors = secret.errors.filter(({ code }) => code !== SECRET_BOUND_CODE);
+      }
+    }
   }
 
   function setInput(key: string, value: EditorValue): void {
@@ -379,6 +394,13 @@ export function useSettingEntries(options: SettingEntriesOptions) {
     }
   }
 
+  function conflictText(isSecret: boolean, wasEntered: boolean): TextKey {
+    if (!isSecret) {
+      return textKey('web.settings.conflict.field');
+    }
+    return wasEntered ? textKey('web.settings.conflict.secret') : textKey('web.settings.conflict.secretDeletion');
+  }
+
   /**
    * 409: someone else saved meanwhile. The settings are read again; every sent entry whose version moved shows the
    * current value with a message. An entry the server names although its version is still the one sent (both saved at
@@ -390,11 +412,10 @@ export function useSettingEntries(options: SettingEntriesOptions) {
     const conflicting = new Set(current.filter((setting) => sentKeys.has(setting.key)
       && setting.version !== find(setting.key)?.setting.version).map((setting) => setting.key));
     adopt(current, (entry) => conflicting.has(entry.setting.key));
-    for (const key of conflicting) {
-      const entry = find(key);
+    for (const { setting, secretInput } of sent.filter((entry) => conflicting.has(entry.setting.key))) {
+      const entry = find(setting.key);
       if (entry !== undefined) {
-        entry.errors = [{ code: CONFLICT_CODE, key: entry.setting.secret ? textKey('web.settings.conflict.secret')
-          : textKey('web.settings.conflict.field') }];
+        entry.errors = [{ code: CONFLICT_CODE, key: conflictText(setting.secret, isEntered({ secretInput })) }];
       }
     }
     let marked = conflicting.size > 0;
@@ -501,7 +522,7 @@ export function useSettingEntries(options: SettingEntriesOptions) {
         choices: options.choices?.[entry.setting.key]?.([...new Set([currentEditorValue(entry), entry.input].flat())]
           .filter((value) => typeof value === 'string')),
         errors: stored.fieldMessages(entry.errors) }))),
-    loading, busy, message, statusId, dirty, load, setInput, resetToDefault, setSecretInput, discard, save, deleteSecret, changed,
+    loading, failed, busy, message, statusId, dirty, load, setInput, resetToDefault, setSecretInput, discard, save, deleteSecret, changed,
   };
 }
 

@@ -31,7 +31,7 @@ const settings = useSettingEntries({
 onMounted(() => settings.load());
 
 /** Without the users the page still works: recipients are then named by their numbers. */
-const isReady = computed(() => !settings.loading.value && (users.records.value !== undefined || users.failed.value));
+const isWaiting = computed(() => users.records.value === undefined && !users.failed.value);
 
 const groups = computed<SettingGroup[]>(() => [
   { id: 'server', legend: t('web.notificationSettings.server'), keys: NOTIFICATION_GROUPS.server },
@@ -50,8 +50,8 @@ const savedMailState = computed(() => mailEntries.value
 
 <template>
   <UiPageHeader :title="t('web.settings.tab.notifications')" />
-  <SettingEntriesForm v-if="isReady" :settings="settings" :legend="t('web.settings.tab.notifications')"
-    :groups="groups">
+  <SettingEntriesForm :settings="settings" :legend="t('web.settings.tab.notifications')" :groups="groups"
+    :waiting="isWaiting">
     <template #after-sender>
       <TestMail :unsaved="isMailUnsaved" :saved-state="savedMailState" />
     </template>
@@ -71,7 +71,6 @@ const savedMailState = computed(() => mailEntries.value
       </p>
     </template>
   </SettingEntriesForm>
-  <p v-else role="status">{{ t('web.settings.loading') }}</p>
 </template>
 
 <style scoped>

@@ -39,7 +39,6 @@ function defaultChoices(named: readonly string[]): ChoiceOption[] {
     missing: () => t('web.labels.default.deleted'),
   });
 }
-const isReady = computed(() => !settings.loading.value && formats.records.value !== undefined);
 </script>
 
 <template>
@@ -51,8 +50,8 @@ const isReady = computed(() => !settings.loading.value && formats.records.value 
     <ScanGuard :text="textKey('web.labels.scan.elsewhere')" />
     <ReferenceFailure :list="formats" :text="t('web.labels.default.failed')"
       :next-field="settingFieldId(DEFAULT_FORMAT_SETTING)" />
-    <SettingEntriesForm v-if="isReady" :settings="settings" :legend="t('web.labels.default.legend')" />
-    <p v-else-if="!formats.failed.value" role="status">{{ t('web.settings.loading') }}</p>
+    <SettingEntriesForm v-if="!formats.failed.value" :settings="settings" :legend="t('web.labels.default.legend')"
+      :waiting="formats.records.value === undefined" />
     <LabelFormatsSection :route-name="LabelsRoute.SETTINGS" :can-write="canWrite" @changed="formats.refresh()" />
   </div>
 </template>
