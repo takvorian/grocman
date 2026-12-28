@@ -58,10 +58,11 @@ public class ProductService {
     private final RecordUses uses;
     private final ProductBarcodes barcodes;
     private final ProductBelongings belongings;
+    private final InitialStocks initialStocks;
 
     ProductService(ProductRepository products, ProductRules rules, ProductViews views, ProductDefaults defaults,
             ProductQuery query, FileService files, RecordUses uses, ProductBarcodes barcodes,
-            ProductBelongings belongings) {
+            ProductBelongings belongings, InitialStocks initialStocks) {
         this.products = products;
         this.rules = rules;
         this.views = views;
@@ -71,6 +72,7 @@ public class ProductService {
         this.uses = uses;
         this.barcodes = barcodes;
         this.belongings = belongings;
+        this.initialStocks = initialStocks;
     }
 
     /** One page of products, active or not (FM-P-8: selection lists filter by active); without nutrition warnings. */
@@ -95,32 +97,48 @@ public class ProductService {
         }
     }
 
-    /** Creates a product without barcodes, see {@link #create(ProductDraft, List, boolean)}. */
+    /** Creates a product without barcodes, see {@link #create(ProductDraft, List, InitialStock, boolean)}. */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public ProductView create(ProductDraft entered, boolean useDefaults) {
-        return create(entered, List.of(), useDefaults);
+        return create(entered, List.of(), null, useDefaults);
     }
 
     /**
-     * Creates a product without picture (FM-P-1), with its barcodes (FM-P-4, W05.3).
+     * Creates a product without picture (FM-P-1), with its barcodes (FM-P-4, W05.3) and its initial stock (FM-P-6), all
+     * or nothing. The name is unique, so a request that is sent twice books no stock twice.
      *
      * @param newBarcodes violations are reported on {@code barcodes[i].…}
+     * @param stock {@code null}: none; violations are reported on {@code initialStock[i].…}, those that need the saved
+     *     product (missing values, amounts that do not convert) once nothing else is wrong
      * @param useDefaults whether a missing stock unit and default location come from the settings
      *     ({@link ProductSettings})
      * @throws ValidationException 400 with every violated rule
      * @throws ConflictException 409 {@code NAME_NOT_UNIQUE}, {@code BARCODE_NOT_UNIQUE}, or
      *     {@code CONCURRENT_MODIFICATION} when a record the product or a barcode refers to was deleted meanwhile
+     * @throws org.springframework.security.access.AccessDeniedException 403 for stock without {@code STOCK_BOOK}
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public ProductView create(ProductDraft entered, List<BarcodeDraft> newBarcodes, boolean useDefaults) {
+    public ProductView create(ProductDraft entered, List<BarcodeDraft> newBarcodes, @Nullable InitialStock stock,
+            boolean useDefaults) {
+        if (stock != null) {
+            initialStocks.requirePermission();
+        }
         ProductDraft draft = useDefaults ? entered.withLinks(defaults.applyTo(entered.links())) : entered;
         lockHierarchy(draft.links().parentProductId(), null);
         List<FieldViolation> violations = new ArrayList<>();
         List<ProductBarcodes.Checked> checkedBarcodes = barcodes.checkNew(newBarcodes, violations);
-        ProductReferences found = check(draft, null, violations).references();
+        NamedRecords.requireValidUniqueName(products, draft.name(), null);
+        ProductReferences found = rules.check(draft, null, violations).references();
+        if (stock != null) {
+            initialStocks.check(draft, found, newBarcodes, stock, violations);
+        }
+        requireNone(violations);
         barcodes.requireFree(checkedBarcodes, null);
         Product product = save(new Product(draft, found));
-        barcodes.add(product, checkedBarcodes);
+        List<ProductBarcode> added = barcodes.add(product, checkedBarcodes);
+        if (stock != null) {
+            initialStocks.book(product, added, stock);
+        }
         return views.view(product);
     }
 
@@ -139,7 +157,10 @@ public class ProductService {
         lockHierarchy(draft.links().parentProductId(), id);
         Product product = NamedRecords.find(products, id);
         OptimisticLocking.verify(version, product);
-        ProductRules.Checked checked = check(draft, product, new ArrayList<>());
+        NamedRecords.requireValidUniqueName(products, draft.name(), id);
+        List<FieldViolation> violations = new ArrayList<>();
+        ProductRules.Checked checked = rules.check(draft, product, violations);
+        requireNone(violations);
         product.change(draft, checked.references());
         Product saved = save(product);
         checked.stock().run();
@@ -196,7 +217,7 @@ public class ProductService {
         return replacePicture(product, null);
     }
 
-    /** Saves; a referenced record deleted since {@link #check} asks for a retry, which then names the field. */
+    /** Saves; a referenced record deleted since the check asks for a retry, which then names the field. */
     private Product save(Product product) {
         return ReferenceDeletions.translate(() -> NamedRecords.saveAndFlush(products, product, NAME_CONSTRAINT),
                 REFERENCE_FOREIGN_KEYS);
@@ -221,14 +242,10 @@ public class ProductService {
         rules.lock(Stream.of(parentId, ownId).filter(Objects::nonNull).toList());
     }
 
-    /** Checks the name first, then every other rule; those violated are reported together with the given ones. */
-    private ProductRules.Checked check(ProductDraft draft, @Nullable Product current,
-            List<FieldViolation> violations) {
-        NamedRecords.requireValidUniqueName(products, draft.name(), current == null ? null : current.getId());
-        ProductRules.Checked found = rules.check(draft, current, violations);
+    /** Every violated rule is reported together, after the name, which is checked first. */
+    private static void requireNone(List<FieldViolation> violations) {
         if (!violations.isEmpty()) {
             throw ProductRules.refusal(violations);
         }
-        return found;
     }
 }

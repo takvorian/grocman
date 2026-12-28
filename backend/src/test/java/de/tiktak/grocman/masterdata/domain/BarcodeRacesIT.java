@@ -101,7 +101,7 @@ class BarcodeRacesIT {
         String name = unique("Second");
 
         held.race(() -> barcodes.create(first.id(), plain(code)),
-                () -> assertConflict(() -> products.create(draft(name, gram(), null), List.of(plain(code)), false),
+                () -> assertConflict(() -> products.create(draft(name, gram(), null), List.of(plain(code)), null, false),
                         ErrorCodes.BARCODE_NOT_UNIQUE));
 
         products.create(draft(name, gram(), null), false);

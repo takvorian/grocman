@@ -4,6 +4,8 @@ import de.tiktak.grocman.common.api.Ref;
 import de.tiktak.grocman.common.api.UnitRef;
 import de.tiktak.grocman.masterdata.domain.ChillMode;
 import de.tiktak.grocman.masterdata.domain.DueType;
+import de.tiktak.grocman.masterdata.domain.InitialStock;
+import de.tiktak.grocman.masterdata.domain.InitialStockType;
 import de.tiktak.grocman.masterdata.domain.NutritionDraft;
 import de.tiktak.grocman.masterdata.domain.NutritionValues;
 import de.tiktak.grocman.masterdata.domain.NutritionView;
@@ -55,6 +57,25 @@ public class ProductMapper {
                         request.dueDaysAfterThawing(), orElse(request.chillMode(), ChillMode.NONE),
                         request.chillDays()),
                 toDraft(request.nutrition()), orElse(request.keyIds(), List.of()));
+    }
+
+    /** @param client value of the header {@link de.tiktak.grocman.common.api.ClientHeader} */
+    public @Nullable InitialStock toInitialStock(ProductCreateRequest request, @Nullable String client) {
+        if (request.initialStock() == null || request.initialStock().isEmpty()) {
+            return null;
+        }
+        InitialStockBookingRequest booking = request.initialStockBooking() == null
+                ? new InitialStockBookingRequest(null, null, null, null, null) : request.initialStockBooking();
+        return new InitialStock(orElse(booking.type(), InitialStockType.INVENTORY), booking.keyId(),
+                booking.occurredAt(), booking.note(), client,
+                request.initialStock().stream().map(ProductMapper::toLine).toList(),
+                orElse(booking.useDefaults(), true));
+    }
+
+    private static InitialStock.Line toLine(InitialStockLineRequest line) {
+        return new InitialStock.Line(line.barcode(), line.amount(), line.unit(), line.locationId(), line.dueDate(),
+                line.chillFrom(), line.price(), line.storeId(), line.purchasedOn(), orElse(line.opened(), false),
+                line.containerTypeId(), line.tareWeight(), line.note(), orElse(line.confirmNotFreezable(), false));
     }
 
     public ProductDraft toDraft(ProductUpdateRequest request) {

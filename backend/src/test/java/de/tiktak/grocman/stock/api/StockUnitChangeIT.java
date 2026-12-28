@@ -279,8 +279,9 @@ class StockUnitChangeIT {
 
         JsonNode after = stock.master(prices);
         assertThat(after.at("/entries")).hasSize(1);
-        assertThat(after.at("/entries/0/packPrice")).isEqualTo(before.at("/entries/0/packPrice"));
-        assertThat(after.at("/entries/0/packAmount")).isEqualTo(before.at("/entries/0/packAmount"));
+        assertNumber(before.at("/entries/0/entry/packPrice"), "2");
+        assertThat(after.at("/entries/0/entry/packPrice")).isEqualTo(before.at("/entries/0/entry/packPrice"));
+        assertThat(after.at("/entries/0/entry/packAmount")).isEqualTo(before.at("/entries/0/entry/packAmount"));
         assertNumber(before.at("/entries/0/price"), "0.004");
         assertNumber(after.at("/entries/0/price"), "4");
     }

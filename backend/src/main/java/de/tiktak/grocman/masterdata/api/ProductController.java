@@ -1,5 +1,6 @@
 package de.tiktak.grocman.masterdata.api;
 
+import de.tiktak.grocman.common.api.ClientHeader;
 import de.tiktak.grocman.common.api.PageQuery;
 import de.tiktak.grocman.common.api.PageResponse;
 import de.tiktak.grocman.common.api.Paging;
@@ -53,7 +54,8 @@ public class ProductController {
     /** FM-U-6. */
     private static final String STOCK_UNIT_RULE = "Another stockUnitId for a product with stock or bookings converts "
             + "its open stock entries in the same transaction: amounts are rounded once to 4 places, values stay, "
-            + "used-up entries and bookings keep their unit, and a booking from before can no longer be reversed. 422 "
+            + "used-up entries and bookings keep their unit, and a booking from before cannot be reversed "
+            + "(REVERSAL_UNIT_CHANGED) unless the unit is changed back without a rounding. 422 "
             + "STOCK_UNIT_NOT_CONVERTIBLE on stockUnitId: no conversion from the present unit; 422 "
             + "STOCK_UNIT_OUT_OF_RANGE: an amount or price could not be stored in the new unit (400 when other rules "
             + "are violated as well). ";
@@ -68,6 +70,16 @@ public class ProductController {
             + STOCK_UNIT_RULE
             + "409 NAME_NOT_UNIQUE, CONCURRENT_MODIFICATION (also when a record the product refers to was deleted "
             + "meanwhile)";
+    /** FM-P-6. */
+    private static final String INITIAL_STOCK_RULE = "initialStock is booked in the same transaction as one booking "
+            + "(INVENTORY or PURCHASE), planned like the lines of bookPurchase. It needs the permission STOCK_BOOK "
+            + "besides MASTERDATA_WRITE: 403 FORBIDDEN without it, and nothing is created. Errors as for bookPurchase "
+            + "on initialStock[i].… and on initialStockBooking.keyId and .occurredAt; on initialStock itself "
+            + "PRODUCT_NOT_STOCK_TRACKED or REFERENCE_INACTIVE when the new product takes no stock; "
+            + "BARCODE_NOT_OF_PRODUCT on initialStock[i].barcode for a code that is not among barcodes. They are "
+            + "reported together with those of the product, except REQUIRED on unit and location, NOT_FREEZABLE and "
+            + "the conversion codes: these follow once nothing else is wrong. No Idempotency-Key is needed: names are "
+            + "unique, so a request sent again is 409 NAME_NOT_UNIQUE and books nothing.";
     private static final String PICTURE_ERRORS = " 400 on field file: FILE_EMPTY, FILE_TYPE_NOT_ALLOWED (only PNG, "
             + "JPEG, GIF; never SVG), IMAGE_TOO_LARGE (pixels), IMAGE_TOO_COMPLEX (JPEG with several scans: pixels), "
             + "IMAGE_UNREADABLE; 413 PAYLOAD_TOO_LARGE beyond 10 MiB; 409 CONCURRENT_MODIFICATION, also when other "
@@ -113,11 +125,16 @@ public class ProductController {
     @PostMapping
     @RequiresPermission(Permission.MASTERDATA_WRITE)
     @ResponseStatus(HttpStatus.CREATED)
-    @Operation(operationId = "createProduct", summary = "Create a product without picture, optionally with barcodes",
+    @Operation(operationId = "createProduct", summary = "Create a product without picture, optionally with barcodes and "
+            + "initial stock",
             description = RULES + ". The barcodes are created in the same transaction, with the errors of "
-                    + "createProductBarcode on barcodes[i].… and DUPLICATE for a code named twice.")
-    public ResponseEntity<ProductResponse> create(@Valid @RequestBody ProductCreateRequest request) {
+                    + "createProductBarcode on barcodes[i].… and DUPLICATE for a code named twice. "
+                    + INITIAL_STOCK_RULE)
+    public ResponseEntity<ProductResponse> create(@Valid @RequestBody ProductCreateRequest request,
+            @Parameter(description = "For the booking of initialStock. " + ClientHeader.DESCRIPTION)
+            @RequestHeader(name = ClientHeader.NAME, required = false) @Nullable String client) {
         ProductView created = products.create(mapper.toDraft(request), barcodeMapper.toDrafts(request.barcodes()),
+                mapper.toInitialStock(request, client),
                 !Boolean.FALSE.equals(request.useDefaults()));
         return ResponseEntity.created(URI.create(PATH + "/" + created.id())).body(mapper.toResponse(created));
     }

@@ -13,6 +13,7 @@ import de.tiktak.grocman.key.domain.ShippedKey;
 import de.tiktak.grocman.masterdata.domain.ShippedUnit;
 import de.tiktak.grocman.masterdata.domain.Store;
 import de.tiktak.grocman.masterdata.domain.UnitService;
+import de.tiktak.grocman.security.domain.Permission;
 import de.tiktak.grocman.testsupport.IntegrationTest;
 import de.tiktak.grocman.testsupport.TestUsers;
 import jakarta.persistence.EntityManagerFactory;
@@ -390,6 +391,25 @@ class StockStatementCountsIT {
         long few = statementsOfNewStockUnit(FEW, FEW);
         assertThat(statementsOfNewStockUnit(MANY, FEW)).isEqualTo(few);
         assertThat(statementsOfNewStockUnit(FEW, MANY)).isEqualTo(few);
+    }
+
+    private long statementsOfInitialStock(int lines) throws Exception {
+        List<Map<String, Object>> entries = new ArrayList<>();
+        for (int index = 0; index < lines; index++) {
+            entries.add(body("amount", 1, "unit", "kg", "price", 2, "locationId", id(stock.location()), "storeId",
+                    id(stock.store())));
+        }
+        Map<String, Object> request = body("name", StockClient.unique("Product"), "stockUnitId",
+                stock.unit(ShippedUnit.GRAM), "initialStock", entries, "initialStockBooking",
+                body("type", "PURCHASE"));
+        return statementsOf(() -> stock.expect(stock.post(StockClient.PRODUCTS, request, null,
+                stock.userWith(Permission.MASTERDATA_WRITE, Permission.STOCK_BOOK)), 201));
+    }
+
+    @Test // Q-NF-1, FM-P-6
+    void initialStock_loadsNothingPerLine() throws Exception {
+        long few = Math.min(statementsOfInitialStock(FEW), statementsOfInitialStock(FEW)); // ids come in blocks
+        assertThat(Math.min(statementsOfInitialStock(MANY), statementsOfInitialStock(MANY))).isEqualTo(few);
     }
 
     private long statementsOfImportedStockUnit(int products, int entriesEach) throws Exception {
