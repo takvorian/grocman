@@ -5,8 +5,10 @@ import de.tiktak.grocman.masterdata.domain.Unit;
 import de.tiktak.grocman.masterdata.domain.UsageCount;
 import de.tiktak.grocman.stock.domain.PurchaseDay;
 import de.tiktak.grocman.stock.domain.StockBooking;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import org.springframework.data.domain.Limit;
 import org.springframework.data.jpa.repository.EntityGraph;
@@ -45,13 +47,19 @@ public interface StockBookingRepository extends JpaRepository<StockBooking, Long
     List<PurchaseDay> findPurchasesByDay(@Param("productId") long productId, @Param("purchase") BookingType purchase,
             Limit limit);
 
-    /** Likewise those whose day of purchase was left out, the latest booking first. */
+    /** The latest moment of a purchase that still counts and whose day of purchase was left out. */
+    @Query("select max(t.occurredAt) from StockBooking b join b.transaction t where b.product.id = :productId "
+            + "and t.bookingType = :purchase and t.reversedByTransactionId is null and b.after.purchasedOn is null")
+    Optional<Instant> findLastPurchaseWithoutDay(@Param("productId") long productId,
+            @Param("purchase") BookingType purchase);
+
+    /** The purchases whose day was left out, booked for {@code from} or later, the one recorded last first. */
     @Query("select new de.tiktak.grocman.stock.domain.PurchaseDay(t.id, b.id, b.after.purchasedOn, t.occurredAt) "
             + "from StockBooking b join b.transaction t where b.product.id = :productId and t.bookingType = :purchase "
             + "and t.reversedByTransactionId is null and b.after.purchasedOn is null "
-            + "order by t.occurredAt desc, b.id desc")
+            + "and t.occurredAt >= :from order by b.id desc")
     List<PurchaseDay> findPurchasesWithoutDay(@Param("productId") long productId,
-            @Param("purchase") BookingType purchase, Limit limit);
+            @Param("purchase") BookingType purchase, @Param("from") Instant from, Limit limit);
 
     /** Rows per transaction (W21.3). */
     @Query("select new de.tiktak.grocman.masterdata.domain.UsageCount(b.transaction.id, count(b)) "

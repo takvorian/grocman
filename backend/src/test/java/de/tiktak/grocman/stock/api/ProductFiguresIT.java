@@ -20,6 +20,7 @@ import jakarta.persistence.EntityManagerFactory;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import org.hibernate.SessionFactory;
@@ -241,6 +242,70 @@ class ProductFiguresIT {
         assertNumber(last.get("price"), "1.99");
     }
 
+    /** A purchase whose lines have only the days they name. */
+    private long buyWithoutProposals(String occurredAt, JsonNode product, Object... amountPriceDay) throws Exception {
+        List<Object> lines = new ArrayList<>();
+        long location = id(stock.location());
+        for (int index = 0; index < amountPriceDay.length; index += 3) {
+            Map<String, Object> line = body("productId", id(product), "unit", "g", "locationId", location,
+                    "amount", amountPriceDay[index], "price", amountPriceDay[index + 1]);
+            if (amountPriceDay[index + 2] != null) {
+                line.put("purchasedOn", amountPriceDay[index + 2]);
+            }
+            lines.add(line);
+        }
+        return id(stock.expect(stock.post(StockClient.PURCHASES, body("useDefaults", false, "occurredAt", occurredAt,
+                "lines", lines), newKey(), stock.user()), 200).get("transaction"));
+    }
+
+    private void assertLastPurchase(JsonNode product, long transaction, String day, String amount) throws Exception {
+        JsonNode last = figures(product).get("lastPurchase");
+        assertThat(last.get("transactionId").asLong()).isEqualTo(transaction);
+        assertThat(last.get("date").asString()).isEqualTo(day);
+        assertNumber(last.at("/amount/amount"), amount);
+    }
+
+    @Test // W04.2: a line that leaves its day out was bought on that of the booking, like the line that names it
+    void lastPurchase_hasTheLinesWithAndWithoutTheirDay() throws Exception {
+        JsonNode product = stock.product();
+
+        long bought = buyWithoutProposals("2026-06-10T22:30:00Z", product, 10, 1, null, 20, 2, "2026-06-11",
+                40, 4, "2026-06-10");
+
+        assertLastPurchase(product, bought, "2026-06-11", "30");
+        assertNumber(figures(product).at("/lastPurchase/price"), "3");
+    }
+
+    @Test // W04.2: of one day in Berlin the purchase recorded last, whichever of them name their day
+    void lastPurchase_ofOneDayIsTheOneRecordedLast() throws Exception {
+        JsonNode product = stock.product();
+        buyWithoutProposals("2026-06-10T18:00:00Z", product, 1, 1, null);
+        long earlierHour = buyWithoutProposals("2026-06-09T22:30:00Z", product, 2, 1, null);
+        assertLastPurchase(product, earlierHour, "2026-06-10", "2");
+
+        long withDay = buyWithoutProposals(IN_JUNE, product, 3, 1, "2026-06-10");
+        assertLastPurchase(product, withDay, "2026-06-10", "3");
+
+        long withoutDay = buyWithoutProposals("2026-06-10T06:00:00Z", product, 4, 1, null);
+        assertLastPurchase(product, withoutDay, "2026-06-10", "4");
+
+        buyWithoutProposals("2026-06-09T21:59:59Z", product, 5, 1, null);
+        assertLastPurchase(product, withoutDay, "2026-06-10", "4");
+    }
+
+    @Test // W04.2, FM-BK-3: a reversed purchase that left its day out is none either
+    void lastPurchase_isNoReversedOneWithoutDay() throws Exception {
+        JsonNode product = stock.product();
+        long kept = buyWithoutProposals(IN_JUNE, product, 1, 1, null);
+        for (String moment : List.of(IN_JUNE, "2026-06-12T10:00:00Z")) {
+            stock.expect(stock.reverse(buyWithoutProposals(moment, product, 2, 1, null)), 200);
+        }
+
+        assertLastPurchase(product, kept, "2026-06-10", "1");
+        stock.expect(stock.reverse(kept), 200);
+        assertThat(figures(product).has("lastPurchase")).isFalse();
+    }
+
     @Test // W04.2: a purchase without price or store is one too, and one without a day has that of its booking
     void lastPurchase_mayLackPriceStoreAndDay() throws Exception {
         JsonNode product = stock.product();
@@ -308,6 +373,63 @@ class ProductFiguresIT {
         assertNumber(shown.at("/lastPurchase/amount/amount"), "10");
     }
 
+    @Test // W04.2, FM-U-6: 0 means that nothing was booked; what would be rounded to 0 stands apart in its own unit
+    void usageTooSmallForTheUnit_standsApart() throws Exception {
+        JsonNode product = stock.product();
+        buy(IN_JUNE, "productId", id(product), "amount", 5000, "unit", "g");
+        consume(IN_JUNE, "productId", id(product), "amount", 0.04, "unit", "g");
+        changeUnits(product, stock.unit(ShippedUnit.KILOGRAM), null);
+
+        JsonNode consumption = figures(product).at("/usage/consumption");
+        assertThat(consumption.has("amount")).isFalse();
+        assertThat(consumption.get("notConverted")).hasSize(1);
+        assertNumber(consumption.at("/notConverted/0/amount"), "0.04");
+        assertThat(consumption.at("/notConverted/0/unit/abbreviation").asString()).isEqualTo("g");
+        assertNumber(figures(product).at("/usage/spoilage/amount/amount"), "0");
+
+        consume(IN_JUNE, "productId", id(product), "amount", 1, "unit", "kg");
+        consumption = figures(product).at("/usage/consumption");
+        assertNumber(consumption.at("/amount/amount"), "1");
+        assertNumber(consumption.at("/notConverted/0/amount"), "0.04");
+    }
+
+    @Test // W04.2, FM-U-6: amounts of one unit are added up before they are judged: 0.03 g twice are 0.0001 kg
+    void smallUsages_areAddedUpBeforeTheyAreRounded() throws Exception {
+        JsonNode product = stock.product();
+        for (int packs : List.of(100, 200)) {
+            long entry = id(buy(IN_JUNE, "productId", id(product), "amount", 1000, "unit", "g", "productBarcodeId",
+                    id(stock.barcode(product, packs))).at("/entries/0"));
+            consume(IN_JUNE, "stockEntryId", entry, "amount", 0.03, "unit", "g");
+        }
+        changeUnits(product, stock.unit(ShippedUnit.KILOGRAM), null);
+
+        JsonNode consumption = figures(product).at("/usage/consumption");
+
+        assertNumber(consumption.at("/amount/amount"), "0.0001");
+        assertThat(consumption.get("notConverted")).isEmpty();
+    }
+
+    @Test // W04.2, FM-U-6: used-up stock without a way refuses no change beside open stock; its usage stands apart
+    void usageOfUsedUpStockWithoutAWay_standsApart() throws Exception {
+        JsonNode pack = stock.packageUnit();
+        JsonNode product = stock.product("stockUnitId", id(pack));
+        long open = id(buy(IN_JUNE, "productId", id(product), "amount", 10, "unit", pack.get("abbreviation"),
+                "productBarcodeId", id(stock.barcode(product, 100))).at("/entries/0"));
+        long usedUp = id(buy(IN_JUNE, "productId", id(product), "amount", 3, "unit", pack.get("abbreviation"))
+                .at("/entries/0"));
+        consume(IN_JUNE, "stockEntryId", open, "amount", 1, "unit", pack.get("abbreviation"));
+        consume(IN_JUNE, "stockEntryId", usedUp, "amount", 3, "unit", pack.get("abbreviation"));
+
+        changeUnits(product, stock.unit(ShippedUnit.GRAM), id(pack));
+
+        JsonNode shown = figures(product);
+        assertNumber(shown.at("/stock/stockAmount/amount"), "900");
+        assertNumber(shown.at("/usage/consumption/amount/amount"), "100");
+        assertThat(shown.at("/usage/consumption/notConverted")).hasSize(1);
+        assertNumber(shown.at("/usage/consumption/notConverted/0/amount"), "3");
+        assertThat(shown.at("/usage/consumption/notConverted/0/unit/id").asLong()).isEqualTo(id(pack));
+    }
+
     @Test // W04.2, FM-U-4, FM-U-6, FM-PR-6: without a conversion they stand apart and are never added as if alike
     void figuresInAnEarlierUnit_standApartWithoutConversion() throws Exception {
         JsonNode pack = stock.packageUnit();
@@ -315,6 +437,10 @@ class ProductFiguresIT {
         JsonNode conversion = stock.createMaster("/api/v1/unit-conversions", "productId", id(product), "fromUnitId",
                 id(pack), "toUnitId", stock.unit(ShippedUnit.GRAM), "factor", 100);
         buy(IN_JUNE, "productId", id(product), "amount", 1000, "unit", "g", "price", 5, "purchasedOn", "2026-06-10");
+        String prices = PRODUCTS + "/" + id(product) + "/prices";
+        JsonNode excluded = stock.createMaster(prices, "date", "2026-06-01", "packPrice", 9, "packAmount", 1,
+                "packUnitId", stock.unit(ShippedUnit.GRAM));
+        stock.patchMaster(prices + "/" + id(excluded), body("excluded", true, "version", excluded.get("version")));
         consume(IN_JUNE, "productId", id(product), "amount", 300, "unit", "g");
         changeUnits(product, id(pack), null);
         stock.expect(stock.deleteMaster("/api/v1/unit-conversions", stock.master("/api/v1/unit-conversions/"
@@ -323,7 +449,7 @@ class ProductFiguresIT {
         JsonNode before = figures(product);
         assertThat(before.at("/usage/consumption").has("amount")).as("nothing converts: not 0").isFalse();
         assertThat(before.at("/averagePrice").has("price")).isFalse();
-        assertThat(before.at("/averagePrice/notComparable").asInt()).isEqualTo(1);
+        assertThat(before.at("/averagePrice/notComparable").asInt()).as("without the excluded one").isEqualTo(1);
 
         consume(IN_JUNE, "productId", id(product), "amount", 2, "unit", pack.get("abbreviation"));
 
@@ -378,9 +504,19 @@ class ProductFiguresIT {
                 new BigDecimal(MANY * 300 + MANY * (MANY - 1)).toPlainString());
 
         assertThat(statementsOf(FIGURES + id(many))).isEqualTo(statementsOf(FIGURES + id(few)));
-        for (String path : List.of("/api/v1/scan?code=grocman:p:", PRODUCTS + "/")) {
-            String suffix = path.startsWith(PRODUCTS) ? "/units" : "";
-            assertThat(statementsOf(path + id(many) + suffix)).isEqualTo(statementsOf(path + id(few) + suffix));
+        List<String> ofMany = pathsOf(many);
+        List<String> ofFew = pathsOf(few);
+        for (int index = 0; index < ofMany.size(); index++) {
+            assertThat(statementsOf(ofMany.get(index))).as(ofMany.get(index))
+                    .isEqualTo(statementsOf(ofFew.get(index)));
         }
+    }
+
+    private List<String> pathsOf(JsonNode product) throws Exception {
+        JsonNode barcode = stock.master(PRODUCTS + "/" + id(product) + "/barcodes").at("/content/0");
+        String units = PRODUCTS + "/" + id(product) + "/units";
+        return List.of("/api/v1/scan?code=grocman:p:" + id(product),
+                "/api/v1/barcodes/" + barcode.get("barcode").asString(), units,
+                units + "?productBarcodeId=" + id(barcode));
     }
 }

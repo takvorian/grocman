@@ -17,7 +17,8 @@ import org.springframework.stereotype.Component;
 
 /**
  * The last purchase of a product (W04.2), read from the journal and not from the price history: a purchase without
- * price is one too. A purchase that was reversed is none; found or cooked stock was not bought.
+ * price is one too. A purchase that was reversed is none; found or cooked stock was not bought. The last one is that of
+ * the latest day, of one day the one recorded last; a day that was left out is that of the booking.
  */
 @Component
 class LastPurchases {
@@ -34,13 +35,24 @@ class LastPurchases {
 
     Optional<LastPurchase> find(long productId) {
         return Stream.concat(bookings.findPurchasesByDay(productId, BookingType.PURCHASE, ONE).stream(),
-                        bookings.findPurchasesWithoutDay(productId, BookingType.PURCHASE, ONE).stream())
+                        withoutDay(productId).stream())
                 .max(Comparator.comparing(this::dayOf).thenComparing(PurchaseDay::rowId))
                 .map(last -> describe(last, productId));
     }
 
+    private List<PurchaseDay> withoutDay(long productId) {
+        return bookings.findLastPurchaseWithoutDay(productId, BookingType.PURCHASE)
+                .map(moment -> bookings.findPurchasesWithoutDay(productId, BookingType.PURCHASE,
+                        calendar.startOf(calendar.dayOf(moment)), ONE)).orElse(List.of());
+    }
+
     private LocalDate dayOf(PurchaseDay purchase) {
-        return purchase.purchasedOn() == null ? calendar.dayOf(purchase.occurredAt()) : purchase.purchasedOn();
+        return dayOfRow(purchase.purchasedOn(), purchase);
+    }
+
+    /** The day of a row of the same booking. */
+    private LocalDate dayOfRow(@Nullable LocalDate purchasedOn, PurchaseDay booked) {
+        return purchasedOn == null ? calendar.dayOf(booked.occurredAt()) : purchasedOn;
     }
 
     /** All lines of the product in the same booking, of the same day and store, are one purchase. */
@@ -48,15 +60,12 @@ class LastPurchases {
         List<StockBooking> rows = bookings.findByTransaction(last.transactionId()).stream()
                 .filter(row -> row.getProduct().getId() == productId).toList();
         StockBooking latest = rows.stream().filter(row -> row.getId() == last.rowId()).findFirst().orElseThrow();
-        List<StockBooking> bought = rows.stream().filter(row -> isBoughtLike(latest, row)).toList();
+        List<StockBooking> bought = rows.stream()
+                .filter(row -> dayOfRow(row.getAfter().purchasedOn(), last).equals(dayOf(last))
+                        && Objects.equals(latest.getAfter().store(), row.getAfter().store())).toList();
         return new LastPurchase(last.transactionId(), dayOf(last), StockViews.store(latest.getAfter().store()),
                 bought.stream().map(StockBooking::getAmount).reduce(BigDecimal.ZERO, BigDecimal::add),
                 UnitSummary.of(latest.getUnit()), price(bought));
-    }
-
-    private static boolean isBoughtLike(StockBooking latest, StockBooking row) {
-        return Objects.equals(latest.getAfter().purchasedOn(), row.getAfter().purchasedOn())
-                && Objects.equals(latest.getAfter().store(), row.getAfter().store());
     }
 
     /** What the rows cost together; {@code null} when one has no price: the others are not the whole purchase. */

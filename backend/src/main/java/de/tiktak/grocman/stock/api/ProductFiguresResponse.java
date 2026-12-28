@@ -53,8 +53,9 @@ public record ProductFiguresResponse(Ref product, ProductStockResponse stock,
     public record UsedAmountResponse(
             @Schema(description = "In the present stock unit, rounded once to 4 places; 0: nothing was booked. Absent: "
                     + "all of it stands in notConverted.") @Nullable UnitAmount amount,
-            @Schema(description = "What was booked in an earlier stock unit without conversion into the present one, "
-                    + "by unit. It is not part of amount: show it beside it. Empty: amount is complete.")
+            @Schema(description = "What was booked in an earlier stock unit, by unit, if it has no conversion into the "
+                    + "present one or if all of it together would be rounded to 0 there. It is "
+                    + "not part of amount: show it beside it. Empty: amount is complete.")
             List<UnitAmount> notConverted) {
     }
 }

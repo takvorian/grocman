@@ -26,4 +26,9 @@ public class InstallationCalendar {
     public LocalDate dayOf(Instant instant) {
         return LocalDate.ofInstant(instant, settings.timeZone());
     }
+
+    /** The first moment of {@code day} for the household. */
+    public Instant startOf(LocalDate day) {
+        return day.atStartOfDay(settings.timeZone()).toInstant();
+    }
 }

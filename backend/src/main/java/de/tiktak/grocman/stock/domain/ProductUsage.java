@@ -16,9 +16,10 @@ import org.jspecify.annotations.Nullable;
 public record ProductUsage(LocalDate from, LocalDate to, UnitSummary unit, Used consumption, Used spoilage) {
 
     /**
-     * @param amount in the present stock unit, rounded once; {@code null}: nothing of what was used converts into it
-     * @param notConverted what was booked in an earlier stock unit without a conversion (FM-U-6): in no way part of
-     *     {@code amount}
+     * @param amount in the present stock unit, rounded once; 0: nothing was booked; {@code null}: all of it is in
+     *     {@code notConverted}
+     * @param notConverted what was booked in an earlier stock unit and has no conversion (FM-U-6), or of which all
+     *     together would be rounded to 0: in no way part of {@code amount}
      */
     public record Used(@Nullable BigDecimal amount, List<JournalTotals.UnitAmount> notConverted) {
     }
