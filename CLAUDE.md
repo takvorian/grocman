@@ -872,15 +872,27 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   draws the tab bar (`AppSectionTabs`) above every page whose route name is a tab name or a tab name followed by an
   upper-case letter (`settingsUsersRoles`: a sub-page, it needs the tab's permissions plus its own). A tab page has
   its own `h1`, no page title "Settings" (D28). Never draw a second tab bar.
-- How to show settings of a group (FM-SET): `useSettingEntries({ include, texts, applied })` and
-  `<SettingEntriesForm :settings :legend>` from `@/shared/settings` (fields by value type, secrets, reset to default,
-  version per entry, conflict mark, unsaved-changes question). Choices come from the contract's `allowedValues`, and
-  a setting with `changeable: false` is shown read-only: never derive either in the client. A 400, 409 or 422 that
-  names an entry (`settings[i].…`) is shown at that entry. The feature exports `SETTING_TEXTS` from
+- How to show settings of a group (FM-SET): `useSettingEntries({ include, texts, applied })` and `<SettingEntriesForm
+  :settings :legend>` from `@/shared/settings` (fields by value type, secrets, reset to default, version per entry,
+  conflict mark, unsaved-changes question). Choices come from the contract's `allowedValues`, and a setting with
+  `changeable: false` is shown read-only: never derive either in the client. A 400, 409 or 422 that names an entry
+  (`settings[i].…`) is shown at that entry. The feature exports `SETTING_TEXTS` from
   `src/features/<feature>/settingTexts.ts`: setting `<group>.<name>` ↔ texts `web.settings.<group>.<name>.label` and
   `.help` in `web-settings_*.properties` (checked by `shared/settings/settingTexts.spec.ts` and the backend's
   `SettingTextsIT`); a setting without texts is not shown. Pass `usePreferencesStore().applySettings` as `applied`.
-  Example `features/settings/GeneralSettingsView.vue`.
+  Example `features/settings/GeneralSettingsView.vue`. `<SettingEntriesForm>` itself shows that the settings are
+  loading, or that this failed with "try again" (a page never repeats this; `waiting` while the choices of a setting are
+  still loading), and nothing of the form, slots included, while the settings are not there. A page with several
+  headings passes `groups` (`table`: sets of the same enum as one table, with a column for every value a row allows;
+  slot `after-<id>`); a setting in no group is still shown, after them. Options of `useSettingEntries`: `source:
+  OWN_SETTINGS` for the user's own settings (`applied` may then be a no-op when the page changes nothing the preferences
+  hold), `choices` also for a TEXT setting that lists ids (labels from `recordOptions` for a single record), `inverted`
+  for a set that names what is not wanted, `secretDestinations` for a secret bound to its server (D56 b): the contract
+  does not name the destinations, so a new `.sentTo(…)` in the backend is entered there too
+  (`features/notifications/notificationGroups.ts`). Test servers: `test/settings/settingsServer.ts`
+  (`installSettingsServer` with `destinations`, `installOwnSettingsServer`) and `test/settings/notificationSettings.ts`
+  (settings and test mail); they answer like the backend, pinned in `settingsServer.spec.ts`. The test mail always uses
+  the saved settings (D69).
 - More shared pieces: `callForText(api.x(…))` for endpoints that answer text (exports; `{ text, response }`); list
   column `labelArgs` for a head with arguments; `useDeletion().remove({ …, question: { message, args } })` when deleting
   takes more with it than the name says; `trackUnsavedChanges(hasChanges, settle?)` (`@/shared/form`) for editing
