@@ -2,6 +2,7 @@ package de.tiktak.grocman.stock.domain;
 
 import de.tiktak.grocman.common.error.ErrorCodes;
 import de.tiktak.grocman.common.error.FieldViolation;
+import de.tiktak.grocman.masterdata.domain.EnterableUnits;
 import de.tiktak.grocman.masterdata.domain.Product;
 import de.tiktak.grocman.masterdata.domain.ReferencedUnits;
 import de.tiktak.grocman.masterdata.domain.Resolution;
@@ -9,7 +10,6 @@ import de.tiktak.grocman.masterdata.domain.Unit;
 import de.tiktak.grocman.masterdata.domain.UnitReference;
 import java.math.BigDecimal;
 import java.util.List;
-import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -21,11 +21,11 @@ final class EnteredUnits {
     private EnteredUnits() {
     }
 
-    /** An inactive unit is accepted only where the product uses it itself. */
+    /** Accepts what {@link EnterableUnits} offers. */
     static @Nullable Unit find(ReferencedUnits named, String field, String value, Product product,
             List<FieldViolation> violations) {
         Unit unit = named.find(new UnitReference(field, value), violations);
-        if (unit != null && !unit.isActive() && !isUnitOf(product, unit)) {
+        if (unit != null && !EnterableUnits.isOffered(unit, product)) {
             violations.add(new FieldViolation(field, ErrorCodes.FIELD_REFERENCE_INACTIVE));
         }
         return unit;
@@ -53,10 +53,5 @@ final class EnteredUnits {
                 yield null;
             }
         };
-    }
-
-    private static boolean isUnitOf(Product product, Unit unit) {
-        return Stream.of(product.getStockUnit(), product.getPurchaseUnit(), product.getConsumeUnit())
-                .anyMatch(unit::equals);
     }
 }
