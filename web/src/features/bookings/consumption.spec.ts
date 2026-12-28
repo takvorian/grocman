@@ -133,6 +133,7 @@ describe('consumption as a page (W19.2, FM-BK-8, W00.2)', () => {
       Object.assign(details[7] ?? {}, { purchaseUnit: PIECE });
     } });
     await chooseProduct(user, 'Stew');
+    expect(screen.getByLabelText('Time')).toHaveAccessibleDescription('Empty: now'); // the zone is said only where it differs
     await user.click(await onPage(() => screen.queryByRole('button', { name: named('1 package (1 pcs)') })));
     expect(amount()).toHaveValue('1');
   });
@@ -458,9 +459,15 @@ describe('sending once (FM-BK-6, D54)', () => {
     await user.click(book());
     await pageBecomes(() => expect(bookingsTo(server, CONSUMPTIONS)).toHaveLength(1));
     await user.click(amount());
-    await user.paste('7');
-    await user.keyboard('8{Backspace}{Enter}');
-    expect(amount()).toHaveValue('100');
+    for (const act of [() => user.paste('7'), () => user.keyboard('8'), () => user.keyboard('{Backspace}'), () => user.keyboard('{Enter}')]) {
+      await act();
+      expect(amount()).toHaveValue('100');
+    }
+    // a select changes with the arrow keys and says nothing beforehand; keys that lead on still do
+    const isLeft = (key: string): boolean => screen.getByRole('combobox', { name: 'Unit' })
+      .dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+    expect(isLeft('ArrowDown')).toBe(false);
+    expect(isLeft('Tab')).toBe(true);
     held.open();
     await said('Nobody knows');
     await user.click(book());

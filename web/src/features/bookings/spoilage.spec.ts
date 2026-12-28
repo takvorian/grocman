@@ -102,6 +102,18 @@ describe('spoilage (W19.3, FM-BK-9)', () => {
     await pageBecomes(() => expect(entryRadios()[0]).toHaveFocus());
   });
 
+  it('Q-UX-1: a product chosen by a click leaves the focus in the form while its entries are read', async () => {
+    const held = holdAnswers('GET', ENTRIES);
+    const { user } = await renderBooking(PAGE, { arrange: (_state, server) => held.before(server) });
+    await user.type(screen.getByRole('searchbox'), 'e{Enter}');
+    await user.click(await onPage(() => screen.queryByRole('button', { name: 'Cheese' })));
+    await onPage(() => screen.queryByText('Cheese', { selector: 'strong' }));
+    await pageBecomes(() => expect(document.getElementById('booking-spoilage-fields')).toHaveFocus());
+    held.open();
+    await onPage(() => screen.queryByRole('radiogroup', { name: 'Stock entry' }));
+    await pageBecomes(() => expect(entryRadios()[0]).toHaveFocus());
+  });
+
   it('W19.3, Q-UX-1: entries that come late do not take the focus from where the user has gone', async () => {
     const held = holdAnswers('GET', ENTRIES);
     const { user } = await renderBooking(PAGE, { arrange: (_state, server) => held.before(server) });
