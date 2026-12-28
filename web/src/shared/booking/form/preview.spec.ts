@@ -1,0 +1,73 @@
+import { flushPromises } from '@vue/test-utils';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ref } from 'vue';
+import { ApiError } from '@/api';
+import { setUpApp, withSetup } from '@/test/app';
+import { stockChanged } from '../stockRevision';
+import { PREVIEW_DELAY_MS, useBookingPreview } from './preview';
+
+beforeEach(() => {
+  setUpApp();
+  vi.useFakeTimers();
+});
+afterEach(() => vi.useRealTimers());
+
+function previewing(read: (signal: AbortSignal) => Promise<string>) {
+  const subject = ref<string | undefined>('milk');
+  const input = ref('1');
+  return { subject, input, preview: withSetup(() => useBookingPreview({ subject: () => subject.value, input: () => input.value, read })) };
+}
+
+describe('the preview of a booking (W19, D58)', () => {
+  it('W19: asks at once, then when the input has rested, and when the stock has changed', async () => {
+    const read = vi.fn().mockImplementation(() => Promise.resolve(`answer ${read.mock.calls.length}`));
+    const { input, preview } = previewing(read);
+    await flushPromises();
+    expect(preview.value.value).toBe('answer 1');
+    input.value = '12';
+    await flushPromises();
+    await vi.advanceTimersByTimeAsync(PREVIEW_DELAY_MS - 1);
+    input.value = '123';
+    await flushPromises();
+    await vi.advanceTimersByTimeAsync(PREVIEW_DELAY_MS - 1);
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(preview.value.value).toBe('answer 1');
+    await vi.advanceTimersByTimeAsync(1);
+    expect(preview.value.value).toBe('answer 2');
+    stockChanged();
+    await flushPromises();
+    expect(preview.value.value).toBe('answer 3');
+  });
+
+  it('W19: only the latest question counts, and nothing said of one product is shown for another', async () => {
+    const answers: ((value: string) => void)[] = [];
+    const { subject, preview } = previewing(() => new Promise((resolve) => { answers.push(resolve); }));
+    subject.value = 'flour';
+    await flushPromises();
+    answers[1]?.('flour');
+    answers[0]?.('milk');
+    await flushPromises();
+    expect(preview.value.value).toBe('flour');
+    subject.value = 'cheese';
+    expect(preview.value.value).toBeUndefined();
+    subject.value = undefined;
+    await flushPromises();
+    expect(preview.loading.value).toBe(false);
+  });
+
+  it('FM-U-5: a refusal says why; no answer is a failure that can be tried again', async () => {
+    const read = vi.fn<() => Promise<string>>()
+      .mockRejectedValueOnce(new ApiError(400, 'VALIDATION_FAILED', 'Invalid.', [{ field: 'lines[0].unit', code: 'X', message: 'No conversion.' }]))
+      .mockRejectedValueOnce(new ApiError(422, 'STOCK_ENTRY_CLOSED', 'Used up.')).mockRejectedValueOnce(new ApiError(0, 'NETWORK', ''))
+      .mockResolvedValue('there');
+    const { preview } = previewing(read);
+    await flushPromises();
+    expect(preview.refusal.value).toEqual([{ text: 'No conversion.', language: 'en' }]);
+    await preview.load();
+    expect(preview.refusal.value).toEqual([{ text: 'Used up.', language: 'en' }]);
+    await preview.load();
+    expect([preview.failed.value, preview.refusal.value]).toEqual([true, []]);
+    await preview.load();
+    expect([preview.failed.value, preview.value.value]).toEqual([false, 'there']);
+  });
+});

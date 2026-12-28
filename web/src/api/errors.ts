@@ -1,4 +1,4 @@
-import type { FieldError, Problem } from './generated/types.gen';
+import type { BlockingRecord, FieldError, Problem, Shortage } from './generated/types.gen';
 
 /** Stable error codes of the server (backend ErrorCodes) the web client reacts to. */
 export const ErrorCode = {
@@ -36,9 +36,13 @@ export class ApiError extends Error {
   readonly fieldErrors: readonly FieldError[];
   /** Seconds to wait before trying again, where the server sent Retry-After (429 LOGIN_LOCKED). */
   readonly retryAfterSeconds: number | undefined;
+  /** FM-BK-8: the amounts of a booking that are not in stock, one per amount concerned; else empty. */
+  readonly shortages: readonly Shortage[];
+  /** FM-BK-3: the records that stand in the way (`REVERSAL_BLOCKED`: the later transactions, oldest first); else empty. */
+  readonly blockedBy: readonly BlockingRecord[];
 
   constructor(status: number, code: string, detail: string, fieldErrors: readonly FieldError[] = [],
-    retryAfterSeconds?: number) {
+    retryAfterSeconds?: number, { shortages = [], blockedBy = [] }: Pick<Problem, 'shortages' | 'blockedBy'> = {}) {
     super(`${status} ${code}`);
     this.name = 'ApiError';
     this.status = status;
@@ -46,6 +50,8 @@ export class ApiError extends Error {
     this.detail = detail;
     this.fieldErrors = fieldErrors;
     this.retryAfterSeconds = retryAfterSeconds;
+    this.shortages = shortages;
+    this.blockedBy = blockedBy;
   }
 
   /** The field errors of one field (`items[0].amount`), to show at that field (W00.7). */
@@ -79,7 +85,7 @@ export class ApiError extends Error {
     if (!isProblem(body)) {
       return new ApiError(response.status, ErrorCode.UNEXPECTED_RESPONSE, '', [], retryAfter);
     }
-    return new ApiError(response.status, body.code, body.detail, body.errors ?? [], retryAfter);
+    return new ApiError(response.status, body.code, body.detail, body.errors ?? [], retryAfter, body);
   }
 }
 

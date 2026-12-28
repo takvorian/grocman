@@ -46,6 +46,11 @@ export interface FormOptions<T extends object, R> {
   saved?: (result: R) => FormState<T>;
   /** After a 409: loads the current state of the entity (the page calls `form.load(…)` with it). */
   reload?: () => Promise<void>;
+  /**
+   * An own message in place of the form's for a failure: what a lost answer or a conflict (409) means here (a booking,
+   * whose repetition books nothing twice). `undefined`: the usual message.
+   */
+  failureText?: (error: ApiError) => TextKey | undefined;
 }
 
 /**
@@ -390,8 +395,13 @@ export function useForm<T extends object, R = unknown>(options: FormOptions<T, R
   }
 
   function showFailure(error: ApiError, language: string): void {
+    const own = options.failureText?.(error);
     if (error.code === ErrorCode.CONCURRENT_MODIFICATION) {
-      showMessage(textKey('web.form.conflict'), true);
+      showMessage(own ?? textKey('web.form.conflict'), true);
+      return;
+    }
+    if (own !== undefined) {
+      showMessage(own);
       return;
     }
     for (const fieldError of error.fieldErrors) {

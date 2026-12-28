@@ -1,5 +1,7 @@
 export { currencyName } from './catalogues';
-export { dayRangeInstants, isCalendarDate, isDateRange, MAX_DATE, MIN_DATE, startOfDay } from './calendarDate';
+export {
+  dayRangeInstants, instantOf, isCalendarDate, isDateRange, isLocalDateTime, MAX_DATE, MIN_DATE, startOfDay,
+} from './calendarDate';
 export {
   compareText, dateIn, decimalSeparator, formatAmount, formatDate, formatDateTime, formatNumber, formatPrice, formatRelativeDuration,
   groupSeparator, isoDateTimeIn, type Decimal,

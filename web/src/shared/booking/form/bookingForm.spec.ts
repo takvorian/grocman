@@ -1,0 +1,146 @@
+import { flushPromises } from '@vue/test-utils';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ApiError, ErrorCode, type BookingTypeResponse } from '@/api';
+import { appI18n } from '@/shared/i18n';
+import { shippedTexts } from '@/test/shippedTexts';
+import { setUpApp, withSetup } from '@/test/app';
+import { jsonResponse, problemResponse } from '@/test/fakeServer';
+import type { BookingResult } from '../requests';
+import { useBookingForm } from './bookingForm';
+import { EMPTY_HEAD, headRequest, type BookingHeadValues } from './bookingHead';
+
+interface Values extends BookingHeadValues {
+  text: string;
+}
+const TYPES: BookingTypeResponse[] = [
+  { bookingType: 'TRANSFER', keyType: { id: 1, name: 'Why' }, required: false,
+    keys: [{ id: 7, name: 'Tidy', color: '#112233', isDefault: false }, { id: 8, name: 'Usual', color: '#112233', isDefault: true }] },
+  { bookingType: 'MERGE', required: false, keys: [] },
+];
+
+afterEach(() => vi.restoreAllMocks());
+
+async function booking(type: 'TRANSFER' | 'MERGE' = 'TRANSFER') {
+  const { server } = setUpApp({ before: (fake) => fake.on('GET', '/api/v1/booking-types', () => jsonResponse({ content: TYPES })) });
+  appI18n.global.setLocaleMessage('en', Object.fromEntries(shippedTexts('en')));
+  const send = vi.fn<(body: object, headers: object) => Promise<BookingResult>>().mockResolvedValue({});
+  const events = { booked: vi.fn(), changed: vi.fn() };
+  const refresh = vi.fn().mockResolvedValue(4);
+  const form = withSetup(() => useBookingForm<Values, object>({ kind: 'transfer', type, initial: { ...EMPTY_HEAD, text: '' },
+    request: (values) => ({ ...headRequest(values), text: values.text }), send, refresh, events }));
+  await flushPromises();
+  return { server, booking: form, send, events, refresh };
+}
+
+const refusal = (status: number, code: string, field?: string): ApiError =>
+  new ApiError(status, code, 'No.', field === undefined ? [] : [{ field, code: 'REQUIRED', message: 'No.' }], undefined,
+    { shortages: [{ field: 'lines[0].amount', available: { amount: 1, unit: TESTED }, requested: { amount: 2, unit: TESTED } }] });
+const TESTED = { id: 1, name: 'g', namePlural: 'g', abbreviation: 'g', decimals: 0 };
+
+describe('the form of every booking (W19, W20)', () => {
+  it('FM-BK-4: the default key is proposed and is no input; it stays for the next booking', async () => {
+    const { booking: { form, head, submit }, send, events } = await booking();
+    expect(head.hasKeys.value).toBe(true);
+    expect(form.values.keyId).toBe('8');
+    expect(form.dirty.value).toBe(false);
+    form.set('keyId', '7');
+    form.set('note', '  tidy up ');
+    await submit();
+    expect(send.mock.calls[0]?.[0]).toEqual({ keyId: 7, note: 'tidy up', text: '' });
+    expect(events.booked).toHaveBeenCalledExactlyOnceWith({});
+    expect(form.values).toEqual({ keyId: '8', note: '', occurredAt: '', text: '' });
+    expect(form.dirty.value).toBe(false);
+  });
+
+  it('FM-BK-4: a booking type without key type asks for no key', async () => {
+    const { booking: { head, submit }, send } = await booking('MERGE');
+    expect(head.hasKeys.value).toBe(false);
+    await submit();
+    expect(send.mock.calls[0]?.[0]).toEqual({ text: '' });
+  });
+
+  it('W19: a proposal replaces no input; a new beginning does', async () => {
+    const { booking: { form, propose, replace, clear } } = await booking();
+    propose({ text: 'proposed' });
+    expect(form.values.text).toBe('proposed');
+    form.set('text', 'mine');
+    propose({ text: 'other' });
+    expect(form.values.text).toBe('mine');
+    replace({ text: 'new' });
+    expect(form.values.text).toBe('new');
+    expect(form.dirty.value).toBe(false);
+    clear();
+    expect(form.values).toMatchObject({ text: '', keyId: '8' });
+  });
+
+  it('FM-BK-6: a lost answer is said as such, tells the pages, and nothing proposed since changes what is repeated', async () => {
+    const { booking: { form, submit, propose, isRepeat, confirmDiscard }, send, events } = await booking();
+    send.mockRejectedValueOnce(refusal(0, ErrorCode.NETWORK));
+    await submit();
+    expect(form.message.value).toEqual({ text: expect.stringContaining('Nobody knows whether this was booked') as string, conflict: false });
+    expect(events.changed).toHaveBeenCalledTimes(1);
+    expect(isRepeat()).toBe(true);
+    propose({ text: 'later' });
+    expect(form.values.text).toBe('');
+    expect(await confirmDiscard()).toBe(true);
+    expect(events.changed).toHaveBeenCalledTimes(2); // given up: what was booked meanwhile is read again
+  });
+
+  it('W19: a conflict is read again with the current version and keeps the input', async () => {
+    const { booking: { form, submit }, send, events, refresh } = await booking();
+    form.set('text', 'mine');
+    send.mockRejectedValueOnce(refusal(409, ErrorCode.CONCURRENT_MODIFICATION));
+    await submit();
+    expect(form.message.value?.conflict).toBe(true);
+    expect(events.changed).toHaveBeenCalledTimes(1);
+    await form.reload();
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(form.message.value).toBeUndefined();
+    expect(form.values.text).toBe('mine');
+    expect(form.version.value).toBe(4);
+  });
+
+  it('FM-BK-8: the shortages of a refusal are there until something is entered', async () => {
+    const { booking: { form, submit, shortages }, send, events } = await booking();
+    send.mockRejectedValueOnce(refusal(422, 'INSUFFICIENT_STOCK', 'lines[0].amount'));
+    await submit();
+    expect(shortages.value).toHaveLength(1);
+    expect(events.changed).toHaveBeenCalledTimes(1);
+    form.set('text', 'less');
+    await flushPromises();
+    expect(shortages.value).toEqual([]);
+  });
+
+  it('FM-BK-4: a refused key reads the keys again; a mere field error is no news about the stock', async () => {
+    const { booking: { submit }, send, events, server } = await booking();
+    send.mockRejectedValueOnce(refusal(400, 'VALIDATION_FAILED', 'keyId'));
+    await submit();
+    await flushPromises();
+    expect(server.requestsTo('GET', '/api/v1/booking-types')).toHaveLength(2);
+    expect(events.changed).not.toHaveBeenCalled();
+  });
+
+  it('D52: a time typed only in part, and a note that is too long, are not sent', async () => {
+    const { booking: { form, submit }, send } = await booking();
+    const fields = ['occurredAt', 'note'].map((path) => form.bind(path));
+    fields.forEach(({ onVnodeMounted }, index) => onVnodeMounted({ component: { index } } as never));
+    form.set('occurredAt', 'INCOMPLETE');
+    form.set('note', 'x'.repeat(501));
+    await submit();
+    expect(send).not.toHaveBeenCalled();
+    expect(form.errorsOf('occurredAt')[0]?.message).toContain('completely');
+    expect(form.errorsOf('note')).toHaveLength(1);
+  });
+
+  it('W19: the keys that cannot be read are told, and the server is asked again on request', async () => {
+    const { server } = setUpApp({ before: (fake) => fake.on('GET', '/api/v1/booking-types', () => problemResponse(403, 'FORBIDDEN', 'No.')) });
+    const { head } = withSetup(() => useBookingForm<Values, object>({ kind: 'transfer', type: 'TRANSFER',
+      initial: { ...EMPTY_HEAD, text: '' }, request: () => ({}), send: () => Promise.resolve({}),
+      refresh: () => Promise.resolve(undefined), events: { booked: vi.fn(), changed: vi.fn() } }));
+    await flushPromises();
+    expect(head.types.failed.value).toBe(true);
+    server.on('GET', '/api/v1/booking-types', () => jsonResponse({ content: TYPES }));
+    await head.types.load();
+    expect(head.keys.value.map(({ label }) => label)).toEqual(['Tidy', 'Usual']);
+  });
+});

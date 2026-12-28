@@ -24,6 +24,6 @@ export {
   useForm, type FieldBinding, type Form, type FormMessage, type FormOptions, type FormState, type SaveContext,
 } from './useForm';
 export {
-  calendarDate, decimal, maxLength, pattern, positive, required, wholeNumber, type DecimalRule, type FormRules, type ValidationContext,
+  calendarDate, decimal, localDateTime, maxLength, pattern, positive, required, wholeNumber, type DecimalRule, type FormRules, type ValidationContext,
   type ValidationMessage, type Validator,
 } from './validators';

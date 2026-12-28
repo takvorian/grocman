@@ -2,3 +2,4 @@
 export { anyCode } from './anyCode';
 export { default as CameraScan } from './CameraScan.vue';
 export type { CodeCheck } from './useCameraScan';
+export { takesKeys } from './scanPlace';
