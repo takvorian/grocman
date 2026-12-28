@@ -956,7 +956,9 @@ describe('proposals for single fields (W00.7, W19)', () => {
     const two = twoLines();
     swap(two);
     two.form.rebase({ note: '', lines: [LINE] }, 2);
-    expect(two.form.values.lines).toHaveLength(2);
+    propose(two); // into the row that is gone there
+    expect(two.form.values.lines.map(({ dueDate }) => dueDate)).toEqual(['2026-12-31', '']);
+    expect(two.form.loaded.value.lines).toEqual([LINE]);
     expect(await two.isChange()).toBe(true);
     two.rows.remove(0);
     expect(await two.isChange()).toBe(false);
