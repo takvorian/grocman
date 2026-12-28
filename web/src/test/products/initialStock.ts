@@ -30,22 +30,37 @@ export interface CreationExtras {
   initialStockBooking?: InitialStockBookingRequest;
 }
 
+/** What the journal shows of an entry of the first stock: as entered, whatever became of it since. */
+export interface InitialRow {
+  enteredAmount: number;
+  unitId: number;
+  locationId: number;
+  dueDate?: string | undefined;
+  chillFrom?: string | undefined;
+  opened: boolean;
+  price?: number | undefined;
+}
+
 /** What was booked with a new product. */
 export interface InitialBooking {
   productId: number;
-  type: 'INVENTORY' | 'PURCHASE';
+  /** A consumption is a later booking, which a test adds. */
+  type: 'INVENTORY' | 'PURCHASE' | 'CONSUME';
   /** The name of the key, `undefined`: none. */
   key: string | undefined;
   note: string | undefined;
   occurredAt: string | undefined;
-  /** How many entries it made; each is a row of the journal. */
-  rows: number;
+  keyId: number | undefined;
+  /** When it was recorded, by the clock of the server. */
+  createdAt: string;
+  /** The entries it made; each is a row of the journal. */
+  rows: InitialRow[];
   userId: number | undefined;
 }
 
 /** `ProductUsageResponse.bookings`: the rows of the journal about a product. */
 export const bookedRows = ({ initialBookings }: Pick<ProductsState, 'initialBookings'>, id: number): number => initialBookings
-  .filter(({ productId }) => productId === id).reduce((sum, { rows }) => sum + rows, 0);
+  .filter(({ productId }) => productId === id).reduce((sum, { rows }) => sum + rows.length, 0);
 
 type Product = Pick<StoredProduct, 'active' | 'stockTracked' | 'freezable' | 'neverExpires' | 'stockUnitId' | 'purchaseUnitId'
   | 'defaultLocationId' | 'defaultContainerTypeId'>;
@@ -125,6 +140,7 @@ export function initialStockOf(state: ProductsState, owners: ConversionOwners) {
       records.find((record) => record.id === id && record.active);
     const violations: Violation[] = [];
     const late: Violation[] = [];
+    const rows: InitialRow[] = [];
     const entries = lines.map((line, index): StoredStock => {
       const unit = line.unit === undefined ? orDefault(undefined, units().find(({ id }) => id === (product.purchaseUnitId ?? product.stockUnitId)))
         : unitNamed(line.unit);
@@ -143,6 +159,8 @@ export function initialStockOf(state: ProductsState, owners: ConversionOwners) {
       } else if (amount === undefined || amount === 0) {
         late.push({ field: at(index, 'amount'), code: 'CONVERSION_OUT_OF_RANGE', args: [unit?.name ?? '', stockUnit?.name ?? ''] });
       }
+      rows.push({ enteredAmount: line.amount, unitId: unit?.id ?? 0, locationId: location?.id ?? 0, dueDate: line.dueDate,
+        chillFrom: line.chillFrom, opened: line.opened ?? false, price: line.price });
       state.nextId += 1;
       return { id: state.nextId, productId: product.id, amount: amount ?? 0, locationId: location?.id ?? 0, barcodeId,
         dueDate: line.dueDate, chillFrom: line.chillFrom, opened: line.opened ?? false, storeId: line.storeId, price: line.price,
@@ -153,7 +171,7 @@ export function initialStockOf(state: ProductsState, owners: ConversionOwners) {
       state.stock.push(...entries);
       product.stockEntries = entries.length;
       state.initialBookings.push({ productId: product.id, type: typeOf(booking), note: booking?.note, occurredAt: booking?.occurredAt,
-        rows: entries.length, userId,
+        rows, userId, keyId: keyOf(booking), createdAt: new Date().toISOString(),
         key: state.keys.keys.find(({ id }) => id === keyOf(booking))?.name });
     }
     return [...violations, ...late];
@@ -205,21 +223,29 @@ export function installCreation(server: FakeServer, path: string, state: Product
 
 const CREATED_AT = '2026-12-28T09:00:00Z';
 
-/** `GET /stock-transactions?productId=`: the rows of the first stock, the oldest first; the page asks for nothing else. */
+/** What the page reads of a row. */
+type JournalRow = Pick<JournalRowResponse, 'id' | 'transactionId' | 'transactionRows' | 'type' | 'userId' | 'createdAt' | 'occurredAt' | 'note' | 'key'
+  | 'source' | 'reversible'> & { booking: Pick<JournalRowResponse['booking'], 'product' | 'enteredAmount' | 'enteredUnit'
+    | 'locationTo' | 'dueDateNew' | 'chillFromNew' | 'openedNew' | 'value'> };
+
+/** `GET /stock-transactions?productId=`: the rows of the first stock, and of what a test books after it. */
 export function installFirstBookings(server: FakeServer, state: ProductsState): void {
   server.on('GET', STOCK_TRANSACTIONS_PATH, (request) => {
     if (!(['STOCK_READ', 'JOURNAL_READ'] as const).some((permission) => server.user?.permissions.includes(permission))) {
       return problem(403, 'FORBIDDEN');
     }
     const params = new URL(request.url).searchParams;
+    const named = <T extends { id: number }>(records: readonly T[], id: number): T => records.find((record) => record.id === id) as T;
     const rows = state.initialBookings.map((booking, index) => ({ ...booking, transactionId: index + 1 }))
       .filter(({ productId }) => String(productId) === params.get('productId'))
-      .flatMap((booking) => Array.from({ length: booking.rows }, (_row, index) => ({ ...booking, id: booking.transactionId * 100 + index })));
-    return page(rows, params, { createdAt: ({ id }) => id }, ({ id, productId, transactionId, type, userId, rows: transactionRows }):
-      Pick<JournalRowResponse, 'id' | 'transactionId' | 'transactionRows' | 'type' | 'userId' | 'createdAt' | 'occurredAt' | 'source' | 'reversible'>
-      & { booking: Pick<JournalRowResponse['booking'], 'product'> } => ({ id, transactionId, transactionRows, type, userId, createdAt: CREATED_AT,
-        occurredAt: CREATED_AT, source: 'WEB', reversible: true,
-        booking: { product: { id: productId, name: state.products.find((entry) => entry.id === productId)?.name ?? '' } } }));
+      .flatMap((booking) => booking.rows.map((row, index) => ({ ...booking, row, id: booking.transactionId * 100 + index })));
+    return page(rows, params, { createdAt: ({ createdAt }) => createdAt }, ({ id, productId, transactionId, type, userId, createdAt, occurredAt = createdAt,
+      note, keyId, key, rows: { length }, row }): JournalRow => ({ id, transactionId, transactionRows: length, type, userId, createdAt, occurredAt, note,
+      ...(keyId === undefined ? {} : { key: { id: keyId, name: key ?? '', color: '#607D8B' } }), source: 'WEB', reversible: true,
+      booking: { product: { id: productId, name: named(state.products, productId).name },
+        enteredAmount: row.enteredAmount, enteredUnit: named(state.locations.units.units, row.unitId),
+        locationTo: { id: row.locationId, name: named(state.locations.locations, row.locationId).name },
+        dueDateNew: row.dueDate, chillFromNew: row.chillFrom, openedNew: row.opened, value: row.price } }));
   });
 }
 

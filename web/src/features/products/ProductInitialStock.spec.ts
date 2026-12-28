@@ -12,10 +12,12 @@ import { expectBusyWithFocus, holdAnswers, plain, replace, type User } from '@/t
 import {
   code, created, focused, handScanner, MILK, name, open, openWithChocolate, pageShows,
 } from '@/test/products/creationPage';
+import { problem } from '@/test/masterData/masterDataServer';
 import { LOCATIONS_PATH } from '@/test/locations/locationsServer';
 import { CHOCOLATE } from '@/test/products/lookupServer';
 import { button, check, choice, optionsOf, renderProducts, text, WRITER, type ProductPageOptions } from '@/test/products/productPages';
-import { PRODUCTS_PATH } from '@/test/products/productsServer';
+import { STOCK_TRANSACTIONS_PATH, type InitialBooking, type InitialRow } from '@/test/products/initialStock';
+import { PRODUCTS_PATH, type ProductsState } from '@/test/products/productsServer';
 
 const BOOKER: Permission[] = [...WRITER, 'STOCK_READ', 'STOCK_BOOK'];
 const scan = handScanner();
@@ -304,20 +306,125 @@ describe('a creation with stock whose answer is lost (W05.5, FM-P-6)', () => {
     expect(plain(document.body.textContent)).not.toContain('has been booked');
   });
 
-  it.each([
-    ['another user', { userId: 99 }], ['another kind of booking', { type: 'PURCHASE' }], ['another number of entries', { rows: 2 }],
-  ])('W05.5: a journal that began with %s may belong to somebody else\'s product: nobody knows', async (_what, other) => {
-    await saveBarley({ arrange: (state, server) => losing(server, () => Object.assign(state.initialBookings.at(-1) ?? {}, other)) });
-    await pageShows('it is not known whether its initial stock was booked as entered');
+  const NOT_KNOWN = 'it is not known whether the initial stock you entered was booked';
+  async function nobodyKnows(): Promise<void> {
+    await pageShows(NOT_KNOWN);
     expect(plain(document.body.textContent)).not.toContain('has been booked');
+  }
+  /** A product of the same name and values, with stock of its own, is there when the creation arrives: refused, and the refusal gets lost. */
+  function takenBefore(server: FakeServer, state: ProductsState, stock: object, booking: Partial<InitialBooking>): void {
+    const post = server.handlerFor('POST', PRODUCTS_PATH);
+    server.on('POST', PRODUCTS_PATH, async (request) => {
+      const body = await request.clone().json() as ProductCreateRequest;
+      const initialStock = body.initialStock?.map((line) => ({ ...line, ...stock }));
+      expect((await post(new Request(request.url, { method: 'POST', body: JSON.stringify({ ...body, initialStock }) }))).status).toBe(201);
+      Object.assign(state.initialBookings.at(-1) ?? {}, booking);
+      expect((await post(request)).status).toBe(409);
+      throw new TypeError('no connection');
+    });
+  }
+  const minutesAgo = (minutes: number): string => new Date(Date.now() - minutes * 60_000).toISOString();
+
+  it('W05.5, FM-P-6: a product the same user created with other stock, found after a refusal that got lost: never "booked"', async () => {
+    const { state } = await saveBarley({ arrange: (products, server) => takenBefore(server, products, { amount: 3 }, {}) });
+    await nobodyKnows();
+    expect(state.initialBookings).toHaveLength(1);
   });
 
-  it('W05.5: who may not read the journal is told what the bookings of the product prove', async () => {
-    await saveBarley({ permissions: [...WRITER, 'STOCK_BOOK'], before: (fake) => losing(fake) });
+  it('W05.5, FM-P-6: the very same stock, booked clearly before the press, is not that of this request', async () => {
+    await saveBarley({ arrange: (state, server) => takenBefore(server, state, {}, { createdAt: minutesAgo(6) }) });
+    await nobodyKnows();
+  });
+
+  it('W05.5, D52: the clocks of browser and server may differ as much as bookings allow', async () => {
+    await saveBarley({ arrange: (state, server) => losing(server, () =>
+      Object.assign(state.initialBookings.at(-1) ?? {}, { createdAt: minutesAgo(4) })) });
     await pageShows('The initial stock of “Barley” has been booked.');
   });
 
-  it('W05.5: two attempts with different stock, both unanswered: it is not known which of them was booked', async () => {
+  it('W05.5, FM-P-6: somebody else\'s product, and no right to see stock or journal: not known, and somebody else has to look', async () => {
+    await saveBarley({ permissions: [...WRITER, 'STOCK_BOOK'],
+      arrange: (state, server) => takenBefore(server, state, { amount: 3 }, { userId: 99 }) });
+    await nobodyKnows();
+    await pageShows('Please have the stock checked by someone who may see it');
+  });
+
+  it('W05.5: without the right to read the journal nobody knows', async () => {
+    await saveBarley({ permissions: [...WRITER, 'STOCK_BOOK'], before: (fake) => losing(fake) });
+    await nobodyKnows();
+    await pageShows('Please have the stock checked by someone who may see it');
+  });
+
+  it('W05.5: a journal that cannot be read now proves nothing', async () => {
+    await saveBarley({ arrange: (state, server) => {
+      takenBefore(server, state, { amount: 3 }, {});
+      server.on('GET', STOCK_TRANSACTIONS_PATH, () => problem(503, 'INTERNAL_ERROR'));
+    } });
+    await nobodyKnows();
+    await pageShows('Please check the stock before you book anything.');
+  });
+
+  it('W05.5: who may read the journal but not the stock is told by it, too', async () => {
+    await saveBarley({ permissions: [...WRITER, 'STOCK_BOOK', 'JOURNAL_READ'], before: (fake) => losing(fake) });
+    await pageShows('The initial stock of “Barley” has been booked.');
+  });
+
+  it('W05.5, FM-BK-18: a later booking of the product does not hide the one it began with', async () => {
+    await saveBarley({ arrange: (state, server) => losing(server, () => {
+      const [first] = state.initialBookings.slice(-1) as [InitialBooking];
+      state.initialBookings.push({ ...first, type: 'CONSUME', createdAt: new Date(Date.parse(first.createdAt) + 1000).toISOString() });
+    }) });
+    await pageShows('The initial stock of “Barley” has been booked.');
+  });
+
+  /** Two entries with everything a row of the journal holds. */
+  async function saveTwoEntries(change: (booking: InitialBooking) => void) {
+    const { user } = await open(booker({ arrange: (state, server) => losing(server, () => change(state.initialBookings.at(-1) as InitialBooking)) }));
+    await user.type(name(), 'Barley');
+    await add(user, 1, '500');
+    await add(user, 2, '1.5');
+    await user.selectOptions(choice('Book as'), 'Purchase (just bought)');
+    await pageHas(() => optionsOf('Key').includes('Initial purchase') || undefined);
+    await user.selectOptions(choice('Key'), 'Initial purchase');
+    await user.selectOptions(inEntry(2, 'Unit', 'combobox'), 'Kilogram (kg)');
+    await user.selectOptions(inEntry(2, 'Location', 'combobox'), 'Pantry');
+    await user.type(inEntry(2, 'Price of the whole amount (EUR)'), '2.5');
+    await user.type(dateOf(2, 'Due date'), '2027-03-01');
+    await user.type(dateOf(2, 'Chill from'), '2027-02-01');
+    await user.click(inEntry(2, 'Already opened', 'checkbox'));
+    await user.type(text('Note'), 'Counted');
+    await user.click(button('Save & next'));
+  }
+
+  it('W05.5, FM-P-6: the journal shows every entry as it was sent: booked', async () => {
+    await saveTwoEntries(() => undefined);
+    await pageShows('The initial stock of “Barley” has been booked.');
+  });
+
+  const second = (row: Partial<InitialRow>) => ({ rows }: InitialBooking): void => void Object.assign(rows[1] ?? {}, row);
+  it.each<[string, (booking: InitialBooking) => void]>([
+    ['another user', (booking) => void (booking.userId = 99)],
+    ['another kind of booking', (booking) => void (booking.type = 'INVENTORY')],
+    ['another key', (booking) => void (booking.keyId = 44)],
+    ['another note', (booking) => void (booking.note = 'Found')],
+    ['more entries', ({ rows }) => void rows.push(...rows.slice(1))],
+    ['fewer entries', ({ rows }) => void rows.pop()],
+    ['another amount', second({ enteredAmount: 2 })],
+    ['another unit', second({ unitId: 1 })],
+    ['another location', second({ locationId: 1 })],
+    ['another price', second({ price: 3 })],
+    ['another due date', second({ dueDate: '2027-04-01' })],
+    ['another "chill from"', second({ chillFrom: '2027-02-02' })],
+    ['an entry that is not open', second({ opened: false })],
+  ])('W05.5: stock that differs is never called booked: %s', async (_what, change) => {
+    await saveTwoEntries(change);
+    await nobodyKnows();
+  });
+
+  it.each<[string, (user: User) => Promise<void>]>([
+    ['the amount', async (user) => await replace(user, amount(1), '7')],
+    ['the note of the entry, which the journal does not show', async (user) => await user.type(inEntry(1, 'Note on this stock entry'), 'Open bag')],
+  ])('W05.5: two unanswered attempts that differ in %s: it is not known which of them was booked', async (_what, change) => {
     const attempts: Request[] = [];
     const { user } = await saveBarley({ before: (server) => {
       const post = server.handlerFor('POST', PRODUCTS_PATH);
@@ -330,9 +437,9 @@ describe('a creation with stock whose answer is lost (W05.5, FM-P-6)', () => {
       });
     } });
     await pageBecomes(() => expect(document.getElementById('product-status')).toHaveTextContent('The server cannot be reached.'));
-    await replace(user, amount(1), '7');
+    await change(user);
     await user.click(button('Save & next'));
-    await pageShows('it is not known whether its initial stock was booked as entered');
+    await nobodyKnows();
   });
 
   it('W05.5: the stock of an earlier attempt is said with its product, and not booked again', async () => {

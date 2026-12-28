@@ -13,6 +13,8 @@ import { findStock, hasSameStock, hasStock, type StockOutcome } from './stockOfC
 interface Sent {
   readonly body: ProductCreateRequest;
   readonly takeover: Takeover | undefined;
+  /** By the clock of the browser. */
+  readonly sentAt: number;
 }
 
 export interface Created {
@@ -75,11 +77,13 @@ export function useCreationRequest(): CreationRequest {
   const session = useSessionStore();
   let lost: Sent | undefined;
   /** Requests before `lost` that nobody answered and that had not arrived when the server was asked: they may have since. */
-  let undecided: ProductCreateRequest[] = [];
+  let undecided: Sent[] = [];
 
-  async function stockOf(product: Product, body: ProductCreateRequest): Promise<StockOutcome> {
-    const outcome = await findStock(product, body, session.user?.id);
-    return outcome === 'booked' && !undecided.every((other) => hasSameStock(other, body)) ? 'unknown' : outcome;
+  /** An attempt that had not arrived when the server was asked can have created the product since: then its stock was booked. */
+  async function stockOf(product: Product, { body, sentAt }: Sent): Promise<StockOutcome> {
+    const found = await findStock(product, { body, userId: session.user?.id, sentAt });
+    const outcome = found === 'booked' && !undecided.every((other) => hasSameStock(other.body, body)) ? 'unknown' : found;
+    return outcome === 'unknown' && session.user?.permissions.includes('STOCK_READ') !== true ? 'unseen' : outcome;
   }
 
   async function findLost(before: Sent, body: ProductCreateRequest, takeover: Takeover | undefined): Promise<Created | undefined> {
@@ -90,7 +94,7 @@ export function useCreationRequest(): CreationRequest {
     }
     const isEarlier = !sameValues(before.body, body, UNORDERED);
     return { product, takeover: isEarlier ? before.takeover : takeover, isEarlier,
-      stock: hasStock(before.body) ? await stockOf(product, before.body) : undefined };
+      stock: hasStock(before.body) ? await stockOf(product, before) : undefined };
   }
 
   return {
@@ -102,8 +106,9 @@ export function useCreationRequest(): CreationRequest {
           undecided = [];
           return earlier;
         }
-        undecided.push(before.body);
+        undecided.push(before);
       }
+      const sentAt = Date.now();
       try {
         const product = await createProduct(body);
         undecided = [];
@@ -113,7 +118,7 @@ export function useCreationRequest(): CreationRequest {
           undecided = [];
           throw error;
         }
-        const sent = { body, takeover };
+        const sent = { body, takeover, sentAt };
         lost = sent;
         const created = await findLost(sent, body, takeover).catch((failure: unknown) => {
           if (!isApiError(failure)) {
