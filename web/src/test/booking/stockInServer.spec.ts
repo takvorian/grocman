@@ -76,6 +76,34 @@ describe('the test server of purchases (FM-BK-7)', () => {
     expect((await post(PURCHASES, { lines: [{ ...frozen, confirmNotFreezable: true }] })).status).toBe(200);
   });
 
+  it('FM-P-4, D62: a barcode converts its own package; another product\'s or a deleted one is refused; its last price is for whole packages', async () => {
+    state.barcodes.push({ id: 12, productId: 1, code: '4009876543210', content: 500 });
+    const ofPackage = { productId: 1, productBarcodeId: 12, amount: 2, unit: '4' };
+    expect(await line(ofPackage)).toMatchObject({ stockAmount: { amount: 1000 } });
+    expect(await line({ ...ofPackage, productBarcodeId: 11 })).toMatchObject({ stockAmount: { amount: 2000 }, priceProposal: { price: 2.38 } });
+    expect((await line({ productId: 1, productBarcodeId: 11, amount: 1500, unit: '3' }))?.priceProposal).toMatchObject({ price: 1.785, store: { id: 1 } });
+    expect(await violations(PURCHASES, { lines: [{ ...ofPackage, productBarcodeId: 99 }, { ...ofPackage, productId: 2 }] }, true))
+      .toEqual(['lines[0].productBarcodeId UNKNOWN_ID', 'lines[1].productBarcodeId BARCODE_NOT_OF_PRODUCT']);
+  });
+
+  it('FM-U-5: an amount that does not convert is said after everything else, and not of a line whose unit is refused', async () => {
+    expect(await violations(PURCHASES, { lines: [{ productId: 2, amount: 1, unit: '4', locationId: 99 }, { productId: 2, amount: 1, unit: 'x' },
+      { productId: 2, amount: 1, unit: '1', storeId: 99 }] }, true))
+      .toEqual(['lines[0].locationId UNKNOWN_ID', 'lines[1].unit UNIT_UNKNOWN', 'lines[2].storeId UNKNOWN_ID', 'lines[0].unit CONVERSION_NOT_FOUND']);
+  });
+
+  it('FM-PR-2, D62: what was paid is the next proposal, of the product and of its package; not for a dish', async () => {
+    const buy = (request: PurchaseLineRequest) => post(PURCHASES, { lines: [request] });
+    const proposal = async (request: PurchaseLineRequest) => (await line({ amount: 1, unit: '4', ...request }))?.priceProposal;
+    await buy({ productId: 1, productBarcodeId: 11, amount: 2, unit: '4', price: 3, purchasedOn: '2026-12-24' });
+    expect(await proposal({ productId: 1, productBarcodeId: 11 })).toEqual({ price: 1.5 });
+    expect(await proposal({ productId: 1 })).toEqual({ price: 1.5, date: '2026-12-24' });
+    const before = state.prices.length;
+    await buy({ productId: 7, amount: 1, unit: '5', price: 4 });
+    await buy({ productId: 2, amount: 1, unit: '1' });
+    expect(state.prices).toHaveLength(before);
+  });
+
   it('FM-BK-6, FM-BK-3: a repeated key books nothing twice; a reversal takes the new entries out again', async () => {
     const key = newIdempotencyKey();
     const body = { lines: [{ productId: 2, amount: 5, unit: '1', price: 2 }, { productId: 2, amount: 6, unit: '1' }] };
@@ -111,12 +139,31 @@ describe('the test server of openings (FM-BK-10)', () => {
 
   it('FM-BK-10: what is refused: closed and opened entries first, then the values, then what is not there', async () => {
     expect((await post<Problem>(OPENINGS, { stockEntryId: 102 })).body.code).toBe('STOCK_ENTRY_OPENED');
-    expect((await post<Problem>(OPENINGS, { stockEntryId: 999 }, true)).body.code).toBe('STOCK_ENTRY_CLOSED');
+    expect(await violations(OPENINGS, { stockEntryId: 999 }, true)).toEqual(['stockEntryId UNKNOWN_ID']); // there never was one
+    const [milk] = state.stock.products;
+    const usedUp = milk?.entries.find(({ entry }) => entry.id === 101);
+    if (milk !== undefined && usedUp !== undefined) {
+      milk.entries.splice(milk.entries.indexOf(usedUp), 1);
+      state.closed.set(101, { of: milk, entry: usedUp });
+    }
+    expect((await post<Problem>(OPENINGS, { stockEntryId: 101, locationId: 99 }, true)).body.code).toBe('STOCK_ENTRY_CLOSED');
+    expect(await violations(OPENINGS, { stockEntryId: 103, amount: 1, unit: '4', locationId: 99 }, true)).toEqual(['locationId UNKNOWN_ID', 'unit CONVERSION_NOT_FOUND']);
     state.lacking = { 2: ['consumeLocation'] };
     expect(await violations(OPENINGS, { stockEntryId: 103, move: true }, true)).toEqual(['locationId REQUIRED']);
     expect(await violations(OPENINGS, { stockEntryId: 103, move: false, locationId: 1, amount: 5 }, true)).toEqual(['locationId INVALID', 'unit REQUIRED']);
     expect((await post<Problem>(OPENINGS, { stockEntryId: 103, amount: 2000, unit: '1' }, true)).body)
       .toMatchObject({ code: 'STOCK_AMOUNT_EXCEEDED', shortages: [{ field: 'amount', available: { amount: 1250 } }], errors: [{ field: 'amount' }] });
+  });
+
+  it('FM-BK-10: the entry may stay at a location that is inactive by now; whether a key is needed is said', async () => {
+    const entry = state.stock.products[1]?.entries.find((stocked) => stocked.entry.id === 103)?.entry;
+    Object.assign(entry ?? {}, { location: { id: 4, name: 'Cellar' } });
+    expect(await opening({ stockEntryId: 103, locationId: 4 })).toMatchObject({ parts: [{ location: { id: 4 } }] });
+    expect(await violations(OPENINGS, { stockEntryId: 101, locationId: 4 }, true)).toEqual(['locationId REFERENCE_INACTIVE']);
+    const needsKey = async () => (await post<DivisionResponse>(OPENINGS, { stockEntryId: 103 }, true)).body.preview?.keyRequired;
+    expect(await needsKey()).toBe(false);
+    state.types = state.types.map((type) => (type.bookingType === 'OPEN' ? { ...type, required: true } : type));
+    expect(await needsKey()).toBe(true);
   });
 
   it('FM-BK-3: a reversal joins the parts again, and closes a whole entry again', async () => {

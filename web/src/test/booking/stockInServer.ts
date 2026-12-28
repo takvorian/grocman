@@ -85,8 +85,12 @@ function unitNamed(name: string | undefined, product: Product, field: string, vi
   return unit;
 }
 
-function converted(amount: number, unit: UnitRef, product: Product, field: string, violations: Violation[]): number | undefined {
-  const factor = factorOf(product.stockUnit, unit);
+type Barcode = BookingState['barcodes'][number];
+
+/** The barcode's own conversion of the purchase unit goes before the one of the product (UnitConverter.chooseConversions). */
+function converted(amount: number, unit: UnitRef, product: Product, field: string, violations: Violation[], barcode?: Barcode): number | undefined {
+  const factor = barcode !== undefined && unit.id === product.purchaseUnit?.id && unit.id !== product.stockUnit.id ? barcode.content
+    : factorOf(product.stockUnit, unit);
   if (factor === undefined) {
     violations.push({ field, code: 'CONVERSION_NOT_FOUND', args: [unit.name, product.stockUnit.name, product.name] });
     return undefined;
@@ -94,8 +98,9 @@ function converted(amount: number, unit: UnitRef, product: Product, field: strin
   return round(amount * factor);
 }
 
-/** PriceProposals.propose: never for a dish. */
-function priceProposal(state: BookingState, product: Product, line: PurchaseLineRequest, stockAmount: number): PurchasePreviewLineResponse['priceProposal'] {
+/** PriceProposals.propose: never for a dish; the last price of a barcode without a store only for whole packages. */
+function priceProposal(state: BookingState, product: Product, line: PurchaseLineRequest, stockAmount: number, barcode: Barcode | undefined):
+  PurchasePreviewLineResponse['priceProposal'] {
   const prices = state.prices.filter(({ productId }) => productId === product.id).sort((left, right) => right.date.localeCompare(left.date));
   const at = (store: { id: number } | undefined): boolean => line.storeId !== undefined && store?.id === line.storeId;
   const ofBarcode = prices.filter(({ barcodeId }) => barcodeId !== undefined && barcodeId === line.productBarcodeId);
@@ -104,7 +109,7 @@ function priceProposal(state: BookingState, product: Product, line: PurchaseLine
   if (product.kind === 'DISH') {
     return undefined;
   }
-  const [whole] = ofBarcode;
+  const [whole] = barcode !== undefined && Number.isInteger(stockAmount / barcode.content) ? ofBarcode : [];
   return dated(ofBarcode.find(({ store }) => at(store))) ?? dated(prices.find(({ store }) => at(store)))
     ?? (whole === undefined ? undefined : { price: round(whole.perUnit * stockAmount) }) ?? dated(prices[0]);
 }
@@ -114,9 +119,12 @@ interface PlannedLine {
   stockAmount: number | undefined;
 }
 
-/** PurchasePlanner.plan for one line; what a preview lets pass is said only for a booking. */
+/**
+ * PurchasePlanner.plan for one line; what a preview lets pass is said only for a booking. The amount is converted by the function it
+ * returns: the server does that after it has checked everything else of all lines.
+ */
 function planLine(state: BookingState, records: Records, body: PurchaseRequest, index: number, isPreview: boolean, violations: Violation[]):
-  PlannedLine | undefined {
+  ((late: Violation[]) => PlannedLine) | undefined {
   const line = body.lines[index] as PurchaseLineRequest;
   const at = (field: string): string => `lines[${index}].${field}`;
   const product = records.products.get(line.productId ?? 0);
@@ -128,6 +136,11 @@ function planLine(state: BookingState, records: Records, body: PurchaseRequest, 
   const orDefault = <T>(given: T | undefined, proposal: T | undefined): T | undefined => given ?? (useDefaults ? proposal : undefined);
   const activeOf = <T extends { id: number; active: boolean }>(list: readonly T[], id: number | undefined): T | undefined =>
     list.find((record) => record.id === id && record.active);
+  const barcode = state.barcodes.find(({ id }) => id === line.productBarcodeId);
+  const before = violations.length;
+  if (line.productBarcodeId !== undefined && barcode?.productId !== product.id) {
+    violations.push({ field: at('productBarcodeId'), code: barcode === undefined ? 'UNKNOWN_ID' : 'BARCODE_NOT_OF_PRODUCT' });
+  }
   const unit = unitNamed(line.unit, product, at('unit'), violations) ?? orDefault(undefined, line.unit === undefined ? product.purchaseUnit ?? product.stockUnit : undefined);
   const location = find(records.locations, line.locationId, at('locationId'), violations)
     ?? orDefault(undefined, line.locationId === undefined ? activeOf(records.locations, product.defaultLocation?.id) : undefined);
@@ -159,14 +172,18 @@ function planLine(state: BookingState, records: Records, body: PurchaseRequest, 
     activeOf(records.containerTypes, product.defaultContainerType?.id));
   const tareWeight = orDefault(line.tareWeight, containerType === undefined ? product.tareWeight : containerType.tareWeight);
   const store = find(records.stores, line.storeId, at('storeId'), violations);
-  const stockAmount = line.amount === undefined || unit === undefined ? undefined : converted(line.amount, unit, product, at('unit'), violations);
-  const proposal = useDefaults && line.price === undefined && stockAmount !== undefined ? priceProposal(state, product, line, stockAmount) : undefined;
-  const optional = { amount: line.amount, unit, location: location === undefined ? undefined : refOf(location), dueDate, chillFrom, purchasedOn, openedOn,
-    frozenOn: passage === 'FREEZING' ? day : undefined, containerType: containerType === undefined ? undefined : refOf(containerType), tareWeight,
-    price: line.price, pricePerUnit: line.price === undefined || stockAmount === undefined ? undefined : round(line.price / stockAmount),
-    priceProposal: proposal, store: store === undefined ? undefined : refOf(store), note: line.note, productBarcodeId: line.productBarcodeId,
-    stockAmount: stockAmount === undefined ? undefined : { amount: stockAmount, unit: product.stockUnit } };
-  return { stockAmount, preview: { product: refOf(product), notFreezable, opened: line.opened === true, ...withoutUndefined(optional) } };
+  const isConvertible = violations.slice(before).every(({ field }) => ![at('amount'), at('unit'), at('productBarcodeId')].includes(field));
+  return (late) => {
+    const stockAmount = !isConvertible || line.amount === undefined || unit === undefined ? undefined
+      : converted(line.amount, unit, product, at('unit'), late, barcode);
+    const proposal = useDefaults && line.price === undefined && stockAmount !== undefined ? priceProposal(state, product, line, stockAmount, barcode) : undefined;
+    const optional = { amount: line.amount, unit, location: location === undefined ? undefined : refOf(location), dueDate, chillFrom, purchasedOn, openedOn,
+      frozenOn: passage === 'FREEZING' ? day : undefined, containerType: containerType === undefined ? undefined : refOf(containerType), tareWeight,
+      price: line.price, pricePerUnit: line.price === undefined || stockAmount === undefined ? undefined : round(line.price / stockAmount),
+      priceProposal: proposal, store: store === undefined ? undefined : refOf(store), note: line.note, productBarcodeId: line.productBarcodeId,
+      stockAmount: stockAmount === undefined ? undefined : { amount: stockAmount, unit: product.stockUnit } };
+    return { stockAmount, preview: { product: refOf(product), notFreezable, opened: line.opened === true, ...withoutUndefined(optional) } };
+  };
 }
 
 function withoutUndefined<T extends object>(values: T): { [Field in keyof T]?: Exclude<T[Field], undefined> } {
@@ -175,6 +192,9 @@ function withoutUndefined<T extends object>(values: T): { [Field in keyof T]?: E
 
 const without = <T extends object, Field extends keyof T & string>(values: T, ...fields: Field[]): Omit<T, Field> =>
   Object.fromEntries(Object.entries(values).filter(([field]) => !(fields as string[]).includes(field))) as Omit<T, Field>;
+
+const isKeyRequired = (state: BookingState, type: 'PURCHASE' | 'OPEN'): boolean =>
+  state.types.find(({ bookingType }) => bookingType === type)?.required ?? false;
 
 const nextEntryId = (state: BookingState): number => Math.max(200, ...entriesOf(state).map(({ id }) => id), ...state.closed.keys()) + 1;
 const stockOf = (state: BookingState, productId: number): StockedProduct =>
@@ -198,13 +218,13 @@ function transactionOf(state: BookingState, type: 'PURCHASE' | 'OPEN', body: { k
 
 function purchase(state: BookingState, records: Records, body: PurchaseRequest, isPreview: boolean): Response {
   const violations = headViolations(state, 'PURCHASE', body, isPreview);
-  const planned = body.lines.map((_line, index) => planLine(state, records, body, index, isPreview, violations));
+  const checked = body.lines.map((_line, index) => planLine(state, records, body, index, isPreview, violations));
+  const lines = checked.flatMap((convert) => convert?.(violations) ?? []);
   if (violations.length > 0) {
     return invalid(...violations);
   }
-  const lines = planned.filter((line) => line !== undefined);
   if (isPreview) {
-    return jsonResponse({ entries: [], preview: { keyRequired: state.types.find(({ bookingType }) => bookingType === 'PURCHASE')?.required ?? false,
+    return jsonResponse({ entries: [], preview: { keyRequired: isKeyRequired(state, 'PURCHASE'),
       occurredAt: body.occurredAt ?? new Date().toISOString(), lines: lines.map(({ preview }) => preview) } } satisfies PurchaseResponse);
   }
   const transaction = transactionOf(state, 'PURCHASE', body);
@@ -217,6 +237,10 @@ function purchase(state: BookingState, records: Records, body: PurchaseRequest, 
       ...(pricePerUnit === undefined ? {} : { pricePerUnit }) };
     entries.push(entry);
     putEntry(state, entry, records);
+    if (price !== undefined && records.products.get(product.id)?.kind !== 'DISH') { // PurchaseLinePrices.paid; the latest comes first
+      state.prices.unshift({ productId: product.id, date: content.purchasedOn ?? dayOf(body.occurredAt), perUnit: price / stockAmount,
+        ...withoutUndefined({ barcodeId: content.productBarcodeId, store: content.store }) });
+    }
     return { id: transaction.id * 10 + index, stockEntryId: entry.id, product, unit: stockUnit, entryCreated: true, amount: stockAmount,
       amountNew: stockAmount, locationTo: entry.location, openedNew: entry.opened, enteredAmount: amount, ...(unit === undefined ? {} : { enteredUnit: unit }) };
   });
@@ -224,21 +248,26 @@ function purchase(state: BookingState, records: Records, body: PurchaseRequest, 
   return jsonResponse({ entries, transaction: { ...transaction, rows } } satisfies PurchaseResponse);
 }
 
-const closedOr = (state: BookingState, id: number): Response | StockEntryResponse => {
+/** The entry; one that is used up (or was taken out again) or opened is refused before anything else, one that never existed with the rest. */
+const usableEntry = (state: BookingState, id: number, violations: Violation[]): Response | StockEntryResponse => {
   const entry = entriesOf(state).find((one) => one.id === id);
   const refused = (code: string): Response => refusal(422, code, [], { errors: [{ field: 'stockEntryId', code, message: serverText(`server.error.${code}`) }] });
-  return entry === undefined ? refused('STOCK_ENTRY_CLOSED') : entry.opened ? refused('STOCK_ENTRY_OPENED') : entry;
+  if (entry === undefined) {
+    return state.closed.has(id) ? refused('STOCK_ENTRY_CLOSED') : invalid(...violations, { field: 'stockEntryId', code: 'UNKNOWN_ID' });
+  }
+  return entry.opened ? refused('STOCK_ENTRY_OPENED') : entry;
 };
 
-/** OpeningService.target */
-function targetOf(records: Records, product: Product, body: OpeningRequest, violations: Violation[]): LocationResponse | undefined {
+/** OpeningService.target; the location the entry is at may be inactive (PartLocations). */
+function targetOf(records: Records, product: Product, from: LocationResponse | undefined, body: OpeningRequest, violations: Violation[]):
+  LocationResponse | undefined {
   const { locationId, move, useDefaults } = body;
   if (locationId !== undefined) {
     if (move === false) {
       violations.push({ field: 'locationId', code: 'INVALID' });
       return undefined;
     }
-    return find(records.locations, locationId, 'locationId', violations);
+    return locationId === from?.id ? from : find(records.locations, locationId, 'locationId', violations);
   }
   const consume = records.locations.find(({ id, active }) => id === product.consumeLocation?.id && active);
   const proposed = (move ?? (useDefaults !== false && product.moveOnOpen)) ? consume : undefined;
@@ -249,14 +278,14 @@ function targetOf(records: Records, product: Product, body: OpeningRequest, viol
 }
 
 function open(state: BookingState, records: Records, body: OpeningRequest, isPreview: boolean): Response {
-  const entry = closedOr(state, body.stockEntryId);
+  const violations = headViolations(state, 'OPEN', body, isPreview);
+  const entry = usableEntry(state, body.stockEntryId, violations);
   if (entry instanceof Response) {
     return entry;
   }
-  const violations = headViolations(state, 'OPEN', body, isPreview);
   const product = records.products.get(entry.product.id) as Product;
   const from = records.locations.find(({ id }) => id === entry.location.id);
-  const target = targetOf(records, product, body, violations) ?? from;
+  const target = targetOf(records, product, from, body, violations) ?? from;
   const passage = passageOf(from, target);
   const notFreezable = passage === 'FREEZING' && !product.freezable;
   const day = dayOf(body.occurredAt);
@@ -271,7 +300,8 @@ function open(state: BookingState, records: Records, body: OpeningRequest, isPre
   }
   const unit = unitNamed(body.unit, product, 'unit', violations);
   const held = entry.stockAmount.amount;
-  const amount = body.amount === undefined || unit === undefined ? held : converted(body.amount, unit, product, 'unit', violations) ?? held;
+  const barcode = state.barcodes.find(({ id }) => id === entry.productBarcodeId);
+  const amount = body.amount === undefined || unit === undefined ? held : converted(body.amount, unit, product, 'unit', violations, barcode) ?? held;
   if (violations.length > 0) {
     return invalid(...violations);
   }
@@ -292,7 +322,7 @@ function open(state: BookingState, records: Records, body: OpeningRequest, isPre
     const rest: DivisionPreviewPartResponse = { newEntry: false, stockAmount: inStock(held - amount), ...valueOf(held - amount), locationFrom: entry.location,
       location: entry.location, opened: false, notFreezable: false, freezing: false, thawing: false,
       ...withoutUndefined({ dueDateOld: entry.dueDate, dueDate: entry.dueDate, chillFromOld: entry.chillFrom, chillFrom: entry.chillFrom, frozenOn: entry.frozenOn }) };
-    return jsonResponse({ entries: [], preview: { keyRequired: false, occurredAt: body.occurredAt ?? new Date().toISOString(),
+    return jsonResponse({ entries: [], preview: { keyRequired: isKeyRequired(state, 'OPEN'), occurredAt: body.occurredAt ?? new Date().toISOString(),
       lines: [{ product: entry.product, stockEntryId: entry.id, parts: [part], ...(isPart ? { rest } : {}) }] } } satisfies DivisionResponse);
   }
   const transaction = transactionOf(state, 'OPEN', body);

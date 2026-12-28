@@ -40,6 +40,8 @@ export interface BookingState {
   closed: Map<number, { of: StockedProduct; entry: StockedProduct['entries'][number] }>;
   /** What an entry was before a booking that changed more than its amount, by transaction and entry: a reversal restores it. */
   contents: Map<string, StockEntryResponse>;
+  /** FM-P-4: the barcodes there are, each with how much of the stock unit one of the purchase unit is by it. */
+  barcodes: { id: number; productId: number; code: string; content: number }[];
   /** FM-PR: the prices observed, each per stock unit. */
   prices: { productId: number; barcodeId?: number; store?: { id: number; name: string }; date: string; perUnit: number }[];
 }
@@ -47,6 +49,7 @@ export interface BookingState {
 export function bookingHousehold(stock: StockState): BookingState {
   return {
     stock, transactions: [], answers: new Map(), closed: new Map(), contents: new Map(),
+    barcodes: [{ id: 11, productId: 1, code: '4001234567893', content: 1000 }],
     prices: [{ productId: 1, barcodeId: 11, store: { id: 1, name: 'ALDI' }, date: '2026-12-14', perUnit: 0.00119 },
       { productId: 2, date: '2026-12-01', perUnit: 0.001 }],
     details: { 1: { quickConsumeAmount: 200, stockUnit: MILLILITRE, purchaseUnit: PACK, dueType: 'USE_BY' }, 2: { stockUnit: GRAM },
@@ -346,15 +349,22 @@ export function installBookingServer(server: FakeServer, state: BookingState): B
   });
   const scan = server.handlerFor('GET', SCAN_PATH);
   server.on('GET', SCAN_PATH, async (request) => {
-    const answer = await scan(request);
-    if (!answer.ok) {
-      return answer;
+    const scanned = new URL(request.url).searchParams.get('code') ?? '';
+    const barcode = state.barcodes.find(({ code }) => code === scanned);
+    let productId = barcode?.productId;
+    if (barcode === undefined) {
+      if (!scanned.includes(':')) {
+        return problem(404, 'BARCODE_NOT_FOUND');
+      }
+      const answer = await scan(request); // a label
+      if (!answer.ok) {
+        return answer;
+      }
+      productId = (await answer.json() as { product: { id: number } }).product.id;
     }
-    const { product } = await answer.json() as { product: { id: number } };
-    const { id, name, active, stockTracked, stockUnit } = await detailsOf(product.id);
-    const isMilk = new URL(request.url).searchParams.get('code') === '4001234567893';
+    const { id, name, active, stockTracked, stockUnit } = await detailsOf(productId ?? 0);
     return jsonResponse({ product: { id, name, active, stockTracked, stockUnit },
-      ...(isMilk ? { packageContent: { barcodeId: 11, amount: 1000, unit: MILLILITRE } } : {}) });
+      ...(barcode === undefined ? {} : { packageContent: { barcodeId: barcode.id, amount: barcode.content, unit: stockUnit } }) });
   });
   for (const [path, type] of [[CONSUMPTIONS, 'CONSUME'], [SPOILAGES, 'SPOIL']] as const) {
     server.on('POST', path, async (request) => (new URL(request.url).searchParams.get('preview') === 'true'
