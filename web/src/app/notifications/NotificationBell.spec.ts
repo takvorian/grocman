@@ -10,7 +10,7 @@ import { jsonResponse, problemResponse, type FakeServer } from '@/test/fakeServe
 import { switchLanguage } from '@/test/languageSwitch';
 import { problem } from '@/test/masterData/masterDataServer';
 import {
-  announced, bell, HOLDER, homeList, itemOf, itemsOf, nextUser, panel, QUIET, renderNotified,
+  announced, bell, endSession, HOLDER, homeList, itemOf, itemsOf, nextUser, panel, QUIET, renderNotified,
 } from '@/test/notifications/notificationPages';
 import { move, NOTIFICATIONS, readOf, run, TRANSFERS, type NotificationState } from '@/test/notifications/notificationsServer';
 import { expectBusyWithFocus, holdAnswers, plain, sent } from '@/test/pageActions';
@@ -274,7 +274,18 @@ describe('when the notifications are read again (W00.5)', () => {
     await pageBecomes(() => expect(reads(server)).toBe(before + 2));
   });
 
-  it('W00.5: reads nothing after the session has ended, and leaves nothing for the next user', async () => {
+  it('W00.5: reads nothing after the session has ended', async () => {
+    const { server, router } = await renderNotified({ path: QUIET });
+    await bell(OPEN);
+    await endSession({ server, router });
+    const after = reads(server);
+    stockChanged();
+    show('visible');
+    await vi.advanceTimersByTimeAsync(2 * REGULAR_REFRESH_MS);
+    expect(reads(server)).toBe(after);
+  });
+
+  it('W00.5: leaves nothing for the next user, not even a reading that is still running', async () => {
     const { server, session, router, user } = await openedBell({ path: '/' });
     await bell(0);
     const hold = holdAnswers('GET', NOTIFICATIONS);
@@ -286,11 +297,6 @@ describe('when the notifications are read again (W00.5)', () => {
     server.user = null;
     await session.expire();
     await router.push('/login');
-    const after = reads(server);
-    stockChanged();
-    show('visible');
-    await vi.advanceTimersByTimeAsync(2 * REGULAR_REFRESH_MS);
-    expect(reads(server)).toBe(after);
 
     // what the next user gets is held: nothing of the user before is there meanwhile
     const next = holdAnswers('GET', NOTIFICATIONS);
