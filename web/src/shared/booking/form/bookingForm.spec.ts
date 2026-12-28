@@ -6,7 +6,7 @@ import { shippedTexts } from '@/test/shippedTexts';
 import { setUpApp, withSetup } from '@/test/app';
 import { jsonResponse, problemResponse } from '@/test/fakeServer';
 import type { BookingResult } from '../requests';
-import { useBookingForm, type BookingForm } from './bookingForm';
+import { useBookingForm, type BookingForm, type BookingNotice } from './bookingForm';
 import { EMPTY_HEAD, headRequest, type BookingHeadValues } from './bookingHead';
 
 interface Values extends BookingHeadValues {
@@ -109,6 +109,90 @@ describe('the form of every booking (W19, W20)', () => {
       expect(new Set(keys).size).toBe(2);
     });
 
+  it('FM-BK-6, D54: the warning about a lost answer: beside every notice and message of a later press, until it is settled', async () => {
+    const { booking: made, send } = await booking();
+    const objection = vi.fn<() => Promise<BookingNotice | undefined>>().mockResolvedValue(undefined);
+    made.beforeSending(objection);
+    made.form.set('text', 'milk');
+    expect(made.unanswered.value).toBeUndefined();
+    send.mockRejectedValueOnce(refusal(0, ErrorCode.NETWORK));
+    await made.submit();
+    expect(made.unanswered.value).toBeUndefined(); // the message of the form says it
+    made.form.set('text', 'bread');
+    expect(made.form.message.value?.text).toContain('Before you book anything else, please look in the stock.');
+    for (const reason of ['changed', 'unchecked'] as const) {
+      objection.mockResolvedValueOnce({ reason, fields: [] });
+      await made.submit();
+      expect([made.notice.value?.reason, made.unanswered.value]).toEqual([reason, 'another']);
+    }
+    send.mockRejectedValueOnce(refusal(422, 'RULE'));
+    await made.submit(); // refused: that was the other booking
+    expect(made.unanswered.value).toBe('another');
+    made.form.set('text', 'milk');
+    expect(made.unanswered.value).toBe('repeat');
+    send.mockRejectedValueOnce(refusal(409, ErrorCode.CONCURRENT_MODIFICATION));
+    await made.submit(); // says nothing about the first one
+    expect(made.unanswered.value).toBe('repeat');
+    send.mockRejectedValueOnce(refusal(422, 'RULE'));
+    await made.submit(); // the repetition is refused: it was not booked
+    expect(made.unanswered.value).toBeUndefined();
+  });
+
+  it.each([['clear', (of: BookingForm<Values>) => of.clear()], ['submit', (of: BookingForm<Values>) => of.submit()]] as const)(
+    'FM-BK-6, D54: the warning about a lost answer ends with %s', async (_name, end) => {
+      const { booking: made, send } = await booking();
+      made.form.set('text', 'milk');
+      send.mockRejectedValueOnce(refusal(0, ErrorCode.NETWORK));
+      await made.submit();
+      made.form.set('text', 'bread');
+      send.mockRejectedValueOnce(refusal(422, 'RULE'));
+      await made.submit();
+      expect(made.unanswered.value).toBe('another');
+      await end(made);
+      expect(made.unanswered.value).toBeUndefined();
+    });
+
+  it('D62: what was said of a press goes at the next one, also if that stops at a rule', async () => {
+    const { booking: made, send } = await booking();
+    made.beforeSending(() => Promise.resolve({ reason: 'unchecked', fields: [] }));
+    await made.submit();
+    expect(made.notice.value?.reason).toBe('unchecked');
+    made.form.bind('note').onVnodeMounted({ component: {} } as never);
+    made.form.set('note', 'x'.repeat(501));
+    await made.submit();
+    expect(made.form.errorsOf('note')).toHaveLength(1);
+    expect(made.notice.value).toBeUndefined();
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it('FM-BK-4, FM-BK-6: of the proposals held back while a booking is sent only the default key is for the next one', async () => {
+    const { booking: made, send } = await booking();
+    let answer: (result: BookingResult) => void = () => undefined;
+    send.mockImplementationOnce(() => new Promise((resolve) => { answer = resolve; }));
+    const sending = made.submit();
+    await flushPromises();
+    made.propose('text', 'of the booking before');
+    made.propose('keyId', '7');
+    expect(made.form.values).toMatchObject({ text: '', keyId: '8' });
+    answer({});
+    await sending;
+    await flushPromises();
+    expect(made.form.values).toMatchObject({ text: '', keyId: '7' });
+  });
+
+  it('FM-BK-6: giving up a lost booking drops its proposals and takes the default key read meanwhile', async () => {
+    const { booking: made, send } = await booking();
+    send.mockRejectedValueOnce(refusal(0, ErrorCode.NETWORK));
+    await made.submit();
+    made.propose('text', 'of the booking before');
+    made.propose('keyId', '7');
+    expect(made.form.values.keyId).toBe('8');
+    expect(await made.confirmDiscard()).toBe(true);
+    expect(made.form.values).toMatchObject({ text: '', keyId: '7' });
+    await flushPromises();
+    expect(made.form.values).toMatchObject({ text: '', keyId: '7' });
+  });
+
   it('W19: a conflict is read again with the current version and keeps the input', async () => {
     const { booking: { form, submit }, send, events, refresh } = await booking();
     form.set('text', 'mine');
@@ -165,5 +249,18 @@ describe('the form of every booking (W19, W20)', () => {
     server.on('GET', '/api/v1/booking-types', () => jsonResponse({ content: TYPES }));
     await head.types.load();
     expect(head.keys.value.map(({ label }) => label)).toEqual(['Tidy', 'Usual']);
+  });
+
+  it('W19.4, W19.5: a refusal is handed on, and a request without lines takes an amount, too', async () => {
+    setUpApp({ before: (fake) => fake.on('GET', '/api/v1/booking-types', () => jsonResponse({ content: [] })) });
+    const refused = vi.fn();
+    const error = refusal(422, 'STOCK_AMOUNT_EXCEEDED', 'amount');
+    const made = withSetup(() => useBookingForm<BookingHeadValues & { amount: string; unit: string }, object>({ kind: 'opening', type: 'OPEN',
+      initial: { ...EMPTY_HEAD, amount: '', unit: '' }, request: () => ({}), send: () => Promise.reject(error), refresh: vi.fn(), refused,
+      fieldOf: (field) => field, events: { booked: vi.fn(), changed: vi.fn() } }));
+    await made.submit();
+    expect(refused).toHaveBeenCalledExactlyOnceWith(error);
+    await made.takeAmount('', { amount: 1.5, unit: TESTED });
+    expect(made.form.values).toMatchObject({ amount: '1.5', unit: '1' });
   });
 });

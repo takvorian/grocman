@@ -6,6 +6,9 @@ import { textKey } from '@/shared/i18n';
 /** `DECIMAL(15,4)`, as every amount. */
 export const AMOUNT = { fractionDigits: 4, integerDigits: 11 } as const;
 
+/** `DECIMAL(12,4)`, as every price. */
+export const PRICE = { fractionDigits: 4, integerDigits: 8 } as const;
+
 /** The rules of an amount a booking needs; `lines[].amount`. */
 export const AMOUNT_RULES: readonly Validator[] = [required(), decimal(AMOUNT), positive(textKey('web.booking.amount.positive'))];
 
@@ -38,8 +41,11 @@ export function amountRequest({ amount, unit }: AmountInput): { amount: number; 
 /** The path of a line in the form and in the request. */
 export const lineAt = (index: number): string => `lines[${index}]`;
 
-/** The path of the line a field belongs to: `lines[1].amount` → `lines[1]`. */
-export const lineOf = (field: string): string => field.replace(/\.[^.]*$/, '');
+/** The path of the line a field belongs to: `lines[1].amount` → `lines[1]`; `''` for a request without lines (`amount`). */
+export const lineOf = (field: string): string => field.replace(/\.?[^.]*$/, '');
+
+/** The path of a field of a line: `lines[1]`, `amount` → `lines[1].amount`; of the line `''` the field itself. */
+export const fieldOfLine = (line: string, field: string): string => (line === '' ? field : `${line}.${field}`);
 
 /** An amount of the server as the part of a request, unchanged. */
 export const exactly = ({ amount, unit }: UnitAmount): { amount: number; unit: string } => ({ amount, unit: String(unit.id) });

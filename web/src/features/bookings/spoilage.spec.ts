@@ -189,6 +189,11 @@ describe('spoilage (W19.3, FM-BK-9)', () => {
     await press(user, 'Book spoilage');
     await said('Nobody knows whether this was booked.');
     await pageBecomes(() => expect(entryRadios()).toHaveLength(1));
+    await user.selectOptions(reason(), '');
+    await press(user, 'Book spoilage');
+    await said('The server did not answer to an earlier booking of this form: nobody knows whether it was booked.');
+    await user.selectOptions(reason(), 'Expired');
+    await said('it is not booked twice');
     await press(user, 'Book spoilage');
     await confirmation('Booked as spoiled: 500 ml Milk');
     expect(state.transactions).toHaveLength(1);

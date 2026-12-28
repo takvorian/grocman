@@ -3,8 +3,8 @@ import { api, call, type ProductResponse, type Ref as RecordRef, type ScanRespon
 import { useReading, type Reading } from '@/shared/composables/useReading';
 import type { BookedEntry, BookingProduct } from '../requests';
 
-/** The package a scanned barcode stands for; the code of a label has none (FM-QR-2). */
-export type ScannedPackage = NonNullable<ScanResponse['packageContent']>;
+/** The package a scanned barcode stands for, with the code as it was scanned; the code of a label has none (FM-QR-2). */
+export type ScannedPackage = NonNullable<ScanResponse['packageContent']> & { readonly code: string };
 
 /** The product a booking is for, as far as the place it was chosen at knows it. */
 export interface ChosenProduct extends RecordRef {

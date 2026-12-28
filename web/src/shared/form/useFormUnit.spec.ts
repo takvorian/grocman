@@ -100,4 +100,31 @@ describe('useForm without a page (W00.7)', () => {
     expect(save).toHaveBeenCalledTimes(1);
     expect(form.busy.value).toBe(false);
   });
+
+  it('W19.5: a field holds input once it is neither what was loaded nor what was proposed; an emptied one does, too', () => {
+    setUpApp();
+    const form = withSetup(() => useForm<{ lines: { dueDate: string }[] }>({ id: 'f', initial: { lines: [{ dueDate: '' }] }, save: vi.fn() }));
+    form.propose('lines[0].dueDate', '2026-12-31');
+    expect(form.holdsInput('lines[0].dueDate')).toBe(false);
+    form.set('lines[0].dueDate', '');
+    expect(form.holdsInput('lines[0].dueDate')).toBe(true);
+    form.set('lines[0].dueDate', '2027-01-01');
+    form.rows('lines').add({ dueDate: '' });
+    form.propose('lines[1].dueDate', '2026-12-31');
+    form.rows('lines').move(1, 0);
+    expect([form.holdsInput('lines[0].dueDate'), form.holdsInput('lines[1].dueDate')]).toEqual([false, true]); // goes with its row
+  });
+
+  it('W19.5: a field the form offers once gets what the server says of every line, the same text once', async () => {
+    setUpApp();
+    const refusal = (field: string, message: string) => ({ field, code: 'INVALID', message });
+    const save = vi.fn().mockRejectedValue(new ApiError(400, ErrorCode.VALIDATION_FAILED, 'Invalid.', [refusal('lines[0].storeId', 'Unknown.'),
+      refusal('lines[1].storeId', 'Unknown.'), refusal('lines[1].storeId', 'Closed.'), refusal('lines[1].amount', 'Too much.')]));
+    const form = withSetup(() => useForm<{ storeId: string; lines: { amount: string }[] }>({ id: 'f',
+      initial: { storeId: '', lines: [{ amount: '1' }, { amount: '2' }] }, save, fieldOf: (field) => field.replace(/^lines\[\d+\]\.(storeId)$/, '$1') }));
+    await form.submit();
+    expect(form.errorsOf('storeId')).toMatchObject([{ message: 'Unknown.' }, { message: 'Closed.' }]);
+    expect(form.errorsOf('lines[1].amount')).toMatchObject([{ message: 'Too much.' }]);
+    expect(form.errorsOf('lines[1].storeId')).toEqual([]);
+  });
 });

@@ -7,8 +7,9 @@ function listen() {
   let state = 0;
   let now = 0;
   let blocked = false;
-  const notice = scannerInput({ before: () => state, scanned, isBlocked: () => blocked });
-  return { scanned, block: (next: boolean) => {
+  const dropped = vi.fn<(code: string) => void>();
+  const notice = scannerInput({ before: () => state, scanned, isBlocked: () => blocked, dropped });
+  return { scanned, dropped, block: (next: boolean) => {
     blocked = next;
   }, wait: (milliseconds: number) => {
     now += milliseconds;
@@ -80,6 +81,28 @@ describe('a hand scanner (W04.4, FM-P-4)', () => {
         expect(scanned).not.toHaveBeenCalled();
       }
     });
+
+  it('W04.4, W19.5: a whole scan of which a part was blocked is told as dropped; typing and a scan that stalls are not', () => {
+    const { send, scanned, dropped, block, wait } = listen();
+    block(true);
+    send([...'40000001', 'Enter']);
+    expect(dropped).toHaveBeenCalledExactlyOnceWith('40000001');
+    send([...'500', 'Enter'], 120); // typed by hand
+    wait(1000);
+    send([...'4000']);
+    wait(100);
+    send([...'0002', 'Enter']);
+    expect(dropped).toHaveBeenCalledTimes(1);
+    wait(1000);
+    block(false);
+    send([...'4000']);
+    block(true);
+    send([...'00']);
+    block(false);
+    expect(send([...'03', 'Enter']).at(-1)).toBe('blocked');
+    expect(dropped.mock.calls.map(([code]) => code)).toEqual(['40000001', '40000003']);
+    expect(scanned).not.toHaveBeenCalled();
+  });
 
   it('W04.4: a scan shortly after another key is none; after a quiet moment it is one', () => {
     const { send, scanned, wait } = listen();
