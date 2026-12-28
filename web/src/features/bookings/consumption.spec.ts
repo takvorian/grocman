@@ -1,16 +1,19 @@
 import { screen, within } from '@testing-library/vue';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { stockChanged } from '@/shared/booking';
+import { PREVIEW_DELAY_MS } from '@/shared/booking/form';
 import { problem, serverText } from '@/test/masterData/masterDataServer';
 import {
-  chooseProduct, confirmation, entryRadios, entryTexts, openedDialog, renderBooking, renderStockForBooking,
+  chooseAnother, chooseProduct, confirmation, entryRadios, entryTexts, openedDialog, renderBooking, renderStockForBooking,
 } from '@/test/booking/bookingPages';
-import { bookingsTo, CONSUMPTIONS, loseAnswers } from '@/test/booking/bookingServer';
+import { bookingsTo, CONSUMPTIONS, ENTRIES, loseAnswers, PACK, type BookingState } from '@/test/booking/bookingServer';
 import { onPage, pageBecomes, removed, routeIs, titleShown } from '@/test/events';
-import type { FakeServer } from '@/test/fakeServer';
+import { installationSettings, type FakeServer } from '@/test/fakeServer';
 import { holdAnswers, plain, replace, sent, type User } from '@/test/pageActions';
+import { installFakeCamera } from '@/test/scan/fakeCamera';
 import { simulateKeys } from '@/test/products/scannerKeys';
 import { named } from '@/test/stock/stockPages';
-import { COOKED, removeEntry, stockedEntry, GRAM } from '@/test/stock/stockServer';
+import { COOKED, GRAM, PIECE, removeEntry, stockedEntry } from '@/test/stock/stockServer';
 
 const PAGE = '/bookings/consumption';
 const keys = simulateKeys();
@@ -19,6 +22,8 @@ const book = () => screen.getByRole('button', { name: 'Consume' });
 const press = (user: User, name: string) => user.click(screen.getByRole('button', { name: named(name) }));
 const said = (text: string) => onPage(() => screen.queryByText((_, element) => element !== null
   && element.children.length === 0 && plain(element.textContent).includes(text)));
+/** Beside the name of the product. */
+const inStock = (text: string) => pageBecomes(() => expect(plain(document.body.textContent).replace(/\s+/g, ' ')).toContain(text));
 const headerOf = (request: Request | undefined) => request?.headers.get('Idempotency-Key');
 const lastBooking = (server: FakeServer) => sent(bookingsTo(server, CONSUMPTIONS).at(-1));
 
@@ -86,6 +91,71 @@ describe('consumption as a page (W19.2, FM-BK-8, W00.2)', () => {
     expect(screen.getByRole('textbox', { name: 'Note' })).toHaveValue('');
   });
 
+  it('Q-NF-5: the time is that of the installation, not of the browser, and the field says so where they differ', async () => {
+    const { user, server } = await renderBooking(PAGE, { arrange: (_state, fake) => {
+      fake.settings = installationSettings({ 'general.timeZone': 'America/New_York' });
+    } });
+    await chooseProduct(user, 'Milk');
+    await user.type(amount(), '100');
+    expect(screen.getByLabelText('Time')).toHaveAccessibleDescription('Empty: now. The time is that of the time zone America/New_York.');
+    await user.type(screen.getByLabelText('Time'), '2026-12-25T18:30');
+    await user.click(book());
+    await confirmation('Consumed');
+    expect(await lastBooking(server)).toMatchObject({ occurredAt: '2026-12-25T23:30:00.000Z' });
+  });
+
+  it('W19.2: the unit the product is consumed in is proposed; it does not change below an amount that was typed before it was known', async () => {
+    const held = holdAnswers('GET', '/api/v1/products/1');
+    const arrange = ({ details }: BookingState): void => {
+      Object.assign(details[1] ?? {}, { consumeUnit: PACK });
+    };
+    const { user } = await renderBooking(PAGE, { arrange: (state, fake) => {
+      arrange(state);
+      held.before(fake);
+    } });
+    const unit = () => screen.getByRole('combobox', { name: 'Unit' });
+    await chooseProduct(user, 'Milk');
+    expect(unit()).toHaveDisplayValue('ml');
+    await user.type(amount(), '100');
+    held.open();
+    await onPage(() => screen.queryByRole('button', { name: /^1 package/ }));
+    expect(unit()).toHaveDisplayValue('ml');
+    await user.clear(amount());
+    await chooseAnother(user);
+    await chooseProduct(user, 'Milk');
+    await pageBecomes(() => expect(unit()).toHaveDisplayValue('Package (pack)'));
+    await press(user, 'Choose another product'); // a proposal is no input: nothing is asked
+    await pageBecomes(() => expect(screen.getByRole('searchbox')).toHaveFocus());
+  });
+
+  it('W19.2: one package is offered as well when the product is stocked in packages', async () => {
+    const { user } = await renderBooking(PAGE, { arrange: ({ details }) => {
+      Object.assign(details[7] ?? {}, { purchaseUnit: PIECE });
+    } });
+    await chooseProduct(user, 'Stew');
+    await user.click(await onPage(() => screen.queryByRole('button', { name: named('1 package (1 pcs)') })));
+    expect(amount()).toHaveValue('1');
+  });
+
+  it('W19, D58: one change of the input asks once; what was said of the input before is not shown for the new one', async () => {
+    const { user, server } = await renderBooking(PAGE);
+    await chooseProduct(user, 'Milk');
+    const asked = async (act: () => Promise<unknown>): Promise<number> => {
+      const before = server.requestsTo('POST', CONSUMPTIONS).length;
+      await act();
+      await new Promise((resolve) => { setTimeout(resolve, 3 * PREVIEW_DELAY_MS); });
+      return server.requestsTo('POST', CONSUMPTIONS).length - before;
+    };
+    await inStock('Milk 1,500 ml in stock');
+    expect(await asked(() => user.type(amount(), '7'))).toBe(1);
+    expect(entryTexts()[1]).toContain('7 ml taken');
+    expect(await asked(() => user.click(entryRadios()[1] as HTMLElement))).toBe(1); // "take the rest" is on, and nothing is missing
+    await user.type(amount(), '00');
+    expect(entryTexts()[1]).toContain('What would be taken is being determined.');
+    expect(entryTexts()[1]).not.toContain('7 ml taken');
+    await pageBecomes(() => expect(entryTexts()[1]).toContain('500 ml taken'));
+  });
+
   it('W19.2: quick choices fill in the quick amount, one package and everything, and book nothing', async () => {
     const { user, server } = await renderBooking(PAGE);
     await chooseProduct(user, 'Milk');
@@ -106,6 +176,7 @@ describe('consumption as a page (W19.2, FM-BK-8, W00.2)', () => {
     await user.selectOptions(screen.getByRole('combobox', { name: 'Unit' }), 'Package (pack)');
     await said('Not enough in stock: 1,500 ml (1.5 pack) available, 500 ml missing.');
     await press(user, 'Use the available amount (1,500 ml)');
+    expect(amount()).toHaveFocus();
     await pageBecomes(() => expect(screen.queryByText(/Not enough in stock/)).toBeNull());
     await user.click(book());
     await confirmation('Consumed');
@@ -123,6 +194,41 @@ describe('consumption as a page (W19.2, FM-BK-8, W00.2)', () => {
     await said('1,000 ml available, 400 ml missing');
     expect(amount()).toHaveValue('1400');
     expect(bookingsTo(server, CONSUMPTIONS)).toHaveLength(1);
+  });
+
+  it('D58 (e): what a refusal says of the rest is not put into the amount of the whole booking', async () => {
+    const { user, state } = await renderBooking(PAGE, { arrange: ({ stock }, server) => {
+      stock.products[1]?.entries.push(stockedEntry(108, { id: 2, name: 'Flour' }, 'Pantry', { amount: 90, unit: GRAM }, { state: COOKED }));
+      const answer = server.handlerFor('POST', CONSUMPTIONS);
+      server.on('POST', CONSUMPTIONS, async (request) => (request.url.includes('preview')
+        && (await request.clone().json() as { lines: unknown[] }).lines.length > 1 ? problem(500, 'INTERNAL_ERROR') : answer(request)));
+    } });
+    await chooseProduct(user, 'Flour');
+    await user.click(entryRadios()[2] as HTMLElement);
+    await user.type(amount(), '330');
+    await said('What would be booked could not be determined.');
+    (state.stock.products[1]?.entries.at(-1)?.entry ?? { stockAmount: {} }).stockAmount = { amount: 40, unit: GRAM };
+    await user.click(book());
+    await said('Not enough in stock: 80 g requested, 40 g available.');
+    expect(screen.queryByRole('button', { name: /Use the available/ })).toBeNull();
+    expect(amount()).toHaveValue('330');
+  });
+
+  it('D58: "without a state" is said only where there is stock with one; with that alone nothing is called empty', async () => {
+    const { user } = await renderBooking(PAGE, { arrange: ({ stock }, server) => {
+      const answer = server.handlerFor('GET', ENTRIES);
+      server.on('GET', ENTRIES, (request) => (request.url.includes('productId=2&') || request.url.endsWith('productId=2')
+        ? problem(500, 'INTERNAL_ERROR') : answer(request)));
+      removeEntry(stock, 103);
+    } });
+    await chooseProduct(user, 'Milk');
+    await inStock('Milk 1,500 ml in stock');
+    expect(screen.queryByText(/without a state/)).toBeNull();
+    await user.type(await chooseAnother(user), 'Flour{Enter}');
+    await inStock('Flour 0 g without a state in stock');
+    await said('Of this product there is only stock in other states.');
+    await said('In other states: 250 g');
+    expect(screen.queryByText('Nothing of this product is in stock.')).toBeNull();
   });
 
   it('D58: only stock without a state is suggested; what lies in other states is said and can be chosen', async () => {
@@ -172,6 +278,19 @@ describe('consumption as a page (W19.2, FM-BK-8, W00.2)', () => {
     expect(screen.queryByText(/Do not eat it/)).toBeNull();
     await replace(user, amount(), '700');
     await said('Do not eat it');
+  });
+
+  it('FM-S-3: on its use-by date an entry has not expired', async () => {
+    const { user } = await renderBooking(PAGE, { arrange: ({ stock }) => {
+      Object.assign(stock.products[0]?.entries[1]?.entry ?? {}, { dueDate: '2026-12-26' });
+    } });
+    await chooseProduct(user, 'Milk');
+    await user.type(amount(), '100');
+    await said('100 ml taken');
+    expect(entryTexts()[1]).toContain('due 12/26/2026');
+    expect(entryTexts()[1]).not.toContain('use-by date passed');
+    expect(entryTexts()[2]).toContain('use-by date passed');
+    expect(screen.queryByText(/Do not eat it/)).toBeNull();
   });
 
   it('FM-U-5: a unit that does not convert is said at once and stands at the unit when booked', async () => {
@@ -309,9 +428,46 @@ describe('sending once (FM-BK-6, D54)', () => {
     await user.type(amount(), '500');
     await user.click(book());
     await said('Nobody knows');
+    await pageBecomes(() => expect(entryTexts().some((text) => text.includes('opened'))).toBe(false)); // the page knows it is gone
     await user.click(book());
     await confirmation('Consumed: 500 ml Milk');
     expect(state.transactions).toHaveLength(1);
+  });
+
+  it('W19: an entry somebody else used up is refused before anything is sent', async () => {
+    const { user, server, state } = await renderBooking(PAGE);
+    await chooseProduct(user, 'Milk');
+    await user.click(entryRadios()[1] as HTMLElement);
+    await user.type(amount(), '500');
+    removeEntry(state.stock, 102);
+    stockChanged();
+    await pageBecomes(() => expect(entryTexts().some((text) => text.includes('opened'))).toBe(false));
+    await user.click(book());
+    await said('This stock entry is no longer in stock.');
+    expect(bookingsTo(server, CONSUMPTIONS)).toHaveLength(0);
+  });
+
+  it('FM-BK-6, W19: what is typed, pasted or pressed while the booking is sent is not part of it and changes nothing', async () => {
+    const held = holdAnswers('POST', CONSUMPTIONS, (request) => !request.url.includes('preview'));
+    const { user, server } = await renderBooking(PAGE, { arrange: (_state, fake) => {
+      loseAnswers(fake, CONSUMPTIONS);
+      held.before(fake);
+    } });
+    await chooseProduct(user, 'Milk');
+    await user.type(amount(), '100');
+    await user.click(book());
+    await pageBecomes(() => expect(bookingsTo(server, CONSUMPTIONS)).toHaveLength(1));
+    await user.click(amount());
+    await user.paste('7');
+    await user.keyboard('8{Backspace}{Enter}');
+    expect(amount()).toHaveValue('100');
+    held.open();
+    await said('Nobody knows');
+    await user.click(book());
+    await confirmation('Consumed: 100 ml Milk');
+    const [first, second, ...others] = bookingsTo(server, CONSUMPTIONS);
+    expect(others).toEqual([]);
+    expect(headerOf(second)).toBe(headerOf(first));
   });
 
   it('W19: a conflict offers to read the stock again and keeps the input', async () => {
@@ -341,10 +497,28 @@ describe('scans (W00.4, FM-QR-2, W04.4)', () => {
     keys.likeScanner();
     await user.keyboard('4001234567893{Enter}');
     await onPage(() => screen.queryByText('Milk', { selector: 'strong' }));
+    await pageBecomes(() => expect(amount()).toHaveFocus());
     keys.likeScanner();
     await user.keyboard('grocman:p:2{Enter}');
     await onPage(() => screen.queryByText('Flour', { selector: 'strong' }));
     expect(bookingsTo(server, CONSUMPTIONS)).toHaveLength(0);
+  });
+
+  it('W04.4, FM-QR-2, Q-UX-1: the camera reads a barcode into the booking, which goes on at the amount', async () => {
+    const camera = installFakeCamera();
+    const { user, server } = await renderBooking(PAGE);
+    camera.sees([]);
+    await press(user, 'Scan with camera');
+    const dialog = await onPage(() => screen.queryByRole('dialog', { name: 'Scan with the camera' }));
+    camera.sees(['4001234567893']);
+    await removed(dialog);
+    await onPage(() => screen.queryByText('Milk', { selector: 'strong' }));
+    expect(camera.isOff()).toBe(true);
+    await pageBecomes(() => expect(amount()).toHaveFocus());
+    await user.click(await onPage(() => screen.queryByRole('button', { name: /^1 package/ })));
+    await user.click(book());
+    await confirmation('Consumed');
+    expect(await lastBooking(server)).toMatchObject({ lines: [{ productId: 1, productBarcodeId: 11 }] });
   });
 
   it('W00.4: a scanned package offers its content and counts for the conversion', async () => {
@@ -393,6 +567,7 @@ describe('scans (W00.4, FM-QR-2, W04.4)', () => {
     const found = await onPage(() => screen.queryByRole('group', { name: 'Products found' }));
     await user.click(within(found).getByRole('button', { name: 'Cheese' }));
     await onPage(() => screen.queryByText('Cheese', { selector: 'strong' }));
+    await pageBecomes(() => expect(amount()).toHaveFocus());
     await press(user, 'Choose another product');
     await pageBecomes(() => expect(screen.getByRole('searchbox')).toHaveFocus());
     keys.likePerson();
@@ -408,6 +583,7 @@ describe('consumption as a dialog (W03.3, W19.1)', () => {
     await user.click(opener);
     const dialog = await openedDialog('Consume');
     expect(within(dialog).getByText('Milk', { selector: 'strong' })).toBeInTheDocument();
+    await pageBecomes(() => expect(amount()).toHaveFocus());
     await user.type(within(dialog).getByRole('textbox', { name: 'Amount' }), '100');
     await user.click(within(dialog).getByRole('button', { name: 'Consume' }));
     await removed(dialog);
@@ -447,6 +623,49 @@ describe('consumption as a dialog (W03.3, W19.1)', () => {
     held.open();
     await removed(dialog);
     expect(bookingsTo(server, CONSUMPTIONS)).toHaveLength(1);
+  });
+
+  it('Q-UX-1: after "use the available amount" Escape still reaches the dialog', async () => {
+    const { user } = await renderStockForBooking();
+    await user.click(screen.getByRole('button', { name: 'Consume: Milk' }));
+    const dialog = await openedDialog('Consume');
+    await user.type(within(dialog).getByRole('textbox', { name: 'Amount' }), '2000');
+    await user.click(await onPage(() => within(dialog).queryByRole('button', { name: named('Use the available amount (1,500 ml)') })));
+    await pageBecomes(() => expect(entryTexts()[2]).toContain('1,000 ml taken'));
+    expect(amount()).toHaveFocus();
+    await user.keyboard('{Escape}');
+    expect(await onPage(() => screen.queryByRole('alertdialog'))).toBeInTheDocument();
+  });
+
+  it('W19, FM-QR-2: a scan does not replace the product the dialog was opened for, before the user asks for another one', async () => {
+    const { user } = await renderStockForBooking();
+    await user.click(screen.getByRole('button', { name: 'Consume: Milk' }));
+    const dialog = await openedDialog('Consume');
+    keys.likeScanner();
+    await user.keyboard('grocman:p:2{Enter}');
+    keys.likePerson();
+    await said('The scanned code grocman:p:2 was not used because this booking was opened for one product.');
+    expect(within(dialog).getByText('Milk', { selector: 'strong' })).toBeInTheDocument();
+    expect(await chooseAnother(user)).toHaveFocus();
+    keys.likeScanner();
+    await user.keyboard('grocman:p:2{Enter}');
+    await onPage(() => within(dialog).queryByText('Flour', { selector: 'strong' }));
+  });
+
+  it('W19.1: what was known of the entry handed over says nothing about another product', async () => {
+    const { user } = await renderStockForBooking({ arrange: (_state, server) => {
+      const answer = server.handlerFor('GET', ENTRIES);
+      server.on('GET', ENTRIES, (request) => (new URL(request.url).searchParams.get('productId') === '2'
+        ? problem(500, 'INTERNAL_ERROR') : answer(request)));
+    } });
+    await user.click(screen.getByRole('button', { name: 'Entries of Milk' }));
+    await user.click(screen.getByRole('button', { name: named('Consume: Milk, 1,000 ml, Fridge, purchased 12/14/2026, ALDI, due 12/20/2026') }));
+    await openedDialog('Consume');
+    await user.type(await chooseAnother(user), 'Flour{Enter}');
+    await said('The stock entries could not be loaded.');
+    await pageBecomes(() => expect(entryTexts()).toHaveLength(2)); // the suggestion and the entry the server would take
+    expect(entryTexts().join()).not.toContain('ml');
+    expect(screen.queryByRole('button', { name: named('Everything (1,000 ml)') })).toBeNull();
   });
 
   it('W19: after a lost answer the page behind reads the stock again while the dialog stays', async () => {

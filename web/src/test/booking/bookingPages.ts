@@ -1,6 +1,6 @@
 import { screen, within } from '@testing-library/vue';
 import userEvent from '@testing-library/user-event';
-import { expect } from 'vitest';
+import { expect, vi } from 'vitest';
 import type { Permission } from '@/api';
 import type { Feature } from '@/app/features/feature';
 import { renderApp } from '@/test/app';
@@ -66,6 +66,19 @@ export async function chooseProduct(user: User, name: string): Promise<void> {
   await user.type(screen.getByRole('searchbox'), `${name}{Enter}`);
   await onPage(() => screen.queryByText(name, { selector: 'strong' }));
   await onPage(() => screen.queryByRole('radiogroup', ENTRY_CHOICE));
+}
+
+/**
+ * "Choose another product": the empty search field, ready to be typed into. Vue ignores an event that is not younger than the
+ * handler it reaches, and the clock of these tests moves in steps: it has to have moved since the field appeared.
+ */
+export async function chooseAnother(user: User): Promise<HTMLElement> {
+  await user.click(screen.getByRole('button', { name: 'Choose another product' }));
+  // the one with the focus: the page behind a dialog has a search field as well
+  const field = await onPage(() => document.activeElement?.closest<HTMLElement>('[type="search"]') ?? null);
+  const shown = Date.now();
+  await vi.waitUntil(() => Date.now() > shown);
+  return field;
 }
 
 const ENTRY_CHOICE = { name: /^(Stock entry|Bestandssatz)$/ };
