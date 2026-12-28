@@ -809,7 +809,7 @@ describe('the last question before a save (D62)', () => {
     setUpApp();
     const save = vi.fn((values: { name: string }) => Promise.resolve(values));
     let answer: (isReady: boolean) => void = () => undefined;
-    const ready = vi.fn((_values: { name: string }) => new Promise<boolean>((resolve) => { answer = resolve; }));
+    const ready = vi.fn(() => new Promise<boolean>((resolve) => { answer = resolve; }));
     const form = withSetup(() => useForm({ id: 'asked', initial: { name: 'Milk' }, ready, save }));
     form.set('name', 'Butter');
     const refused = form.submit();
