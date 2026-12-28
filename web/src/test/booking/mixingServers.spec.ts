@@ -93,6 +93,21 @@ describe('the test server of merges (FM-BK-14, FM-CT-4, D61)', () => {
   });
 });
 
+describe('amounts and prices that cannot be stored (D61)', () => {
+  it('D61: a mixture too large is refused at the entries', async () => {
+    entry(101).stockAmount.amount = 99_999_999_999;
+    expect(await refused(MERGES, merge([101, 102]), true)).toEqual([400, 'VALIDATION_FAILED', 'entries RESULT_AMOUNT_OUT_OF_RANGE']);
+  });
+
+  it('D61: a result of 0 or too large, and a price per unit too large, are refused at the result', async () => {
+    const of = (amount: number) => refused(STATE_CHANGES, lines({ stockEntryId: 101, actionId: 1, resultAmount: { amount, unit: '3' } }), true);
+    expect(await of(100_000_000_000)).toEqual([400, 'VALIDATION_FAILED', 'lines[0].resultAmount RESULT_AMOUNT_OUT_OF_RANGE']);
+    expect(await refused(STATE_CHANGES, lines({ stockEntryId: 101, actionId: 1, amount: 0.0000001, unit: '3' }), true)).toEqual([400, 'VALIDATION_FAILED', 'lines[0].resultAmount RESULT_AMOUNT_OUT_OF_RANGE']);
+    entry(101).value = 99_999_999_999;
+    expect(await of(0.0001)).toEqual([400, 'VALIDATION_FAILED', 'lines[0].resultAmount PRICE_OUT_OF_RANGE']);
+  });
+});
+
 describe('the test server of state changes (FM-BK-15, FM-ST-3, FM-ST-4, D61)', () => {
   it('FM-ST-4: amount by the yield factor, date and location by the transition, the value stays, nothing is opened', async () => {
     entry(101).opened = true;

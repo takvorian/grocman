@@ -64,6 +64,10 @@ export function dueProposal(product: Product, usual: string | undefined, passage
   }
 }
 
+/** EntryContent.isStorable, EntryPrice.isStorable: the digits before the decimal point. */
+export const isStorableAmount = (amount: number): boolean => amount < 1e11;
+export const isStorablePrice = (pricePerUnit: number): boolean => pricePerUnit < 1e14;
+
 /** ChillDates.chillFrom */
 export function chillDay({ chillMode, chillDays = 0 }: Product, dueDate: string | undefined, purchasedOn: string | undefined): string | undefined {
   const from = chillMode === 'DAYS_BEFORE_DUE' ? dueDate : chillMode === 'DAYS_AFTER_PURCHASE' ? purchasedOn : undefined;

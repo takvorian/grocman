@@ -11,7 +11,7 @@ import { householdTransitions, installTransitionsServer, type StoredTransition }
 import { entriesOf, headViolations, refusal, replaceContent, type BookingState } from './bookingServer';
 import { chillFollowing, contentOf, found, previewed, refusedClosed, take, withContent, type Part, type Taken } from './entryServer';
 import {
-  bookingInstaller, converted, dayOf, dueProposal, earlier, find, isKeyRequired, nextEntryId, passageOf, plusDays, putEntry, refOf, round, transactionOf,
+  bookingInstaller, converted, dayOf, dueProposal, earlier, find, isKeyRequired, isStorableAmount, isStorablePrice, nextEntryId, passageOf, plusDays, putEntry, refOf, round, transactionOf,
   unitNamed, without, withoutUndefined, type Records,
 } from './stockInServer';
 
@@ -108,8 +108,11 @@ function planned(state: BookingState, { states, transitions }: StateChangesState
     const given = results[index];
     const out = taken[index] as Taken;
     const amount = given?.amount ?? round(out.stockAmount * transition.yieldFactor);
-    if (amount === 0) {
+    const value = entry.value === undefined ? 0 : entry.value * out.stockAmount / entry.stockAmount.amount;
+    if (amount === 0 || !isStorableAmount(amount)) {
       violations.push({ field: `${path}resultAmount`, code: 'RESULT_AMOUNT_OUT_OF_RANGE' });
+    } else if (!isStorablePrice(value / amount)) {
+      violations.push({ field: `${path}resultAmount`, code: 'PRICE_OUT_OF_RANGE' });
     }
     return { entry, line, transition, part: parts[index] as Part, taken: out, amount, entered: given?.entered };
   });

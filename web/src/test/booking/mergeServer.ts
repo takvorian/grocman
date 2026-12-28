@@ -6,7 +6,7 @@ import { invalid, serverText, type Violation } from '@/test/masterData/masterDat
 import { entriesOf, headViolations, refusal, replaceContent, setAmount, type BookingState } from './bookingServer';
 import { found, refusedClosed, withClosing } from './entryServer';
 import {
-  bookingInstaller, chillDay, dayOf, dueProposal, find, isKeyRequired, passageOf, refOf, round, transactionOf, without, withoutUndefined, type Records,
+  bookingInstaller, chillDay, dayOf, dueProposal, find, isKeyRequired, isStorableAmount, passageOf, refOf, round, transactionOf, without, withoutUndefined, type Records,
 } from './stockInServer';
 
 /**
@@ -98,6 +98,9 @@ function planned(state: BookingState, records: Records, body: MergeRequest, isPr
     violations.push({ field: 'dueDate', code: 'NEVER_EXPIRES' });
   }
   const mixture = mixed(target, entries, location, body, records);
+  if (!isStorableAmount(mixture.result.stockAmount.amount)) {
+    violations.push({ field: 'entries', code: 'RESULT_AMOUNT_OUT_OF_RANGE' });
+  }
   if (mixture.result.notFreezable && !isPreview && body.confirmNotFreezable !== true) {
     violations.push({ field: 'confirmNotFreezable', code: 'NOT_FREEZABLE', args: [product.name] });
   }
