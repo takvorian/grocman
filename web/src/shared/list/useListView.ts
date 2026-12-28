@@ -12,10 +12,11 @@ import { defaultArrangement, knownArrangement, type Arrangements } from './arran
 import { columnType, type ListColumn } from './columns';
 import { csvCell, csvDialect, csvDocument, CSV_MIME_TYPE, downloadText, exportFileName } from './csv';
 import {
-  copyFilterValue, effectiveFilterValue, isEmptyFilterValue, isOffered, settledOptions, type ChoiceFilter,
+  copyFilterValue, effectiveFilterValue, isEmptyFilterValue, isOffered, restoreFilterValue, settledOptions, type ChoiceFilter,
   type FilterDefinitions, type FilterValues, type MultiChoiceFilter,
 } from './filters';
 import { comparisonKey } from './comparisonKey';
+import { presetOf, type ListPreset, type PresetQuery } from './preset';
 import { useRowMarks, type RowMarks } from './rowMarks';
 import { createViewMemory, fitsViewMemory } from './viewMemory';
 import { decodeView, encodeSort, encodeView, type ColumnSet, type SortOrder } from './viewState';
@@ -114,6 +115,13 @@ export interface ListViewOptions<Row, F extends FilterDefinitions, S extends str
   rememberFilters?: boolean;
   /** The label of the search field; without it the list has no search. */
   search?: TextKey;
+  /**
+   * W02.1: filters another page asks for in the address (`() => route.query`; `presetOf` says how they are written), read
+   * reactively. While the address has any, they are there in place of the remembered ones and the user can change them like
+   * those, but nothing about filters is remembered: the user's own come back with the address without them
+   * (`presetActive`: the page says so and leads there). Sort, columns, page size and arrangement are remembered as ever.
+   */
+  preset?(): PresetQuery;
   /** Page sizes offered; the first is the default. */
   pageSizes?: readonly number[];
 }
@@ -142,6 +150,8 @@ export interface ListView<Row, F extends FilterDefinitions, S extends string = s
   /** A filter or the search is set: an empty result is "no match", not "no entries". */
   readonly narrowed: ComputedRef<boolean>;
   readonly filtersSet: ComputedRef<boolean>;
+  /** The filters come from the address (`preset`). */
+  readonly presetActive: Readonly<Ref<boolean>>;
   readonly status: Readonly<Ref<ListStatus>>;
   /**
    * The server refused the request (4xx): its `detail`, shown instead of the general failure text; `undefined` while
@@ -271,6 +281,9 @@ export function useListView<Row, F extends FilterDefinitions = Record<string, ne
    */
   let restoring = true;
   const touched = new Set<string>();
+  /** The user's own filters, as they are remembered, while the list shows those of a preset. */
+  let ownFilters: Record<string, unknown> = {};
+  const presetActive = ref(false);
   const loading = ref(false);
   const exporting = reactive<ListExport>({ status: 'idle', fetched: 0, total: 0 });
   const rememberFailed = ref(false);
@@ -384,7 +397,31 @@ export function useListView<Row, F extends FilterDefinitions = Record<string, ne
     size.value = pageSizes[0] ?? DEFAULT_PAGE_SIZES[0];
     page.value = 0;
     arrangement.value = defaultArrangement(options.arrangements);
-    Object.assign(filters, emptyFilters(definitions));
+    if (!presetActive.value) { // else the user's own were not part of what was refused
+      Object.assign(filters, emptyFilters(definitions));
+    }
+  }
+
+  /** The filters that are set, as they are sent and remembered. */
+  function setFilters(): Record<string, unknown> {
+    return Object.fromEntries(Object.entries(definitions)
+      .map(([key, filter]) => [key, filter, effectiveFilterValue(filter, filters[key])] as const)
+      .filter(([, filter, value]) => !isEmptyFilterValue(filter, value))
+      .map(([key, , value]) => [key, value]));
+  }
+
+  /** Shows the filters of a preset, or the user's own again. */
+  function applyPreset(preset: ListPreset | undefined): void {
+    if (preset !== undefined && !presetActive.value) {
+      ownFilters = setFilters();
+    }
+    presetActive.value = preset !== undefined;
+    const own = (): [string, unknown][] => Object.entries(ownFilters).flatMap(([key, value]) => {
+      const kept = definitions[key] === undefined ? undefined : restoreFilterValue(definitions[key], value);
+      return kept === undefined ? [] : [[key, kept]]; // a record chosen before can be gone
+    });
+    Object.assign(filters, emptyFilters(definitions), preset?.filters ?? Object.fromEntries(own()));
+    search.value = preset?.search ?? '';
   }
 
   function remember(): void {
@@ -396,10 +433,7 @@ export function useListView<Row, F extends FilterDefinitions = Record<string, ne
       sort: sort.value,
       size: size.value === pageSizes[0] ? undefined : size.value,
       columns: { ...columnChoice.value },
-      filters: options.rememberFilters === false ? {} : Object.fromEntries(Object.entries(definitions)
-        .map(([key, filter]) => [key, filter, effectiveFilterValue(filter, filters[key])] as const)
-        .filter(([, filter, value]) => !isEmptyFilterValue(filter, value))
-        .map(([key, , value]) => [key, value])),
+      filters: options.rememberFilters === false ? {} : presetActive.value ? ownFilters : setFilters(),
       columnSets: sets,
       arrangement: arrangement.value === defaultArrangement(options.arrangements) ? undefined : arrangement.value,
     });
@@ -453,7 +487,11 @@ export function useListView<Row, F extends FilterDefinitions = Record<string, ne
     if (untouched('columnSets')) {
       columnSets.value = remembered.columnSets ?? [];
     }
-    const restored = Object.entries(options.rememberFilters === false ? {} : remembered.filters).filter(([key]) => untouched(`filter:${key}`));
+    const stored = options.rememberFilters === false ? {} : remembered.filters;
+    if (presetActive.value) {
+      ownFilters = stored;
+    }
+    const restored = presetActive.value ? [] : Object.entries(stored).filter(([key]) => untouched(`filter:${key}`));
     for (const [key, value] of restored) {
       (filters as Record<string, unknown>)[key] = value;
     }
@@ -527,6 +565,22 @@ export function useListView<Row, F extends FilterDefinitions = Record<string, ne
       void load();
     }
   }, { deep: true });
+
+  const preset = (): ListPreset | undefined => presetOf(options.preset?.() ?? {}, definitions, options.search !== undefined);
+  applyPreset(preset());
+  // the address alone counts: choices that arrive later must not bring back what the user has changed meanwhile
+  watch(() => JSON.stringify(options.preset?.() ?? {}), () => {
+    const next = preset();
+    if (next === undefined && !presetActive.value) {
+      return;
+    }
+    applyPreset(next);
+    fromMemory = next === undefined && Object.keys(ownFilters).length > 0;
+    page.value = 0;
+    if (!restoring) {
+      void load();
+    }
+  });
 
   onMounted(() => void start());
   onScopeDispose(() => {
@@ -708,6 +762,7 @@ export function useListView<Row, F extends FilterDefinitions = Record<string, ne
     filters: readonly(filters) as DeepReadonly<FilterValues<F>>,
     narrowed,
     filtersSet,
+    presetActive: readonly(presetActive),
     status: readonly(status),
     failure: computed(() => (failure.value?.language === locale.value ? failure.value.detail : undefined)),
     loading: readonly(loading),
