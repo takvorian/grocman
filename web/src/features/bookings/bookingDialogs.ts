@@ -7,6 +7,8 @@ export default defineBookingDialogs({
   opening: () => import('./OpeningDialog.vue'),
   transfer: () => import('./TransferDialog.vue'),
   split: () => import('./SplitDialog.vue'),
+  merge: () => import('./MergeDialog.vue'),
+  stateChange: () => import('./StateChangeDialog.vue'),
   amount: () => import('./CorrectionDialog.vue'),
   dueDate: () => import('./CorrectionDialog.vue'),
   chillFrom: () => import('./CorrectionDialog.vue'),

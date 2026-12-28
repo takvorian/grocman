@@ -1,0 +1,117 @@
+import { computed, watch } from 'vue';
+import { api, call, type MergePreviewResponse, type MergeRequest, type StockEntryResponse } from '@/api';
+import type { BookingRequest, BookingResult } from '@/shared/booking';
+import {
+  conflictOfEntries, dateOf, EMPTY_HEAD, fieldOfEntries, FREEZER_RULE, headRequest, idOf, isEntered, loadLocations, present, seenEntries, useBookingPreview,
+  useDueDateChoice, useEntrySelection, useFreezerConfirmations, useProductBooking, useProposals, useRecordField, withdrawInput, type BookingPreview,
+  type DueDateChoiceValues, type EntrySelection, type EntrySelectionValues, type ProductBooking, type ProductBookingValues, type Proposals,
+} from '@/shared/booking/form';
+import { calendarDate, required } from '@/shared/form';
+import { isLocalDateTime } from '@/shared/format';
+import { textKey } from '@/shared/i18n';
+
+export interface MergeValues extends ProductBookingValues, EntrySelectionValues, DueDateChoiceValues {
+  targetEntryId: string;
+  locationId: string;
+  confirmNotFreezable: boolean;
+}
+
+const INITIAL: MergeValues = { ...EMPTY_HEAD, productId: '', entryIds: [], versions: {}, targetEntryId: '', locationId: '', dueDateRule: 'EARLIEST', dueDate: '',
+  confirmNotFreezable: false };
+
+/** What the freezer confirmation belongs to: there is one result only. */
+export const MIXTURE = 'mixture';
+
+/** The due date shown, else the rule: both together are refused. */
+const dueDatePart = ({ dueDate, dueDateRule }: DueDateChoiceValues): Pick<MergeRequest, 'dueDate' | 'dueDateRule'> => {
+  const date = dateOf(dueDate);
+  return date !== undefined ? { dueDate: date } : dueDateRule === 'OWN' ? {} : { dueDateRule };
+};
+
+/** W20.3, FM-BK-14: the form of a merge: entries of one product in one state become one, the target, which takes up the others. */
+export function useMerge(start: Pick<BookingRequest<'merge'>, 'entries'>, events: { booked: (result: BookingResult) => void; changed: () => void }) {
+  const handedOver = start.entries ?? [];
+  const [entry] = handedOver;
+  const subject: ProductBooking<MergeValues> = useProductBooking<MergeValues, MergeRequest>({
+    kind: 'merge', type: 'MERGE', start: entry === undefined ? {} : { entry }, initial: INITIAL, events,
+    begin: (_product, first) => ({ entryIds: first === undefined ? [] : handedOver.map((one) => String(one.entry.id)) }),
+    rules: {
+      entryIds: [(ids) => selection.check(ids)], targetEntryId: [required()],
+      locationId: [required(), (value, context) => (String(target.value?.location.id) === value ? undefined : locations.available(value, context))],
+      dueDate: [(value, context) => (form.values.dueDateRule === 'OWN' ? required()(value, context) : undefined), calendarDate()],
+      confirmNotFreezable: [FREEZER_RULE],
+    },
+    firstField: (known) => ((known ?? []).length > 0 ? 'entryIds' : undefined),
+    labels: {
+      entryIds: textKey('web.booking.entries.label'), targetEntryId: textKey('web.bookings.merge.target'), locationId: textKey('web.booking.record.location'),
+      dueDate: textKey('web.booking.date.due'), confirmNotFreezable: textKey('web.booking.freezer.confirm'),
+    },
+    fieldOf: (field) => (field === 'dueDateRule' ? 'dueDate' : fieldOfEntries(field)),
+    conflictText: conflictOfEntries,
+    refused(error) {
+      locations.refused(error);
+      selection.refused(error);
+    },
+    request: (values) => ({ ...headRequest(values), useDefaults: false, ...dueDatePart(values), ...present<MergeRequest>({ entries: seenEntries(values) ?? [],
+      targetEntryId: idOf(values.targetEntryId), locationId: idOf(values.locationId), confirmNotFreezable: values.confirmNotFreezable ? true : undefined }) }),
+    send: (body, headers) => call(api.bookMerge({ body, headers })),
+  });
+  const { booking, entries, product } = subject;
+  const { form } = booking;
+  /** Until the entries have been read, those the page handed over. */
+  const known = computed<readonly StockEntryResponse[] | undefined>(() => entries.value.value
+    ?? (entry !== undefined && entry.entry.product.id === product.chosen.value?.id ? handedOver.map((one) => one.entry) : undefined));
+  const selection: EntrySelection = useEntrySelection(booking, () => known.value);
+  const target = computed(() => selection.chosen.value.find(({ id }) => String(id) === form.values.targetEntryId));
+
+  /** What the preview is asked: only what the user has entered; under a rule the date is the server's to say. */
+  function asked(): MergeRequest | undefined {
+    const { values } = form;
+    const seen = selection.check(values.entryIds) === undefined ? seenEntries(values) : undefined;
+    const isOwnDate = values.dueDateRule === 'OWN';
+    if (seen === undefined || (isOwnDate && dateOf(values.dueDate) === undefined)) {
+      return undefined;
+    }
+    return { ...headRequest({ keyId: '', note: '', occurredAt: isLocalDateTime(values.occurredAt) ? values.occurredAt : '' }),
+      ...dueDatePart(isOwnDate ? values : { ...values, dueDate: '' }), ...present<MergeRequest>({ entries: seen,
+        targetEntryId: isEntered(form, 'targetEntryId') ? idOf(values.targetEntryId) : undefined,
+        locationId: isEntered(form, 'locationId') ? idOf(values.locationId) : undefined }) };
+  }
+
+  const effect: BookingPreview<MergePreviewResponse | undefined> = useBookingPreview<MergePreviewResponse | undefined>({
+    subject: () => (asked() === undefined ? undefined : form.values.productId),
+    input: () => JSON.stringify(asked()),
+    read: async (signal) => (await call(api.bookMerge({ query: { preview: true }, body: asked() as MergeRequest, signal }))).preview,
+  });
+  const proposals: Proposals = useProposals<MergeValues, MergePreviewResponse | undefined>(booking, effect, {
+    proposed: (answer) => (answer === undefined ? [] : [
+      { path: 'targetEntryId', value: String(answer.targetEntryId) }, { path: 'locationId', value: String(answer.result.location.id) },
+      ...(form.values.dueDateRule === 'OWN' ? [] : [{ path: 'dueDate', value: answer.result.dueDate ?? '' }]),
+    ]),
+    fields: () => ['targetEntryId', 'locationId', ...(form.values.dueDateRule === 'OWN' ? [] : ['dueDate'])],
+    demanded: () => freezer.unconfirmed(),
+    mustBeSeen: (answer) => answer?.result.priceMissing === true, // D61 (e): the price of the others is lost
+  });
+  useDueDateChoice(booking);
+  // an entry taken out again can no longer be the one that takes up the others
+  watch(() => form.values.entryIds.includes(form.values.targetEntryId), (isChosen) => {
+    if (!isChosen && isEntered(form, 'targetEntryId')) {
+      withdrawInput(form, 'targetEntryId');
+    }
+  });
+
+  const locations = useRecordField({ load: loadLocations, field: 'locationId', isRepeat: () => booking.isRepeat(),
+    named: () => (target.value === undefined ? [] : [target.value.location]), chosen: () => [form.values.locationId] });
+  const freezer = useFreezerConfirmations(form, () => {
+    const { locationId } = form.values;
+    const result = effect.value.value?.result;
+    return [{ key: MIXTURE, path: 'confirmNotFreezable', locationId,
+      notFreezable: result?.notFreezable === true && String(result.location.id) === locationId }];
+  });
+
+  return {
+    ...subject, selection, target, effect, proposals, locations, freezer,
+    /** What the preview says, as long as it is about this input. */
+    shown: computed(() => (effect.outdated.value ? undefined : effect.value.value)),
+  };
+}
