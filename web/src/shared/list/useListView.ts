@@ -10,16 +10,16 @@ import { useText, type TextKey } from '@/shared/i18n';
 import type { MenuAction, MenuEntry } from '@/shared/ui';
 import { defaultArrangement, knownArrangement, type Arrangements } from './arrangement';
 import { columnType, type ListColumn } from './columns';
-import { csvCell, csvDialect, csvDocument, CSV_MIME_TYPE, downloadText, exportFileName } from './csv';
+import { csvCell, csvDialect, csvDocument, CSV_MIME_TYPE, downloadBlob, downloadText, exportFileName } from './csv';
 import {
-  copyFilterValue, effectiveFilterValue, isEmptyFilterValue, isOffered, restoreFilterValue, settledOptions, type ChoiceFilter,
-  type FilterDefinitions, type FilterValues, type MultiChoiceFilter,
+  copyFilterValue, effectiveFilterValue, isChoosable, isEmptyFilterValue, isOffered, restoreFilterValue, settledOptions,
+  type ChoiceFilter, type FilterDefinitions, type FilterValues, type MultiChoiceFilter,
 } from './filters';
 import { comparisonKey } from './comparisonKey';
-import { presetOf, type ListPreset, type PresetQuery } from './preset';
+import { presetOf, type ListPreset, type PresetNames, type PresetSource } from './preset';
 import { useRowMarks, type RowMarks } from './rowMarks';
 import { createViewMemory, fitsViewMemory } from './viewMemory';
-import { decodeView, encodeSort, encodeView, type ColumnSet, type SortOrder } from './viewState';
+import { decodeView, encodeSort, encodeView, storedFilters, type ColumnSet, type SortOrder } from './viewState';
 
 /** One page of a list as the API answers it (API-C-4). */
 export interface Page<Row> {
@@ -83,6 +83,11 @@ export interface ListViewOptions<Row, F extends FilterDefinitions, S extends str
    * server delivers them with their row and in its order. An empty list: nothing unfolds.
    */
   subRows?(row: Row): readonly Row[];
+  /**
+   * W21.3: the rows below a row where the server does not deliver them with it: they are read when the row unfolds, and
+   * again when the list has read again. Like `subRows` otherwise; a list has one of the two.
+   */
+  subRowsOnDemand?: SubRowsOnDemand<Row>;
   /** W03.4, W03.8: whether rows can be marked (`marks` of the list; slot `marks` of `<DataTable>`); read reactively. */
   canMark?(): boolean;
   /** W03.2: ways to arrange the list; `load` gets the chosen one as `query.arrangement`, and it is remembered. */
@@ -113,6 +118,11 @@ export interface ListViewOptions<Row, F extends FilterDefinitions, S extends str
    * the next record would open with a part of it (the prices of a product).
    */
   rememberFilters?: boolean;
+  /**
+   * W21.1: the file of an endpoint that exports the list by itself, for the filters and the order of `query` (its paging says
+   * nothing), in place of the export made of the rows of the table. A refusal of the server (4xx) is shown with its own text.
+   */
+  exportFile?(query: ListQuery<F, C>, signal: AbortSignal): Promise<Blob>;
   /** The label of the search field; without it the list has no search. */
   search?: TextKey;
   /**
@@ -120,20 +130,37 @@ export interface ListViewOptions<Row, F extends FilterDefinitions, S extends str
    * reactively. While the address has any, they are there in place of the remembered ones and the user can change them like
    * those, but nothing about filters is remembered: the user's own come back with the address without them
    * (`presetActive`: the page says so and leads there). Sort, columns, page size and arrangement are remembered as ever.
+   * `'unfiltered'`: the address asks for something that is no filter, and the user's own do not apply either.
    */
-  preset?(): PresetQuery;
+  preset?(): PresetSource;
+  /** What the address calls filters whose keys are others (`{ product: 'productId' }`); their keys then say nothing there. */
+  presetNames?: PresetNames<NoInfer<F>>;
   /** Page sizes offered; the first is the default. */
   pageSizes?: readonly number[];
 }
 
+export interface SubRowsOnDemand<Row> {
+  /** Whether something unfolds below the row. */
+  has(row: Row): boolean;
+  /** Reads those rows, with a `rowKey` of their own; pass `signal` to the API call. */
+  load(row: Row, signal: AbortSignal): Promise<readonly Row[]>;
+  /** What the button in front of the row says; default: "Entries of <name of the row>". */
+  label?(row: Row): string;
+}
+
 export type ListStatus = 'starting' | 'ready' | 'error';
-/** `incomplete`: the file was offered, but the list changed while it was fetched (rows missing or the total moved). */
-export type ExportStatus = 'idle' | 'running' | 'tooMany' | 'failed' | 'incomplete';
+/**
+ * `incomplete`: the file was offered, but the list changed while it was fetched (rows missing or the total moved);
+ * `refused`: the server does not make its file (`exportFile`) and says why.
+ */
+export type ExportStatus = 'idle' | 'running' | 'tooMany' | 'failed' | 'incomplete' | 'refused';
 
 export interface ListExport {
   status: ExportStatus;
   fetched: number;
   total: number;
+  /** The server's reason for `refused`, in the language of the page when the export started (Q-I18N-3). */
+  refusal?: { text: string; language: string } | undefined;
 }
 
 export interface ListView<Row, F extends FilterDefinitions, S extends string = string, C = unknown> {
@@ -189,6 +216,8 @@ export interface ListView<Row, F extends FilterDefinitions, S extends string = s
   setSearch(text: string): void;
   setFilter<K extends keyof F & string>(key: K, value: FilterValues<F>[K]): void;
   resetFilters(): void;
+  /** How often the filters were reset or came anew from the address: a control with text of its own (a record filter) then starts anew. */
+  readonly filterResets: Readonly<Ref<number>>;
   /**
    * Loads the current page again (after a change elsewhere), or the first page with `toFirstPage` (after creating).
    * Done when the list shows the current rows, also when a later load overtook this one.
@@ -198,7 +227,8 @@ export interface ListView<Row, F extends FilterDefinitions, S extends string = s
    * W00.6: downloads every row matching the state at the start (at most {@link EXPORT_ROW_LIMIT}, else a message
    * asks to narrow the filters), fetched {@link MAX_PAGE_SIZE} per request with progress and cancel; visible columns
    * in their order, header from the column texts, file `<list title>-<YYYY-MM-DD>.csv`, format in `csv.ts`. A row
-   * that moved between two pages is written once; a list that changed meanwhile is reported as incomplete.
+   * that moved between two pages is written once; a list that changed meanwhile is reported as incomplete. With
+   * `exportFile` the file is the server's.
    */
   exportCsv(): Promise<void>;
   /** Cancels a running export, or closes its message. */
@@ -469,7 +499,8 @@ export function useListView<Row, F extends FilterDefinitions = Record<string, ne
   }
 
   async function start(): Promise<void> {
-    const remembered = decodeView(await rememberedContent(), {
+    const content = await rememberedContent();
+    const remembered = decodeView(content, {
       columns: allColumns.value, filters: definitions, pageSizes, arrangements: options.arrangements,
     });
     const untouched = (part: string) => !touched.has(part);
@@ -489,7 +520,8 @@ export function useListView<Row, F extends FilterDefinitions = Record<string, ne
     }
     const stored = options.rememberFilters === false ? {} : remembered.filters;
     if (presetActive.value) {
-      ownFilters = stored;
+      // as they are, also of a filter that is not there now: `applyPreset` judges them when they come back
+      ownFilters = options.rememberFilters === false ? {} : storedFilters(content);
     }
     const restored = presetActive.value ? [] : Object.entries(stored).filter(([key]) => untouched(`filter:${key}`));
     for (const [key, value] of restored) {
@@ -513,7 +545,7 @@ export function useListView<Row, F extends FilterDefinitions = Record<string, ne
     const values = filters as Record<string, unknown>;
     const unknown = Object.entries(definitions).filter((entry): entry is [string, ChoiceFilter | MultiChoiceFilter] => {
       const [key, filter] = entry;
-      if (filter.kind !== 'choice' && filter.kind !== 'multiChoice') {
+      if ((filter.kind !== 'choice' && filter.kind !== 'multiChoice') || !isChoosable(filter)) {
         return false;
       }
       const choices = settledOptions(filter).map((option) => option.value);
@@ -566,7 +598,8 @@ export function useListView<Row, F extends FilterDefinitions = Record<string, ne
     }
   }, { deep: true });
 
-  const preset = (): ListPreset | undefined => presetOf(options.preset?.() ?? {}, definitions, options.search !== undefined);
+  const preset = (): ListPreset | undefined => presetOf(options.preset?.() ?? {}, definitions,
+    options.search !== undefined, options.presetNames);
   applyPreset(preset());
   // the address alone counts: choices that arrive later must not bring back what the user has changed meanwhile
   watch(() => JSON.stringify(options.preset?.() ?? {}), () => {
@@ -575,6 +608,7 @@ export function useListView<Row, F extends FilterDefinitions = Record<string, ne
       return;
     }
     applyPreset(next);
+    filterResets.value += 1; // what was typed into a control belonged to the filters before
     fromMemory = next === undefined && Object.keys(ownFilters).length > 0;
     page.value = 0;
     if (!restoring) {
@@ -665,7 +699,9 @@ export function useListView<Row, F extends FilterDefinitions = Record<string, ne
     changed(definitions[key]?.kind === 'text' ? SEARCH_DELAY_MS : 0);
   }
 
+  const filterResets = ref(0);
   function resetFilters(): void {
+    filterResets.value += 1;
     Object.keys(definitions).forEach((key) => touched.add(`filter:${key}`));
     Object.assign(filters, emptyFilters(definitions));
     search.value = '';
@@ -712,6 +748,9 @@ export function useListView<Row, F extends FilterDefinitions = Record<string, ne
     }
   }
 
+  /** W00.6: `<list title>-<YYYY-MM-DD>.csv`, whoever writes the file. */
+  const fileName = (): string => exportFileName(t(options.title), dateIn(installationTimeZone.value, new Date()));
+
   async function exportCsv(): Promise<void> {
     if (exporting.status === 'running') {
       return;
@@ -720,8 +759,17 @@ export function useListView<Row, F extends FilterDefinitions = Record<string, ne
     exportController = own;
     const base = query();
     const columns = visibleColumns.value;
-    Object.assign(exporting, { status: 'running', fetched: 0, total: total.value });
+    const language = locale.value;
+    Object.assign(exporting, { status: 'running', fetched: 0, total: total.value, refusal: undefined });
     try {
+      if (options.exportFile !== undefined) {
+        const file = await options.exportFile({ ...base, exporting: true }, own.signal);
+        if (!own.signal.aborted) {
+          downloadBlob(fileName(), file);
+          exporting.status = 'idle';
+        }
+        return;
+      }
       const fetched = await fetchAll(base, own.signal);
       if (own.signal.aborted) {
         return;
@@ -733,13 +781,16 @@ export function useListView<Row, F extends FilterDefinitions = Record<string, ne
       const dialect = csvDialect(locale.value);
       const text = csvDocument(columns.map((column) => t(column.label, column.labelArgs)),
         fetched.rows.map((row) => cellsOf(row, columns, dialect)), dialect);
-      downloadText(exportFileName(t(options.title), dateIn(installationTimeZone.value, new Date())), text,
-        CSV_MIME_TYPE);
+      downloadText(fileName(), text, CSV_MIME_TYPE);
       const complete = fetched.rows.length === fetched.lastTotal && fetched.firstTotal === fetched.lastTotal;
       Object.assign(exporting, { status: complete ? 'idle' : 'incomplete', fetched: fetched.rows.length,
         total: fetched.lastTotal });
     } catch (error) {
       if (own.signal.aborted) {
+        return;
+      }
+      if (options.exportFile !== undefined && isApiError(error) && isRefused(error)) {
+        Object.assign(exporting, { status: 'refused', refusal: { text: error.fieldErrors[0]?.message ?? error.detail, language } });
         return;
       }
       exporting.status = 'failed';
@@ -808,6 +859,7 @@ export function useListView<Row, F extends FilterDefinitions = Record<string, ne
     },
     setFilter,
     resetFilters,
+    filterResets: readonly(filterResets),
     reload(reloadOptions) {
       if (reloadOptions?.toFirstPage === true) {
         page.value = 0;

@@ -14,6 +14,8 @@ describe('dynamic text keys (Q-I18N-8, CLAUDE.md: common.enum.<EnumName>.<VALUE>
     expect(allDynamicKeys()).toContain('common.enum.PermissionKind.ADMIN');
     expect(allDynamicKeys()).toContain('common.enum.TextStatus.MISSING');
     expect(allDynamicKeys()).toContain('common.enum.BookingType.PRODUCE');
+    expect(allDynamicKeys()).toContain('common.enum.BookingSource.SYSTEM');
+    expect(allDynamicKeys()).toContain('common.enum.BookingReferenceType.STOCKTAKING');
     expect(allDynamicKeys()).toContain('common.enum.KeyUsage.PRODUCT');
     expect(allDynamicKeys()).toContain('common.enum.UnitKind.KITCHEN');
     expect(allDynamicKeys()).toContain('common.enum.ConversionScope.BARCODE');
@@ -37,7 +39,7 @@ describe('dynamic text keys (Q-I18N-8, CLAUDE.md: common.enum.<EnumName>.<VALUE>
     expect(allDynamicKeys()).toContain('common.enum.StockStatus.OUT_OF_STOCK');
     expect(allDynamicKeys()).toHaveLength(
       17 + 7 + 3 + 10 + 5 + 3 + 11 + 2 + 5 + 3 + 3 + 20 + 2 + 2 + 3 + 3 + 4 + 15 + 4 + 10 + 2 + 2 + 4 + 3 + 3 + 2 +
-        (5 + 3 + 3) + 2 + 6,
+        (5 + 3 + 3) + 2 + 6 + 5 + 4,
     );
   });
 });
