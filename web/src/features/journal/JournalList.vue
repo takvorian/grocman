@@ -6,7 +6,6 @@ import { routePermitted } from '@/app/navigation/access';
 import { useSessionStore } from '@/app/stores/session';
 import { stockChanged, useStockBooking } from '@/shared/booking';
 import { isFocusLost } from '@/shared/composables/focusReturn';
-import { showPageNotice } from '@/shared/composables/pageNotices';
 import { confirmLeave } from '@/shared/form';
 import { useFormat } from '@/shared/format';
 import { enumKey, textKey, useText } from '@/shared/i18n';
@@ -24,6 +23,7 @@ import JournalStruck from './JournalStruck.vue';
 import JournalSummary from './JournalSummary.vue';
 import { useJournalTexts } from './journalTexts';
 import { useJournalSums } from './journalTotals';
+import { useLeftNotice } from './leftNotice';
 import ReversalDialog from './ReversalDialog.vue';
 import { TYPE_ICONS } from './typeIcons';
 
@@ -40,6 +40,7 @@ const texts = useJournalTexts();
 const router = useRouter();
 const session = useSessionStore();
 const sums = useJournalSums();
+const sayElsewhere = useLeftNotice();
 const { filters, choices } = useJournalFilters(props.moment);
 
 const presetFilters = props.moment === undefined ? props.preset : {};
@@ -150,7 +151,7 @@ async function close(line: JournalLine): Promise<void> {
 /** W00.8: no confirmation with "undo", because a reversal cannot be undone. @param isLeaving the user goes elsewhere meanwhile. */
 async function done(line: JournalLine, isLeaving: boolean): Promise<void> {
   if (isLeaving) {
-    showPageNotice({ key: textKey('web.journal.reversal.doneElsewhere'), args: texts.nameArguments(line) }, 'information');
+    sayElsewhere({ key: textKey('web.journal.reversal.doneElsewhere'), args: texts.nameArguments(line) }, 'information');
   } else {
     reversed.value = line;
   }

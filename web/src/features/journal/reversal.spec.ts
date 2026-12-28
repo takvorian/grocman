@@ -434,6 +434,65 @@ describe('leaving with the dialog open (W00.7)', () => {
     await closed();
   });
 
+  const REFUSED = /^Not reversed/;
+  const said = () => screen.queryAllByText(/^(Reversed|Not reversed)|nobody knows whether this was reversed/);
+  /** Back while it is sent, refused; the user keeps editing. */
+  async function refusedAndKept() {
+    const app = await openOnSecondAddress();
+    app.server.on('POST', reversalPath(509), () => problem(422, 'REVERSAL_NOT_REVERSIBLE'));
+    const held = holdAnswers('POST', reversalPath(509));
+    held.before(app.server);
+    await app.user.type(app.note, 'Oops');
+    await app.user.click(press());
+    app.router.back();
+    await onPage(() => screen.queryByText(/^Saving\. The page changes/));
+    held.open();
+    await app.user.click(await onPage(() => screen.queryByRole('button', { name: 'Keep editing' })));
+    await onPage(() => within(app.dialog).queryByText(/cannot be reversed/i));
+    await pageBecomes(() => expect(app.router.options.history.location).toBe('/journal?productId=1')); // the way back is taken back
+    return app;
+  }
+  /** The next request finds the session ended. */
+  async function endSession({ server, router }: Pick<Awaited<ReturnType<typeof render>>, 'server' | 'router'>): Promise<void> {
+    server.on('GET', JOURNAL_PATH, () => problem(401, 'UNAUTHENTICATED'));
+    stockChanged();
+    await routeIs(router, ({ name }) => expect(name).toBe('login'));
+    await closed();
+  }
+
+  it('W00.7: a refusal read after "keep editing" is not said on the sign-in page when the session ends', async () => {
+    const app = await refusedAndKept();
+    await endSession(app);
+    expect(said()).toEqual([]);
+  });
+
+  it('W00.7: nor said again when the user goes later and discards the input', async () => {
+    const { user, router } = await refusedAndKept();
+    router.back();
+    await user.click(await onPage(() => screen.queryByRole('button', { name: 'Discard changes' })));
+    await routeIs(router, ({ query }) => expect(query).toEqual({}));
+    await closed();
+    expect(screen.queryByText(REFUSED)).toBeNull();
+  });
+
+  it.each([['made', undefined], ['refused', () => problem(422, 'REVERSAL_NOT_REVERSIBLE')]])(
+    'W00.7: a reversal %s after the session has ended says nothing on the sign-in page', async (_name, answer) => {
+      const app = await openOnSecondAddress();
+      if (answer !== undefined) {
+        app.server.on('POST', reversalPath(509), answer);
+      }
+      const held = holdAnswers('POST', reversalPath(509));
+      held.before(app.server);
+      await app.user.click(press());
+      app.router.back();
+      await onPage(() => screen.queryByText(/^Saving\. The page changes/));
+      await endSession(app);
+      held.open();
+      await pageBecomes(() => expect(screen.queryByText(/^Saving\. The page changes/)).toBeNull()); // the answer is there
+      await new Promise((resolve) => { setTimeout(resolve); });
+      expect(said()).toEqual([]);
+    });
+
   it('W00.7: a refusal read in the dialog is not said again when it is cancelled', async () => {
     const { user, server, dialog } = await openOnSecondAddress();
     server.on('POST', reversalPath(509), () => problem(422, 'REVERSAL_NOT_REVERSIBLE'));

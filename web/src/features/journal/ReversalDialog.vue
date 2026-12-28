@@ -6,13 +6,13 @@ import BlockingBookings from '@/shared/booking/BlockingBookings.vue';
 import { BookingFields, BookingHeadFields, EMPTY_HEAD, headRequest, useBookingForm } from '@/shared/booking/form';
 import { journalOf, reversalOf, type BlockingBooking } from '@/shared/booking/reversal';
 import { isRefusal } from '@/shared/composables/lostAnswer';
-import { showPageNotice } from '@/shared/composables/pageNotices';
-import { TRY_AGAIN, type StoredText } from '@/shared/form';
+import { stayCount, TRY_AGAIN, type StoredText } from '@/shared/form';
 import { useFormat } from '@/shared/format';
 import { textKey, useText } from '@/shared/i18n';
 import { UiDialog } from '@/shared/ui';
 import type { JournalLine } from './journalLines';
 import { useJournalTexts } from './journalTexts';
+import { useLeftNotice } from './leftNotice';
 
 /**
  * W21.3, FM-BK-3: reverses the whole booking a line belongs to, with a reason (FM-BK-4) and a note, exactly once (D54). What is
@@ -62,15 +62,18 @@ const booking = useBookingForm({
 });
 const name = computed(() => texts.name(props.line));
 
-/** W00.7: whoever asked for another page while it was sent does not see the message of the form any more. */
+/** W00.7: whoever asked for another page while it was sent, and does not stay after all, will not read the message of the form. */
+const sayElsewhere = useLeftNotice();
 let isLeaving = false;
+let staysBefore = 0;
 watch(booking.form.busy, (isSending) => {
   isLeaving = !isSending && booking.form.leaveRequested();
+  staysBefore = stayCount();
 }, { flush: 'sync' });
 onBeforeUnmount(() => {
-  if (isLeaving && failure !== undefined) {
+  if (isLeaving && stayCount() === staysBefore && failure !== undefined) {
     const args = texts.nameArguments(props.line);
-    showPageNotice(isRefusal(failure.error)
+    sayElsewhere(isRefusal(failure.error)
       ? { key: textKey('web.journal.reversal.refusedElsewhere'), args: [...args, failure.error.detail],
         server: { language: failure.language, foreign: TRY_AGAIN } }
       : { key: textKey('web.journal.reversal.lostElsewhere'), args });

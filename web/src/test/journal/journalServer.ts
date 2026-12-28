@@ -339,10 +339,10 @@ export function installJournalServer(server: FakeServer, state: JournalState): J
   server.on('POST', /^\/api\/v1\/stock-transactions\/(\d+)\/reversal$/, (request, match) => (holds('STOCK_REVERSE')
     ? once(state, request, (body: { keyId?: number; note?: string }) => reverse(state, Number(match[1]), body))
     : problem(403, 'FORBIDDEN')));
-  // as the contract: these need MASTERDATA_READ, whoever reads the journal
-  for (const path of [LOCATIONS_PATH, PRODUCTS_PATH]) {
+  // as the contract (D63): the journal alone does not open these
+  for (const path of [LOCATIONS_PATH, PRODUCTS_PATH, ...[MILK, FLOUR, CHEESE].map(({ id }) => `${PRODUCTS_PATH}/${id}`)]) {
     const answer = server.handlerFor('GET', path);
-    server.on('GET', path, (request) => (holds('MASTERDATA_READ') ? answer(request) : problem(403, 'FORBIDDEN')));
+    server.on('GET', path, (request) => (holds('MASTERDATA_READ', 'STOCK_READ') ? answer(request) : problem(403, 'FORBIDDEN')));
   }
   return state;
 }

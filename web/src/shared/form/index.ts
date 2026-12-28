@@ -18,7 +18,7 @@ export {
   serverFieldMessage, TRY_AGAIN, useStoredMessages, type StoredFieldMessage, type StoredMessages, type StoredText,
 } from './storedMessages';
 export {
-  confirmDiscard, confirmLeave, guardUnsavedChanges, hasUnsavedChanges, leaveRequestCount, leaveWaitsForSave, trackUnsavedChanges,
+  confirmDiscard, confirmLeave, guardUnsavedChanges, hasUnsavedChanges, leaveRequestCount, leaveWaitsForSave, stayCount, trackUnsavedChanges,
 } from './unsavedChanges';
 export {
   useForm, type FieldBinding, type Form, type FormMessage, type FormOptions, type FormState, type SaveContext,

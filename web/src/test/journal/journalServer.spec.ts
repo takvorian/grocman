@@ -132,8 +132,9 @@ describe('the journal of the test server (FM-BK-18)', () => {
     for (const permission of ['STOCK_READ', 'JOURNAL_READ'] as const) {
       const { get, post } = start([permission]);
       expect((await get(JOURNAL_PATH)).status).toBe(200);
-      expect((await get('/api/v1/locations')).status).toBe(403);
-      expect((await get('/api/v1/products')).status).toBe(403);
+      for (const path of ['/api/v1/locations', '/api/v1/products', '/api/v1/products/1']) {
+        expect((await get(path)).status).toBe(permission === 'STOCK_READ' ? 200 : 403); // D63
+      }
       expect((await post(509, {}, KEY)).status).toBe(403);
     }
     expect((await start(['SHOPPING_READ']).get(TOTALS_PATH)).status).toBe(403);

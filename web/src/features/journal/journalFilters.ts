@@ -35,13 +35,13 @@ const LABELS = {
 export function useJournalFilters(moment: BookingMoment | undefined) {
   const { t } = useText();
   const session = useSessionStore();
-  /** Q-SEC-7: what the contract asks for locations and products; without it their filters are not offered and nothing is read. */
-  const readsMasterData = (): boolean => session.holdsAny(['MASTERDATA_READ']);
+  /** Q-SEC-7, D63: what the contract asks for locations and products; without it none can be chosen and nothing is read. */
+  const readsRecords = (): boolean => session.holdsAny(['MASTERDATA_READ', 'STOCK_READ']);
   const lists = {
     key: useReferenceList(loadBookingKeys),
-    location: useReferenceList(async (signal) => (readsMasterData() ? loadLocations(signal) : [])), user: useReferenceList(loadUsers),
+    location: useReferenceList(async (signal) => (readsRecords() ? loadLocations(signal) : [])), user: useReferenceList(loadUsers),
   };
-  watch(readsMasterData, () => void lists.location.refresh());
+  watch(readsRecords, () => void lists.location.refresh());
   const named = (name: string, active: boolean): string => (active ? name : t('web.journal.inactiveChoice', [name]));
 
   const keyOptions = (): readonly ChoiceOption[] => (lists.key.records.value ?? []).map(({ id, name, keyType, active }) =>
@@ -55,10 +55,10 @@ export function useJournalFilters(moment: BookingMoment | undefined) {
     period: { ...dateRangeFilter(textKey('web.journal.period')), offered: () => moment === undefined },
     type: multiChoiceFilter(textKey('web.journal.type'),
       () => BOOKING_TYPES.map((type) => ({ value: type, label: t(enumKey('BookingType', type)) }))),
-    product: { ...recordFilter(textKey('web.journal.product'), { search: findProducts, nameOf: nameOfProduct }), offered: readsMasterData },
+    product: { ...recordFilter(textKey('web.journal.product'), { search: findProducts, nameOf: nameOfProduct }), choosable: readsRecords },
     key: { ...choiceFilter(LABELS.key, keyOptions), complete: () => lists.key.records.value !== undefined },
     location: { ...choiceFilter(LABELS.location, locationOptions), complete: () => lists.location.records.value !== undefined,
-      offered: readsMasterData },
+      choosable: readsRecords },
     user: { ...choiceFilter(LABELS.user, userOptions), complete: () => lists.user.records.value !== undefined },
     source: choiceFilter(textKey('web.journal.source'),
       () => BOOKING_SOURCES.map((source) => ({ value: source, label: t(enumKey('BookingSource', source)) }))),

@@ -439,6 +439,44 @@ describe('who sees what (Q-SEC-7)', () => {
     expect(server.requestsTo('GET', PRODUCTS_PATH)).toHaveLength(0);
   });
 
+  const recordRequests = ({ requests }: FakeServer): string[] => requests.map(({ url }) => new URL(url).pathname)
+    .filter((path) => path.startsWith(PRODUCTS_PATH) || path.startsWith(LOCATIONS_PATH));
+
+  it.each([
+    ['product', 'productId', ['12', '2', '1'], '€0.24 | 300 ml | 1 row without a price is not in the value'],
+    ['location', 'locationId', ['12', '11', '10', '4', '2', '1'], '€0.24 | 300 ml | 1 row without a price is not in the value'],
+  ])('W04.6, D63: a %s that cannot be read still narrows the list, shown by its number, and can be removed', async (name, parameter, rows, eaten) => {
+    const { user, server } = await renderJournal(`/journal?${parameter}=1`, { permissions: ['JOURNAL_READ'] });
+    expect(lines()).toEqual(rows);
+    expect(filtersOf(server, JOURNAL_PATH)).toEqual([`${parameter}=1`]);
+    expect(filtersOf(server, TOTALS_PATH)).toEqual([`${parameter}=1`]);
+    await pageBecomes(() => expect(sums()['Consumption']).toBe(eaten));
+    const chosen = screen.getByRole('group', { name: name === 'product' ? 'Product' : 'Location' });
+    expect(chosen).toHaveTextContent('No. 1');
+    await user.click(within(chosen).getByRole('button', { name: 'Remove filter “No. 1”' }));
+    await pageBecomes(() => expect(lines()).toEqual(EVERY_LINE));
+    expect(chosen).not.toBeInTheDocument();
+    await pageBecomes(() => expect(document.body).not.toHaveFocus());
+    expect(recordRequests(server)).toEqual([]);
+  });
+
+  it('Q-UX-2, D63: product and location remembered from when they could be read apply and are shown', async () => {
+    const { server } = await renderJournal('/journal', { permissions: ['JOURNAL_READ'], before: (fake) => {
+      fake.views.set(VIEW, { version: 0, content: { filters: { product: '2', location: '1' } } });
+    } });
+    expect(lines()).toEqual(['11', '10', '4']);
+    expect(filtersOf(server, JOURNAL_PATH)).toEqual(['productId=2', 'locationId=1']);
+    expect(screen.getByRole('group', { name: 'Product' })).toHaveTextContent('No. 2');
+    expect(screen.getByRole('group', { name: 'Location' })).toHaveTextContent('No. 1');
+    expect(recordRequests(server)).toEqual([]);
+  });
+
+  it('D63: STOCK_READ beside JOURNAL_READ is enough to choose product and location', async () => {
+    await renderJournal('/journal?productId=1', { permissions: ['JOURNAL_READ', 'STOCK_READ'] });
+    await onPage(() => screen.queryByRole('button', { name: 'Remove filter “Milk”' }));
+    await onPage(() => screen.queryByRole('option', { name: 'Fridge' }));
+  });
+
   it('Q-SEC-7: with STOCK_READ alone the page is closed, although the server would answer', async () => {
     void renderJournal('/journal', { permissions: ['STOCK_READ'] }); // it waits for a table that never comes
     await onPage(() => screen.queryByText('You do not have the permission to open this page.'));
