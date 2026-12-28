@@ -40,6 +40,11 @@ export interface FormOptions<T extends object, R> {
   labels?: Readonly<Record<string, TextKey>>;
   /** Arrays whose order is no change (rule paths: `roles`, `lines[].tags`). */
   unordered?: readonly string[];
+  /**
+   * Asked when the fields are right, with the values `save` would get and while the form is `busy` already: `false` ends the
+   * attempt, nothing is saved and the input stays. Whoever answers so says why. What it throws is shown like a failure of `save`.
+   */
+  ready?: (values: T) => Promise<boolean>;
   /** Sends the values; throw the `ApiError` of the call (field errors, 409) and the form shows it. */
   save: (values: T, context: SaveContext<T>) => Promise<R>;
   /** The loaded state after saving; without it the saved values stay as they are (same version). */
@@ -559,6 +564,9 @@ export function useForm<T extends object, R = unknown>(options: FormOptions<T, R
     const submitted = copyValues<T>(values);
     const language = locale.value;
     try {
+      if (await options.ready?.(submitted) === false) {
+        return undefined;
+      }
       const result = await options.save(submitted, {
         version: version.value, changes: Object.fromEntries(Object.entries(submitted)
           .filter(([key]) => changedKeys.value.has(key))) as Partial<T>,
