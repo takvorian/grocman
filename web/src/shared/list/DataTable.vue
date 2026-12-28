@@ -30,8 +30,8 @@ import type { ListView } from './useListView';
  * `isSelected` highlights the row whose record the page shows beside the list.
  *
  * What a list may have besides (W03; without the option nothing of it is there): `rowButtons`, the most frequent actions as
- * buttons before the menu; `subRows`, rows that unfold below their row; `canMark`, a check box per row and above the table
- * the number of marked rows with the slot `marks` ({ rows }) for what can be done with them; `arrangements`, a switch between
+ * buttons before the menu; `subRows`, rows that unfold below their row (`subRowsOnDemand`: read when they unfold);
+ * `canMark`, a check box per row and above the table the number of marked rows with the slot `marks` ({ rows }) for what can be done with them; `arrangements`, a switch between
  * ways to show the records. The slot `summary` stands below the rows, for sums the server gives.
  */
 const props = defineProps<{ list: ListView<Row, F, S, C> }>();
@@ -58,7 +58,11 @@ const unfolding = useRowUnfolding(props.list);
 const { lines } = unfolding;
 const canMark = computed(() => props.list.options.canMark?.() ?? false);
 /** The column before the first one, for check boxes and the buttons that unfold. */
-const hasLead = computed(() => canMark.value || props.list.options.subRows !== undefined);
+const hasLead = computed(() => canMark.value
+  || (props.list.options.subRows ?? props.list.options.subRowsOnDemand) !== undefined);
+/** What the button that unfolds a row says. */
+const unfoldLabel = (row: Row): string => props.list.options.subRowsOnDemand?.label?.(row)
+  ?? t('web.list.subRows', [nameOf(row)]);
 const columnCount = computed(() => columns.value.length + (hasActions.value ? 1 : 0) + (hasLead.value ? 1 : 0));
 const arrangements = computed(() => props.list.options.arrangements);
 const arrangementOptions = computed(() => (arrangements.value?.options ?? [])
@@ -168,40 +172,52 @@ function cellClass(column: ListColumn<Row, S>): string | undefined {
         </thead>
         <tbody>
           <template v-if="status === 'ready'">
-            <tr v-for="{ row, key, isSubRow, unfolds, isUnfolded } in lines" :key="key"
-              :class="{ 'data-table__row--selected': list.options.isSelected?.(row), 'data-table__row--sub': isSubRow }">
-              <td v-if="hasLead" class="data-table__lead">
-                <span class="data-table__lead-controls">
-                  <UiCheckbox v-if="canMark" :id="`${id}-mark-${key}`" class="data-table__mark" label-hidden
-                    :label="t('web.list.mark', [nameOf(row)])" :model-value="list.marks.isMarked(row)"
-                    @update:model-value="list.marks.setMarked(row, $event)" />
-                  <button v-if="unfolds" type="button" class="data-table__unfold"
-                    :aria-expanded="isUnfolded ? 'true' : 'false'" :aria-label="t('web.list.subRows', [nameOf(row)])"
-                    @click="unfolding.toggle(key)">
-                    <UiIcon :name="isUnfolded ? 'expand' : 'nextPage'" />
-                  </button>
-                </span>
-              </td>
-              <component :is="index === 0 ? 'th' : 'td'" v-for="(column, index) in columns" :key="column.key"
-                :scope="index === 0 ? 'row' : undefined" :class="cellClass(column)">
-                <div :class="contentClass(column)" :style="contentStyle(column)">
-                  <slot :name="`cell-${column.key}`" :row="row" :value="column.value(row)"
-                    :text="cellText(column, row, cellFormat)">
-                    {{ cellText(column, row, cellFormat) || '–' }}
-                  </slot>
-                </div>
-              </component>
-              <td v-if="hasActions" class="data-table__actions">
-                <UiButton v-for="action in buttonsOf(row)" :key="action.id" class="data-table__button" variant="quiet"
-                  :icon="action.icon" :aria-label="t('web.list.rowButton', [action.label, nameOf(row)])"
-                  :tooltip="action.label" :blocked="list.options.rowActionsDisabled?.()" @click="action.select()" />
-                <UiMenuButton v-if="actionsOf(row).length > 0" :id="`${id}-actions-${key}`"
-                  :label="t('web.list.rowActions', [nameOf(row)])" :entries="actionsOf(row)"
-                  :disabled="list.options.rowActionsDisabled?.()">
-                  <UiIcon name="more" />
-                </UiMenuButton>
-              </td>
-            </tr>
+            <template v-for="line in lines" :key="line.key">
+              <tr :class="{ 'data-table__row--selected': list.options.isSelected?.(line.row),
+                'data-table__row--sub': line.isSubRow }">
+                <td v-if="hasLead" class="data-table__lead">
+                  <span class="data-table__lead-controls">
+                    <UiCheckbox v-if="canMark" :id="`${id}-mark-${line.key}`" class="data-table__mark" label-hidden
+                      :label="t('web.list.mark', [nameOf(line.row)])" :model-value="list.marks.isMarked(line.row)"
+                      @update:model-value="list.marks.setMarked(line.row, $event)" />
+                    <button v-if="line.unfolds" type="button" class="data-table__unfold"
+                      :aria-expanded="line.isUnfolded ? 'true' : 'false'" :aria-label="unfoldLabel(line.row)"
+                      @click="unfolding.toggle(line)">
+                      <UiIcon :name="line.isUnfolded ? 'expand' : 'nextPage'" />
+                    </button>
+                  </span>
+                </td>
+                <component :is="index === 0 ? 'th' : 'td'" v-for="(column, index) in columns" :key="column.key"
+                  :scope="index === 0 ? 'row' : undefined" :class="cellClass(column)">
+                  <div :class="contentClass(column)" :style="contentStyle(column)">
+                    <slot :name="`cell-${column.key}`" :row="line.row" :value="column.value(line.row)"
+                      :text="cellText(column, line.row, cellFormat)">
+                      {{ cellText(column, line.row, cellFormat) || '–' }}
+                    </slot>
+                  </div>
+                </component>
+                <td v-if="hasActions" class="data-table__actions">
+                  <UiButton v-for="action in buttonsOf(line.row)" :key="action.id" class="data-table__button" variant="quiet"
+                    :icon="action.icon" :aria-label="t('web.list.rowButton', [action.label, nameOf(line.row)])"
+                    :tooltip="action.label" :blocked="list.options.rowActionsDisabled?.()" @click="action.select()" />
+                  <UiMenuButton v-if="actionsOf(line.row).length > 0" :id="`${id}-actions-${line.key}`"
+                    :label="t('web.list.rowActions', [nameOf(line.row)])" :entries="actionsOf(line.row)"
+                    :disabled="list.options.rowActionsDisabled?.()">
+                    <UiIcon name="more" />
+                  </UiMenuButton>
+                </td>
+              </tr>
+              <tr v-if="line.below !== undefined" class="data-table__row--below">
+                <td :colspan="columnCount">
+                  <span v-if="line.below === 'loading'" role="status">{{ t('web.list.loading') }}</span>
+                  <template v-else>
+                    <span role="alert">{{ t('web.list.subRowsFailed') }}</span>
+                    <UiButton variant="secondary" icon="reload" :label="t('web.list.retry')"
+                      @click="keepingFocus(() => unfolding.retry(line))" />
+                  </template>
+                </td>
+              </tr>
+            </template>
           </template>
           <tr v-if="status !== 'ready' || empty" class="data-table__state">
             <td :colspan="columnCount">
@@ -452,6 +468,13 @@ tr > .data-table__lead:first-child {
   background: none;
   border: 0;
   cursor: pointer;
+}
+
+.data-table__row--below td {
+  position: static;
+  max-width: none;
+  border-right: 0;
+  color: var(--app-text-muted);
 }
 
 .data-table__state td {

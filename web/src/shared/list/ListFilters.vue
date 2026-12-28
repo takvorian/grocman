@@ -9,6 +9,7 @@ import {
   type FilterDefinitions, type ListFilter, type MultiChoiceFilter, type NumberRange, type NumberRangeFilter,
 } from './filters';
 import type { FieldMessage } from '@/shared/ui';
+import ListRecordFilter from './ListRecordFilter.vue';
 import type { ListView } from './useListView';
 
 /**
@@ -161,6 +162,14 @@ function rangeErrors(key: string, end: keyof DateRange): FieldMessage[] {
         :model-value="chosen(key)"
         @update:model-value="set(key, $event)"
       />
+      <ListRecordFilter
+        v-else-if="filter.kind === 'record'"
+        :id="`${idPrefix}-filter-${key}`"
+        class="list-filters__record"
+        :filter="filter"
+        :model-value="text(valueOf(key))"
+        @update:model-value="set(key, $event)"
+      />
       <fieldset v-else-if="filter.kind === 'numberRange'" class="list-filters__range">
         <legend>{{ t(filter.label) }}</legend>
         <UiDecimalField
@@ -238,6 +247,10 @@ function rangeErrors(key: string, end: keyof DateRange): FieldMessage[] {
 .list-filters__search {
   flex-grow: 1;
   width: 16rem;
+}
+
+.list-filters__record {
+  width: 14rem;
 }
 
 .list-filters__range {

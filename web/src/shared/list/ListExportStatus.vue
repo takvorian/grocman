@@ -1,4 +1,5 @@
 <script setup lang="ts" generic="Row, F extends FilterDefinitions">
+import { TRY_AGAIN, useStoredMessages } from '@/shared/form/storedMessages';
 import { useFormat } from '@/shared/format';
 import { useText } from '@/shared/i18n';
 import { UiButton, UiMessage } from '@/shared/ui';
@@ -9,14 +10,16 @@ import { EXPORT_ROW_LIMIT, type ListView } from './useListView';
 defineProps<{ list: ListView<Row, F> }>();
 const { t } = useText();
 const format = useFormat();
+const messages = useStoredMessages();
 </script>
 
 <template>
   <div role="status" class="list-export">
     <div v-if="list.exporting.status === 'running'" class="list-export__running">
-      <progress :max="Math.max(list.exporting.total, 1)" :value="list.exporting.fetched"
+      <span v-if="list.options.exportFile !== undefined">{{ t('web.list.exportPreparing') }}</span>
+      <progress v-else :max="Math.max(list.exporting.total, 1)" :value="list.exporting.fetched"
         :aria-label="t('web.list.export')"></progress>
-      <span>{{ t('web.list.exporting', [format.number(list.exporting.fetched), format.number(list.exporting.total)]) }}</span>
+      <span v-if="list.options.exportFile === undefined">{{ t('web.list.exporting', [format.number(list.exporting.fetched), format.number(list.exporting.total)]) }}</span>
       <UiButton variant="secondary" :label="t('web.list.cancelExport')" @click="list.cancelExport()" />
     </div>
     <UiMessage v-else-if="list.exporting.status === 'tooMany'" tone="info" :dismiss-label="t('web.list.dismiss')"
@@ -26,6 +29,10 @@ const format = useFormat();
     <UiMessage v-else-if="list.exporting.status === 'incomplete'" tone="info" :dismiss-label="t('web.list.dismiss')"
       @dismiss="list.cancelExport()">
       {{ t('web.list.exportIncomplete', [format.number(list.exporting.fetched), format.number(list.exporting.total)]) }}
+    </UiMessage>
+    <UiMessage v-else-if="list.exporting.status === 'refused' && list.exporting.refusal !== undefined" tone="info"
+      :dismiss-label="t('web.list.dismiss')" @dismiss="list.cancelExport()">
+      {{ messages.text(list.exporting.refusal, TRY_AGAIN) }}
     </UiMessage>
     <UiMessage v-else-if="list.exporting.status === 'failed'" :dismiss-label="t('web.list.dismiss')"
       @dismiss="list.cancelExport()">
