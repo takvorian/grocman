@@ -386,6 +386,24 @@ class SmtpClientTest {
         assertThat(status).isEqualTo(MailStatus.NOT_SENT);
     }
 
+    @ParameterizedTest // FM-N-2, D56 h: the application ends: whether the mail may have arrived is known then too
+    @CsvSource({"RCPT, false", "., true"})
+    void interruptedWhileTheServerIsSilent_saysWhetherItMayHaveArrived(String command, boolean expected)
+            throws Exception {
+        server = new SmtpTestServer(null, false).reply(command, SmtpTestServer.SILENCE);
+        Thread caller = Thread.currentThread();
+        Thread.ofVirtual().start(() -> {
+            server.awaitCommand(command);
+            caller.interrupt();
+        });
+
+        try (SmtpClient client = client(LONG)) {
+            assertThat(client.send(account("localhost", SmtpSecurity.NONE, null), message()))
+                    .isEqualTo(new SmtpClient.Delivery(MailStatus.NOT_SENT, expected));
+        }
+        assertThat(Thread.interrupted()).isTrue();
+    }
+
     @Test
     void addressLiteral_ofBothFamilies() throws Exception {
         assertThat(SmtpClient.addressLiteral(InetAddress.getByName("192.168.1.2"))).isEqualTo("[192.168.1.2]");
