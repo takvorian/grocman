@@ -446,6 +446,12 @@ class StockOverviewIT {
         assertThat(plain(overview.at("/content/2/value"))).isEqualTo("0");
         assertThat(plain(overview.at("/content/2/entries/0/stockValue"))).isEqualTo("0");
         assertThat(plain(overview.at("/totals/value"))).isEqualTo("2.99");
+        assertThat(overview.at("/totals/entries").asInt()).isEqualTo(6);
+        assertThat(overview.at("/totals/entriesAtLastPrice").asInt()).as("a price of 0 is a price").isEqualTo(3);
+        assertThat(overview.at("/totals/entriesWithoutPrice").asInt()).isEqualTo(1);
+        JsonNode one = client.overview("grouped=false&size=1&q=" + unknown.get("name").asString()).get("totals");
+        assertThat(one.get("entriesAtLastPrice").asInt()).as("only what the filter leaves").isZero();
+        assertThat(one.get("entriesWithoutPrice").asInt()).isEqualTo(1);
     }
 
     private void price(JsonNode product, String date, Object packPrice, Object packAmount) throws Exception {

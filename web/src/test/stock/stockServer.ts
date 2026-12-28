@@ -209,10 +209,13 @@ export function installStockServer(server: FakeServer, state: StockState): Stock
       ? entries.map((entry) => rowOf({ of, entries: [entry] })) : [rowOf({ of, entries })])), keyOf, direction === 'desc');
     const page = Number(params.get('page') ?? 0);
     const size = Number(params.get('size') ?? 50);
+    const shown = left.flatMap(({ entries }) => entries);
+    const unpriced = shown.filter(({ entry }) => entry.value === undefined);
     const answer: StockOverviewResponse = {
       content: rows.slice(page * size, (page + 1) * size), page, size, totalElements: rows.length, statusCounts: countsOf(found),
-      totals: { products: left.length, entries: left.flatMap(({ entries }) => entries).length,
-        value: sum(left.flatMap(({ entries }) => entries).map(({ stockValue }) => stockValue)) },
+      totals: { products: left.length, entries: shown.length, value: sum(shown.map(({ stockValue }) => stockValue)),
+        entriesAtLastPrice: unpriced.filter(({ stockValue }) => stockValue > 0).length,
+        entriesWithoutPrice: unpriced.filter(({ stockValue }) => stockValue === 0).length },
     };
     return jsonResponse(answer);
   });
