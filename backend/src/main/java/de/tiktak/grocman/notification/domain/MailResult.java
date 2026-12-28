@@ -29,10 +29,4 @@ public record MailResult(MailStatus status, @Nullable String address, boolean ma
     boolean isServerDown() {
         return status == MailStatus.SERVER_UNREACHABLE || status == MailStatus.TIMEOUT;
     }
-
-    /** Whether it failed because of this user; every other failure for good lies in the settings or at the server. */
-    boolean concernsRecipient() {
-        return status == MailStatus.USER_INACTIVE || status == MailStatus.ADDRESS_MISSING
-                || status == MailStatus.RECIPIENT_REFUSED;
-    }
 }

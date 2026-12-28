@@ -20,8 +20,8 @@ public class NotificationMapper {
     NotificationResponse toResponse(Shown shown) {
         NotificationView view = shown.notification();
         return new NotificationResponse(view.id(), view.type(), view.createdAt(), view.resolvedAt(), shown.read(),
-                toRef(view.product()), toEntry(view.entry()), toMinimumStock(view.lowStock()),
-                view.chillLocation() == null ? null : toRef(view.chillLocation()));
+                toOptionalRef(view.product()), toEntry(view.entry()), toMinimumStock(view.lowStock()),
+                toOptionalRef(view.chillLocation()));
     }
 
     private static @Nullable NotifiedStockEntry toEntry(@Nullable StockEntryView entry) {
@@ -33,6 +33,10 @@ public class NotificationMapper {
     private static @Nullable NotifiedMinimumStock toMinimumStock(@Nullable LowStock low) {
         return low == null ? null : new NotifiedMinimumStock(low.minimum().amount(), low.minimum().available(),
                 low.minimum().missing(), toRef(low.unit()), low.minimum().incomplete());
+    }
+
+    private static @Nullable Ref toOptionalRef(@Nullable RecordRef ref) {
+        return ref == null ? null : toRef(ref);
     }
 
     private static Ref toRef(RecordRef ref) {

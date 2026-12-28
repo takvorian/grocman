@@ -284,10 +284,13 @@ Produkte unter ihrem Mindestbestand. Auch diese Einstellungen haben den Vorsatz 
   Die tägliche E-Mail wiederholt sie nicht.
 - **Mailserver nicht erreichbar oder überlastet:** GrocMan versucht es nach 5, 15, 45 und 135 Minuten erneut und gibt die
   E-Mail dann auf. Was dann noch offen ist, steht in der nächsten täglichen E-Mail.
-- **Falsche Einstellungen** (Anmeldung, Verschlüsselung, Absender): Die E-Mail wird nicht erneut versucht. Korrigiere die
-  Einstellungen und prüfe sie mit der Testmail; was noch offen ist, steht in der nächsten täglichen E-Mail.
-- **Nie doppelt:** Wird die Adresse eines Benutzers abgelehnt oder bricht die Verbindung ab, nachdem die ganze E-Mail
-  übergeben war, wird die E-Mail nicht noch einmal gesendet.
+- **Vom Mailserver abgelehnt** (Anmeldung, Verschlüsselung, Absender, Adresse des Benutzers, Inhalt): Die E-Mail wird am
+  selben Tag nicht erneut versucht. Korrigiere die Einstellungen oder die Adresse und prüfe sie mit der Testmail; was
+  noch offen ist, steht in der nächsten täglichen E-Mail. Manche Mailserver lehnen die Adresse des Benutzers ab, obwohl
+  nur die Anmeldung fehlt („relay access denied“).
+- **Nie doppelt:** Bricht die Verbindung ab oder läuft die Zeit ab, nachdem die ganze E-Mail übergeben war, kann sie
+  angekommen sein und wird nicht noch einmal gesendet. Nur dann ist eine E-Mail endgültig verloren; alles andere wird
+  nachgeholt.
 - **Ohne Mailserver** wird nichts gesendet und auch nichts angesammelt: Sobald einer eingetragen ist, nennt die nächste
   E-Mail nur, was zu diesem Zeitpunkt offen ist.
 - Das Log nennt die Nummern der E-Mail und des Benutzers und die Art des Fehlers, nie eine Adresse.

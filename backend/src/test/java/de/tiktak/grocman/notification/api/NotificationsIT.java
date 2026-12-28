@@ -291,8 +291,8 @@ class NotificationsIT {
                 .with(user)), 200));
     }
 
-    @Test // FM-N: a deleted product takes its notifications out of every list
-    void deletedProduct_isNotListed() throws Exception {
+    @Test // FM-N, API-SYS: of a deleted product nothing open is shown; since says once it is resolved that it has ended
+    void deletedProduct_isListedOnlyAsResolved() throws Exception {
         JsonNode product = stock.product("minStockAmount", 5);
         fixture.runAll();
         long id = fixture.only(product).getId();
@@ -306,6 +306,40 @@ class NotificationsIT {
         assertThat(all).doesNotContain(id);
         assertThat(list(anna, "size=1&since=" + NOW).get("totalElements").asInt()).as("nor is it counted")
                 .isEqualTo(all.size());
+
+        fixture.at(NOW.plusSeconds(60));
+        fixture.runAll();
+
+        assertThat(ids(list(anna, "size=500"))).doesNotContain(id);
+        JsonNode ended = only(id, "size=500&since=" + NOW.plusSeconds(60));
+        assertThat(ended.propertyNames()).as("nothing of the product")
+                .containsExactlyInAnyOrder("id", "type", "createdAt", "resolvedAt", "read");
+        assertThat(ended.get("type").asString()).isEqualTo("BELOW_MIN");
+        assertThat(ended.get("createdAt").asString()).isEqualTo(NOW.toString());
+        assertThat(ended.get("resolvedAt").asString()).isEqualTo(NOW.plusSeconds(60).toString());
+        assertThat(ended.get("read").asBoolean()).isTrue();
+    }
+
+    private JsonNode only(long id, String parameters) throws Exception {
+        return list(anna, parameters).get("content").valueStream().filter(one -> id(one) == id).findFirst()
+                .orElseThrow();
+    }
+
+    @Test // FM-N, API-SYS: the same when only the entry is gone; the product is still named
+    void missingEntry_isListedOnlyAsResolved() throws Exception {
+        JsonNode product = stock.product();
+        long unreadBefore = list(anna, "unread=true").get("totalElements").asLong();
+        long id = fixture.reportMissingEntry(product);
+
+        assertThat(ids(list(anna, "size=500"))).doesNotContain(id);
+        assertThat(ids(list(anna, "size=500&since=" + NOW.minusSeconds(3600)))).doesNotContain(id);
+        assertThat(list(anna, "unread=true").get("totalElements").asLong()).isEqualTo(unreadBefore);
+        fixture.runAll();
+
+        JsonNode ended = only(id, "size=500&since=" + NOW);
+        assertThat(ended.propertyNames()).containsExactlyInAnyOrder("id", "type", "createdAt", "resolvedAt", "read",
+                "product");
+        assertThat(ended.at("/product/name")).isEqualTo(product.get("name"));
     }
 
     @Test // Q-NF-1: a page of many needs as many statements as a page of few

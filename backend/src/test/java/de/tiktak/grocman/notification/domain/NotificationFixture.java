@@ -109,6 +109,12 @@ public class NotificationFixture {
                 .sorted(Comparator.comparing(Notification::getId)).toList();
     }
 
+    /** An open notification about an entry of the product that does not exist. */
+    public long reportMissingEntry(JsonNode product) {
+        return notifications.save(new Notification(new NotificationEvent(NotificationType.EXPIRED, id(product),
+                Long.MAX_VALUE))).getId();
+    }
+
     public Notification only(JsonNode product) {
         List<Notification> all = of(product);
         if (all.size() != 1) {

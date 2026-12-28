@@ -18,11 +18,14 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tiktak.grocman.notification.domain.NotificationMailQueue.Attempt;
+import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import org.awaitility.Awaitility;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -103,6 +106,8 @@ class NotificationMailsTest {
 
         verify(service, never()).send(anyLong(), any());
         verify(queue, never()).tryAgainLater(anyLong());
+        verify(queue).giveUp(1); // nothing was mailed, so it does not count as mailed
+        verify(queue).giveUp(2);
     }
 
     @Test // D56 h: a defect in one mail keeps no other from being sent, and it may have arrived
@@ -158,10 +163,10 @@ class NotificationMailsTest {
         verify(queue, times(mayHaveArrived ? 0 : 1)).tryAgainLater(1);
     }
 
-    @ParameterizedTest // D56 h: the settings or the server are to blame, not the user: free for the next daily mail
+    @ParameterizedTest // D56 h: whoever is to blame, it has certainly not arrived: free for the next daily mail
     @EnumSource(value = MailStatus.class, names = {"ENCRYPTION_FAILED", "AUTHENTICATION_FAILED", "SENDER_REFUSED",
-        "NOT_SENT"})
-    void failureOfTheInstallation_givesUpTheMailOnly(MailStatus status) {
+        "RECIPIENT_REFUSED", "USER_INACTIVE", "ADDRESS_MISSING", "NOT_SENT"})
+    void failureForGood_givesUpTheMailOnly(MailStatus status) {
         when(service.send(anyLong(), any())).thenReturn(failed(status, false));
 
         mails.sendDue();
@@ -171,17 +176,18 @@ class NotificationMailsTest {
         verify(queue, never()).tryAgainLater(anyLong());
     }
 
-    @ParameterizedTest // D56 h: this user cannot be reached, or the mail may have arrived: as noted at the beginning
-    @CsvSource({"USER_INACTIVE, false", "ADDRESS_MISSING, false", "RECIPIENT_REFUSED, false", "NOT_SENT, true"})
-    void failureOfTheRecipientOrUnclear_isFinal(MailStatus status, boolean mayHaveArrived) {
-        when(service.send(anyLong(), any())).thenReturn(failed(status, mayHaveArrived));
+    @ParameterizedTest // D56 h: only a mail that may have arrived is final, as noted at the beginning of the attempt
+    @EnumSource(value = MailStatus.class, names = {"SERVER_UNREACHABLE", "TIMEOUT", "NOT_SENT"})
+    void unclearFailure_isFinal(MailStatus status) {
+        when(service.send(anyLong(), any())).thenReturn(failed(status, true));
 
         mails.sendDue();
 
         verify(queue, never()).giveUp(anyLong());
         verify(queue, never()).tryAgainLater(anyLong());
         verify(queue, never()).takeBackAttempt(anyLong());
-        verify(queue).begin(2);
+        verify(queue, never()).withdraw(anyLong());
+        verify(queue, times(status == MailStatus.NOT_SENT ? 1 : 0)).begin(2);
     }
 
     @ParameterizedTest // FM-N-2, D56 h: the application ends during the first mail; the second is not begun
@@ -215,5 +221,52 @@ class NotificationMailsTest {
         InOrder order = inOrder(run, queue);
         order.verify(run).compareAll();
         order.verify(queue).plan(true);
+    }
+
+    @Test // FM-N-2: only the collected mail waits for a comparison; those at once and the retries are sent
+    void failedComparison_holdsUpOnlyTheCollectedMail() {
+        when(queue.isCollectedMailDue()).thenReturn(true);
+        doThrow(new CannotAcquireLockException("busy")).when(run).compareAll();
+
+        mails.sendDue();
+
+        verify(queue).plan(false);
+        verify(queue, never()).plan(true);
+        verify(queue).markSent(eq(1L), any());
+        verify(queue).markSent(eq(2L), any());
+    }
+
+    @Test // FM-N-2, D56 h: the application ends while the server is silent: the mail is cut short, and what became of
+    // it is noted before the connections of the database are closed
+    void close_interruptsTheMailAndWaitsForItsNote() throws Exception {
+        CountDownLatch sending = new CountDownLatch(1);
+        when(service.send(anyLong(), any())).thenAnswer(_ -> silentServer(sending));
+        CompletableFuture<Boolean> noted = new CompletableFuture<>();
+        Thread closing = new Thread(mails::close);
+        doAnswer(_ -> {
+            Awaitility.await().atMost(Duration.ofSeconds(WAIT_SECONDS)).until(() -> Set.of(
+                    Thread.State.TIMED_WAITING, Thread.State.TERMINATED).contains(closing.getState()));
+            return noted.complete(closing.isAlive());
+        }).when(queue).takeBackAttempt(1);
+        mails.run();
+        assertThat(sending.await(WAIT_SECONDS, TimeUnit.SECONDS)).isTrue();
+
+        closing.start();
+        closing.join(Duration.ofSeconds(WAIT_SECONDS));
+
+        assertThat(closing.isAlive()).as("still closing").isFalse();
+        assertThat(noted).as("noted while it was closing").isCompletedWithValue(true);
+        verify(queue, never()).begin(2);
+    }
+
+    /** Never answers; ends like {@link MailService#send} when it is interrupted. */
+    private static MailResult silentServer(CountDownLatch sending) {
+        sending.countDown();
+        try {
+            new CountDownLatch(1).await();
+        } catch (InterruptedException stopped) {
+            Thread.currentThread().interrupt();
+        }
+        return failed(MailStatus.NOT_SENT, false);
     }
 }

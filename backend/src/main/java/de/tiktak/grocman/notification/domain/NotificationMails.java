@@ -57,14 +57,21 @@ public class NotificationMails implements AutoCloseable {
             if (!mails.isConfigured()) {
                 return;
             }
-            boolean collected = queue.isCollectedMailDue();
-            if (collected) {
-                notifications.compareAll();
-            }
-            queue.plan(collected);
+            queue.plan(queue.isCollectedMailDue() && isStockCompared());
             sendAll(queue.due());
         } catch (RuntimeException failed) {
             LOG.warn("The mails about notifications could not be prepared; the next run tries again", failed);
+        }
+    }
+
+    /** @return {@code false}: only the collected mail waits for the next round, those at once and the retries do not */
+    private boolean isStockCompared() {
+        try {
+            notifications.compareAll();
+            return true;
+        } catch (RuntimeException failed) {
+            LOG.warn("The stock could not be compared for the daily mail; the next run tries again", failed);
+            return false;
         }
     }
 
@@ -85,8 +92,7 @@ public class NotificationMails implements AutoCloseable {
      */
     private boolean send(long mailId) {
         try {
-            return queue.begin(mailId).filter(attempt -> !attempt.notifications().isEmpty()).map(this::send)
-                    .orElse(true);
+            return queue.begin(mailId).map(this::send).orElse(true);
         } catch (RuntimeException failed) {
             LOG.warn("Mail {} about notifications failed unexpectedly", mailId, failed);
             return true;
@@ -103,6 +109,7 @@ public class NotificationMails implements AutoCloseable {
             return true;
         }
         if (content.isEmpty()) {
+            queue.giveUp(attempt.mailId()); // nothing was sent: what becomes so again, or wanted again, is still news
             return true;
         }
         MailResult result = mails.send(attempt.userId(), content.get());
@@ -117,6 +124,7 @@ public class NotificationMails implements AutoCloseable {
         return !result.isServerDown();
     }
 
+    /** Only what may have arrived is final (D56 h); every other failure leaves its notifications for another mail. */
     private void conclude(NotificationMailQueue.Attempt attempt, MailResult result, boolean stopped) {
         if (result.isSent()) {
             queue.markSent(attempt.mailId(), attempt.notifications().stream().map(Notification::getId).toList());
@@ -131,13 +139,10 @@ public class NotificationMails implements AutoCloseable {
             LOG.warn("Mail {} about notifications to user {} failed for now: {} (attempt {} of {})", attempt.mailId(),
                     attempt.userId(), result.status(), attempt.number(), NotificationMail.MAX_ATTEMPTS);
             tryAgainLater(attempt);
-        } else if (result.concernsRecipient()) {
-            LOG.warn("Mail {} about notifications to user {} failed: {}; it is not sent again", attempt.mailId(),
-                    attempt.userId(), result.status());
         } else {
-            LOG.warn("Mail {} about notifications to user {} failed: {}; please check the settings of the mail server. "
-                    + "What is still so then goes into the next daily mail", attempt.mailId(), attempt.userId(),
-                    result.status());
+            LOG.warn("Mail {} about notifications to user {} failed: {}. What is still open goes into the next daily "
+                    + "mail. The reason can be a setting of the mail server, the address of the user or a rule of the "
+                    + "mail server; its own log tells more", attempt.mailId(), attempt.userId(), result.status());
             queue.giveUp(attempt.mailId());
         }
     }

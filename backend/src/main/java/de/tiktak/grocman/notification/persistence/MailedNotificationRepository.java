@@ -4,6 +4,7 @@ import de.tiktak.grocman.notification.domain.MailedNotification;
 import java.util.Collection;
 import java.util.List;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -17,4 +18,8 @@ public interface MailedNotificationRepository extends JpaRepository<MailedNotifi
 
     @Query("select distinct l.userId from MailedNotification l where l.notificationId in :ids")
     List<Long> findUsers(@Param("ids") Collection<Long> ids);
+
+    @Modifying
+    @Query("delete from MailedNotification l where l.mail.id = :mailId and l.notificationId in :ids")
+    void removeFromMail(@Param("mailId") long mailId, @Param("ids") Collection<Long> notificationIds);
 }

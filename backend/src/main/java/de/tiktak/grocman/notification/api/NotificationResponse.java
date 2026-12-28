@@ -12,8 +12,10 @@ import org.jspecify.annotations.Nullable;
 /** A notification (FM-N) with what it is about, as that is now. */
 public record NotificationResponse(Long id, NotificationType type, Instant createdAt,
         @Schema(description = "Absent: it is open.") @Nullable Instant resolvedAt,
-        @Schema(description = "Whether the signed-in user has read it.") Boolean read, Ref product,
-        @Schema(description = "The stock entry it is about. Absent: it is about the product as a whole.")
+        @Schema(description = "Whether the signed-in user has read it.") Boolean read,
+        @Schema(description = "Absent only for a resolved one: the product has been deleted.") @Nullable Ref product,
+        @Schema(description = "The stock entry it is about. Absent: it is about the product as a whole, or it is "
+                + "resolved and the entry does not exist any more.")
         @Nullable NotifiedStockEntry stockEntry,
         @Schema(description = "Only for BELOW_MIN, and only while the stock is below the minimum.")
         @Nullable NotifiedMinimumStock minimumStock,

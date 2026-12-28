@@ -32,7 +32,7 @@ class NotificationMailQueue {
     /**
      * An attempt that has begun.
      *
-     * @param notifications what is still open and still wanted by the user; nothing is sent if empty
+     * @param notifications what is still open and still wanted by the user; may be empty
      */
     record Attempt(long mailId, long userId, int number, boolean collected, List<Notification> notifications) {
     }
@@ -138,17 +138,21 @@ class NotificationMailQueue {
 
     /**
      * Notes the attempt before anything is sent: if the application ends in the middle of it, the mail may have
-     * arrived and is not sent again. Empty if there is nothing to do any more.
+     * arrived and is not sent again. What the user does not want any more leaves the mail: it has not been mailed, and
+     * is news should they want it again. Empty if there is nothing to do any more.
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public Optional<Attempt> begin(long mailId) {
         return mails.findById(mailId).filter(mail -> mail.getNextAttemptAt() != null).map(mail -> {
             mail.beginAttempt();
             Map<NotificationType, Boolean> wanted = new HashMap<>();
-            List<Notification> open = notifications.findOpenOfMail(mailId).stream()
-                    .filter(one -> wanted.computeIfAbsent(one.getType(), type -> isWanted(mail.getUserId(), type)))
-                    .toList();
-            return new Attempt(mailId, mail.getUserId(), mail.getAttempts(), mail.isCollected(), open);
+            Map<Boolean, List<Notification>> open = notifications.findOpenOfMail(mailId).stream()
+                    .collect(Collectors.partitioningBy(one -> wanted.computeIfAbsent(one.getType(),
+                            type -> isWanted(mail.getUserId(), type))));
+            if (!open.get(false).isEmpty()) {
+                contents.removeFromMail(mailId, open.get(false).stream().map(Notification::getId).toList());
+            }
+            return new Attempt(mailId, mail.getUserId(), mail.getAttempts(), mail.isCollected(), open.get(true));
         });
     }
 
@@ -179,7 +183,7 @@ class NotificationMailQueue {
         mails.findById(mailId).ifPresent(mail -> mail.takeBackAttempt(clock.instant()));
     }
 
-    /** What is still open goes into the next collected mail. */
+    /** After an attempt that certainly did not arrive: what is still open goes into the next collected mail. */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public void giveUp(long mailId) {
         mails.findById(mailId).ifPresent(NotificationMail::giveUp);

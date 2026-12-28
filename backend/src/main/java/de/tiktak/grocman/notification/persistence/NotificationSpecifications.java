@@ -25,9 +25,8 @@ public final class NotificationSpecifications {
         return (notification, query, builder) -> {
             List<Predicate> conditions = new ArrayList<>();
             conditions.add(notification.get("type").in(filter.types()));
-            conditions.add(builder.exists(named(Product.class, notification.get("productId"), query, builder)));
-            conditions.add(builder.or(builder.isNull(notification.get("stockEntryId")), builder.exists(
-                    named(StockEntry.class, notification.get("stockEntryId"), query, builder))));
+            conditions.add(builder.or(builder.isNull(notification.get("openKey")),
+                    subjectExists(notification, query, builder)));
             conditions.add(filter.since() == null
                     ? builder.isNotNull(notification.get("openKey"))
                     : builder.or(builder.greaterThanOrEqualTo(notification.get("createdAt"), filter.since()),
@@ -37,6 +36,13 @@ public final class NotificationSpecifications {
             }
             return builder.and(conditions.toArray(Predicate[]::new));
         };
+    }
+
+    private static Predicate subjectExists(Root<Notification> notification, CriteriaQuery<?> query,
+            CriteriaBuilder builder) {
+        Path<Long> entryId = notification.get("stockEntryId");
+        return builder.and(builder.exists(named(Product.class, notification.get("productId"), query, builder)),
+                builder.or(builder.isNull(entryId), builder.exists(named(StockEntry.class, entryId, query, builder))));
     }
 
     /** The record a notification names without foreign key, if it is still there. */

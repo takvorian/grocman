@@ -560,11 +560,51 @@ class NotificationMailsIT {
         assertThat(received()).hasSize(1);
     }
 
-    @ParameterizedTest // D56 h: refused for good, or perhaps arrived: never sent again, not even with a daily mail
-    @CsvSource({"RCPT, 550 unknown", ".," + SmtpTestServer.HANG_UP})
-    void finalOrUnclearFailure_isNeverRepeated(String command, String reply) throws Exception {
+    @Test // D56 h: a server that wants a sign-in may refuse every address instead: one attempt each a day, nothing lost
+    void refusedRecipients_getTheNextDailyMailOnceTheSettingsAreRight() throws Exception {
         JsonNode product = expiring();
-        try (SmtpTestServer server = new SmtpTestServer(null, false).reply(command, reply)) {
+        try (SmtpTestServer server = new SmtpTestServer(null, false)
+                .reply("RCPT", "554 5.7.1 Relay access denied")) {
+            change(Map.of("notifications.smtpPort", server.port()));
+            runAt(SEVEN);
+            runAt(SEVEN.plus(HOUR));
+            assertThat(attempts(server)).as("one for each of the two").isEqualTo(2);
+            runAt(SEVEN.plus(DAY));
+            runAt(SEVEN.plus(DAY).plus(HOUR));
+            assertThat(attempts(server)).as("and one more the next day").isEqualTo(4);
+        }
+        assertThat(fixture.only(product).getMailedAt()).isNull();
+        change(Map.of("notifications.smtpPort", mailbox.getSmtp().getPort()));
+
+        runAt(SEVEN.plus(DAY.multipliedBy(2)));
+        runAt(SEVEN.plus(DAY.multipliedBy(3)));
+
+        assertThat(received()).containsExactlyInAnyOrder("anna@example.org", "ben@example.org");
+        assertThat(textTo("anna")).contains(product.get("name").asString());
+    }
+
+    @Test // D56 h: the content refused at the very end: made up for, and the log does not blame the settings alone
+    void refusedContent_isLoggedWithoutMisleading(CapturedOutput output) throws Exception {
+        expiring();
+        change(body(RECIPIENTS, Long.toString(anna)));
+        try (SmtpTestServer server = new SmtpTestServer(null, false).reply(".", "554 secret-reply")) {
+            change(Map.of("notifications.smtpPort", server.port()));
+            runAt(SEVEN);
+        }
+        assertThat(output.getAll()).contains("to user " + anna + " failed: NOT_SENT. What is still open goes into the "
+                + "next daily mail", "a setting of the mail server, the address of the user or a rule of the mail server")
+                .doesNotContain("secret-reply", "anna@example.org");
+
+        change(Map.of("notifications.smtpPort", mailbox.getSmtp().getPort()));
+        runAt(SEVEN.plus(DAY));
+
+        assertThat(received()).containsExactly("anna@example.org");
+    }
+
+    @Test // D56 h: perhaps arrived: never sent again, not even with a daily mail
+    void unclearFailure_isNeverRepeated() throws Exception {
+        JsonNode product = expiring();
+        try (SmtpTestServer server = new SmtpTestServer(null, false).reply(".", SmtpTestServer.HANG_UP)) {
             change(body(RECIPIENTS, Long.toString(anna), "notifications.smtpPort", server.port()));
             runAt(SEVEN);
             assertThat(attempts(server)).isEqualTo(1);
@@ -620,6 +660,67 @@ class NotificationMailsIT {
 
         assertThat(received()).isEmpty();
         assertThat(mailRows.findAll()).extracting(NotificationMail::getAttempts).as("begun").containsExactly(2);
+    }
+
+    @ParameterizedTest // FM-N-2: an attempt that had nothing to say has mailed nothing: once it is so again, it is news
+    @EnumSource(NotForNow.class)
+    void leftOutForNow_isInTheNextDailyMail(NotForNow reason) throws Exception {
+        JsonNode product = expiring();
+        change(body(RECIPIENTS, Long.toString(anna)));
+        try (SmtpTestServer server = new SmtpTestServer(null, false).reply("RCPT", "451 later")) {
+            change(Map.of("notifications.smtpPort", server.port()));
+            runAt(SEVEN);
+        }
+        change(Map.of("notifications.smtpPort", mailbox.getSmtp().getPort()));
+        JsonNode booking = null;
+        switch (reason) {
+            case NO_RECIPIENT -> change(body(RECIPIENTS, Long.toString(ben)));
+            case UNSUBSCRIBED -> data.changeOwn(anna, Map.of("user.unsubscribedNotifications", List.of("EXPIRING")));
+            case USED_UP_BY_MISTAKE -> booking = stock.expect(stock.post("/api/v1/stock/consumptions", body("lines",
+                    List.of(body("productId", id(product), "amount", 1, "unit", "g"))), StockClient.newKey(),
+                    stock.user()), 200);
+        }
+        runAt(SEVEN.plus(HOUR));
+        assertThat(received()).isEmpty();
+
+        switch (reason) {
+            case NO_RECIPIENT -> change(body(RECIPIENTS, Long.toString(anna)));
+            case UNSUBSCRIBED -> data.changeOwn(anna, Map.of("user.unsubscribedNotifications", List.of()));
+            case USED_UP_BY_MISTAKE -> fixture.reverse(booking);
+        }
+        assertThat(fixture.reported(product)).as("open all the time").containsExactly("EXPIRING");
+        runAt(SEVEN.plus(DAY));
+
+        assertThat(received()).containsExactly("anna@example.org");
+        assertThat(textTo("anna")).contains(product.get("name").asString());
+    }
+
+    private enum NotForNow {
+        NO_RECIPIENT, UNSUBSCRIBED, USED_UP_BY_MISTAKE
+    }
+
+    @Test // FM-N-2: the same for a part of a mail: what the user did not want when it was sent has not been mailed
+    void unsubscribedPartOfAMail_isStillNews() throws Exception {
+        JsonNode expiring = expiring();
+        JsonNode chill = stock.product();
+        fixture.buyToChill(chill);
+        change(body(RECIPIENTS, Long.toString(anna)));
+        try (SmtpTestServer server = new SmtpTestServer(null, false).reply("RCPT", "451 later")) {
+            change(Map.of("notifications.smtpPort", server.port()));
+            runAt(SEVEN);
+        }
+        change(Map.of("notifications.smtpPort", mailbox.getSmtp().getPort()));
+        data.changeOwn(anna, Map.of("user.unsubscribedNotifications", List.of("EXPIRING")));
+        runAt(SEVEN.plus(HOUR));
+        assertThat(textTo("anna")).contains(chill.get("name").asString())
+                .doesNotContain(expiring.get("name").asString());
+        data.changeOwn(anna, Map.of("user.unsubscribedNotifications", List.of()));
+
+        runAt(SEVEN.plus(DAY));
+
+        assertThat(received()).hasSize(2);
+        assertThat(textTo("anna")).contains(expiring.get("name").asString())
+                .doesNotContain(chill.get("name").asString());
     }
 
     private enum BetweenAttempts {

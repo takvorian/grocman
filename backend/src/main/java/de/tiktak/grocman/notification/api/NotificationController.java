@@ -54,7 +54,10 @@ public class NotificationController {
     @Operation(operationId = "listNotifications", summary = "Notifications for the signed-in user",
             description = "Events that the settings switch off for this client, or that the user has unsubscribed "
                     + "from, are left out. Without sort parameter the newest first. With unread=true and without "
-                    + "since, totalElements is the number of open notifications the user has not read.")
+                    + "since, totalElements is the number of open notifications the user has not read. When the "
+                    + "product or the stock entry of a notification has been deleted, an open one is neither shown nor "
+                    + "counted; the next hourly run resolves it, and from then on since lists it without what is "
+                    + "gone.")
     @SortableFields({CREATED_AT, "type"})
     public PageResponse<NotificationResponse> list(@ParameterObject PageQuery query,
             @Parameter(description = "Absent: only open notifications. Else all that were created or resolved at this "
