@@ -89,6 +89,11 @@ function heading(entry: ImportRow): string {
     t(KINDS[state].label)]);
 }
 
+/** FM-U-6, D68: more happens to such a product than its row names. */
+const STOCK_UNIT = 'stockUnit';
+const hasNewStockUnit = (row: ImportRow): boolean => row.action === 'CHANGED'
+  && changesOf(row).some(({ column }) => column === STOCK_UNIT);
+
 const errorsOf = ({ errors }: ImportRow): string[] => errors.map((error) => texts.cellText(error.field,
   messages.text(serverFieldMessage(error, props.language), TRY_AGAIN)));
 </script>
@@ -127,6 +132,7 @@ const errorsOf = ({ errors }: ImportRow): string[] => errors.map((error) => text
         <ul v-else-if="changesOf(row).length > 0" class="import-rows__changes">
           <li v-for="change in changesOf(row)" :key="change.column">{{ texts.changeText(change, false) }}</li>
         </ul>
+        <p v-if="hasNewStockUnit(row)" class="import-rows__line">{{ t('web.products.bulk.import.stockUnit') }}</p>
         <p v-if="row.warnings.length > 0" class="import-rows__line import-rows__warning">
           {{ t('web.products.bulk.import.warning') }}
           <span v-for="{ code } in row.warnings" :key="code">{{ t(enumKey('NutritionWarning', code)) }} </span>
