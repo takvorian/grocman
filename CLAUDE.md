@@ -747,21 +747,24 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   typed in the user's language) and `UiDateField` (`YYYY-MM-DD`). Convert with `fromApiNumber` / `toApiNumber`
   (`@/shared/format`), never `Number(…)` on input. Paths as the server names them (`lines[2].amount`; rules and labels
   under `lines[].amount`; lint accepts only path-shaped literals); array fields through `form.rows('lines')` (`items`,
-  `key(i)`, `add`, `remove`, `move`; errors move with their row). Rules: `required()`, `maxLength(n)`, `positive(key)`, `pattern(regex,
-  key)`, `decimal({ fractionDigits, integerDigits, min, max })`, `wholeNumber({ min, max })`, `calendarDate()` or an
-  own `(value, context) => ValidationMessage | undefined`. Only fields on the page are checked, when left and on save
-  (focus goes to the first invalid one); a hidden conditional field never blocks saving. Server field errors land at
-  their field and go when it changes; errors of fields not on the page (named by `labels`) and other failures are the
-  form's message (`<FormStatus :form>`). `save(values, { version, changes })` returns the saved resource, `saved`
-  turns it into `{ values, version }`. Dirty tracking is deep (`null`, absent and `''` are the same empty text). A
-  PATCH body is `patchBody(changes, clearableFields)` plus `version`. 409 `CONCURRENT_MODIFICATION` offers "Reload",
-  which calls `reload` and discards the input. `form.busy` blocks a second save. A newer state of the record that arrives while
-  the user edits (the session user after a language switch, a password set beside the form) goes through
-  `form.rebase(values, version)`, never `form.load` followed by `set`: changed fields keep input and messages. While a form is dirty, leaving the
-  route, reloading the tab and signing out ask first; an ended session and the sign-in and password pages never ask. A
-  form in a dialog closes through `if (await form.confirmDiscard()) emit('close')`. Leaving waits for a running save
-  before it asks (`useForm` and the setting entries register it); own `trackUnsavedChanges` callers with saves pass a
-  `settle`.
+  `key(i)`, `add`, `remove`, `move`; errors move with their row). Rules: `required()`, `maxLength(n)`, `positive(key)`,
+  `pattern(regex, key)`, `decimal({ fractionDigits, integerDigits, min, max })`, `wholeNumber({ min, max })`,
+  `calendarDate()` or an own `(value, context) => ValidationMessage | undefined`. Only fields on the page are checked,
+  when left and on save (focus goes to the first invalid one); a hidden conditional field never blocks saving. Server
+  field errors land at their field and go when it changes; errors of fields not on the page (named by `labels`) and
+  other failures are the form's message (`<FormStatus :form>`). `save(values, { version, changes })` returns the saved
+  resource, `saved` turns it into `{ values, version }`. Dirty tracking is deep (`null`, absent and `''` are the same
+  empty text). A PATCH body is `patchBody(changes, clearableFields)` plus `version`. 409 `CONCURRENT_MODIFICATION`
+  offers "Reload", which calls `reload` and discards the input. `form.busy` blocks a second save. A newer state of the
+  record that arrives while the user edits (the session user after a language switch, a password set beside the form)
+  goes through `form.rebase(values, version)`, never `form.load` followed by `set`: changed fields keep input and
+  messages. A value the page fills in for a single field (a proposal of the server, a default that arrives late) goes
+  through `form.propose(path, value)`, also inside rows: it fills an untouched field, never replaces input, and never
+  makes the form dirty or clean; adding, removing and moving a row are changes of the user until taken back, even if the
+  values are equal, and `rows.add` copies the row it gets. While a form is dirty, leaving the route, reloading the tab
+  and signing out ask first; an ended session and the sign-in and password pages never ask. A form in a dialog closes
+  through `if (await form.confirmDiscard()) emit('close')`. Leaving waits for a running save before it asks (`useForm`
+  and the setting entries register it); own `trackUnsavedChanges` callers with saves pass a `settle`.
 - How to build a list page: a route, a view with `UiPageHeader` (title, primary action in `#actions`), `useListView`
   and `<DataTable :list>`; the naming column links to the edit page in `#cell-<key>`, edit and delete in
   `rowActions`. Example `src/test/demo/DemoListView.vue`, tests `src/shared/list/DataTable.spec.ts` (`server.views`
@@ -1035,6 +1038,35 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   also when the user changes the choice). Demo `src/test/demo/DemoNestedView.vue`. A button that shows only its icon has
   an `aria-label` and `tooltip` (`UiTooltip`: shown under the mouse and at keyboard focus; the Escape that hides it is
   used up, so a dialog around it stays), never a `title`.
+- Building a booking dialog (W19, W20): everything comes from `@/shared/booking/form`; example `features/bookings`
+  (consumption, spoilage). `useProductBooking` (a booking about one product) or `useBookingForm`, the fields inside
+  `<BookingFields>`, one form component shown by `<BookingDialog>` and by `<BookingPage>` (the route under "Buchen");
+  never write a product choice (`<ProductChoice>`: search, typed code, hand scanner, camera), entry choice
+  (`<EntryChoice>`), amount with unit (`<AmountFields>`), head (`<BookingHeadFields>`: key, note, time in the
+  installation's zone) or preview of your own. Name `firstField` (where the focus goes once there is a product) and
+  `entryField` (the rule "still in stock", which a repetition skips). Entries come from `known`, never from
+  `start.entry`: what was handed over says nothing about another product. Pass `given` to `<BookingFields>`: a scan
+  replaces a product handed over only after "choose another product". Values the form fills in go through
+  `booking.propose(path, value)` (`lines[0].dueDate`), an amount of the server through `booking.takeAmount(line,
+  amount)`; never `form.set` or `rebase` for that. Previews are read with `useBookingPreview({ subject, input, read })`,
+  once per change and without key: while `pending` nothing is known yet, while `outdated` nothing of the old answer is
+  shown unmarked; order, shares, shortages (`<ShortageNote :line>`) and values come from the server, never from the
+  client.
+- Sending a booking (FM-BK-6, D54): only through `createBookingSender` (`useBookingForm` does it). A key is made when an
+  input is sent for the first time and is kept, with the very body, only while its answer is lost (network, timeout,
+  5xx): the same input then repeats that request. It ends with an answered booking, a refusal by the booking itself
+  (400, 404, 409, 422) or `forget()` when the user gives up the input (final, also for a request still running); 401,
+  403, 429, 5xx and 409 `CONCURRENT_MODIFICATION` keep it, because they say nothing about the booking. Whatever books
+  calls `bookingDone(kind, result, subject?)` once: `BookingHost` and `<BookingPage>` do it, a dialog only emits
+  `booked`. The confirmation with "undo" (W00.8, Q-UX-5) exists once, in `app/errors` (`BookedNotices.vue`,
+  `undoing.ts`): 10 seconds, held by pointer and focus; undo reads the setup of `REVERSAL` when pressed and sends its
+  default key; where a key is required and none is the default it says so and names the journal only together with its
+  link; a refused key can be tried again; after a lost answer the same request goes again. Its shortcut is recognised by
+  the letter (`isUndoShortcut`), never by `event.code` alone, and is not named where Alt types characters. A new
+  `BookingKind` needs its text `web.booking.done.<kind>`. Tests of booking forms start from `renderBooking` /
+  `renderStockForBooking` and `installBookingServer` (`test/booking`), which answers like the backend
+  (`bookingServer.spec.ts`); type into a dialog only after `openedDialog`, and call `likePerson()` of `simulateKeys`
+  before a longer text followed by Enter, or it counts as a scan.
 - Texts only screen readers hear go through `useAnnouncer()` and `<UiLiveRegion :announcer politeness>`; never add
   marks to repeat a text. A visible message that reports a state, not a failure, is
   `<UiMessage politeness="polite">`.
