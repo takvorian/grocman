@@ -1,5 +1,5 @@
 import {
-  PERMISSIONS, type ActionResponse, type BookingTypeResponse, type ConversionResponse, type ConversionStepResponse,
+  PERMISSIONS, type ActionResponse, type BookingTypeResponse, type ConversionResponse, type ConversionStepResponse, type JournalRowResponse,
   type KeyTypeResponse, type LabelFormatResponse, type LocationResponse, type LookupSourceResponse, type MergeRequest,
   type NotificationResponse, type NutritionWarningResponse,
   type PermissionAreaResponse, type PermissionEntryResponse, type ProductPriceResponse, type ProductResponse,
@@ -37,6 +37,21 @@ export const BOOKING_TYPES = [
 type MissingBookingType = Exclude<BookingTypeResponse['bookingType'], (typeof BOOKING_TYPES)[number]>;
 const everyBookingTypeListed: [MissingBookingType] extends [never] ? true : never = true;
 void everyBookingTypeListed;
+
+/** FM-BK-5: where a booking comes from, in the order of the contract; the type check fails when it changes. */
+export const BOOKING_SOURCES = ['WEB', 'ANDROID', 'API', 'IMPORT', 'SYSTEM'] as const satisfies
+  readonly JournalRowResponse['source'][];
+type MissingBookingSource = Exclude<JournalRowResponse['source'], (typeof BOOKING_SOURCES)[number]>;
+const everyBookingSourceListed: [MissingBookingSource] extends [never] ? true : never = true;
+void everyBookingSourceListed;
+
+/** FM-BK-2: what a booking belongs to; the type check fails when the contract gains or loses one. */
+const BOOKING_REFERENCE_TYPES = ['RECIPE_STEP', 'COOKING', 'SHOPPING_ITEM', 'STOCKTAKING'] as const satisfies
+  readonly NonNullable<JournalRowResponse['referenceType']>[];
+type MissingReferenceType = Exclude<NonNullable<JournalRowResponse['referenceType']>,
+  (typeof BOOKING_REFERENCE_TYPES)[number]>;
+const everyReferenceTypeListed: [MissingReferenceType] extends [never] ? true : never = true;
+void everyReferenceTypeListed;
 
 /** FM-K-1, FM-K-4: what a key type is for; the type check fails when the contract gains or loses one. */
 export const KEY_USAGES = ['BOOKING', 'PRODUCT'] as const satisfies readonly KeyTypeResponse['usage'][];
@@ -196,6 +211,8 @@ export const DECLARED_ENUMS = {
   PermissionKind: PERMISSION_KINDS,
   TextStatus: TEXT_STATUSES,
   BookingType: BOOKING_TYPES,
+  BookingSource: BOOKING_SOURCES,
+  BookingReferenceType: BOOKING_REFERENCE_TYPES,
   KeyUsage: KEY_USAGES,
   UnitKind: UNIT_KINDS,
   ConversionScope: CONVERSION_SCOPES,

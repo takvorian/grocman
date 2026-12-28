@@ -1,0 +1,234 @@
+<script setup lang="ts">
+import { nextTick, shallowRef } from 'vue';
+import { useRouter } from 'vue-router';
+import { api, call, callForFile, requestTimeout } from '@/api';
+import { routePermitted } from '@/app/navigation/access';
+import { useSessionStore } from '@/app/stores/session';
+import { stockChanged, useStockBooking } from '@/shared/booking';
+import { isFocusLost } from '@/shared/composables/focusReturn';
+import { useFormat } from '@/shared/format';
+import { enumKey, textKey, useText } from '@/shared/i18n';
+import {
+  DataTable, EXPORT_REQUEST_TIMEOUT_MS, listColumns, listHeaders, pageParams, useListView,
+} from '@/shared/list';
+import { ReferenceFailure } from '@/shared/record';
+import { UiBadge, UiColorMarker, UiIcon, UiMessage } from '@/shared/ui';
+import { loadTransaction } from './journalApi';
+import { journalParams, useJournalFilters } from './journalFilters';
+import { isRecordedLater, lineId, lineOf, LIST_ID, partsOf, type JournalLine } from './journalLines';
+import type { BookingMoment, JournalPreset } from './journalPreset';
+import JournalReference from './JournalReference.vue';
+import JournalStruck from './JournalStruck.vue';
+import JournalSummary from './JournalSummary.vue';
+import { useJournalTexts } from './journalTexts';
+import { useJournalSums } from './journalTotals';
+import ReversalDialog from './ReversalDialog.vue';
+import { TYPE_ICONS } from './typeIcons';
+
+/**
+ * W21, FM-BK-18, FM-BK-3: the bookings of the stock, a line per row, with their sums. List, sums and file ask the server with the same
+ * filters; nothing is added up here. One instance per address (`JournalView`): its presets apply from the start.
+ */
+const props = defineProps<{ preset?: JournalPreset['filters'] | undefined; moment?: BookingMoment | undefined }>();
+const CSV = 'text/csv';
+const PRODUCT_ROUTE = 'product';
+const { t } = useText();
+const format = useFormat();
+const texts = useJournalTexts();
+const router = useRouter();
+const session = useSessionStore();
+const sums = useJournalSums();
+const { filters, choices } = useJournalFilters(props.moment);
+
+const presetFilters = props.moment === undefined ? props.preset : {};
+/** W21.4: the pages of the products can be opened. */
+const leadsToProducts = (): boolean => router.hasRoute(PRODUCT_ROUTE)
+  && routePermitted({ ...router.resolve({ name: PRODUCT_ROUTE, params: { id: 1 } }), name: PRODUCT_ROUTE }, session.holdsAny);
+
+const columns = listColumns<JournalLine>()([
+  { key: 'occurredAt', label: textKey('web.journal.time'), type: 'dateTime', value: ({ occurredAt }) => occurredAt,
+    sortField: 'occurredAt', hideable: false },
+  { key: 'createdAt', label: textKey('web.journal.recordedColumn'), type: 'dateTime', value: ({ createdAt }) => createdAt,
+    sortField: 'createdAt', hiddenByDefault: true },
+  { key: 'type', label: textKey('web.journal.type'), value: texts.type, sortField: 'type', width: { min: 7, max: 11 } },
+  { key: 'key', label: textKey('web.journal.key'), value: ({ key }) => key?.name, width: { min: 6, max: 10 } },
+  { key: 'product', label: textKey('web.journal.product'), value: ({ booking }) => booking.product.name,
+    sortField: 'product', width: { min: 7, max: 14 } },
+  { key: 'amount', label: textKey('web.journal.amount'), value: texts.moved, sortField: 'amount', singleLine: true },
+  { key: 'location', label: textKey('web.journal.location'), value: texts.location, sortField: 'location',
+    width: { min: 6, max: 11 } },
+  { key: 'reference', label: textKey('web.journal.reference'), value: (line) => texts.reference(line).join(', '),
+    width: { min: 9, max: 16 } },
+  { key: 'user', label: textKey('web.journal.user'), value: texts.user, width: { min: 5, max: 9 } },
+  { key: 'source', label: textKey('web.journal.source'), value: ({ source }) => t(enumKey('BookingSource', source)),
+    sortField: 'source' },
+]);
+
+const journal = useListView({
+  viewKey: 'journal.list',
+  title: textKey('web.journal.title'),
+  columns,
+  compact: true,
+  rowKey: ({ lineKey }) => lineKey,
+  rowName: texts.name,
+  isSelected: ({ transactionId }) => transactionId === props.moment?.transactionId,
+  defaultSort: { field: 'occurredAt', direction: 'desc' },
+  subRowsOnDemand: {
+    has: ({ transactionRows, isPart }) => transactionRows > 1 && !isPart,
+    load: async (line, signal) => partsOf(line, (await loadTransaction(line.transactionId, signal)).rows),
+    label: (line) => t('web.journal.otherRows', [texts.name(line)]),
+  },
+  rowButtons: (line) => (line.reversible && !line.isPart
+    ? [{ kind: 'action', id: 'reverse', label: t('web.journal.reversal.action'), icon: 'undo', select: () => open(line) }] : []),
+  showRowActions: () => session.holdsAny(['STOCK_REVERSE']),
+  filters,
+  ...(presetFilters === undefined ? {} : { presetFilters }),
+  async load(query, signal) {
+    const params = journalParams(query.filters, props.moment);
+    sums.follow(params);
+    const page = await call(api.listStockJournal({ query: { ...pageParams(query), ...params }, signal,
+      headers: listHeaders(query) }));
+    if (!signal.aborted) {
+      sums.shown(params);
+    }
+    return { ...page, content: page.content.map(lineOf) };
+  },
+  exportFile: async (query, signal) => (await callForFile(api.exportStockJournal({
+    query: { sort: query.sort, ...journalParams(query.filters, props.moment) }, parseAs: 'blob', signal,
+    headers: requestTimeout(EXPORT_REQUEST_TIMEOUT_MS) }), CSV)).file,
+});
+
+/** The last reading after a change of the stock. */
+let reading: Promise<unknown> = Promise.resolve();
+useStockBooking(() => {
+  sums.outdate();
+  const read = journal.reload();
+  reading = read;
+  return read;
+});
+
+/** The line whose booking is being reversed, and what was reversed last. */
+const reversing = shallowRef<JournalLine>();
+const reversed = shallowRef<JournalLine>();
+
+function open(line: JournalLine): void {
+  reversed.value = undefined;
+  reversing.value = line;
+}
+
+/**
+ * The dialog goes. Q-UX-1: a booking that was reversed, here or by someone else, has lost its button: the focus is then on its
+ * line, or on the one that took its place when the filters hide it.
+ */
+async function close(line: JournalLine): Promise<void> {
+  const place = journal.rows.value.findIndex(({ lineKey }) => lineKey === line.lineKey);
+  reversing.value = undefined;
+  await reading;
+  await nextTick();
+  if (isFocusLost()) {
+    const rows = journal.rows.value;
+    const next = rows.find(({ lineKey }) => lineKey === line.lineKey) ?? rows[Math.min(Math.max(place, 0), rows.length - 1)];
+    document.getElementById(next === undefined ? LIST_ID : lineId(next))?.focus();
+  }
+}
+
+/** W00.8: no confirmation with "undo", because a reversal cannot be undone. */
+async function done(line: JournalLine): Promise<void> {
+  reversed.value = line;
+  stockChanged();
+  await close(line);
+}
+
+const isReversed = ({ reversedByTransactionId }: JournalLine): boolean => reversedByTransactionId !== undefined;
+</script>
+
+<template>
+  <div class="journal">
+    <ReferenceFailure :list="choices.failure" :text="t('web.journal.filterFailed', [choices.failedLabels.value])"
+      :next-field="LIST_ID" />
+    <UiMessage v-if="reversed !== undefined" tone="info" politeness="polite" :dismiss-label="t('web.list.dismiss')"
+      @dismiss="reversed = undefined">
+      {{ t('web.journal.reversal.done', [texts.name(reversed)]) }}
+    </UiMessage>
+    <DataTable :id="LIST_ID" tabindex="-1" :list="journal">
+      <template #cell-occurredAt="{ row, text }">
+        <span :id="lineId(row)" tabindex="-1" class="journal__line">
+          <JournalStruck :struck="isReversed(row)">{{ text }}</JournalStruck>
+        </span>
+        <div v-if="isRecordedLater(row)" class="journal__muted">
+          {{ t('web.journal.recorded', [format.dateTime(row.createdAt)]) }}
+        </div>
+      </template>
+      <template #cell-type="{ row, text }">
+        <UiBadge :tone="row.type === 'SPOIL' ? 'warning' : 'neutral'">
+          <span class="journal__type"><UiIcon :name="TYPE_ICONS[row.type]" />{{ text }}</span>
+        </UiBadge>
+        <UiBadge v-if="isReversed(row)" tone="muted">{{ t('web.journal.reversed') }}</UiBadge>
+      </template>
+      <template #cell-key="{ row: { key } }">
+        <UiColorMarker v-if="key !== undefined" :color="key.color" :label="key.name" />
+        <template v-else>–</template>
+      </template>
+      <template #cell-product="{ row }">
+        <JournalStruck :struck="isReversed(row)">
+          <RouterLink v-if="leadsToProducts()" :to="{ name: PRODUCT_ROUTE, params: { id: row.booking.product.id } }">
+            {{ row.booking.product.name }}
+          </RouterLink>
+          <template v-else>{{ row.booking.product.name }}</template>
+        </JournalStruck>
+        <div v-if="row.booking.stateFrom !== undefined || row.booking.stateTo !== undefined" class="journal__states">
+          <template v-if="row.booking.stateFrom?.id !== row.booking.stateTo?.id && !row.booking.entryCreated">
+            <UiColorMarker v-if="row.booking.stateFrom !== undefined" :color="row.booking.stateFrom.color"
+              :label="row.booking.stateFrom.name" />
+            <span v-else>{{ t('web.journal.withoutState') }}</span>
+            <UiIcon name="nextPage" />
+            <span class="visually-hidden">{{ t('web.journal.becomes') }}</span>
+          </template>
+          <UiColorMarker v-if="row.booking.stateTo !== undefined" :color="row.booking.stateTo.color"
+            :label="row.booking.stateTo.name" />
+          <span v-else>{{ t('web.journal.withoutState') }}</span>
+        </div>
+      </template>
+      <template #cell-amount="{ row, text }">
+        <JournalStruck :struck="isReversed(row)">{{ text }}</JournalStruck>
+        <div v-if="texts.entered(row) !== undefined" class="journal__muted">{{ texts.entered(row) }}</div>
+        <div v-if="texts.stock(row) !== undefined" class="journal__muted">{{ texts.stock(row) }}</div>
+      </template>
+      <template #cell-reference="{ row }"><JournalReference :line="row" /></template>
+      <template #summary><JournalSummary :sums="sums" :next-field="LIST_ID" /></template>
+    </DataTable>
+    <ReversalDialog v-if="reversing !== undefined" :key="reversing.lineKey" :line="reversing" @reversed="done(reversing)"
+      @changed="stockChanged()" @close="close(reversing)" />
+  </div>
+</template>
+
+<style scoped>
+.journal {
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-4);
+}
+
+.journal__line {
+  white-space: nowrap;
+}
+
+.journal__muted {
+  font-size: 0.875rem;
+  font-weight: 400;
+  color: var(--app-text-muted);
+}
+
+.journal__type {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--app-space-1);
+}
+
+.journal__states {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--app-space-1);
+}
+</style>
