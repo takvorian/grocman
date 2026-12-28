@@ -25,7 +25,10 @@ public record ProblemResponse(
         @Nullable List<BlockingRecord> blockedBy,
         @Schema(description = "The amounts that are not there: for INSUFFICIENT_STOCK and STOCK_AMOUNT_EXCEEDED, one "
                 + "per amount concerned.")
-        @Nullable List<Shortage> shortages) {
+        @Nullable List<Shortage> shortages,
+        @Schema(description = "What the names may have meant: for NAME_NOT_RESOLVED, one per name that names no active "
+                + "record or several.")
+        @Nullable List<NameCandidates> candidates) {
 
     /** Problem type used for all problems; clients distinguish problems by {@code code}. */
     public static final String TYPE = "about:blank";

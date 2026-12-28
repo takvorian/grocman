@@ -26,6 +26,20 @@ public record PurchasePreviewResponse(Instant occurredAt,
             @Schema(description = "Price of one stock unit, rounded for display.") @Nullable BigDecimal pricePerUnit,
             @Nullable Ref store, Boolean opened, @Nullable Ref containerType, @Nullable BigDecimal tareWeight,
             @Nullable String note, @Nullable LocalDate openedOn, @Nullable LocalDate frozenOn,
-            @Schema(description = StockApi.NOT_FREEZABLE) Boolean notFreezable) {
+            @Schema(description = StockApi.NOT_FREEZABLE) Boolean notFreezable,
+            @Schema(description = "Only for a line with an amount and no price, and not with useDefaults=false: what "
+                    + "the amount probably costs (FM-PR-5). The first that is known: the last price of the barcode at "
+                    + "the store of the line; that of the product at this store; for whole packages of the barcode "
+                    + "its last price; the last price of the product at any store. A booking does not take it by "
+                    + "itself: send it as price.")
+            @Nullable PriceProposalResponse priceProposal) {
+    }
+
+    /** A price that is proposed, not one that would be booked. */
+    @Schema(name = "PriceProposalResponse")
+    public record PriceProposalResponse(@Schema(description = "Of the whole amount, like price.") BigDecimal price,
+            @Schema(description = "The day of the price it is calculated from. Absent: the last price of the barcode.")
+            @Nullable LocalDate date,
+            @Schema(description = "The store of that price; absent: unknown.") @Nullable Ref store) {
     }
 }

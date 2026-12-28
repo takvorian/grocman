@@ -19,6 +19,7 @@ import de.tiktak.grocman.testsupport.IntegrationTest;
 import de.tiktak.grocman.testsupport.RejectedChanges;
 import de.tiktak.grocman.testsupport.TestDatabaseInitializer;
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.ExecutionException;
@@ -257,7 +258,8 @@ class BarcodeRacesIT {
     }
 
     private ProductBarcode entity(ProductView product, BarcodeDraft draft) {
-        return new ProductBarcode(productRepository.findById(product.id()).orElseThrow(), draft, null, null);
+        return new ProductBarcode(productRepository.findById(product.id()).orElseThrow(), draft, null, null,
+                LocalDate.EPOCH);
     }
 
     private UnitConversion productConversion(ProductView product, ShippedUnit from, ShippedUnit to, boolean turned) {

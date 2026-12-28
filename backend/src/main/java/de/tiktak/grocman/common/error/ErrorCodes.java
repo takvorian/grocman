@@ -330,9 +330,9 @@ public final class ErrorCodes {
     public static final String FIELD_CSV_TOO_MANY_ROWS = "CSV_TOO_MANY_ROWS";
     /** Field: a cell of a CSV file is no number with the decimal mark {0}. */
     public static final String FIELD_CSV_NUMBER_FORMAT = "CSV_NUMBER_FORMAT";
-    /** Field: no record has the name in a cell of a CSV file. */
+    /** Field: no record has the name in a cell of a CSV file or in a request (API-SCRIPT-2). */
     public static final String FIELD_NAME_UNKNOWN = "NAME_UNKNOWN";
-    /** Field: several records have the name in a cell of a CSV file. */
+    /** Field: several records have the name in a cell of a CSV file or in a request (API-SCRIPT-2). */
     public static final String FIELD_NAME_AMBIGUOUS = "NAME_AMBIGUOUS";
 
     // --- barcode lookup (M1-B5: FM-BC, W23.3) ----------------------------------------------------------------------
@@ -415,6 +415,9 @@ public final class ErrorCodes {
     public static final String FIELD_NOT_FREEZABLE = "NOT_FREEZABLE";
     /** Field: a transfer to the location where the stock already is (FM-BK-11). */
     public static final String FIELD_SAME_LOCATION = "SAME_LOCATION";
+    // M2-B5a: names instead of ids.
+    /** 422: names of the request that name no active record, or several; has {@code candidates} (API-SCRIPT-2). */
+    public static final String NAME_NOT_RESOLVED = "NAME_NOT_RESOLVED";
     // M2-B3b: merge, state change (their refusals name the fields, too).
     /** 422: the entries to be merged differ in product or state (FM-BK-14). */
     public static final String MERGE_NOT_POSSIBLE = "MERGE_NOT_POSSIBLE";

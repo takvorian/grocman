@@ -31,6 +31,8 @@ class ReferenceForeignKeysIT {
     private static final String PICTURE = "fk_product_picture_file";
     /** Rows of the product itself, written together with it. */
     private static final String TAGGED_PRODUCT = "fk_product_key_product";
+    /** The booking that records the price: written before it in the same transaction, never deleted. */
+    private static final String BOOKING = "fk_product_price_stock_transaction";
     /** Owners whose row the services lock before they save. */
     private static final Set<String> LOCKED_OWNERS = Set.of("fk_product_barcode_product", "fk_unit_conversion_product",
             "fk_unit_conversion_product_barcode", "fk_product_transition_product", "fk_product_price_product",
@@ -66,7 +68,7 @@ class ReferenceForeignKeysIT {
     @Test // FM-PR-1
     void priceReferences_areAllRecognised() throws SQLException {
         assertThat(ProductPriceService.REFERENCE_FOREIGN_KEYS).containsExactlyInAnyOrderElementsOf(
-                without(foreignKeys("product_price"), LOCKED_OWNERS));
+                without(without(foreignKeys("product_price"), LOCKED_OWNERS), Set.of(BOOKING)));
     }
 
     private static Set<String> without(Collection<String> names, Set<String> excluded) {
