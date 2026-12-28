@@ -408,8 +408,7 @@ class StockStatementCountsIT {
 
     @Test // Q-NF-1, FM-P-6
     void initialStock_loadsNothingPerLine() throws Exception {
-        long few = Math.min(statementsOfInitialStock(FEW), statementsOfInitialStock(FEW)); // ids come in blocks
-        assertThat(Math.min(statementsOfInitialStock(MANY), statementsOfInitialStock(MANY))).isEqualTo(few);
+        assertNothingPerLine(this::statementsOfInitialStock);
     }
 
     private long statementsOfImportedStockUnit(int products, int entriesEach) throws Exception {

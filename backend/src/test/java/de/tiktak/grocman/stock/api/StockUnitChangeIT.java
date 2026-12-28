@@ -287,17 +287,98 @@ class StockUnitChangeIT {
         assertUnit(product, gram);
     }
 
-    @Test // FM-U-6: an entry without barcode needs a way of the product, also when it is used up and others are not
-    void usedUpStockWithoutAWay_refusesTheChange() throws Exception {
+    /** In packs that are the purchase unit too, so that only the barcodes say what one holds. */
+    private void productInPacks() throws Exception {
         pack = stock.packageUnit();
         product = stock.product("stockUnitId", id(pack), "purchaseUnitId", id(pack));
-        buyPacks(id(stock.barcode(product, 400)), 2, 4);
-        long loose = id(buyPacks(null, 1, 2).at("/entries/0"));
-        withdrawals.consume(WithdrawalClient.from(loose, 1, pack.get("abbreviation").asString()));
+    }
 
+    private void usePacksUp(JsonNode bought, int packs) throws Exception {
+        withdrawals.consume(WithdrawalClient.from(id(bought.at("/entries/0")), packs,
+                pack.get("abbreviation").asString()));
+    }
+
+    private void deleteBarcode(long barcodeId) throws Exception {
+        String path = PRODUCTS + "/" + id(product) + "/barcodes/" + barcodeId;
+        JsonNode barcode = stock.master(path);
+        stock.expect(mvc.perform(MockMvcRequestBuilders.delete(path).with(MASTER).header("If-Match",
+                "\"" + barcode.get("version").asLong() + "\"")), 204);
+    }
+
+    /** Refused with the way out, until the product has a conversion of its own. */
+    private void assertHistoryNeedsAConversion() throws Exception {
         assertRefused(patch(change(product, gram)), NOT_CONVERTIBLE, "products[0].stockUnitId");
         assertThat(stock.expect(patch(change(product, gram)), 422).at("/errors/0/message").asString())
-                .contains("There is no conversion").doesNotContain("stock of");
+                .contains("has stock or bookings in " + pack.get("name").asString(),
+                        "Create a conversion for the product", "as the purchase unit first");
+        assertUnit(product, id(pack));
+
+        createConversion(product, pack, 400);
+        stock.expect(patch(change(product, gram)), 200);
+        assertUnit(product, gram);
+    }
+
+    @Test // FM-U-6: what is used up is not converted, so it refuses nothing while the open entries convert
+    void usedUpStockWithoutAWay_refusesNothingBesideOpenStock() throws Exception {
+        productInPacks();
+        long open = id(buyPacks(id(stock.barcode(product, 400)), 2, 4).at("/entries/0"));
+        JsonNode loose = buyPacks(null, 1, 2);
+        usePacksUp(loose, 1);
+
+        stock.expect(patch(change(product, gram)), 200);
+        assertEntry(open, "800", "0.005", "4");
+        assertThat(stock.entry(id(loose.at("/entries/0"))).has("pricePerUnit")).isFalse();
+    }
+
+    @Test // FM-U-6: an open entry without a way refuses the change, whatever the used-up ones could
+    void openStockWithoutAWay_refusesTheChange() throws Exception {
+        productInPacks();
+        usePacksUp(buyPacks(id(stock.barcode(product, 400)), 2, 4), 2);
+        buyPacks(null, 1, 2);
+
+        assertHistoryNeedsAConversion();
+    }
+
+    @Test // FM-U-6: without open stock the history still needs a way into the new unit
+    void usedUpStockWithoutAnyWay_refusesTheChange() throws Exception {
+        productInPacks();
+        usePacksUp(buyPacks(null, 1, 2), 1);
+
+        assertHistoryNeedsAConversion();
+    }
+
+    @Test // FM-U-6: one way is enough for a product that has only used-up stock
+    void usedUpStock_needsOnlyOneWay() throws Exception {
+        productInPacks();
+        usePacksUp(buyPacks(null, 1, 2), 1);
+        usePacksUp(buyPacks(id(stock.barcode(product, 400)), 2, 4), 2);
+
+        stock.expect(patch(change(product, gram)), 200);
+        assertUnit(product, gram);
+    }
+
+    @Test // FM-U-6, FM-BK-3: a purchase booked by mistake without barcode and reversed
+    void reversedPurchaseWithoutBarcode_refusesNothingBesideOpenStock() throws Exception {
+        productInPacks();
+        stock.expect(stock.reverse(id(buyPacks(null, 1, 2).get("transaction"))), 200);
+        assertRefused(patch(change(product, gram)), NOT_CONVERTIBLE, "products[0].stockUnitId");
+        long open = id(buyPacks(id(stock.barcode(product, 400)), 2, 4).at("/entries/0"));
+
+        stock.expect(patch(change(product, gram)), 200);
+        assertEntry(open, "800", "0.005", "4");
+    }
+
+    @Test // FM-U-6, FM-P-4: a used-up package whose barcode has been deleted since
+    void usedUpStockOfADeletedBarcode_refusesNothingBesideOpenStock() throws Exception {
+        productInPacks();
+        long deleted = id(stock.barcode(product, 250));
+        usePacksUp(buyPacks(deleted, 1, 2), 1);
+        deleteBarcode(deleted);
+        assertRefused(patch(change(product, gram)), NOT_CONVERTIBLE, "products[0].stockUnitId");
+        long open = id(buyPacks(id(stock.barcode(product, 400)), 2, 4).at("/entries/0"));
+
+        stock.expect(patch(change(product, gram)), 200);
+        assertEntry(open, "800", "0.005", "4");
     }
 
     /** Whole packages of the product, whose purchase unit or else stock unit is one. */
@@ -427,6 +508,37 @@ class StockUnitChangeIT {
         stock.expect(put(product, gram, "purchaseUnitId", id(pack)), 200);
         stock.expect(put(product, id(pack)), 200); // the pack is the stock unit now
         assertUnit(product, id(pack));
+    }
+
+    @Test // FM-U-6, FM-P-4: a package unit chosen wrongly is replaced as the message says, purchase unit first
+    void wrongPackageUnit_isReplacedInTwoSteps() throws Exception {
+        stockInPacks();
+        JsonNode jar = stock.packageUnit();
+
+        assertRefused(put(product, id(jar)), PACKAGE_REQUIRED, "purchaseUnitId");
+        assertThat(stock.expect(put(product, id(jar)), 422).at("/errors/0/message").asString())
+                .contains("change the purchase unit first, then the stock unit");
+        stock.expect(put(product, id(pack), "purchaseUnitId", id(jar)), 200);
+        assertRefused(put(product, id(jar), "purchaseUnitId", id(jar)), NOT_CONVERTIBLE, "stockUnitId");
+        stock.createMaster(CONVERSIONS, "productId", id(product), "fromUnitId", id(pack), "toUnitId", id(jar),
+                "factor", 1);
+        stock.expect(put(product, id(jar), "purchaseUnitId", id(jar)), 200);
+        assertUnit(product, id(jar));
+        assertWorth("6");
+    }
+
+    @Test // FM-U-6, FM-P-4: pieces with barcodes: the message names the purchase unit as a way out, and it is one
+    void pieces_becomeGramsWithThePieceAsPurchaseUnit() throws Exception {
+        long piece = stock.unit(ShippedUnit.PIECE);
+        product = stock.product("stockUnitId", piece);
+        long entry = id(buyPacks(id(stock.barcode(product, 400)), 2, 4).at("/entries/0"));
+
+        assertRefused(put(product, gram), NOT_CONVERTIBLE, "stockUnitId");
+        assertThat(stock.expect(put(product, gram), 422).at("/errors/0/message").asString())
+                .contains("Create a conversion for the product", "as the purchase unit first");
+        stock.expect(put(product, piece, "purchaseUnitId", piece), 200);
+        stock.expect(put(product, gram, "purchaseUnitId", piece), 200);
+        assertEntry(entry, "800", "0.005", "4");
     }
 
     // --- the other amounts of the product ----------------------------------------------------------------------
