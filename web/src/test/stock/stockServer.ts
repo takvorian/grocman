@@ -26,6 +26,8 @@ export interface StockedProduct extends Pick<Row, 'product' | 'kind' | 'productG
   entries: StockedEntryResponse[];
   /** The second amount of the sum of all entries; the server need not get it by adding those of the entries. */
   second?: Amount['second'];
+  /** The last known price of one stock unit; absent when no price is known at all, 0 is a price (FM-PR-5). */
+  lastPrice?: number;
 }
 
 export interface StockState {
@@ -77,7 +79,7 @@ export function stockHousehold(): StockState {
           { dueDate: '2026-12-29', purchasedOn: '2026-12-15', opened: true, openedOn: '2026-12-26', value: 0.6 },
           { statuses: ['EXPIRING', 'OPENED'], dueType: 'USE_BY' }),
       ] }),
-    product(FLOUR.id, FLOUR.name, GRAM, { productGroup: { id: 2, name: 'Bread' }, entries: [
+    product(FLOUR.id, FLOUR.name, GRAM, { productGroup: { id: 2, name: 'Bread' }, lastPrice: 0.00088, entries: [
       stockedEntry(104, FLOUR, 'Fridge', { amount: 250, unit: GRAM },
         { dueDate: '2027-01-02', state: COOKED, chillFrom: '2026-12-20', value: 0.25 }),
       stockedEntry(103, FLOUR, 'Pantry', { amount: 1250, unit: GRAM }, { purchasedOn: '2026-12-01' }, { stockValue: 1.1 }),
@@ -210,12 +212,12 @@ export function installStockServer(server: FakeServer, state: StockState): Stock
     const page = Number(params.get('page') ?? 0);
     const size = Number(params.get('size') ?? 50);
     const shown = left.flatMap(({ entries }) => entries);
-    const unpriced = shown.filter(({ entry }) => entry.value === undefined);
+    const unpriced = (known: boolean): number => left.filter(({ of }) => (of.lastPrice !== undefined) === known)
+      .flatMap(({ entries }) => entries).filter(({ entry }) => entry.value === undefined).length;
     const answer: StockOverviewResponse = {
       content: rows.slice(page * size, (page + 1) * size), page, size, totalElements: rows.length, statusCounts: countsOf(found),
       totals: { products: left.length, entries: shown.length, value: sum(shown.map(({ stockValue }) => stockValue)),
-        entriesAtLastPrice: unpriced.filter(({ stockValue }) => stockValue > 0).length,
-        entriesWithoutPrice: unpriced.filter(({ stockValue }) => stockValue === 0).length },
+        entriesAtLastPrice: unpriced(true), entriesWithoutPrice: unpriced(false) },
     };
     return jsonResponse(answer);
   });
