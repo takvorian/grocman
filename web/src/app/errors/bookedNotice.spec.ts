@@ -34,9 +34,9 @@ async function afterBooking(options: BookingPageOptions = {}, others: StockTrans
   return { ...app, booked, notice };
 }
 /** Reversals need a reason (W22.3). */
-const withReversalKeys = ({ isDefault = false } = {}) => ({ types }: BookingState): void => {
+const withReversalKeys = ({ isDefault = false, id = 97 } = {}) => ({ types }: BookingState): void => {
   Object.assign(types.find(({ bookingType }) => bookingType === 'REVERSAL') ?? {}, { keyType: { id: 9, name: 'Why' }, required: true,
-    keys: [{ id: 97, name: 'Typing error', color: '#112233', isDefault }] });
+    keys: [{ id, name: 'Typing error', color: '#112233', isDefault }] });
 };
 /** The page of the journal comes with a later package. */
 const JOURNAL = [...FEATURES, defineFeature({ name: 'journal',
@@ -50,6 +50,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   vi.useRealTimers();
+  vi.restoreAllMocks();
 });
 
 describe('confirmation of a booking (W00.8, Q-UX-5)', () => {
@@ -159,6 +160,7 @@ describe('confirmation of a booking (W00.8, Q-UX-5)', () => {
       arrange: withReversalKeys() });
     await user.click(undo());
     await confirmation('a reversal needs a reason');
+    expect(notice).toHaveTextContent('You can reverse the booking in the journal.');
     expect(server.requestsTo('POST', reversalOf(501))).toHaveLength(0);
     expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
     await pageBecomes(() => expect(document.body).not.toHaveFocus());
@@ -167,21 +169,69 @@ describe('confirmation of a booking (W00.8, Q-UX-5)', () => {
   });
 
   it.each([['without the page', { features: undefined, permissions: [...UNDOER, 'JOURNAL_READ'] }], ['without the permission', { features: JOURNAL, permissions: UNDOER }]] as const)(
-    'FM-BK-4, Q-SEC-7: %s of the journal there is no link to it', async (_name, { features, permissions }) => {
+    'FM-BK-4, Q-SEC-7: %s of the journal there is no link to it, and nothing is said of it', async (_name, { features, permissions }) => {
       const { user, notice } = await afterBooking({ permissions: [...permissions], arrange: withReversalKeys(),
         ...(features === undefined ? {} : { features }) });
       await user.click(undo());
-      await confirmation('You can reverse the booking in the journal.');
+      await confirmation('a reversal needs a reason');
       expect(within(notice).queryByRole('link')).toBeNull();
+      expect(notice).not.toHaveTextContent(/journal/i);
     });
 
-  it('FM-BK-4: a key that is refused after all, because the setup has changed, gets the same text', async () => {
-    const { user, notice } = await afterBooking({ arrange: (_state, server) => {
-      server.on('POST', reversalOf(501), () => invalid({ field: 'keyId', code: 'REQUIRED' }));
+  it.each([['is refused after all', true, 'REFERENCE_INACTIVE'], ['is wanted after all', false, 'REQUIRED']])(
+    'FM-BK-4: a key that %s, because the setup has changed: "undo" reads the new one when it is pressed again', async (_name, isDefault, code) => {
+      let state: BookingState | undefined;
+      const { user, server, notice } = await afterBooking({ arrange: (given, fake) => {
+        state = given;
+        if (isDefault) {
+          withReversalKeys({ isDefault })(given);
+        }
+        const answer = fake.handlerFor('POST', reversalOf(501));
+        fake.on('POST', reversalOf(501), async (request) =>
+          ((await request.clone().json() as { keyId?: number }).keyId === 98 ? answer(request) : invalid({ field: 'keyId', code })));
+      } });
+      await user.click(undo());
+      await confirmation('the reasons for reversals have changed in the meantime');
+      expect(notice).not.toHaveTextContent(/A value is required|no key is set/);
+      withReversalKeys({ isDefault: true, id: 98 })(state as BookingState);
+      await user.click(undo());
+      await confirmation('Undone.');
+      expect(await sent(server.requestsTo('POST', reversalOf(501))[1])).toEqual({ keyId: 98 });
+    });
+
+  it('FM-BK-6, FM-BK-4: after a lost answer the same request goes again without the setup, which might fail: never "not undone"', async () => {
+    let fails = false;
+    const { user, server, notice } = await afterBooking({ arrange: (state, fake) => {
+      withReversalKeys({ isDefault: true })(state);
+      loseAnswers(fake, reversalOf(501));
+      const answer = fake.handlerFor('GET', BOOKING_TYPES);
+      fake.on('GET', BOOKING_TYPES, (request) => (fails ? problem(500, 'INTERNAL_ERROR') : answer(request)));
     } });
     await user.click(undo());
-    await confirmation('a reversal needs a reason');
-    expect(notice).not.toHaveTextContent('A value is required');
+    await confirmation('Nobody knows whether this was undone.');
+    expect(notice).not.toHaveTextContent('was not undone');
+    fails = true;
+    await user.click(undo());
+    await confirmation('Undone.');
+    expect(server.requestsTo('GET', BOOKING_TYPES)).toHaveLength(1);
+    const [first, second] = server.requestsTo('POST', reversalOf(501));
+    expect(second?.headers.get('Idempotency-Key')).toBe(first?.headers.get('Idempotency-Key'));
+    expect(await sent(second)).toEqual({ keyId: 97 });
+  });
+
+  it('W00.8, Q-UX-5: on macOS, where Alt+Z types into a text field, it is not named; outside one it works, and Tab leads there', async () => {
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15');
+    const { notice } = await afterBooking();
+    expect(notice).not.toHaveTextContent('Alt+Z');
+    expect(undo()).not.toHaveAttribute('aria-keyshortcuts');
+    expect(undo()).not.toHaveAttribute('tabindex', '-1');
+    const search = screen.getByRole('searchbox');
+    search.focus();
+    await fireEvent.keyDown(search, { key: '\u03a9', code: 'KeyZ', altKey: true });
+    expect(search).toHaveFocus();
+    search.blur();
+    await fireEvent.keyDown(document.body, { key: '\u03a9', code: 'KeyZ', altKey: true });
+    expect(undo()).toHaveFocus();
   });
 
   it('FM-BK-4: a setup that cannot be read is said, and "undo" can be tried again', async () => {

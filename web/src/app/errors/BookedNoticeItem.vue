@@ -11,15 +11,18 @@ import { useFormat } from '@/shared/format';
 import { enumKey, textKey, useText } from '@/shared/i18n';
 import { returnFocusToModal, UiButton, UiMessage } from '@/shared/ui';
 import { useBookedTexts } from './bookedTexts';
-import { isUndoShortcut, UNDO_SHORTCUT } from './undoShortcut';
+import { altTypesCharacters, isUndoShortcut, UNDO_SHORTCUT } from './undoShortcut';
 import { useUndoing } from './undoing';
 
 /**
  * W00.8, Q-UX-5: the confirmation of one booking, with "undo" for who may reverse bookings. It goes by itself after ten
  * seconds, which start anew when the pointer or the focus leaves it: it never goes while it is being used. Alt+Z
- * (`isUndoShortcut`) leads from anywhere, an open dialog too, to "undo" and presses nothing. A refusal or a lost answer stays until it is dismissed.
+ * (`isUndoShortcut`) leads from anywhere, an open dialog too, to "undo" and presses nothing. Where it does not work from a text
+ * field (macOS), in which the focus usually is after a booking, it is not named; Tab leads here all the same. A refusal or a lost
+ * answer stays until it is dismissed.
  */
 const VISIBLE_MS = 10_000;
+const namesShortcut = !altTypesCharacters();
 const JOURNAL_ROUTE = 'journal';
 /** In place of a reason in the language before: a refusal that trying again does not change cannot be shown anew. */
 const REFUSED = textKey('web.booking.undo.refused');
@@ -110,9 +113,10 @@ const tone = computed(() => (undoing.state.value.is === 'refused' || undoing.sta
         <span v-if="undoing.state.value.is === 'lost'">{{ t('web.booking.undo.lost') }}</span>
         <template v-if="undoing.state.value.is === 'refused'">
           <span>{{ messages.text(undoing.state.value.reason, undoing.state.value.again ? TRY_AGAIN : REFUSED) }}</span>
-          <RouterLink v-if="undoing.state.value.inJournal && leadsToJournal" :to="{ name: JOURNAL_ROUTE }">
-            {{ t('web.booking.undo.toJournal') }}
-          </RouterLink>
+          <template v-if="undoing.state.value.inJournal && leadsToJournal">
+            <span>{{ t('web.booking.undo.reverseInJournal') }}</span>
+            <RouterLink :to="{ name: JOURNAL_ROUTE }">{{ t('web.booking.undo.toJournal') }}</RouterLink>
+          </template>
           <ul v-if="undoing.state.value.blockedBy.length > 0" :aria-label="t('web.booking.undo.blockedBy')">
             <li v-for="{ id, type, occurredAt } in undoing.state.value.blockedBy" :key="id">
               {{ t('web.booking.undo.blocking', [t(enumKey('BookingType', type as BookingType)), format.dateTime(occurredAt)]) }}
@@ -121,8 +125,8 @@ const tone = computed(() => (undoing.state.value.is === 'refused' || undoing.sta
         </template>
         <span v-if="mayUndo" data-undo class="booked-notice__undo">
           <UiButton variant="secondary" icon="undo" :label="t('web.booking.undo.label')"
-            :busy="undoing.state.value.is === 'running'" :aria-keyshortcuts="UNDO_SHORTCUT" @click="undo" />
-          <small>{{ t('web.booking.undo.shortcut') }}</small>
+            :busy="undoing.state.value.is === 'running'" :aria-keyshortcuts="namesShortcut ? UNDO_SHORTCUT : undefined" @click="undo" />
+          <small v-if="namesShortcut">{{ t('web.booking.undo.shortcut') }}</small>
         </span>
       </span>
     </UiMessage>

@@ -16,7 +16,7 @@ export type UndoState =
     readonly is: 'refused'; readonly reason: StoredText; readonly blockedBy: readonly BlockingRecord[];
     /** Trying again can help. */
     readonly again: boolean;
-    /** The user has to give a reason (a key), which the page of the journal asks for. */
+    /** The user has to give a reason (a key), which the page of the journal asks for: said only where it can be opened. */
     readonly inJournal: boolean;
   };
 type Refusal = Extract<UndoState, { is: 'refused' }>;
@@ -55,11 +55,16 @@ export function useUndoing(transactionId: number): Undoing {
     lost: stockChanged,
   });
 
-  const refusal = (error: ApiError, language: string): UndoState => (error.errorsOf('keyId').length > 0 ? needsReason()
+  /** A key that is refused, or wanted after all: the setup has changed since it was read, so trying again reads the new one. */
+  const refusal = (error: ApiError, language: string): UndoState => (error.errorsOf('keyId').length > 0
+    ? refused({ key: textKey('web.booking.undo.reasonChanged') }, { again: true })
     : refused({ text: error.fieldErrors[0]?.message ?? error.detail, language },
       { blockedBy: error.blockedBy, again: error.code === ErrorCode.CONCURRENT_MODIFICATION }));
 
-  /** The request, or why there is none: a repetition is what it was. */
+  /**
+   * The request, or why there is none. A repetition is what it was: the setup is not read again, because what is said when that
+   * fails ("not undone") may be wrong for a request whose answer was lost.
+   */
   async function prepared(): Promise<ReversalRequest | Refusal> {
     if (sender.isRepeat(INPUT)) {
       return {};
