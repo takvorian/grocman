@@ -66,6 +66,8 @@ export interface ProductChoices extends Availability {
   readonly tagOptions: ComputedRef<readonly ChoiceOption[]>;
   /** The abbreviation of the chosen stock unit, in which the amounts of the product are given. */
   readonly stockUnit: ComputedRef<string | undefined>;
+  /** A unit by its id, also the one the product has now. */
+  unitName(id: string): string;
   /** Runs a save; when the server refuses a record the form names, that list is older than the server's: read again. */
   saving<T>(request: Promise<T>): Promise<T>;
 }
@@ -125,6 +127,11 @@ export function useProductChoices(form: () => Pick<Form<ProductForm, Product>, '
       return lists.units.records.value?.find((unit) => String(unit.id) === id)?.abbreviation
         ?? (String(product?.stockUnit.id) === id ? product?.stockUnit.abbreviation : undefined);
     }),
+    unitName(id) {
+      const own = saved()?.stockUnit;
+      return lists.units.records.value?.find((unit) => String(unit.id) === id)?.name
+        ?? (String(own?.id) === id ? own?.name : undefined) ?? '';
+    },
     isAvailable: (field, id) => !isRefused(offered[field].value, id),
     areTagsAvailable: (ids) => !ids.some((id) => isRefused(offeredTags.value, id)),
     async saving<T>(request: Promise<T>) {

@@ -23,6 +23,7 @@ import { deleteProduct, loadProduct, updateProduct, type Product } from './produ
 import { PRODUCT_TABS } from './productTabs';
 import ProductTags from './ProductTags.vue';
 import { ProductsRoute, ProductTabName } from './routeNames';
+import { useStockUnitChange, withStockUnitChange, type StockUnitChange } from './stockUnitChange';
 
 /**
  * W04: one product – its name, tags and state, the actions "copy" and "delete" (W04.7: one that is in use is
@@ -71,7 +72,7 @@ const panel = useRecordPanel<Product, ProductForm>({
 }, {
   id: 'product',
   initial: NEW_PRODUCT,
-  rules: productRules(() => choices),
+  rules: withStockUnitChange(productRules(() => choices), () => stockUnitChange),
   labels: PRODUCT_LABELS,
   unordered: [...UNORDERED],
   load: read,
@@ -94,6 +95,8 @@ const current = computed(() => (product.value !== undefined && newest.value !== 
   && newest.value.version > product.value.version ? newest.value : product.value));
 const choices: ProductChoices | undefined = canWrite ? useProductChoices(() => panel.form, () => product.value)
   : undefined;
+const stockUnitChange: StockUnitChange | undefined = choices === undefined ? undefined
+  : useStockUnitChange(panel.form, () => product.value, choices);
 useRecordTitle(() => current.value?.name);
 /** W04.1: the numbers in the tabs; saving the product can change them, as its units decide on conversions (FM-P-4). */
 const entries = useProductEntries(routed.id);
@@ -168,7 +171,7 @@ watch(tab, (now) => {
   changedTab ||= now !== openedWith;
 }, { flush: 'sync' });
 const page: ProductPage = {
-  panel, canWrite, choices, labelText, refresh,
+  panel, canWrite, choices, stockUnitChange, labelText, refresh,
   entriesChanged: () => void entries.load(),
   productChanged: () => void refresh(),
   arrived(target) {
