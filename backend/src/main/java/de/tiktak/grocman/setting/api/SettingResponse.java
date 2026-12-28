@@ -35,5 +35,9 @@ public record SettingResponse(
         @Schema(description = "Version of the setting's row, absent only when it was never changed; "
                 + "kept across resets; send it back unchanged") @Nullable Long version,
         @Schema(description = "Whether the signed-in user may change it: holds the setting's permission (global "
-                + "settings), always true for the own settings. A change without it is 403.") boolean changeable) {
+                + "settings), always true for the own settings. A change without it is 403.") boolean changeable,
+        @Schema(description = "Only for a secret that is bound to where it is sent (Q-SEC-9): the keys of the settings "
+                + "that name its destination. While the secret is stored, a change of one of them is 400 "
+                + "STORED_SECRET_BOUND unless the same request sets or deletes the secret. Absent for every other "
+                + "setting.") @Nullable List<String> destinationKeys) {
 }

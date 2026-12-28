@@ -299,7 +299,7 @@ public class SettingsAdministration {
         return new SettingState(definition.key(), definition.type(), value,
                 defaultCanonical == null ? null : codec.toApi(defaultCanonical), codec.allowedValues(),
                 codec.enumName(), definition.isSecret(), storedValue.isPresent(),
-                row == null ? null : row.getVersion(), changeable);
+                row == null ? null : row.getVersion(), changeable, definition.destinationKeys());
     }
 
     private static String field(int index, String name) {
