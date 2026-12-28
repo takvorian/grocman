@@ -9,11 +9,12 @@ import { computed } from 'vue';
 import AppPairing from './AppPairing.vue';
 import PasswordForm from './PasswordForm.vue';
 import ProfileForm from './ProfileForm.vue';
+import ProfileNotifications from './ProfileNotifications.vue';
 
 /**
  * W23.5: the personal settings of the signed-in user – name and e-mail, language (at once, like the switcher in the
- * header, W00.3), colour scheme (Q-UX-6, the one `useColorScheme`), password, own access tokens (Q-SEC-3) and the QR
- * code with which the app signs in (A01.1). "Hints" (Hinweise) have no setting on the server yet and are left out.
+ * header, W00.3), colour scheme (Q-UX-6, the one `useColorScheme`), password, own access tokens (Q-SEC-3), the QR
+ * code with which the app signs in (A01.1) and the notifications wanted ("Hinweise", FM-N-2).
  */
 const { t } = useText();
 const colorScheme = useColorScheme();
@@ -62,6 +63,7 @@ const tokens: TokenSource = {
           @update:model-value="chooseScheme" />
       </div>
     </section>
+    <ProfileNotifications />
     <PasswordForm />
     <AccessTokens :source="tokens" :view-key="TOKENS_VIEW" />
     <AppPairing />
