@@ -1,4 +1,4 @@
-import { readonly, shallowRef, type Component, type ShallowRef } from 'vue';
+import { computed, readonly, shallowRef, type Component, type ShallowRef } from 'vue';
 import type { BookingKind, BookingRequest, BookingResult } from './requests';
 
 /**
@@ -22,7 +22,9 @@ export interface BookingDialogEvents {
   changed: [];
 }
 
-const dialogs = shallowRef<BookingDialogs>({});
+const registered = shallowRef<BookingDialogs>({});
+const overriding = shallowRef<BookingDialogs>();
+const dialogs = computed(() => overriding.value ?? registered.value);
 
 /** The type of the prop `request` of a component written with `<script setup>`; `never` without it (Vue calls it `unknown`). */
 type RequestOf<Dialog> = Dialog extends new (...args: never[]) => { $props: { request: infer Request } }
@@ -51,13 +53,21 @@ export function defineBookingDialogs<const Loaders extends Record<string, Bookin
  */
 export function registerBookingDialogs(added: BookingDialogs): () => void {
   const kinds = Object.keys(added) as BookingKind[];
-  const taken = kinds.filter((kind) => dialogs.value[kind] !== undefined);
+  const taken = kinds.filter((kind) => registered.value[kind] !== undefined);
   if (taken.length > 0) {
     throw new Error(`These bookings have a dialog already: ${taken.join(', ')}`);
   }
-  dialogs.value = { ...dialogs.value, ...added };
+  registered.value = { ...registered.value, ...added };
   return () => {
-    dialogs.value = Object.fromEntries(Object.entries(dialogs.value).filter(([kind]) => !(kind in added)));
+    registered.value = Object.fromEntries(Object.entries(registered.value).filter(([kind]) => !(kind in added)));
+  };
+}
+
+/** For tests: only these dialogs exist, whatever the features register, until the answer is called. */
+export function overrideBookingDialogs(only: BookingDialogs): () => void {
+  overriding.value = only;
+  return () => {
+    overriding.value = undefined;
   };
 }
 

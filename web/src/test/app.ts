@@ -14,6 +14,7 @@ import { useNoticeStore } from '@/app/stores/notices';
 import { useSessionStore } from '@/app/stores/session';
 import { useStartupStore } from '@/app/stores/startup';
 import { resetConfirmation } from '@/shared/composables/confirmation';
+import { clearBookedNotices } from '@/shared/booking/confirmation';
 import { clearPageNotices } from '@/shared/composables/pageNotices';
 import { resetColorScheme, useColorScheme } from '@/shared/composables/useColorScheme';
 import {
@@ -52,6 +53,7 @@ export function setUpApp(options: AppOptions = {}): TestApp {
   resetColorScheme();
   resetConfirmation();
   clearPageNotices();
+  clearBookedNotices();
   setInstallationTimeZone(DEFAULT_TIME_ZONE);
   setInstallationCurrency(DEFAULT_CURRENCY);
   setInstallationWeekStart(DEFAULT_WEEK_START);

@@ -4,16 +4,18 @@ import { describe, expect, it, vi } from 'vitest';
 import { defineComponent, h, nextTick } from 'vue';
 import { defineFeature } from '@/app/features/feature';
 import { FEATURES } from '@/app/features/registry';
-import { renderApp, settle, type AppOptions } from '@/test/app';
+import { renderApp, setUpApp, settle, withSetup, type AppOptions } from '@/test/app';
 import { onPage, pageBecomes, routeIs } from '@/test/events';
 import { demoFeature } from '@/test/demo/demoFeature';
 import {
   DEMO_PATH, demoItem, installDemoServer, TAKEN_NAME, UNSHOWN_FIELD_TRIGGER, type DemoItem,
 } from '@/test/demo/demoServer';
 import { api, ApiError, call } from '@/api';
+import { textKey } from '@/shared/i18n';
 import { UiTextField } from '@/shared/ui';
 import FormActions from './FormActions.vue';
 import FormStatus from './FormStatus.vue';
+import { hasUnsavedChanges } from './unsavedChanges';
 import { useForm } from './useForm';
 import { RELEASE_WITHOUT_CLICK_MS } from './pointerInteraction';
 import { jsonResponse, problemResponse, testUser } from '@/test/fakeServer';
@@ -800,6 +802,190 @@ describe('focus and closing around a save (W00.7, Q-UX-1)', () => {
           .toHaveFocus());
       }
     });
+});
+
+describe('proposals for single fields (W00.7, W19)', () => {
+  const LINE = { amount: '', unit: 'g', dueDate: '' };
+  function lined() {
+    setUpApp();
+    return withSetup(() => {
+      const form = useForm({ id: 'lined', initial: { keyId: '', lines: [LINE] }, save: () => Promise.resolve({}),
+        rules: { 'lines[].dueDate': [(value) => (value === '' ? { code: 'EMPTY', key: textKey('web.form.required') } : undefined)] } });
+      return { form, rows: form.rows<typeof LINE>('lines') };
+    });
+  }
+
+  it('W00.7: fills a field inside a row although the user has entered another one of it, and makes no input of its own', () => {
+    const { form } = lined();
+    form.set('lines[0].amount', '5');
+    form.propose('lines[0].dueDate', '2026-12-31');
+    form.propose('lines[0].unit', 'kg');
+    expect(form.values.lines).toEqual([{ amount: '5', unit: 'kg', dueDate: '2026-12-31' }]);
+    expect(form.loaded.value.lines).toEqual([{ amount: '', unit: 'kg', dueDate: '2026-12-31' }]); // the amount stays input
+    expect(form.dirty.value).toBe(true);
+    form.set('lines[0].amount', '');
+    expect(form.dirty.value).toBe(false);
+    form.propose('lines[0].dueDate', '2027-01-31'); // follows what it depends on, as long as the user leaves it alone
+    expect(form.values.lines[0]?.dueDate).toBe('2027-01-31');
+  });
+
+  it('W00.7: never replaces input, not even an emptied field; giving the input up shows the proposal', () => {
+    const { form } = lined();
+    form.propose('keyId', '8');
+    form.set('keyId', '');
+    form.set('lines[0].dueDate', '2026-01-01');
+    form.propose('keyId', '9');
+    form.propose('lines[0].dueDate', '2027-01-31');
+    expect(form.values).toMatchObject({ keyId: '', lines: [{ dueDate: '2026-01-01' }] });
+    form.reset();
+    expect(form.values).toMatchObject({ keyId: '9', lines: [{ dueDate: '2027-01-31' }] });
+  });
+
+  it('W00.7: takes the message of a field it fills away, and no other one', () => {
+    const { form } = lined();
+    const fields = ['lines[0].dueDate', 'lines[0].amount'].map((path) => form.bind(path));
+    fields.forEach(({ onVnodeMounted }, index) => onVnodeMounted({ component: { index } } as never));
+    form.touch('lines[0].dueDate');
+    expect(form.errorsOf('lines[0].dueDate')).toHaveLength(1);
+    form.propose('lines[0].unit', 'kg');
+    expect(form.errorsOf('lines[0].dueDate')).toHaveLength(1);
+    form.propose('lines[0].dueDate', '2026-12-31');
+    expect(form.errorsOf('lines[0].dueDate')).toEqual([]);
+  });
+
+  it('W00.7: finds its row after rows were added, moved and removed; an added row has input where it differs from what was added', () => {
+    const { form, rows } = lined();
+    rows.add({ ...LINE, unit: 'l' });
+    form.set('lines[1].dueDate', '2026-01-01');
+    rows.move(1, 0);
+    form.propose('lines[0].unit', 'ml');
+    form.propose('lines[0].dueDate', '2027-01-31');
+    form.propose('lines[1].dueDate', '2027-02-28');
+    expect(form.values.lines).toEqual([{ amount: '', unit: 'ml', dueDate: '2026-01-01' }, { amount: '', unit: 'g', dueDate: '2027-02-28' }]);
+    rows.remove(0);
+    form.propose('lines[0].dueDate', '2027-03-31');
+    expect(form.values.lines).toEqual([{ amount: '', unit: 'g', dueDate: '2027-03-31' }]);
+    form.load({ keyId: '', lines: [LINE, LINE] });
+    form.propose('lines[1].unit', 'kg');
+    expect(form.dirty.value).toBe(false);
+  });
+
+  /** Two empty lines, and what the form says of them: to the page, to whoever leaves, and to the server. */
+  function twoLines() {
+    setUpApp();
+    const save = vi.fn<(values: object, context: { changes: object }) => Promise<object>>()
+      .mockRejectedValue(new ApiError(422, 'RULE', 'No.'));
+    return withSetup(() => {
+      const form = useForm({ id: 'two', initial: { note: '', lines: [LINE, LINE] }, save });
+      const isChange = async (): Promise<boolean> => {
+        await form.submit();
+        const sent = Object.keys(save.mock.lastCall?.[1].changes ?? {});
+        expect([form.dirty.value, hasUnsavedChanges()]).toEqual(Array(2).fill(sent.includes('lines')));
+        return sent.includes('lines');
+      };
+      return { form, rows: form.rows<typeof LINE>('lines'), isChange };
+    });
+  }
+  type Two = ReturnType<typeof twoLines>;
+  const propose = ({ form }: Two): void => form.propose('lines[0].dueDate', '2026-12-31');
+  const add = ({ rows }: Two): void => rows.add(LINE);
+  const drop = ({ rows }: Two): void => rows.remove(2);
+  const swap = ({ rows }: Two): void => rows.move(0, 1);
+  const back = ({ rows }: Two): void => rows.move(1, 0);
+
+  it.each<[string, ((two: Two) => void)[]]>([
+    ['add, remove, propose', [add, drop, propose]], ['add, propose, remove', [add, propose, drop]], ['propose, add, remove', [propose, add, drop]],
+    ['move, back, propose', [swap, back, propose]], ['move, propose, back', [swap, propose, back]], ['propose, move, back', [propose, swap, back]],
+    ['add, propose into the new row, remove', [add, ({ form }) => form.propose('lines[2].dueDate', '2026-12-31'), drop]],
+  ])('W00.7, W19.4: a proposal is never a change of the user, also with rows that come and go: %s', async (_name, steps) => {
+    const two = twoLines();
+    steps.forEach((step) => step(two));
+    expect(await two.isChange()).toBe(false);
+    expect(two.form.loaded.value.lines).toEqual(two.form.values.lines);
+    two.form.set('lines[1].amount', '5');
+    expect(await two.isChange()).toBe(true);
+    two.form.set('lines[1].amount', '');
+    expect(await two.isChange()).toBe(false);
+  });
+
+  it.each<[string, (two: Two) => void]>([['added', add], ['removed', ({ rows }) => rows.remove(1)], ['moved', swap]])(
+    'W00.7: a row that was %s is a change of the user, before and after a proposal', async (_name, step) => {
+      const two = twoLines();
+      step(two);
+      expect(await two.isChange()).toBe(true);
+      propose(two);
+      expect(two.form.values.lines[0]?.dueDate).toBe('2026-12-31');
+      expect(await two.isChange()).toBe(true);
+      two.form.reset();
+      expect(await two.isChange()).toBe(false);
+      expect(two.form.values.lines).toHaveLength(2);
+    });
+
+  it('W00.7: a row with a proposal that is moved stays a change until it is moved back; the next proposal finds it', async () => {
+    const two = twoLines();
+    propose(two);
+    swap(two);
+    expect(await two.isChange()).toBe(true);
+    two.form.propose('lines[1].dueDate', '2027-01-31');
+    expect(two.form.values.lines.map(({ dueDate }) => dueDate)).toEqual(['', '2027-01-31']);
+    back(two);
+    expect(await two.isChange()).toBe(false);
+    expect(two.form.values.lines.map(({ dueDate }) => dueDate)).toEqual(['2027-01-31', '']);
+  });
+
+  it('W00.7: a newer state, or "reload" with the same one, after proposals: rows of the user stay a change, untouched ones follow', async () => {
+    const two = twoLines();
+    const { form } = two;
+    propose(two);
+    add(two);
+    form.propose('lines[2].unit', 'kg');
+    form.rebase(form.loaded.value, 2);
+    expect(await two.isChange()).toBe(true);
+    expect(form.values.lines.map(({ unit, dueDate }) => [unit, dueDate])).toEqual([['g', '2026-12-31'], ['g', ''], ['kg', '']]);
+    form.propose('lines[2].unit', 'l'); // still follows what it depends on
+    form.propose('lines[0].dueDate', '2027-01-31');
+    expect(form.values.lines.map(({ unit, dueDate }) => [unit, dueDate])).toEqual([['g', '2027-01-31'], ['g', ''], ['l', '']]);
+    drop(two);
+    expect(await two.isChange()).toBe(false);
+    form.rebase({ note: 'new', lines: [{ ...LINE, unit: 'ml' }] }, 3);
+    expect(form.values).toEqual({ note: 'new', lines: [{ ...LINE, unit: 'ml' }] });
+    expect(await two.isChange()).toBe(false);
+  });
+
+  it('W00.7: a row the newer state does not have any more is one of the user', async () => {
+    const two = twoLines();
+    swap(two);
+    two.form.rebase({ note: '', lines: [LINE] }, 2);
+    propose(two); // into the row that is gone there
+    expect(two.form.values.lines.map(({ dueDate }) => dueDate)).toEqual(['2026-12-31', '']);
+    expect(two.form.loaded.value.lines).toEqual([LINE]);
+    expect(await two.isChange()).toBe(true);
+    two.rows.remove(0);
+    expect(await two.isChange()).toBe(false);
+  });
+
+  it('W00.7: what is entered into an added row does not get into the object it was added from', () => {
+    const { form, rows } = twoLines();
+    const empty = { ...LINE };
+    rows.add(empty);
+    form.set('lines[2].amount', '5');
+    rows.add(empty);
+    expect(empty).toEqual(LINE);
+    expect(form.values.lines[3]).toEqual(LINE);
+  });
+
+  it('W00.7: rows replaced as a whole are compared as they are', async () => {
+    const two = twoLines();
+    add(two);
+    two.form.set('lines', [{ ...LINE }, { ...LINE }]);
+    expect(await two.isChange()).toBe(false);
+    two.form.set('lines', [{ ...LINE }, { ...LINE }, { ...LINE }]);
+    two.rows.move(2, 0);
+    propose(two);
+    expect(await two.isChange()).toBe(true);
+    two.rows.remove(0);
+    expect(await two.isChange()).toBe(false);
+  });
 });
 
 describe('messages of a form in the language of the page (Q-I18N-3)', () => {

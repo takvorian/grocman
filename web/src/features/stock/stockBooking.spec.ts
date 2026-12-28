@@ -32,7 +32,8 @@ async function menuOf(user: User, name: string): Promise<string[]> {
 }
 
 describe('which actions are offered (W03.3, W03.4, W03.7)', () => {
-  it('W03.3: without a registered dialog no booking is offered, as in this build', async () => {
+  it('W03.3: without a registered dialog no booking is offered', async () => {
+    withBookings([]);
     const { user } = await renderStock({ permissions: BOOKER });
     await unfold(user, 'Milk');
     expect(buttonsOf(rowOf('MilkFrozen'))).toEqual(['Entries of Milk', 'Details: Milk']);

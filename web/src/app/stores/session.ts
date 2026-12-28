@@ -2,6 +2,7 @@ import { defineStore } from 'pinia';
 import { computed, ref } from 'vue';
 import { api, ApiError, call, ErrorCode, isApiError, type MeResponse, type Permission } from '@/api';
 import { dismissQuestions } from '@/shared/composables/confirmation';
+import { clearBookedNotices } from '@/shared/booking/confirmation';
 import { clearPageNotices } from '@/shared/composables/pageNotices';
 import { textKey } from '@/shared/i18n';
 import { flushViewSaves } from '@/shared/list/viewMemory';
@@ -106,6 +107,7 @@ export const useSessionStore = defineStore('session', () => {
     user.value = null;
     dismissQuestions();
     clearPageNotices();
+    clearBookedNotices();
     (await preferences()).forget();
     await useLanguageStore().forgetUser();
   }
