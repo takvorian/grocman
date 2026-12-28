@@ -9,7 +9,7 @@ import { UiMessage, UiPageHeader, type ChoiceOption } from '@/shared/ui';
 import LabelFormatsSection from './LabelFormatsSection.vue';
 import { DEFAULT_FORMAT_SETTING, loadAllFormats } from './labelsApi';
 import { LabelsRoute } from './routeNames';
-import { ScanGuard } from '@/shared/scan';
+import ScanGuard from './ScanGuard.vue';
 import { SETTING_TEXTS } from './settingTexts';
 
 /**

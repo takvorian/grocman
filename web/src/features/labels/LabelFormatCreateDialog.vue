@@ -6,7 +6,7 @@ import LabelFormatFields from './LabelFormatFields.vue';
 import { FORMAT_RULES, formatBody, formatValues, NEW_FORMAT, type LabelFormatForm } from './labelFormatForm';
 import { createFormat, type LabelFormat } from './labelsApi';
 import { NAME_MAX_LENGTH } from './limits';
-import { ScanGuard } from '@/shared/scan';
+import ScanGuard from './ScanGuard.vue';
 
 /** W27.5: a new label format, empty or with the values of another one (`template`). One instance per opening. */
 const props = defineProps<{ template?: LabelFormat | undefined }>();
