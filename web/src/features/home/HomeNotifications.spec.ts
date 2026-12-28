@@ -470,6 +470,7 @@ describe('quick actions on the start page (FM-CH-4, FM-BK-6)', () => {
   });
 
   it('FM-BK-4: takes the default key of transfers; without one where it is required, nothing is booked', async () => {
+    withBookings([]); // without a dialog for transfers; with one, the next test
     const keys = [{ id: 71, name: 'Tidying', color: '#112233', isDefault: true }];
     const { user, list, server, state } = await home({ arrange: ({ booking }) => {
       Object.assign(booking.types.find(({ bookingType }) => bookingType === 'TRANSFER') ?? {}, { required: true, keys });
