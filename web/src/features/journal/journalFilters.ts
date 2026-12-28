@@ -9,7 +9,7 @@ import {
 import { useCombinedFailure, useReferenceList } from '@/shared/record';
 import type { ChoiceOption } from '@/shared/ui';
 import { findProducts, loadBookingKeys, loadLocations, loadUsers, nameOfProduct } from './journalApi';
-import type { BookingMoment } from './journalPreset';
+import type { BookingMoment } from './bookingMoment';
 
 /**
  * W21.3: what to do with reversed bookings. The sums count neither them nor their reversals, so both go together: what is left
@@ -30,6 +30,9 @@ const isReversals = (value: string): value is Reversals => Object.hasOwn(REVERSA
 const LABELS = {
   key: textKey('web.journal.key'), location: textKey('web.journal.location'), user: textKey('web.journal.user'),
 };
+
+/** W04.6: what links from other pages call the filters by these records; every other filter is called by its key. */
+export const ADDRESS_NAMES = { product: 'productId', location: 'locationId' } as const;
 
 /** W21.1, FM-BK-18. @param moment the page shows one booking: its moment takes the place of the period. */
 export function useJournalFilters(moment: BookingMoment | undefined) {

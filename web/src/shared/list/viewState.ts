@@ -94,6 +94,11 @@ function decodeColumns<Row>(stored: unknown, columns: readonly ListColumn<Row>[]
     .map((column) => [column.key, stored[column.key] as boolean]));
 }
 
+/** The filters of a stored state as they are, not judged yet. */
+export function storedFilters(content: unknown): Record<string, unknown> {
+  return isRecord(content) && isRecord(content.filters) ? content.filters : {};
+}
+
 function decodeFilters(stored: unknown, filters: FilterDefinitions): Record<string, unknown> {
   if (!isRecord(stored)) {
     return {};

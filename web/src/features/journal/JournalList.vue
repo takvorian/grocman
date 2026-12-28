@@ -5,19 +5,19 @@ import { api, call, callForFile, requestTimeout } from '@/api';
 import { routePermitted } from '@/app/navigation/access';
 import { useSessionStore } from '@/app/stores/session';
 import { stockChanged, useStockBooking } from '@/shared/booking';
-import { isFocusLost } from '@/shared/composables/focusReturn';
+import { isFocusLost, rememberFocus } from '@/shared/composables/focusReturn';
 import { confirmLeave } from '@/shared/form';
 import { useFormat } from '@/shared/format';
 import { enumKey, textKey, useText } from '@/shared/i18n';
 import {
-  DataTable, EXPORT_REQUEST_TIMEOUT_MS, listColumns, listHeaders, pageParams, useListView,
+  DataTable, EXPORT_REQUEST_TIMEOUT_MS, listColumns, listHeaders, pageParams, useListView, type PresetSource,
 } from '@/shared/list';
 import { ReferenceFailure } from '@/shared/record';
 import { UiBadge, UiColorMarker, UiIcon, UiMessage } from '@/shared/ui';
+import type { BookingMoment } from './bookingMoment';
 import { loadTransaction } from './journalApi';
-import { inLatestFirst, journalParams, useJournalFilters } from './journalFilters';
+import { ADDRESS_NAMES, inLatestFirst, journalParams, useJournalFilters } from './journalFilters';
 import { hasBefore, isRecordedLater, lineId, lineOf, LIST_ID, partsOf, type JournalLine } from './journalLines';
-import type { BookingMoment, JournalPreset } from './journalPreset';
 import JournalReference from './JournalReference.vue';
 import JournalStruck from './JournalStruck.vue';
 import JournalSummary from './JournalSummary.vue';
@@ -29,9 +29,9 @@ import { TYPE_ICONS } from './typeIcons';
 
 /**
  * W21, FM-BK-18, FM-BK-3: the bookings of the stock, a line per row, with their sums. List, sums and file ask the server with the same
- * filters; nothing is added up here. One instance per address (`JournalView`): its presets apply from the start.
+ * filters; nothing is added up here. One instance per booking shown alone (`JournalView`).
  */
-const props = defineProps<{ preset?: JournalPreset['filters'] | undefined; moment?: BookingMoment | undefined }>();
+const props = defineProps<{ preset: PresetSource; moment?: BookingMoment | undefined }>();
 const CSV = 'text/csv';
 const PRODUCT_ROUTE = 'product';
 const { t } = useText();
@@ -43,7 +43,6 @@ const sums = useJournalSums();
 const sayElsewhere = useLeftNotice();
 const { filters, choices } = useJournalFilters(props.moment);
 
-const presetFilters = props.moment === undefined ? props.preset : {};
 /** W21.4: the pages of the products can be opened. */
 const leadsToProducts = (): boolean => router.hasRoute(PRODUCT_ROUTE)
   && routePermitted({ ...router.resolve({ name: PRODUCT_ROUTE, params: { id: 1 } }), name: PRODUCT_ROUTE }, session.holdsAny);
@@ -88,7 +87,8 @@ const journal = useListView({
     ? [{ kind: 'action', id: 'reverse', label: t('web.journal.reversal.action'), icon: 'undo', select: () => open(line) }] : []),
   showRowActions: () => session.holdsAny(['STOCK_REVERSE']),
   filters,
-  ...(presetFilters === undefined ? {} : { presetFilters }),
+  preset: () => props.preset,
+  presetNames: ADDRESS_NAMES,
   async load(query, signal) {
     const params = journalParams(query.filters, props.moment);
     sums.follow(params);
@@ -118,6 +118,17 @@ useStockBooking(() => {
 /** The line whose booking is being reversed, and what was reversed last. */
 const reversing = shallowRef<JournalLine>();
 const reversed = shallowRef<JournalLine>();
+/** Another address shows another list: what was reversed was said beside the one before, and the focus may go with its row. */
+watch(() => props.preset, () => {
+  reversed.value = undefined;
+  const restore = rememberFocus();
+  const stop = watch(journal.loading, (isLoading) => {
+    if (!isLoading) {
+      stop();
+      void restore();
+    }
+  });
+});
 
 /** Where that line is, or was last, in the list. */
 let place = 0;
@@ -160,7 +171,7 @@ async function done(line: JournalLine, isLeaving: boolean): Promise<void> {
 }
 
 /**
- * W00.7: another address of the journal (Back, a link) makes the list anew and takes an open dialog along: only after a reversal
+ * W00.7: another address of the journal (Back, a link) shows another list and takes an open dialog along: only after a reversal
  * under way has its answer and what was entered may go, as when the page is left.
  */
 onBeforeRouteUpdate(async () => {

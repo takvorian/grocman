@@ -12,14 +12,14 @@ import { defaultArrangement, knownArrangement, type Arrangements } from './arran
 import { columnType, type ListColumn } from './columns';
 import { csvCell, csvDialect, csvDocument, CSV_MIME_TYPE, downloadBlob, downloadText, exportFileName } from './csv';
 import {
-  copyFilterValue, effectiveFilterValue, isEmptyFilterValue, isOffered, restoreFilterValue, settledOptions, type ChoiceFilter,
-  type FilterDefinitions, type FilterValues, type MultiChoiceFilter,
+  copyFilterValue, effectiveFilterValue, isChoosable, isEmptyFilterValue, isOffered, restoreFilterValue, settledOptions,
+  type ChoiceFilter, type FilterDefinitions, type FilterValues, type MultiChoiceFilter,
 } from './filters';
 import { comparisonKey } from './comparisonKey';
-import { presetOf, type ListPreset, type PresetQuery } from './preset';
+import { presetOf, type ListPreset, type PresetNames, type PresetSource } from './preset';
 import { useRowMarks, type RowMarks } from './rowMarks';
 import { createViewMemory, fitsViewMemory } from './viewMemory';
-import { decodeView, encodeSort, encodeView, type ColumnSet, type SortOrder } from './viewState';
+import { decodeView, encodeSort, encodeView, storedFilters, type ColumnSet, type SortOrder } from './viewState';
 
 /** One page of a list as the API answers it (API-C-4). */
 export interface Page<Row> {
@@ -130,8 +130,11 @@ export interface ListViewOptions<Row, F extends FilterDefinitions, S extends str
    * reactively. While the address has any, they are there in place of the remembered ones and the user can change them like
    * those, but nothing about filters is remembered: the user's own come back with the address without them
    * (`presetActive`: the page says so and leads there). Sort, columns, page size and arrangement are remembered as ever.
+   * `'unfiltered'`: the address asks for something that is no filter, and the user's own do not apply either.
    */
-  preset?(): PresetQuery;
+  preset?(): PresetSource;
+  /** What the address calls filters whose keys are others (`{ product: 'productId' }`); their keys then say nothing there. */
+  presetNames?: PresetNames<NoInfer<F>>;
   /** Page sizes offered; the first is the default. */
   pageSizes?: readonly number[];
 }
@@ -213,7 +216,7 @@ export interface ListView<Row, F extends FilterDefinitions, S extends string = s
   setSearch(text: string): void;
   setFilter<K extends keyof F & string>(key: K, value: FilterValues<F>[K]): void;
   resetFilters(): void;
-  /** How often the filters were reset: a control with text of its own (a record filter) then starts anew. */
+  /** How often the filters were reset or came anew from the address: a control with text of its own (a record filter) then starts anew. */
   readonly filterResets: Readonly<Ref<number>>;
   /**
    * Loads the current page again (after a change elsewhere), or the first page with `toFirstPage` (after creating).
@@ -496,7 +499,8 @@ export function useListView<Row, F extends FilterDefinitions = Record<string, ne
   }
 
   async function start(): Promise<void> {
-    const remembered = decodeView(await rememberedContent(), {
+    const content = await rememberedContent();
+    const remembered = decodeView(content, {
       columns: allColumns.value, filters: definitions, pageSizes, arrangements: options.arrangements,
     });
     const untouched = (part: string) => !touched.has(part);
@@ -516,7 +520,8 @@ export function useListView<Row, F extends FilterDefinitions = Record<string, ne
     }
     const stored = options.rememberFilters === false ? {} : remembered.filters;
     if (presetActive.value) {
-      ownFilters = stored;
+      // as they are, also of a filter that is not there now: `applyPreset` judges them when they come back
+      ownFilters = options.rememberFilters === false ? {} : storedFilters(content);
     }
     const restored = presetActive.value ? [] : Object.entries(stored).filter(([key]) => untouched(`filter:${key}`));
     for (const [key, value] of restored) {
@@ -540,7 +545,7 @@ export function useListView<Row, F extends FilterDefinitions = Record<string, ne
     const values = filters as Record<string, unknown>;
     const unknown = Object.entries(definitions).filter((entry): entry is [string, ChoiceFilter | MultiChoiceFilter] => {
       const [key, filter] = entry;
-      if (filter.kind !== 'choice' && filter.kind !== 'multiChoice') {
+      if ((filter.kind !== 'choice' && filter.kind !== 'multiChoice') || !isChoosable(filter)) {
         return false;
       }
       const choices = settledOptions(filter).map((option) => option.value);
@@ -593,7 +598,8 @@ export function useListView<Row, F extends FilterDefinitions = Record<string, ne
     }
   }, { deep: true });
 
-  const preset = (): ListPreset | undefined => presetOf(options.preset?.() ?? {}, definitions, options.search !== undefined);
+  const preset = (): ListPreset | undefined => presetOf(options.preset?.() ?? {}, definitions,
+    options.search !== undefined, options.presetNames);
   applyPreset(preset());
   // the address alone counts: choices that arrive later must not bring back what the user has changed meanwhile
   watch(() => JSON.stringify(options.preset?.() ?? {}), () => {
@@ -602,6 +608,7 @@ export function useListView<Row, F extends FilterDefinitions = Record<string, ne
       return;
     }
     applyPreset(next);
+    filterResets.value += 1; // what was typed into a control belonged to the filters before
     fromMemory = next === undefined && Object.keys(ownFilters).length > 0;
     page.value = 0;
     if (!restoring) {

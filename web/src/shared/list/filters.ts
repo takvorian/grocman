@@ -29,6 +29,8 @@ interface FilterBase<Kind extends string, Value> {
 /** For the filters whose value is the id of a record. */
 interface RecordChoice {
   /**
+   * A choice filter that has it takes nothing but the id of a record from an address or the remembered view.
+   *
    * Whether the user may read the records to choose from (default: yes). Without it nothing is offered or read, but a record the
    * address names or that is remembered still narrows the list: it is shown by its number and can be removed.
    */
@@ -245,8 +247,11 @@ export function restoreFilterValue(filter: ListFilter, stored: unknown): unknown
     case 'text':
       return typeof stored === 'string' && stored.length <= filter.maxLength ? stored : undefined;
     case 'choice': {
+      if (filter.choosable !== undefined && !isRecordId(stored)) {
+        return undefined;
+      }
       if (!isChoosable(filter)) {
-        return isRecordId(stored) ? stored : undefined;
+        return stored;
       }
       const options = settledOptions(filter);
       const known = options.length === 0 || options.some((option) => option.value === stored);

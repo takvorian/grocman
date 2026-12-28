@@ -376,6 +376,19 @@ describe('leaving with the dialog open (W00.7)', () => {
     await pageBecomes(() => expect(lines()).toHaveLength(12));
   });
 
+  it('W04.6, Q-UX-1: at another address what was reversed is not said any more, and the focus is not lost with its row', async () => {
+    const { user, router } = await render();
+    await openReversal(user, 12);
+    await user.click(press());
+    await closed();
+    await onPage(() => screen.queryByText(/^Reversed: Consumption of Milk/));
+    reverseButton(11)?.focus();
+    await router.push('/journal?productId=1');
+    await pageBecomes(() => expect(lines()).not.toContain('11'));
+    expect(screen.queryByText(/^Reversed:/)).toBeNull();
+    await pageBecomes(() => expect(document.body).not.toHaveFocus());
+  });
+
   it('W00.7: Back without input closes the dialog without a question', async () => {
     const { router, server } = await openOnSecondAddress();
     router.back();

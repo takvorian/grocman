@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useRoute } from 'vue-router';
 import { textKey, useText } from '@/shared/i18n';
-import { choiceFilter, DataTable, isRecordId, listColumns, listHeaders, pageParams, recordFilter, useListView } from '@/shared/list';
+import { choiceFilter, DataTable, listColumns, listHeaders, pageParams, recordFilter, useListView } from '@/shared/list';
 import { CATEGORIES, demoApi, type DemoItem } from './demoServer';
 
 /**
@@ -17,7 +17,8 @@ interface Line {
 }
 
 const { t } = useText();
-const { query: { itemId, named } } = useRoute();
+const route = useRoute();
+const { query: { named } } = route;
 const RECORDS = 3;
 
 const list = useListView({
@@ -46,7 +47,8 @@ const list = useListView({
     }),
     category: choiceFilter(textKey('web.demo.category'), () => CATEGORIES.map((name) => ({ value: name, label: name }))),
   },
-  ...(isRecordId(itemId) ? { presetFilters: { item: itemId } } : {}),
+  preset: () => route.query,
+  presetNames: { item: 'itemId' },
   async load(query, signal) {
     const page = await demoApi.list({ ...pageParams(query), id: query.filters.item || undefined,
       category: query.filters.category || undefined }, signal, listHeaders(query));

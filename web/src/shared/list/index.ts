@@ -15,7 +15,7 @@ export {
   type ChoiceFilter, type DateRange, type DateRangeFilter, type FilterDefinitions, type FilterValues, type ListFilter,
   type FoundRecords, type MultiChoiceFilter, type NumberRange, type NumberRangeFilter, type RecordFilter, type TextFilter,
 } from './filters';
-export type { PresetQuery } from './preset';
+export type { PresetNames, PresetQuery, PresetSource } from './preset';
 export { comparisonKey } from './comparisonKey';
 export { containsText, pageLocally, type LocalPageOptions } from './localPage';
 export {

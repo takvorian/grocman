@@ -7,14 +7,15 @@ import { useReading } from '@/shared/composables/useReading';
 import { useText } from '@/shared/i18n';
 import { ReferenceFailure } from '@/shared/record';
 import { UiMessage, UiPageHeader } from '@/shared/ui';
+import { bookingIn, momentOf, type BookingMoment } from './bookingMoment';
 import { loadTransaction } from './journalApi';
 import { LIST_ID } from './journalLines';
 import JournalList from './JournalList.vue';
-import { journalPreset, momentOf, type BookingMoment } from './journalPreset';
 
 /**
- * W21: the page of the journal for its address: with presets, or with one booking (`?transactionId=`), to which a reversal
- * that could not be made elsewhere and the bookings that block one lead. The list is made anew for each address.
+ * W21, W04.6: the page of the journal for its address: with filters from links of other pages (`productId`, `locationId`,
+ * `type` and the keys of the others), or with one booking (`?transactionId=`), to which a reversal that could not be made
+ * elsewhere and the bookings that block one lead. The list is made anew for each booking.
  */
 const { t } = useText();
 const route = useRoute();
@@ -25,12 +26,11 @@ watch(() => route.query, (next) => {
     query.value = next;
   }
 });
-const preset = computed(() => journalPreset(query.value));
-const address = computed(() => JSON.stringify(preset.value));
+const wanted = computed(() => bookingIn(query.value));
 
 /** The booking the address names: its moment, or `undefined` inside when there is no such booking. */
 const booking = useReading(async (signal): Promise<{ moment: BookingMoment | undefined }> => {
-  const { transactionId } = preset.value;
+  const transactionId = wanted.value;
   if (transactionId === undefined) {
     return { moment: undefined };
   }
@@ -43,7 +43,6 @@ const booking = useReading(async (signal): Promise<{ moment: BookingMoment | und
     throw error;
   }
 });
-const wanted = computed(() => preset.value.transactionId);
 const moment = computed(() => {
   const read = booking.value.value?.moment;
   return read?.transactionId === wanted.value ? read : undefined;
@@ -51,8 +50,15 @@ const moment = computed(() => {
 const isMissing = computed(() => wanted.value !== undefined && !booking.loading.value && booking.value.value !== undefined
   && moment.value === undefined);
 const isReady = computed(() => wanted.value === undefined || moment.value !== undefined || isMissing.value);
+/** The booking stands alone; the filters beside one that does not exist say nothing. */
+const preset = computed(() => {
+  if (wanted.value === undefined) {
+    return query.value;
+  }
+  return isMissing.value ? {} : 'unfiltered';
+});
 
-watch(address, async () => {
+watch(wanted, async () => {
   const restore = rememberFocus();
   if (wanted.value !== undefined) {
     void booking.load();
@@ -71,7 +77,7 @@ watch(address, async () => {
       {{ isMissing ? t('web.journal.one.missing') : t('web.journal.one.shown') }}
       <RouterLink :to="{ name: 'journal' }">{{ t('web.journal.one.showAll') }}</RouterLink>
     </UiMessage>
-    <JournalList :key="address" :preset="preset.filters" :moment="moment" />
+    <JournalList :key="wanted" :preset="preset" :moment="moment" />
   </template>
 </template>
 

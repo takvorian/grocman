@@ -4,8 +4,8 @@ import { ApiError } from '@/api';
 import { textKey } from '@/shared/i18n';
 import { setUpApp, withSetup } from '@/test/app';
 import { testUser } from '@/test/fakeServer';
-import { booleanFilter, choiceFilter, multiChoiceFilter, textFilter } from './filters';
-import { presetOf, type PresetQuery } from './preset';
+import { booleanFilter, choiceFilter, multiChoiceFilter, recordFilter, textFilter } from './filters';
+import { presetOf, type PresetQuery, type PresetSource } from './preset';
 import { useListView, type ListQuery } from './useListView';
 import { flushViewSaves } from './viewMemory';
 
@@ -129,5 +129,99 @@ describe('filters from the address (W02.1, Q-UX-2)', () => {
     });
     await ready();
     expect(queries.map(({ sort, filters }) => [sort, filters.status])).toEqual([[['id,desc'], ['A']], [[], ['A']]]);
+  });
+});
+
+describe('records and names in the address (W21.1, W04.6, D63)', () => {
+  const NAMES = { product: 'productId', place: 'locationId' };
+
+  function journal(first: PresetSource, { stored = {}, mayChoose = false }: { stored?: Record<string, unknown>; mayChoose?: boolean } = {}) {
+    const { server } = setUpApp({ user: testUser() });
+    server.views.set(PATH, { version: 1, content: { filters: stored } });
+    const source = shallowRef(first);
+    const places = shallowRef<readonly { value: string; label: string }[]>([]);
+    const isDated = shallowRef(true);
+    const choosable = (): boolean => mayChoose;
+    const definitions = {
+      product: { ...recordFilter(LABEL, { search: () => Promise.reject(new Error('not asked')), nameOf: (id) => Promise.resolve(id) }), choosable },
+      place: { ...choiceFilter(LABEL, () => places.value), choosable }, kind: multiChoiceFilter(LABEL, options('A', 'B')),
+      name: { ...textFilter(LABEL), offered: () => isDated.value },
+    };
+    const queries: ListQuery<typeof definitions>[] = [];
+    const list = withSetup(() => useListView({
+      viewKey: PATH, title: LABEL, filters: definitions, rowKey: (row: { id: number }) => row.id, preset: () => source.value,
+      presetNames: NAMES, columns: [{ key: 'id', label: LABEL, value: (row) => row.id, sortField: 'id' }],
+      load(asked) {
+        queries.push(asked);
+        return Promise.resolve({ content: [{ id: 1 }], page: 0, size: asked.size, totalElements: 1 });
+      },
+    }));
+    const settled = (): Promise<void> => vi.waitFor(() => {
+      expect(list.status.value).toBe('ready');
+      expect(list.loading.value).toBe(false);
+    });
+    return { server, list, queries, source, places, isDated, definitions, settled };
+  }
+
+  it('W04.6: a filter with a name in the address is found by it alone, the others by their keys', () => {
+    const { definitions } = journal({});
+    expect(presetOf({ productId: '7', locationId: '3', kind: 'A' }, definitions, false, NAMES))
+      .toEqual({ filters: { product: '7', place: '3', kind: ['A'] }, search: '' });
+    expect(presetOf({ product: '7', place: '3' }, definitions, false, NAMES)).toBeUndefined();
+  });
+
+  it.each([true, false])('W04.6: what is no id of a record presets nothing (choosable: %s)', (mayChoose) => {
+    const { definitions } = journal({}, { mayChoose });
+    expect(presetOf({ productId: '0x7', locationId: '0' }, definitions, false, NAMES)).toBeUndefined();
+  });
+
+  it('D63: records that cannot be chosen narrow the list and stay when other filters or the choices change', async () => {
+    const { list, queries, places, settled } = journal({ productId: '7', locationId: '3' });
+    await settled();
+    expect(queries.map(({ filters }) => [filters.product, filters.place])).toEqual([['7', '3']]);
+    list.setFilter('kind', ['B']);
+    places.value = [{ value: '1', label: 'left over from before' }];
+    await nextTick();
+    await settled();
+    expect(queries.at(-1)?.filters).toMatchObject({ product: '7', place: '3', kind: ['B'] });
+    list.setFilter('place', '');
+    await settled();
+    expect(queries.at(-1)?.filters).toMatchObject({ product: '7', place: '' });
+  });
+
+  it('W04.6: a record that can be chosen but is not among the choices goes once they are there', async () => {
+    const { queries, places, settled } = journal({ locationId: '3' }, { mayChoose: true });
+    await settled();
+    expect(queries.at(-1)?.filters.place).toBe('3');
+    places.value = [{ value: '1', label: 'x' }];
+    await nextTick();
+    await settled();
+    expect(queries.at(-1)?.filters.place).toBe('');
+  });
+
+  it('FM-BK-4: an address that shows something else than filters sets none, and the own ones wait unchanged', async () => {
+    const stored = { product: '7', name: 'Milk' };
+    const { server, list, queries, source, isDated, settled } = journal('unfiltered', { stored });
+    isDated.value = false; // that filter does not fit what is shown
+    await settled();
+    expect(list.presetActive.value).toBe(true);
+    expect(queries.map(({ filters }) => filters)).toEqual([{ product: '', place: '', kind: [], name: '' }]);
+    list.sortBy('id');
+    await flushViewSaves();
+    expect(server.views.get(PATH)?.content).toEqual({ sort: 'id,asc', filters: stored });
+    isDated.value = true;
+    source.value = {};
+    await nextTick();
+    await settled();
+    expect(queries.at(-1)?.filters).toMatchObject(stored);
+  });
+
+  it('W21.1: a control with typed text starts anew when the address brings other filters', async () => {
+    const { list, source, settled } = journal({ productId: '7' });
+    await settled();
+    const before = list.filterResets.value;
+    source.value = { productId: '8' };
+    await nextTick();
+    expect(list.filterResets.value).toBe(before + 1);
   });
 });

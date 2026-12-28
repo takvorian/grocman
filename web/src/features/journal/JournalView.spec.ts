@@ -391,6 +391,29 @@ describe('the address and what is remembered (W21, Q-UX-2, W04.6)', () => {
     await pageBecomes(() => expect(screen.getByRole('heading', { level: 1, name: 'Journal' })).toHaveFocus());
   });
 
+  it('W04.6, Q-UX-2: another address of the journal shows its filters, one without any those of the user', async () => {
+    const { user, server, router } = await renderJournal('/journal?productId=1', remembered());
+    await onPage(() => screen.queryByRole('button', { name: 'Remove filter “Milk”' }));
+    await user.selectOptions(select('Source'), 'App');
+    await router.push('/journal?productId=2&type=CONSUME');
+    await pageBecomes(() => expect(filtersOf(server, JOURNAL_PATH)).toEqual(['type=CONSUME', 'productId=2']));
+    await pageBecomes(() => expect(filtersOf(server, TOTALS_PATH)).toEqual(['type=CONSUME', 'productId=2']));
+    await router.push('/journal');
+    await pageBecomes(() => expect(lines()).toEqual(['8'])); // as remembered
+    expect(screen.queryByRole('button', { name: /^Remove filter/ })).toBeNull();
+    expect(select('Source')).toHaveValue('API');
+  });
+
+  it('Q-UX-2, FM-BK-4: a change of the list beside one booking does not take the remembered period away', async () => {
+    const filters = { period: { from: '2026-12-01', to: '' }, source: 'API' };
+    const { user, server } = await renderJournal('/journal?transactionId=509', { before: (fake) => {
+      fake.views.set(VIEW, { version: 0, content: { filters } });
+    } });
+    await user.click(within(table()).getByRole('button', { name: 'Product' }));
+    await flushViewSaves();
+    expect(server.views.get(VIEW)?.content).toEqual({ sort: 'product,asc', filters });
+  });
+
   it('FM-BK-4: a booking that does not exist is said, and that the remembered filters apply', async () => {
     await renderJournal('/journal?transactionId=4711', remembered());
     expect(screen.getByText(/^This booking does not exist\. The list shows what your filters leave\./)).toBeInTheDocument();
