@@ -5,6 +5,7 @@ import {
   AMOUNT, dateOf, EMPTY_HEAD, headRequest, numberOf, present, requestedProduct, useBookedProduct, useBookingPreview, useEntryBooking, useProposals,
   type AmountInput, type BookingHeadValues, type BookingPreview, type EntryBooking,
 } from '@/shared/booking/form';
+import { isRefusal } from '@/shared/composables/lostAnswer';
 import { calendarDate, decimal, required, type FormRules } from '@/shared/form';
 import { isLocalDateTime } from '@/shared/format';
 import { textKey } from '@/shared/i18n';
@@ -26,6 +27,8 @@ export interface CorrectionValues extends BookingHeadValues {
 
 const NO_LINE: CorrectionLine = { stockEntryId: '', version: '', amount: '', unit: '', dueDate: '', chillFrom: '' };
 const INITIAL: CorrectionValues = { ...EMPTY_HEAD, lines: [NO_LINE] };
+
+const BAD_REQUEST = 400;
 
 /** What was counted may be nothing, unlike the amount of any other booking. */
 const COUNTED = { ...AMOUNT, min: 0 };
@@ -78,9 +81,18 @@ export function useCorrection(field: CorrectedField, handedOver: BookedEntry, ev
     subject: () => (form.holdsInput(`lines[0].${field}`) && (field !== 'amount' || numberOf(line.value.amount, COUNTED) !== undefined)
       ? line.value.stockEntryId : undefined),
     input: () => JSON.stringify([lineRequest(form.values), form.values.occurredAt]),
-    read: async (signal) => (await call(api.bookCorrection({ query: { preview: true }, signal, body: {
-      ...headRequest({ ...EMPTY_HEAD, occurredAt: isLocalDateTime(form.values.occurredAt) ? form.values.occurredAt : '' }),
-      lines: [lineRequest(form.values)] } }))).preview?.lines[0],
+    async read(signal) {
+      try {
+        return (await call(api.bookCorrection({ query: { preview: true }, signal, body: {
+          ...headRequest({ ...EMPTY_HEAD, occurredAt: isLocalDateTime(form.values.occurredAt) ? form.values.occurredAt : '' }),
+          lines: [lineRequest(form.values)] } }))).preview?.lines[0];
+      } catch (error) {
+        if (isRefusal(error) && error.status !== BAD_REQUEST) {
+          void subject.entry.reading.load(); // it is not as it was: used up, or changed by someone else
+        }
+        throw error;
+      }
+    },
   });
 
   useProposals<CorrectionValues, CorrectionPreviewLineResponse | undefined>(booking, effect, {

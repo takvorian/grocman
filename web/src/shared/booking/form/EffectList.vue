@@ -9,7 +9,9 @@ import { UiLiveRegion, useAnnouncer } from '@/shared/ui';
 const props = defineProps<{ sentences: readonly string[]; label: string }>();
 const announcer = useAnnouncer();
 watch(() => props.sentences.join('. '), (text) => {
-  if (text !== '') {
+  if (text === '') {
+    announcer.clear(); // what is no longer known is not left behind for whoever reads the page with a screen reader
+  } else {
     announcer.announce(text);
   }
 }, { immediate: true });

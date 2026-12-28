@@ -1,5 +1,5 @@
 <script setup lang="ts" generic="V extends BookingHeadValues">
-import { computed, onBeforeUnmount, onMounted, shallowRef, useTemplateRef, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, shallowRef, useTemplateRef, watch } from 'vue';
 import { showPageNotice } from '@/shared/composables/pageNotices';
 import { contentOf, putBack, scannerInput, wouldPress, type InputContent } from '@/shared/composables/scannerInput';
 import { FormActions, FormStatus, TRY_AGAIN, useStoredMessages, type StoredText } from '@/shared/form';
@@ -193,6 +193,17 @@ const bookingNotice = computed(() => {
     : t(NOTICES[why.reason]);
 });
 
+const nothingBooked = useTemplateRef<{ $el: HTMLElement }>('nothingBooked');
+/** Why nothing was booked stands at the end of a form that can be longer than the dialog, below its buttons: it is brought into view. */
+watch(() => props.booking.form.busy.value, async (isSending) => {
+  await nextTick();
+  const said = nothingBooked.value?.$el
+    ?? (props.booking.form.message.value === undefined ? null : document.getElementById(props.booking.form.statusId));
+  if (!isSending && document.activeElement?.matches('input, select, textarea') !== true) { // a refused field leads the user itself
+    said?.scrollIntoView?.({ block: 'center' });
+  }
+}, { flush: 'post' });
+
 /** FM-BK-6: whatever else is said of a press, an earlier booking may have been made; this stays until that is settled. */
 const warning = computed(() => {
   const { value } = props.booking.unanswered;
@@ -211,7 +222,7 @@ const warning = computed(() => {
     </div>
     <template v-if="!incomplete">
       <UiMessage v-if="warning !== undefined" politeness="polite">{{ warning }}</UiMessage>
-      <UiMessage v-if="bookingNotice !== undefined" tone="info" politeness="polite">{{ bookingNotice }}</UiMessage>
+      <UiMessage v-if="bookingNotice !== undefined" ref="nothingBooked" tone="info" politeness="polite">{{ bookingNotice }}</UiMessage>
       <FormStatus :form="booking.form" />
       <FormActions :form="booking.form" :save-label="bookLabel" :cancel-label="cancelLabel" @cancel="emit('cancel')" />
     </template>

@@ -1,5 +1,5 @@
 import { screen, within } from '@testing-library/vue';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { StockEntryResponse } from '@/api';
 import { stockChanged } from '@/shared/booking';
 import {
@@ -181,6 +181,18 @@ describe('an entry that changes meanwhile (D59)', () => {
     expect(screen.queryByRole('alertdialog')).toBeNull();
   });
 
+  it('D59, Q-UX-1: an entry used up that only the preview knows of: said at once, and Escape asks nothing', async () => {
+    const { user, booking: state } = await renderEntries();
+    const box = await openFromMenu(user, MILK, 'Correct amount');
+    useUp(state, 101);
+    await user.type(counted(), '800');
+    await said('has been used up in the meantime');
+    await pageBecomes(() => expect(dialog().queryByRole('textbox', { name: 'Counted amount' })).toBeNull());
+    await user.keyboard('{Escape}');
+    await removed(box);
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+
   it('D59: nothing is shown of what was said about the entry as it was before', async () => {
     let previews: HeldRequests | undefined;
     const { user, booking: state } = await renderEntries({ arrange: (_state, fake) => {
@@ -195,6 +207,7 @@ describe('an entry that changes meanwhile (D59)', () => {
     await correct(user);
     await pageBecomes(() => expect(box).toHaveTextContent(/900\sml/));
     expect(effect()).toEqual([]);
+    expect(box).not.toHaveTextContent(/less than recorded/); // nor in the region that announces it
   });
 });
 
@@ -305,8 +318,14 @@ describe('what a correction does beyond the input (FM-BK-16, D59, D66)', () => {
     await openFromMenu(user, FLOUR, 'Change due date');
     await because(user);
     await user.clear(due());
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll; // the DOM of the tests has none
+    onTestFinished(() => {
+      Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
+    });
     await correct(user);
     await said(MORE);
+    await pageBecomes(() => expect(scroll).toHaveBeenCalledWith({ block: 'center' })); // it can stand below what the dialog shows
     expect(bookingsTo(server, CORRECTIONS)).toHaveLength(0);
     expect(effect()).toEqual(['Due date: 01/02/2027 before, none afterwards', 'Chill from: 12/20/2026 before, none afterwards']);
     await correct(user);
