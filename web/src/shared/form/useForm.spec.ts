@@ -15,6 +15,7 @@ import { textKey } from '@/shared/i18n';
 import { UiTextField } from '@/shared/ui';
 import FormActions from './FormActions.vue';
 import FormStatus from './FormStatus.vue';
+import { hasUnsavedChanges } from './unsavedChanges';
 import { useForm } from './useForm';
 import { RELEASE_WITHOUT_CLICK_MS } from './pointerInteraction';
 import { jsonResponse, problemResponse, testUser } from '@/test/fakeServer';
@@ -867,6 +868,121 @@ describe('proposals for single fields (W00.7, W19)', () => {
     form.load({ keyId: '', lines: [LINE, LINE] });
     form.propose('lines[1].unit', 'kg');
     expect(form.dirty.value).toBe(false);
+  });
+
+  /** Two empty lines, and what the form says of them: to the page, to whoever leaves, and to the server. */
+  function twoLines() {
+    setUpApp();
+    const save = vi.fn<(values: object, context: { changes: object }) => Promise<object>>()
+      .mockRejectedValue(new ApiError(422, 'RULE', 'No.'));
+    return withSetup(() => {
+      const form = useForm({ id: 'two', initial: { note: '', lines: [LINE, LINE] }, save });
+      const isChange = async (): Promise<boolean> => {
+        await form.submit();
+        const sent = Object.keys(save.mock.lastCall?.[1].changes ?? {});
+        expect([form.dirty.value, hasUnsavedChanges()]).toEqual(Array(2).fill(sent.includes('lines')));
+        return sent.includes('lines');
+      };
+      return { form, rows: form.rows<typeof LINE>('lines'), isChange };
+    });
+  }
+  type Two = ReturnType<typeof twoLines>;
+  const propose = ({ form }: Two): void => form.propose('lines[0].dueDate', '2026-12-31');
+  const add = ({ rows }: Two): void => rows.add(LINE);
+  const drop = ({ rows }: Two): void => rows.remove(2);
+  const swap = ({ rows }: Two): void => rows.move(0, 1);
+  const back = ({ rows }: Two): void => rows.move(1, 0);
+
+  it.each<[string, ((two: Two) => void)[]]>([
+    ['add, remove, propose', [add, drop, propose]], ['add, propose, remove', [add, propose, drop]], ['propose, add, remove', [propose, add, drop]],
+    ['move, back, propose', [swap, back, propose]], ['move, propose, back', [swap, propose, back]], ['propose, move, back', [propose, swap, back]],
+    ['add, propose into the new row, remove', [add, ({ form }) => form.propose('lines[2].dueDate', '2026-12-31'), drop]],
+  ])('W00.7, W19.4: a proposal is never a change of the user, also with rows that come and go: %s', async (_name, steps) => {
+    const two = twoLines();
+    steps.forEach((step) => step(two));
+    expect(await two.isChange()).toBe(false);
+    expect(two.form.loaded.value.lines).toEqual(two.form.values.lines);
+    two.form.set('lines[1].amount', '5');
+    expect(await two.isChange()).toBe(true);
+    two.form.set('lines[1].amount', '');
+    expect(await two.isChange()).toBe(false);
+  });
+
+  it.each<[string, (two: Two) => void]>([['added', add], ['removed', ({ rows }) => rows.remove(1)], ['moved', swap]])(
+    'W00.7: a row that was %s is a change of the user, before and after a proposal', async (_name, step) => {
+      const two = twoLines();
+      step(two);
+      expect(await two.isChange()).toBe(true);
+      propose(two);
+      expect(two.form.values.lines[0]?.dueDate).toBe('2026-12-31');
+      expect(await two.isChange()).toBe(true);
+      two.form.reset();
+      expect(await two.isChange()).toBe(false);
+      expect(two.form.values.lines).toHaveLength(2);
+    });
+
+  it('W00.7: a row with a proposal that is moved stays a change until it is moved back; the next proposal finds it', async () => {
+    const two = twoLines();
+    propose(two);
+    swap(two);
+    expect(await two.isChange()).toBe(true);
+    two.form.propose('lines[1].dueDate', '2027-01-31');
+    expect(two.form.values.lines.map(({ dueDate }) => dueDate)).toEqual(['', '2027-01-31']);
+    back(two);
+    expect(await two.isChange()).toBe(false);
+    expect(two.form.values.lines.map(({ dueDate }) => dueDate)).toEqual(['2027-01-31', '']);
+  });
+
+  it('W00.7: a newer state, or "reload" with the same one, after proposals: rows of the user stay a change, untouched ones follow', async () => {
+    const two = twoLines();
+    const { form } = two;
+    propose(two);
+    add(two);
+    form.propose('lines[2].unit', 'kg');
+    form.rebase(form.loaded.value, 2);
+    expect(await two.isChange()).toBe(true);
+    expect(form.values.lines.map(({ unit, dueDate }) => [unit, dueDate])).toEqual([['g', '2026-12-31'], ['g', ''], ['kg', '']]);
+    form.propose('lines[2].unit', 'l'); // still follows what it depends on
+    form.propose('lines[0].dueDate', '2027-01-31');
+    expect(form.values.lines.map(({ unit, dueDate }) => [unit, dueDate])).toEqual([['g', '2027-01-31'], ['g', ''], ['l', '']]);
+    drop(two);
+    expect(await two.isChange()).toBe(false);
+    form.rebase({ note: 'new', lines: [{ ...LINE, unit: 'ml' }] }, 3);
+    expect(form.values).toEqual({ note: 'new', lines: [{ ...LINE, unit: 'ml' }] });
+    expect(await two.isChange()).toBe(false);
+  });
+
+  it('W00.7: a row the newer state does not have any more is one of the user', async () => {
+    const two = twoLines();
+    swap(two);
+    two.form.rebase({ note: '', lines: [LINE] }, 2);
+    expect(two.form.values.lines).toHaveLength(2);
+    expect(await two.isChange()).toBe(true);
+    two.rows.remove(0);
+    expect(await two.isChange()).toBe(false);
+  });
+
+  it('W00.7: what is entered into an added row does not get into the object it was added from', () => {
+    const { form, rows } = twoLines();
+    const empty = { ...LINE };
+    rows.add(empty);
+    form.set('lines[2].amount', '5');
+    rows.add(empty);
+    expect(empty).toEqual(LINE);
+    expect(form.values.lines[3]).toEqual(LINE);
+  });
+
+  it('W00.7: rows replaced as a whole are compared as they are', async () => {
+    const two = twoLines();
+    add(two);
+    two.form.set('lines', [{ ...LINE }, { ...LINE }]);
+    expect(await two.isChange()).toBe(false);
+    two.form.set('lines', [{ ...LINE }, { ...LINE }, { ...LINE }]);
+    two.rows.move(2, 0);
+    propose(two);
+    expect(await two.isChange()).toBe(true);
+    two.rows.remove(0);
+    expect(await two.isChange()).toBe(false);
   });
 });
 
