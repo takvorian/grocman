@@ -27,6 +27,9 @@ const named = useReading(async (signal) => ({ value: props.modelValue,
   label: await props.filter.nameOf(props.modelValue, signal) }));
 const name = computed(() => [chosen.value, named.value.value].find((record) => record?.value === props.modelValue)?.label
   ?? t('web.list.record.unnamed', [props.modelValue]));
+const hits = computed(() => (found.loading.value || found.failed.value ? [] : found.value.value?.records ?? []));
+const listId = computed(() => `${props.id}-hits`);
+const isExpanded = computed(() => isOpen.value && hits.value.length > 0);
 const further = computed(() => (found.value.value === undefined ? 0
   : found.value.value.total - found.value.value.records.length));
 
@@ -46,7 +49,11 @@ async function search(): Promise<void> {
 
 watch(typed, () => {
   clearTimeout(timer);
-  timer = setTimeout(() => void search(), SEARCH_DELAY_MS);
+  timer = setTimeout(() => {
+    if (root.value?.contains(document.activeElement) === true) { // nothing unfolds behind who has gone on
+      void search();
+    }
+  }, SEARCH_DELAY_MS);
 });
 
 watch(() => props.modelValue, (id) => {
@@ -59,6 +66,12 @@ const focusOn = async (id: string): Promise<void> => {
   await nextTick();
   document.getElementById(id)?.focus();
 };
+/** Q-UX-1: "try again" goes with the message; the hits are found from the field. */
+function retry(): void {
+  document.getElementById(props.id)?.focus();
+  void found.load();
+}
+
 const removeId = computed(() => `${props.id}-remove`);
 
 function choose(record: ChoiceOption): void {
@@ -118,20 +131,23 @@ const closing = usePopupClosing({
     </div>
     <template v-else>
       <div @keydown.enter="entered">
-        <UiTextField :id="id" v-model="typed" type="search" :label="t(filter.label)" autocomplete="off"
+        <UiTextField :id="id" v-model="typed" type="search" role="combobox" :aria-expanded="isExpanded ? 'true' : 'false'"
+          :aria-controls="isExpanded ? listId : undefined" :label="t(filter.label)" autocomplete="off"
           autocapitalize="off" :spellcheck="false" :maxlength="TEXT_FILTER_MAX_LENGTH" />
       </div>
-      <div v-if="isOpen" class="list-record__hits" role="group" :aria-label="t('web.list.record.found')"
+      <div v-if="isOpen" class="list-record__hits"
         :style="{ zIndex: LAYER.popups }">
         <span v-if="found.loading.value" role="status">{{ t('web.list.loading') }}</span>
         <template v-else-if="found.failed.value">
           <span role="alert">{{ t('web.list.record.failed') }}</span>
-          <UiButton variant="secondary" icon="reload" :label="t('web.list.retry')" @click="found.load()" />
+          <UiButton variant="secondary" icon="reload" :label="t('web.list.retry')" @click="retry" />
         </template>
         <template v-else-if="found.value.value !== undefined">
-          <span v-if="found.value.value.records.length === 0" role="status">{{ t('web.list.record.none', [asked]) }}</span>
-          <button v-for="record in found.value.value.records" :key="record.value" type="button" data-hit
-            class="list-record__hit" @click="choose(record)">{{ record.label }}</button>
+          <span v-if="hits.length === 0" role="status">{{ t('web.list.record.none', [asked]) }}</span>
+          <div v-else :id="listId" class="list-record__list" role="listbox" :aria-label="t('web.list.record.found')">
+            <button v-for="record in hits" :key="record.value" type="button" role="option" aria-selected="false" data-hit
+              class="list-record__hit" @click="choose(record)">{{ record.label }}</button>
+          </div>
           <span v-if="further > 0" class="list-record__label">
             {{ t('web.list.record.further', [format.number(further)]) }}
           </span>
@@ -171,6 +187,12 @@ const closing = usePopupClosing({
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.list-record__list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-1);
 }
 
 .list-record__hits {

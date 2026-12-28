@@ -10,6 +10,7 @@ import { appeared, onPage, pageBecomes } from '@/test/events';
 import { problemResponse, testUser } from '@/test/fakeServer';
 import { switchLanguage } from '@/test/languageSwitch';
 import { expectBusyWithFocus, expectReady, holdAnswers, lastQuery } from '@/test/pageActions';
+import { SEARCH_DELAY_MS } from './useListView';
 import { flushViewSaves } from './viewMemory';
 
 /** W21: what a list leaves to its server (file of the export, rows below a row, search for a record) and presets. */
@@ -30,8 +31,8 @@ async function renderServed(path = '/demo/served', options: AppOptions = {}, ite
 
 const names = (): string[] => screen.getAllByRole('rowheader').map((head) => head.textContent.trim());
 const unfold = (name: string) => screen.getByRole('button', { name: `Entries of ${name}` });
-const field = () => screen.getByRole('searchbox', { name: 'Name' });
-const hits = () => screen.getByRole('group', { name: 'Found' });
+const field = () => screen.getByRole('combobox', { name: 'Name' });
+const hits = () => screen.getByRole('listbox', { name: 'Found' });
 const itemPath = (id: number): string => `${DEMO_PATH}/${id}`;
 
 describe('rows read when a row unfolds (W21.3)', () => {
@@ -83,6 +84,29 @@ describe('rows read when a row unfolds (W21.3)', () => {
     expect(server.requestsTo('GET', itemPath(1))).toHaveLength(read + 1);
   });
 
+  it('W21.3: an answer that a later reading has overtaken changes nothing', async () => {
+    let open: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => { open = resolve; });
+    let readings = 0;
+    const { user, items } = await renderServed(undefined, { before: (server) => {
+      const answer = server.handlerFor('GET', itemPath(1));
+      server.on('GET', itemPath(1), async (request) => {
+        const [reading, response] = [readings += 1, await answer(request)]; // as it is now, however late it arrives
+        if (reading === 1) {
+          await gate;
+        }
+        return response;
+      });
+    } });
+    await user.click(unfold('Item 01'));
+    items[0]?.lines.push({ amount: 9 });
+    await user.click(screen.getByRole('button', { name: 'Quantity' }));
+    await pageBecomes(() => expect(names()).toContain('Item 01 no. 3'));
+    open();
+    await new Promise((resolve) => { setTimeout(resolve); }); // the late answer has been read
+    expect(names()).toContain('Item 01 no. 3');
+  });
+
   it('W21.3: the list can word the button itself', async () => {
     await renderServed('/demo/served?named=1');
     expect(screen.getByRole('button', { name: 'Item 01: Amounts' })).toBeInTheDocument();
@@ -93,11 +117,13 @@ describe('a filter by one record (W21.1)', () => {
   it('W21.1: typing finds records, says how many more there are, and the chosen one narrows the list', async () => {
     const { user, server } = await renderServed();
     await user.type(field(), 'item');
-    await onPage(() => screen.queryByRole('button', { name: 'Item 03' }));
-    expect(within(hits()).getAllByRole('button').map((button) => button.textContent)).toEqual(['Item 01', 'Item 02', 'Item 03']);
-    expect(hits()).toHaveTextContent('2 more; enter more of the name');
+    await onPage(() => screen.queryByRole('option', { name: 'Item 03' }));
+    expect(within(hits()).getAllByRole('option').map((button) => button.textContent)).toEqual(['Item 01', 'Item 02', 'Item 03']);
+    expect(screen.getByText(/^2 more; enter more of the name/)).toBeInTheDocument();
+    expect(field()).toHaveAttribute('aria-expanded', 'true');
+    expect(field()).toHaveAttribute('aria-controls', hits().id);
     await user.keyboard('{ArrowDown}{ArrowDown}');
-    expect(screen.getByRole('button', { name: 'Item 02' })).toHaveFocus();
+    expect(screen.getByRole('option', { name: 'Item 02' })).toHaveFocus();
     await user.keyboard('{ArrowUp}{ArrowUp}');
     expect(field()).toHaveFocus();
     await user.keyboard('{ArrowDown}{ArrowDown}{Enter}');
@@ -115,8 +141,9 @@ describe('a filter by one record (W21.1)', () => {
     const { user } = await renderServed();
     await user.type(field(), 'nothing{Enter}');
     expect(await screen.findByText('No entry found for “nothing”.')).toHaveAttribute('role', 'status');
+    expect(field()).toHaveAttribute('aria-expanded', 'false'); // there is nothing to choose from
     await user.keyboard('{Escape}');
-    expect(screen.queryByRole('group', { name: 'Found' })).toBeNull();
+    expect(screen.queryByText(/^No entry found/)).toBeNull();
     expect(field()).toHaveFocus();
     await user.clear(field());
     await user.type(field(), '04{Enter}');
@@ -133,8 +160,30 @@ describe('a filter by one record (W21.1)', () => {
     await user.type(field(), '04');
     expect(await screen.findByText('The search failed.')).toHaveAttribute('role', 'alert');
     fails = false;
-    await user.click(within(hits()).getByRole('button', { name: 'Try again' }));
-    expect(await screen.findByRole('button', { name: 'Item 04' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(field()).toHaveFocus();
+    expect(await screen.findByRole('option', { name: 'Item 04' })).toBeInTheDocument();
+    expect(field()).toHaveFocus();
+  });
+
+  it('W21.1, Q-UX-1: nothing unfolds once the user has gone on', async () => {
+    const { user } = await renderServed();
+    await user.type(field(), 'item');
+    await user.tab();
+    await new Promise((resolve) => { setTimeout(resolve, SEARCH_DELAY_MS); }); // set later than that of the search, so it ends later
+    expect(screen.queryByText('Loading entries…')).toBeNull();
+    expect(field()).toHaveAttribute('aria-expanded', 'false');
+    expect(document.querySelector('.list-record__hits')).toBeNull();
+  });
+
+  it('W21.1: "reset filters" takes the text typed along', async () => {
+    const { user } = await renderServed();
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Category' }), 'Dairy');
+    await user.type(field(), 'nothing{Enter}');
+    await screen.findByText('No entry found for “nothing”.');
+    await user.click(screen.getByRole('button', { name: 'Reset filters' }));
+    expect(field()).toHaveValue('');
+    expect(screen.queryByText(/^No entry found/)).toBeNull();
   });
 
   it.each([['is named again', '2', 'Item 02'], ['is shown by its number when its name cannot be read', '3', 'No. 3']])(
@@ -168,6 +217,18 @@ describe('filters the address presets (W21.1, Q-UX-2)', () => {
     await flushViewSaves();
     expect(server.views.get(VIEW)?.content).toEqual({ sort: 'name,asc', columns: { quantity: false },
       filters: { category: 'Dairy' } });
+  });
+});
+
+describe('a remembered view the server refuses (W21.1, Q-UX-2)', () => {
+  it('Q-UX-2: the sort falls back to the default, the filters of the address stay', async () => {
+    const { server } = await renderServed('/demo/served?itemId=2', { before: (fake) => {
+      fake.views.set(VIEW, { version: 0, content: { sort: 'quantity,desc' } });
+      const answer = fake.handlerFor('GET', DEMO_PATH);
+      fake.on('GET', DEMO_PATH, (request) => (request.url.includes('quantity') ? problemResponse(400, 'INVALID', 'x') : answer(request)));
+    } });
+    expect(names()).toEqual(['Item 02']);
+    expect(lastQuery(server, DEMO_PATH)).toMatchObject({ sort: 'name,asc', id: '2' });
   });
 });
 

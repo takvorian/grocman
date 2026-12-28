@@ -164,6 +164,7 @@ function rangeErrors(key: string, end: keyof DateRange): FieldMessage[] {
       />
       <ListRecordFilter
         v-else-if="filter.kind === 'record'"
+        :key="`${key}-${list.filterResets.value}`"
         :id="`${idPrefix}-filter-${key}`"
         class="list-filters__record"
         :filter="filter"

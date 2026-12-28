@@ -209,6 +209,8 @@ export interface ListView<Row, F extends FilterDefinitions, S extends string = s
   setSearch(text: string): void;
   setFilter<K extends keyof F & string>(key: K, value: FilterValues<F>[K]): void;
   resetFilters(): void;
+  /** How often the filters were reset: a control with text of its own (a record filter) then starts anew. */
+  readonly filterResets: Readonly<Ref<number>>;
   /**
    * Loads the current page again (after a change elsewhere), or the first page with `toFirstPage` (after creating).
    * Done when the list shows the current rows, also when a later load overtook this one.
@@ -415,7 +417,7 @@ export function useListView<Row, F extends FilterDefinitions = Record<string, ne
     size.value = pageSizes[0] ?? DEFAULT_PAGE_SIZES[0];
     page.value = 0;
     arrangement.value = defaultArrangement(options.arrangements);
-    Object.assign(filters, emptyFilters(definitions));
+    Object.assign(filters, emptyFilters(definitions), options.presetFilters); // the address still names them
   }
 
   function remember(): void {
@@ -654,7 +656,9 @@ export function useListView<Row, F extends FilterDefinitions = Record<string, ne
     changed(definitions[key]?.kind === 'text' ? SEARCH_DELAY_MS : 0);
   }
 
+  const filterResets = ref(0);
   function resetFilters(): void {
+    filterResets.value += 1;
     Object.keys(definitions).forEach((key) => touched.add(`filter:${key}`));
     Object.assign(filters, emptyFilters(definitions));
     search.value = '';
@@ -811,6 +815,7 @@ export function useListView<Row, F extends FilterDefinitions = Record<string, ne
     },
     setFilter,
     resetFilters,
+    filterResets: readonly(filterResets),
     reload(reloadOptions) {
       if (reloadOptions?.toFirstPage === true) {
         page.value = 0;
