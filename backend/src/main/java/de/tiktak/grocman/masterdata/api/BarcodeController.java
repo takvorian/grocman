@@ -30,7 +30,7 @@ public class BarcodeController {
     }
 
     @GetMapping("/{code}")
-    @RequiresPermission(Permission.MASTERDATA_READ)
+    @RequiresPermission({Permission.MASTERDATA_READ, Permission.STOCK_READ})
     @Operation(operationId = "findBarcode", summary = "The product and the content of the package with this barcode",
             description = "404 BARCODE_NOT_FOUND when no product has it. An inactive product is found. A "
                     + "client checks the text against the rule of the parameter first and percent-encodes it (a full "

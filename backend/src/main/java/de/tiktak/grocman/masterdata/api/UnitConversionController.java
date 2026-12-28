@@ -68,7 +68,7 @@ public class UnitConversionController {
     }
 
     @GetMapping
-    @RequiresPermission(Permission.MASTERDATA_READ)
+    @RequiresPermission({Permission.MASTERDATA_READ, Permission.STOCK_READ})
     @Operation(operationId = "listUnitConversions", summary = "Unit conversions of every scope",
             description = "Without sort parameter in creation order; fromUnit and toUnit sort by the unit's name "
                     + "ignoring case and accents (W07.3).")
@@ -88,7 +88,7 @@ public class UnitConversionController {
     }
 
     @GetMapping("/resolve")
-    @RequiresPermission(Permission.MASTERDATA_READ)
+    @RequiresPermission({Permission.MASTERDATA_READ, Permission.STOCK_READ})
     @Operation(operationId = "resolveUnitConversion", summary = "Convert an amount with its calculation path",
             description = "FM-U-3: per pair of units the most specific conversion counts (barcode, product, "
                     + "parent product, global), then the shortest chain is used. A more specific conversion also "
@@ -120,7 +120,7 @@ public class UnitConversionController {
     }
 
     @GetMapping("/{id}")
-    @RequiresPermission(Permission.MASTERDATA_READ)
+    @RequiresPermission({Permission.MASTERDATA_READ, Permission.STOCK_READ})
     @Operation(operationId = "getUnitConversion", summary = "One unit conversion")
     public ConversionResponse get(@PathVariable long id) {
         return mapper.toResponse(conversions.get(id));
