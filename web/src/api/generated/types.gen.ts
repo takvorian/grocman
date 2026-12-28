@@ -628,6 +628,21 @@ export type CorrectionResponse = {
     transaction?: StockTransactionResponse;
 };
 
+export type DailyMailPreviewResponse = {
+    /**
+     * What the mail would say. Absent: nothing. Also there for the obstacles NO_MAIL_SERVER and ADDRESS_INVALID, where only the sending would fail.
+     */
+    mail?: PreviewedMail;
+    /**
+     * Why the signed-in user would get no mail whatever there is to say. Absent: nothing is in the way; without mail there is then nothing new to say.
+     */
+    obstacle?: 'USER_INACTIVE' | 'NOT_A_RECIPIENT' | 'ADDRESS_MISSING' | 'EVENT_NOT_MAILED' | 'UNSUBSCRIBED' | 'NO_MAIL_SERVER' | 'ADDRESS_INVALID';
+    /**
+     * Whether a mail would be sent now: nothing is in its way and there is something to say.
+     */
+    wouldBeSent: boolean;
+};
+
 export type DivisionPreviewLineResponse = {
     parts: Array<DivisionPreviewPartResponse>;
     product: Ref;
@@ -1334,6 +1349,34 @@ export type LookupValueResponse = {
     value: string;
 };
 
+export type MailReachResponse = {
+    /**
+     * Whether a mail about it would be sent to the signed-in user.
+     */
+    mailed: boolean;
+    /**
+     * Why not. Absent: it would be sent.
+     */
+    obstacle?: 'USER_INACTIVE' | 'NOT_A_RECIPIENT' | 'ADDRESS_MISSING' | 'EVENT_NOT_MAILED' | 'UNSUBSCRIBED' | 'NO_MAIL_SERVER' | 'ADDRESS_INVALID';
+    type: 'TO_CHILL' | 'EXPIRING' | 'EXPIRED' | 'BELOW_MIN' | 'UNMAPPED_INGREDIENTS';
+};
+
+export type MailRecipientResponse = {
+    /**
+     * An inactive user gets no mails.
+     */
+    active: boolean;
+    /**
+     * Whether the user has an e-mail address; without one no mail can reach them.
+     */
+    hasAddress: boolean;
+    id: number;
+    /**
+     * The display name; not unique.
+     */
+    name: string;
+};
+
 export type MeResponse = {
     /**
      * The colour scheme in effect: the user's own choice, else the installation default. Also answered while a password change is pending, when the settings cannot be read.
@@ -1546,6 +1589,13 @@ export type NameCandidates = {
      * For an ambiguous name every record with it, else active records with a similar name, the closest first, at most 10; empty when there is none.
      */
     records: Array<NameCandidate>;
+};
+
+export type NotificationReadRequest = {
+    /**
+     * As the list named them. One that does not exist any more, or is there twice, is no error.
+     */
+    ids: Array<number>;
 };
 
 export type NotificationResponse = {
@@ -1949,6 +1999,18 @@ export type PlacedLabelResponse = {
     lines: Array<LabelLineResponse>;
     position: number;
     productId: number;
+};
+
+export type PreviewedMail = {
+    /**
+     * Language tag of the texts: that of the recipient, not of the request.
+     */
+    language: string;
+    /**
+     * Plain text: each paragraph is a list of lines.
+     */
+    paragraphs: Array<Array<string>>;
+    subject: string;
 };
 
 export type PriceBarcodeRef = {
@@ -2845,6 +2907,10 @@ export type SettingResponse = {
      * Same JSON type as value
      */
     defaultValue?: string | number | number | boolean | Array<unknown>;
+    /**
+     * Only for a secret that is bound to where it is sent (Q-SEC-9): the keys of the settings that name its destination. While the secret is stored, a change of one of them is 400 STORED_SECRET_BOUND unless the same request sets or deletes the secret. Absent for every other setting.
+     */
+    destinationKeys?: Array<string>;
     enumName?: string;
     key: string;
     secret: boolean;
@@ -6288,6 +6354,31 @@ export type UpdateProfileResponses = {
 
 export type UpdateProfileResponse = UpdateProfileResponses[keyof UpdateProfileResponses];
 
+export type ListMyNotificationMailsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/me/notification-mails';
+};
+
+export type ListMyNotificationMailsErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type ListMyNotificationMailsError = ListMyNotificationMailsErrors[keyof ListMyNotificationMailsErrors];
+
+export type ListMyNotificationMailsResponses = {
+    /**
+     * OK
+     */
+    200: Array<MailReachResponse>;
+};
+
+export type ListMyNotificationMailsResponse = ListMyNotificationMailsResponses[keyof ListMyNotificationMailsResponses];
+
 export type ChangePasswordData = {
     body: PasswordChangeRequest;
     path?: never;
@@ -6591,6 +6682,81 @@ export type ListNotificationsResponses = {
 };
 
 export type ListNotificationsResponse = ListNotificationsResponses[keyof ListNotificationsResponses];
+
+export type PreviewDailyMailData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/notifications/daily-mail-preview';
+};
+
+export type PreviewDailyMailErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type PreviewDailyMailError = PreviewDailyMailErrors[keyof PreviewDailyMailErrors];
+
+export type PreviewDailyMailResponses = {
+    /**
+     * OK
+     */
+    200: DailyMailPreviewResponse;
+};
+
+export type PreviewDailyMailResponse = PreviewDailyMailResponses[keyof PreviewDailyMailResponses];
+
+export type ListMailRecipientChoicesData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/notifications/mail-recipients';
+};
+
+export type ListMailRecipientChoicesErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type ListMailRecipientChoicesError = ListMailRecipientChoicesErrors[keyof ListMailRecipientChoicesErrors];
+
+export type ListMailRecipientChoicesResponses = {
+    /**
+     * OK
+     */
+    200: Array<MailRecipientResponse>;
+};
+
+export type ListMailRecipientChoicesResponse = ListMailRecipientChoicesResponses[keyof ListMailRecipientChoicesResponses];
+
+export type MarkNotificationsReadData = {
+    body: NotificationReadRequest;
+    path?: never;
+    query?: never;
+    url: '/api/v1/notifications/read';
+};
+
+export type MarkNotificationsReadErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type MarkNotificationsReadError = MarkNotificationsReadErrors[keyof MarkNotificationsReadErrors];
+
+export type MarkNotificationsReadResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type MarkNotificationsReadResponse = MarkNotificationsReadResponses[keyof MarkNotificationsReadResponses];
 
 export type SendTestMailData = {
     body?: never;
