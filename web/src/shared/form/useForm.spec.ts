@@ -804,6 +804,33 @@ describe('focus and closing around a save (W00.7, Q-UX-1)', () => {
     });
 });
 
+describe('the last question before a save (D62)', () => {
+  it('W00.7: "no" saves nothing and keeps the input; a failure is shown like that of the save; values are those of the press', async () => {
+    setUpApp();
+    const save = vi.fn((values: { name: string }) => Promise.resolve(values));
+    let answer: (isReady: boolean) => void = () => undefined;
+    const ready = vi.fn(() => new Promise<boolean>((resolve) => { answer = resolve; }));
+    const form = withSetup(() => useForm({ id: 'asked', initial: { name: 'Milk' }, ready, save }));
+    form.set('name', 'Butter');
+    const refused = form.submit();
+    await vi.waitUntil(() => ready.mock.calls.length === 1);
+    expect(form.busy.value).toBe(true);
+    answer(false);
+    expect(await refused).toBeUndefined();
+    expect([save.mock.calls.length, form.busy.value, form.dirty.value, form.values.name]).toEqual([0, false, true, 'Butter']);
+    ready.mockRejectedValueOnce(new ApiError(400, 'VALIDATION_FAILED', 'No.', [{ field: 'name', code: 'INVALID', message: 'Not this.' }]));
+    expect(await form.submit()).toBeUndefined();
+    expect(form.errorsOf('name')).toEqual([expect.objectContaining({ message: 'Not this.' })]);
+    form.set('name', 'Cheese');
+    const saved = form.submit();
+    await vi.waitUntil(() => ready.mock.calls.length === 3);
+    form.set('name', 'late');
+    answer(true);
+    await saved;
+    expect(save).toHaveBeenCalledExactlyOnceWith({ name: 'Cheese' }, expect.anything());
+  });
+});
+
 describe('proposals for single fields (W00.7, W19)', () => {
   const LINE = { amount: '', unit: 'g', dueDate: '' };
   function lined() {
