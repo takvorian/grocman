@@ -2,10 +2,11 @@ import { screen, within } from '@testing-library/vue';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { StockEntryResponse } from '@/api';
 import {
-  chooseProduct, confirmation, discardInput, effectOf, entryRadios, openFromButton, pressButton, renderBooking, renderEntries, said,
+  chooseProduct, chooseWithKeys, confirmation, discardInput, effectOf, entryRadios, openFromButton, pressButton, renderBooking, renderEntries, said, tabTo,
 } from '@/test/booking/bookingPages';
-import { bookingsTo, entriesOf, loseAnswers, reversalOf, type BookingState } from '@/test/booking/bookingServer';
+import { bookingsTo, entriesOf, isBooking, loseAnswers, reversalOf, useUp, type BookingState } from '@/test/booking/bookingServer';
 import { SPLITS } from '@/test/booking/entryServer';
+import { holdBookings, type HeldRequests } from '@/test/booking/heldBookings';
 import { onPage, pageBecomes, removed } from '@/test/events';
 import type { FakeServer } from '@/test/fakeServer';
 import { problem } from '@/test/masterData/masterDataServer';
@@ -276,19 +277,159 @@ describe('proposals and lost answers (FM-BK-6, D54, D66)', () => {
     expect(state.transactions).toHaveLength(1);
   });
 
-  it('D66: a preview the server cannot give is said', async () => {
+  it('D66: a preview the server cannot give is said; the press says it once, the next one books what is shown', async () => {
+    const { user, server } = await renderBooking(PAGE, { arrange: (state, fake) => {
+      oneFlour({}, inJar)(state);
+      const answer = fake.handlerFor('POST', SPLITS);
+      fake.on('POST', SPLITS, (request) => (isBooking(request) ? answer(request) : problem(500, 'INTERNAL_ERROR')));
+    } });
+    await chooseProduct(user, 'Flour');
+    await choicesRead();
+    await user.type(amount(1), '250');
+    await user.selectOptions(type(1), 'Screw jar');
+    expect(tare(1)).toHaveValue('240.5'); // FM-CT-2: never that of the container before
+    await said('What would be booked could not be determined.');
+    expect(rest()).toEqual([]);
+    await book(user);
+    await said('whether the proposals fit your input could not be checked');
+    expect(bookingsTo(server, SPLITS)).toHaveLength(0);
+    await book(user);
+    await confirmation('Split: 250 g Flour');
+    expect(await booked(server)).toMatchObject({ parts: [{ container: { containerTypeId: 2, tareWeight: 240.5 } }] });
+  });
+
+  it('FM-CT-2: without a container there is no tare, with that of the entry it is that of the entry, also while the server cannot be asked', async () => {
     const { user } = await renderBooking(PAGE, { arrange: (state, fake) => {
-      oneFlour()(state);
+      oneFlour({}, inJar)(state);
       fake.on('POST', SPLITS, () => problem(500, 'INTERNAL_ERROR'));
     } });
     await chooseProduct(user, 'Flour');
+    await choicesRead();
+    await user.selectOptions(type(1), '');
+    expect(tare(1)).toHaveValue('');
+    await user.selectOptions(type(1), 'Clip jar 1 l');
+    expect(tare(1)).toHaveValue('340');
+    await user.clear(tare(1));
+    await user.type(tare(1), '333');
+    await user.selectOptions(type(1), 'Screw jar');
+    expect(tare(1)).toHaveValue('333'); // the user's own
+  });
+
+  it('W19: the rest and the parts of an answer before are not shown while the server is asked', async () => {
+    let previews: HeldRequests | undefined;
+    const { user } = await renderBooking(PAGE, { arrange: (state, fake) => {
+      oneFlour()(state);
+      previews = holdBookings(fake, SPLITS, 'preview');
+    } });
+    await chooseProduct(user, 'Flour');
+    await choicesRead();
+    await user.type(amount(1), '25');
+    await pageBecomes(() => expect(rest()).toEqual(['1,225 g stays in this entry: Pantry']));
+    previews?.arm();
+    await user.type(amount(1), '0');
+    await pageBecomes(() => expect(previews?.waiting).toHaveLength(1));
+    expect([rest(), effect(1)]).toEqual([[], []]);
+    previews?.waiting[0]?.();
+    await pageBecomes(() => expect(rest()).toEqual(['1,000 g stays in this entry: Pantry']));
+  });
+
+  it('D57: the preview is asked with the due date of the entry where the user has emptied the field', async () => {
+    const { user, server } = await renderBooking(PAGE, { arrange: oneFlour({}, { dueDate: '2027-06-01' }) });
+    await chooseProduct(user, 'Flour');
+    await choicesRead();
     await user.type(amount(1), '250');
-    await said('What would be booked could not be determined.');
-    expect(rest()).toEqual([]);
+    await user.click(opened(1));
+    await pageBecomes(() => expect(due(1)).toHaveValue('2027-01-05'));
+    await user.clear(due(1));
+    await pageBecomes(() => expect(effect(1)).toEqual(['250 g becomes an entry of its own']));
+    expect(await sent(server.requestsTo('POST', SPLITS).at(-1))).toMatchObject({ parts: [{ dueDate: '2027-06-01' }] });
+  });
+
+  it('FM-BK-12, D66: a confirmation that was not on the page at the press is asked for first', async () => {
+    const { user, server } = await renderBooking(PAGE, { arrange: oneFlour({ freezable: false, dueDaysAfterFreezing: undefined }) });
+    await chooseProduct(user, 'Flour');
+    await choicesRead();
+    await user.type(amount(1), '250');
+    await pageBecomes(() => expect(rest()).not.toEqual([]));
+    await user.selectOptions(location(1), 'Freezer');
+    await book(user);
+    await said('Changed: Freeze it anyway');
+    expect(freezeAnyway(1)).not.toBeChecked();
+    expect(bookingsTo(server, SPLITS)).toHaveLength(0);
+  });
+
+  it('D66, FM-BK-6: another input after a lost answer: the booking nobody knows about stays named', async () => {
+    const { user, server, state } = await renderBooking(PAGE, { arrange: oneFlour() });
+    loseAnswers(server, SPLITS);
+    await chooseProduct(user, 'Flour');
+    await choicesRead();
+    await user.type(amount(1), '250');
+    await pageBecomes(() => expect(rest()).not.toEqual([]));
+    await book(user);
+    await said('Nobody knows whether this was booked.');
+    await user.selectOptions(location(1), 'Freezer');
+    await book(user);
+    await said('The server did not answer to an earlier booking of this form: nobody knows whether it was booked.');
+    expect(state.transactions).toHaveLength(1);
+  });
+});
+
+describe('an entry somebody else changes (D59, D66)', () => {
+  const opening = async (arrange = oneFlour()) => {
+    const page = await renderBooking(PAGE, { arrange });
+    await chooseProduct(page.user, 'Flour');
+    await choicesRead();
+    await page.user.type(amount(1), '250');
+    await pageBecomes(() => expect(rest()).toEqual(['1,000 g stays in this entry: Pantry']));
+    return page;
+  };
+
+  it('D59: moved and dated by others: nothing is booked, the part follows the entry, the amount stays; the next press books that', async () => {
+    const { user, server, state } = await opening();
+    Object.assign(entry(state, 103), { location: { id: 1, name: 'Fridge' }, dueDate: '2027-02-03', version: entry(state, 103).version + 1 });
+    await book(user);
+    await said('the stock entry has changed in the meantime');
+    expect(bookingsTo(server, SPLITS)).toHaveLength(0);
+    expect(amount(1)).toHaveValue('250');
+    await pageBecomes(() => expect(location(1)).toHaveDisplayValue('Fridge'));
+    expect(due(1)).toHaveValue('2027-02-03');
+    await pageBecomes(() => expect(rest()).toEqual(['1,000 g stays in this entry: Fridge']));
+    await book(user);
+    await confirmation('Split: 250 g Flour');
+    expect(await booked(server)).toMatchObject({ parts: [{ amount: 250, locationId: 1, dueDate: '2027-02-03' }] });
+  });
+
+  it('D57: an entry used up meanwhile: said, nothing booked, the focus stays in the form', async () => {
+    const { user, state } = await opening();
+    useUp(state, 103);
+    await book(user);
+    await said('this stock entry is no longer in stock');
+    await pageBecomes(() => expect(screen.queryByRole('radiogroup', { name: 'Stock entry' })).toBeNull());
+    expect(document.body).not.toHaveFocus();
+    expect(state.transactions).toHaveLength(0);
   });
 });
 
 describe('from the stock page (W03.3, W19.1)', () => {
+  it('Q-UX-1, W20.2: filled in and booked with the keyboard alone', async () => {
+    const { user, server } = await renderEntries();
+    const dialog = await openFromButton(user, `Split: ${FLOUR}`, 'Split');
+    await pageBecomes(() => expect(within(dialog).getByRole('radio', { checked: true })).toHaveFocus());
+    await choicesRead();
+    keys.likePerson();
+    await tabTo(user, () => amount(1));
+    await user.keyboard('250');
+    await chooseWithKeys(user, () => location(1), 'Fridge');
+    await tabTo(user, () => opened(1));
+    await user.keyboard(' ');
+    await pageBecomes(() => expect(rest()).toEqual(['1,000 g stays in this entry: Pantry']));
+    await tabTo(user, () => within(dialog).getByRole('button', { name: 'Split' }));
+    await user.keyboard('{Enter}');
+    await removed(dialog);
+    await confirmation('Split: 250 g Flour');
+    expect(await booked(server)).toMatchObject({ parts: [{ amount: 250, locationId: 1, opened: true }] });
+  });
+
   it('W03.3: with its entry; read again once; "undo" joins the parts', async () => {
     const { user, server, booking } = await renderEntries();
     const dialog = await openFromButton(user, `Split: ${FLOUR}`, 'Split');

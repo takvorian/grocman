@@ -7,6 +7,7 @@
  * what must be confirmed before something not freezable goes into a freezer.
  * A booking about one entry the page hands over, against the version the user has seen, is `useEntryBooking` with `<EntrySummary>`
  * (`useStockEntry` alone follows an entry). What the preview changes is worded with `useChangeTexts` and drawn with `<EffectList>`.
+ * A booking whose request cannot name the version of its entry checks it at the press with `useSeenEntry`.
  * `<BookingDialog>` and `<BookingPage>` are the two frames around the same form component. Example: `features/bookings`.
  */
 export { default as AmountFields } from './AmountFields.vue';
@@ -44,5 +45,6 @@ export {
   loadContainerTypes, loadLocations, loadStores, useRecordField, type RecordField, type RecordFieldOptions,
 } from './recordField';
 export { dateOf, idOf, numberOf, present, textOf } from './requestValues';
+export { useSeenEntry, type SeenEntryOptions } from './seenEntry';
 export { default as ShortageNote } from './ShortageNote.vue';
 export { useStockTexts, type DueType } from './stockTexts';

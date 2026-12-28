@@ -4,7 +4,7 @@ import type { BookedEntry, BookingResult } from '@/shared/booking';
 import { AmountFields, BookingFields, BookingHeadFields, EntrySummary, PreviewStatus } from '@/shared/booking/form';
 import { useText } from '@/shared/i18n';
 import { ReferenceFailure } from '@/shared/record';
-import { UiDateField } from '@/shared/ui';
+import { UiButton, UiDateField } from '@/shared/ui';
 import { useCorrection, type CorrectedField } from './correction';
 import CorrectionEffect from './CorrectionEffect.vue';
 
@@ -24,8 +24,11 @@ defineExpose({ confirmDiscard: () => booking.confirmDiscard() });
   <BookingFields :booking="booking" :book-label="t('web.bookings.correction.book')" given :incomplete="!isBookable" @cancel="emit('cancel')">
     <EntrySummary :entry="entry" :due-type="product.details.value.value?.dueType" :next-field="booking.frameId" />
     <ReferenceFailure :list="product.details" :text="t('web.booking.product.detailsFailed')" :next-field="booking.frameId" />
-    <p v-if="hasNoDueDate && !isBookable">{{ t('web.bookings.purchase.neverExpires') }}</p>
-    <template v-if="isBookable">
+    <template v-if="!isBookable">
+      <p v-if="hasNoDueDate">{{ t('web.bookings.purchase.neverExpires') }}</p>
+      <div><UiButton variant="secondary" :label="t('web.form.cancel')" @click="emit('cancel')" /></div>
+    </template>
+    <template v-else>
       <AmountFields v-if="field === 'amount'" :amount="form.bind('lines[0].amount')" :unit="form.bind('lines[0].unit')"
         :units="product.units.value" :label="t('web.bookings.correction.counted')" />
       <UiDateField v-else v-bind="form.bind(fieldPath)" :label="field === 'dueDate' ? t('web.booking.date.due') : t('web.booking.date.chillFrom')"

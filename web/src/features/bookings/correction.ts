@@ -2,7 +2,7 @@ import { computed } from 'vue';
 import { api, call, type CorrectionLineRequest, type CorrectionPreviewLineResponse, type CorrectionRequest, type StockEntryResponse } from '@/api';
 import type { BookedEntry, BookingResult } from '@/shared/booking';
 import {
-  AMOUNT, dateOf, EMPTY_HEAD, headRequest, numberOf, present, requestedProduct, useBookedProduct, useBookingPreview, useEntryBooking,
+  AMOUNT, dateOf, EMPTY_HEAD, headRequest, numberOf, present, requestedProduct, useBookedProduct, useBookingPreview, useEntryBooking, useProposals,
   type AmountInput, type BookingHeadValues, type BookingPreview, type EntryBooking,
 } from '@/shared/booking/form';
 import { calendarDate, decimal, required, type FormRules } from '@/shared/form';
@@ -83,10 +83,17 @@ export function useCorrection(field: CorrectedField, handedOver: BookedEntry, ev
       lines: [lineRequest(form.values)] } }))).preview?.lines[0],
   });
 
+  useProposals<CorrectionValues, CorrectionPreviewLineResponse | undefined>(booking, effect, {
+    proposed: () => [], fields: () => [],
+    // the amount or the date itself is what the user entered
+    mustBeSeen: (answer) => answer !== undefined && (answer.warnings.length > 0
+      || (field !== 'chillFrom' && answer.before?.chillFrom !== answer.after.chillFrom)),
+  });
+
   return {
     ...subject, product, effect,
-    /** What the preview says, as long as it is about this input. */
-    shown: computed(() => (effect.outdated.value ? undefined : effect.value.value)),
+    /** What the preview says, as long as it is about this input and the entry as it is now. */
+    shown: computed(() => (effect.outdated.value || line.value.version !== String(subject.entry.current.value.version) ? undefined : effect.value.value)),
     hasNoDueDate: computed(() => hasNoDueDate(subject.entry.current.value)),
   };
 }

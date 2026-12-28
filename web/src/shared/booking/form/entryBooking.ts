@@ -66,6 +66,9 @@ export interface EntryBooking<V extends BookingHeadValues> {
   readonly entry: FollowedEntry;
   /** The entry is there with something to book about it, or something was sent that can still be repeated. Else the form shows no fields. */
   readonly isBookable: ComputedRef<boolean>;
+  /** The state the values of the form were taken from, and how it is taken anew: for `useSeenEntry`, if the request names no version. */
+  readonly seen: () => StockEntryResponse;
+  readonly refresh: () => Promise<void>;
 }
 
 /**
@@ -77,12 +80,19 @@ export interface EntryBooking<V extends BookingHeadValues> {
 export function useEntryBooking<V extends BookingHeadValues, Body>({ entry: handedOver, taken, firstField, isApplicable = () => true, ...options }:
   EntryBookingOptions<V, Body>): EntryBooking<V> {
   const entry = useStockEntry(handedOver);
-  const take = (): void => taken(entry.current.value).forEach(({ path, value }) => booking.form.propose(path, value));
+  let seen = handedOver;
+  function take(): void {
+    seen = entry.current.value;
+    taken(seen).forEach(({ path, value }) => booking.form.propose(path, value));
+  }
+  async function refresh(): Promise<void> {
+    await entry.reading.load();
+    take();
+  }
   const booking: BookingForm<V> = useBookingForm<V, Body>({
     ...options,
     refresh: async () => {
-      await entry.reading.load();
-      take();
+      await refresh();
       return undefined;
     },
   });
@@ -93,16 +103,20 @@ export function useEntryBooking<V extends BookingHeadValues, Body>({ entry: hand
     }
   }, { immediate: true });
 
-  const isBookable = computed(() => (entry.state.value === 'open' && isApplicable(entry.current.value)) || form.busy.value || booking.unanswered.value !== undefined
-    || booking.isRepeat());
+  const isBookable = computed(() => (entry.state.value === 'open' && isApplicable(entry.current.value)) || form.busy.value
+    || booking.hasUnanswered.value);
 
   async function focus(find: () => HTMLElement | null): Promise<void> {
     await nextTick();
     (find() ?? document.getElementById(booking.frameId))?.focus();
   }
   onMounted(() => focus(() => document.getElementById(form.idOf(firstField))));
-  /** Q-UX-1: the fields go with the entry; the form keeps the focus. */
-  watch(isBookable, async () => {
+  /** Q-UX-1: the fields go with the entry; the form keeps the focus. What was entered can never be booked: leaving asks nothing. */
+  watch(isBookable, async (now) => {
+    if (!now) {
+      booking.clear();
+      take();
+    }
     if (document.getElementById(booking.frameId)?.contains(document.activeElement) === true) {
       await nextTick();
       if (isFocusLost()) {
@@ -110,5 +124,5 @@ export function useEntryBooking<V extends BookingHeadValues, Body>({ entry: hand
       }
     }
   });
-  return { booking, entry, isBookable };
+  return { booking, entry, isBookable, seen: () => seen, refresh };
 }

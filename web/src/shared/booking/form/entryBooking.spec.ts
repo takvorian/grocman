@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/vue';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { defineComponent, h } from 'vue';
-import type { StockEntryResponse } from '@/api';
+import { ApiError, ErrorCode, type StockEntryResponse } from '@/api';
 import { appI18n, textKey } from '@/shared/i18n';
 import { required } from '@/shared/form';
 import { installUiKit } from '@/shared/ui';
@@ -19,6 +19,7 @@ import BookingFields from './BookingFields.vue';
 import EffectList from './EffectList.vue';
 import { useChangeTexts } from './changeTexts';
 import { useEntryBooking, type EntryBooking } from './entryBooking';
+import { useSeenEntry } from './seenEntry';
 import EntrySummary from './EntrySummary.vue';
 
 interface Values extends BookingHeadValues {
@@ -32,7 +33,14 @@ const JAM: StockEntryResponse = { id: 9, version: 3, product: { id: 2, name: 'Ja
 type Answer = () => Response | Promise<Response>;
 
 /** The smallest booking about one entry, as a merge or a state change builds it from the shared parts. */
-async function renderForm({ answer = () => jsonResponse(JAM), isApplicable }: { answer?: Answer; isApplicable?: (entry: StockEntryResponse) => boolean } = {}) {
+async function renderForm({ answer = () => jsonResponse(JAM), isApplicable, whole = false, unnamed = false }: {
+  answer?: Answer;
+  isApplicable?: (entry: StockEntryResponse) => boolean;
+  /** The form holds everything there is, so it can be booked without input. */
+  whole?: boolean;
+  /** The request does not name the version, as that of a state change. */
+  unnamed?: boolean;
+} = {}) {
   let answers = answer;
   const { pinia } = setUpApp({ before: (server) => server
     .on('GET', '/api/v1/booking-types', () => jsonResponse({ content: [] }))
@@ -44,11 +52,14 @@ async function renderForm({ answer = () => jsonResponse(JAM), isApplicable }: { 
     const made = useEntryBooking<Values, object>({ kind: 'merge', type: 'MERGE', entry: JAM, firstField: 'entries[0].amount',
       initial: { ...EMPTY_HEAD, entries: [{ id: '', version: '', amount: '', unit: '' }] },
       taken: ({ id, version, stockAmount: { unit } }) => [{ path: 'entries[0].id', value: String(id) }, { path: 'entries[0].version', value: String(version) },
-        { path: 'entries[0].unit', value: String(unit.id) }],
+        { path: 'entries[0].unit', value: String(unit.id) }, ...(whole ? [{ path: 'entries[0].amount', value: '200' }] : [])],
       rules: { 'entries[].amount': [required()] }, labels: { 'entries[].amount': textKey('web.booking.amount.amount') },
       ...(isApplicable === undefined ? {} : { isApplicable }),
       request: ({ entries }) => ({ entries }), send, events: { booked: vi.fn(), changed: vi.fn() } });
     subject = made;
+    if (unnamed) {
+      useSeenEntry(made.booking, { seen: made.seen, refresh: made.refresh, changed: stockChanged });
+    }
     const { form } = made.booking;
     return () => h('main', h(BookingFields, { booking: made.booking, bookLabel: 'Book', incomplete: !made.isBookable.value }, () => [
       h(EntrySummary, { entry: made.entry, nextField: made.booking.frameId }),
@@ -92,6 +103,32 @@ describe('a booking about one entry (W03.7, FM-BK-16, D59)', () => {
     await pageBecomes(() => expect(document.getElementById(subject.booking.frameId)).toHaveFocus());
     answerWith(() => problem(404, 'NOT_FOUND'));
     await onPage(() => screen.queryByText('This stock entry no longer exists.'));
+  });
+
+  it('FM-BK-6: what was sent without an answer keeps its version, also when nothing was entered and the entry has changed', async () => {
+    const { user, send, subject, answerWith } = await renderForm({ whole: true });
+    send.mockRejectedValueOnce(new ApiError(0, ErrorCode.NETWORK, '', []));
+    await user.click(screen.getByRole('button', { name: 'Book' }));
+    await onPage(() => screen.queryByText(/Nobody knows whether this was booked/));
+    answerWith(() => jsonResponse({ ...JAM, version: 4, note: 'moved' }));
+    await onPage(() => screen.queryByText(/moved/));
+    await user.click(screen.getByRole('button', { name: 'Book' }));
+    await pageBecomes(() => expect(send).toHaveBeenCalledTimes(2));
+    expect(send.mock.calls[1]?.[0]).toEqual(send.mock.calls[0]?.[0]);
+    expect(subject.booking.form.dirty.value).toBe(false);
+  });
+
+  it('D59, D66: where the request names no version, a press reads the entry: changed by others, nothing is booked until that was seen', async () => {
+    const { user, send, subject, answerWith } = await renderForm({ unnamed: true });
+    await user.type(amount() as HTMLElement, '5');
+    answerWith(() => jsonResponse({ ...JAM, version: 4, note: 'moved' }));
+    await onPage(() => screen.queryByText(/moved/));
+    await user.click(screen.getByRole('button', { name: 'Book' }));
+    await onPage(() => screen.queryByText(/the stock entry has changed in the meantime/));
+    expect(send).not.toHaveBeenCalled();
+    expect([versionOf(subject), subject.booking.form.values.entries[0]?.amount]).toEqual(['4', '5']);
+    await user.click(screen.getByRole('button', { name: 'Book' }));
+    await pageBecomes(() => expect(send).toHaveBeenCalledTimes(1));
   });
 
   it('D59: a state that cannot be read is said; what was known stays and can be read again', async () => {

@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { onMounted } from 'vue';
 import type { BookingRequest, BookingResult } from '@/shared/booking';
 import { EntrySummary, NOTE_MAX_LENGTH } from '@/shared/booking/form';
 import { maxLength } from '@/shared/form';
@@ -21,13 +20,12 @@ const { dialog, entry } = useEntryDetails({
   events: { booked: (result) => emit('booked', result), changed: () => emit('changed'), close: () => emit('close') },
 });
 const { form } = dialog;
-onMounted(() => document.getElementById(form.idOf('note'))?.focus());
 </script>
 
 <template>
   <RecordDialog :dialog="dialog" :title="t('web.booking.note')">
     <ScanGuard :text="textKey('web.bookings.details.scanNotUsed')" />
-    <EntrySummary :entry="entry" :next-field="form.idOf('note')" />
+    <EntrySummary :entry="entry" :closed-text="t('web.bookings.details.closedNote')" :next-field="form.idOf('note')" />
     <UiTextArea v-bind="form.bind('note')" :label="t('web.booking.note')" :rows="4" />
   </RecordDialog>
 </template>

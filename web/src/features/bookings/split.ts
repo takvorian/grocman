@@ -1,15 +1,15 @@
 import { computed, nextTick, watch } from 'vue';
 import {
-  api, call, type DivisionPreviewLineResponse, type DivisionPreviewPartResponse, type Ref as RecordRef, type SplitRequest, type StockEntryResponse,
+  api, call, type ContainerTypeResponse, type DivisionPreviewLineResponse, type DivisionPreviewPartResponse, type Ref as RecordRef, type SplitRequest, type StockEntryResponse,
 } from '@/api';
 import type { BookingResult, BookingStart } from '@/shared/booking';
 import {
   AMOUNT_RULES, EMPTY_HEAD, fieldOfLine, FREEZER_RULE, headRequest, isEmptied, loadContainerTypes, loadLocations, useBookingPreview,
-  useFreezerConfirmations, useProductBooking, useProposals, useRecordField, type BookingPreview, type EntryOption, type ProductBooking,
+  useFreezerConfirmations, useProductBooking, useProposals, useRecordField, useSeenEntry, type BookingPreview, type EntryOption, type ProductBooking,
   type Proposals, type RecordField,
 } from '@/shared/booking/form';
 import { calendarDate, decimal, required, type Validator } from '@/shared/form';
-import { isLocalDateTime } from '@/shared/format';
+import { fromApiNumber, isLocalDateTime } from '@/shared/format';
 import { textKey } from '@/shared/i18n';
 import {
   bookedPart, CONTENT_FIELDS, contentOf, fieldOf, NO_PART, partAt, previewedPart, proposalsOf, TARE_RULE, type SplitPart, type SplitValues,
@@ -75,7 +75,8 @@ export function useSplit(start: BookingStart, events: { booked: (result: Booking
 
   const effect: BookingPreview<SplitPreview> = useBookingPreview<SplitPreview>({
     subject: () => (form.values.stockEntryId === '' || asked().length === 0 ? undefined : form.values.stockEntryId),
-    input: () => JSON.stringify([previewRequest(), asked().map(({ key }) => key)]),
+    // another state of the entry is another question: what was said of the one before is outdated
+    input: () => JSON.stringify([previewRequest(), asked().map(({ key }) => key), entry.value?.version]),
     read: async (signal) => {
       const keys = asked().map(({ key }) => key);
       return { keys, line: (await call(api.bookSplit({ query: { preview: true }, body: previewRequest(), signal }))).preview?.lines[0] };
@@ -91,6 +92,7 @@ export function useSplit(start: BookingStart, events: { booked: (result: Booking
     fields: () => rows.items.flatMap((_part, index) => CONTENT_FIELDS.map((field) => fieldOfLine(partAt(index), field))),
     demanded: () => freezer.unconfirmed(),
   });
+  useSeenEntry(booking, { seen: () => entry.value, refresh: () => entries.load(), changed: events.changed });
 
   const ownRecord = (of: (own: StockEntryResponse) => RecordRef | undefined) => (): RecordRef[] =>
     [entry.value === undefined ? undefined : of(entry.value)].filter((record) => record !== undefined);
@@ -111,6 +113,22 @@ export function useSplit(start: BookingStart, events: { booked: (result: Booking
     if (now !== undefined) {
       rows.items.forEach((_part, index) => proposalsOf(index, contentOf(now)).forEach(({ path, value }) => booking.propose(path, value)));
     }
+  });
+  /** What the server takes for a container that is chosen without a tare; the entry's own container keeps its own. */
+  function tareOf(typeId: string): string {
+    if (entry.value !== undefined && String(entry.value.containerType?.id ?? '') === typeId) {
+      return contentOf(entry.value).tareWeight;
+    }
+    return fromApiNumber((containerTypes.list.records.value as readonly ContainerTypeResponse[] | undefined)
+      ?.find(({ id }) => String(id) === typeId)?.tareWeight);
+  }
+  // FM-CT-2: at once, for the server may not be there to say it, and the tare of the container before must not be booked
+  watch(() => rows.items.map(({ containerTypeId }, index) => ({ key: rows.key(index), containerTypeId })), (parts, before) => {
+    parts.forEach(({ key, containerTypeId }, index) => {
+      if (before.some((part) => part.key === key && part.containerTypeId !== containerTypeId)) {
+        booking.propose(fieldOfLine(partAt(index), 'tareWeight'), tareOf(containerTypeId));
+      }
+    });
   });
   // a product with one entry leaves nothing to choose
   watch(entries.value, (read) => {

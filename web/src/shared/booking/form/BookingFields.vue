@@ -3,10 +3,10 @@ import { computed, onBeforeUnmount, onMounted, shallowRef, useTemplateRef, watch
 import { showPageNotice } from '@/shared/composables/pageNotices';
 import { contentOf, putBack, scannerInput, wouldPress, type InputContent } from '@/shared/composables/scannerInput';
 import { FormActions, FormStatus, TRY_AGAIN, useStoredMessages, type StoredText } from '@/shared/form';
-import { textKey, useText } from '@/shared/i18n';
+import { textKey, useText, type TextKey } from '@/shared/i18n';
 import { takesKeys } from '@/shared/scan';
 import { UiMessage } from '@/shared/ui';
-import type { BookingForm } from './bookingForm';
+import type { BookingForm, BookingNotice } from './bookingForm';
 import type { BookingHeadValues } from './bookingHead';
 
 /**
@@ -178,14 +178,19 @@ onMounted(() => {
   }
 });
 
+const NOTICES: Readonly<Record<Exclude<BookingNotice['reason'], 'changed'>, TextKey>> = {
+  unchecked: textKey('web.booking.form.unchecked'), effect: textKey('web.booking.form.effect'), unforeseen: textKey('web.booking.form.unforeseen'),
+  entryChanged: textKey('web.booking.form.entryChanged'), entryGone: textKey('web.booking.form.entryGone'),
+  entryUnread: textKey('web.booking.form.entryUnread'),
+};
 /** Why the last press booked nothing although nothing is wrong. */
 const bookingNotice = computed(() => {
   const why = props.booking.notice.value;
   if (why === undefined) {
     return undefined;
   }
-  return why.reason === 'unchecked' ? t('web.booking.form.unchecked')
-    : t('web.booking.form.changed', [props.booking.namesOf(why).map((name) => messages.text(name)).join(', ')]);
+  return why.reason === 'changed' ? t('web.booking.form.changed', [props.booking.namesOf(why).map((name) => messages.text(name)).join(', ')])
+    : t(NOTICES[why.reason]);
 });
 
 /** FM-BK-6: whatever else is said of a press, an earlier booking may have been made; this stays until that is settled. */

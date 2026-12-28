@@ -393,6 +393,16 @@ export function loseAnswers(server: FakeServer, path: string, count = 1, only: (
   });
 }
 
+/** Someone uses the entry up while a form is open. */
+export function useUp(state: BookingState, id: number): void {
+  for (const of of state.stock.products) {
+    of.entries.filter(({ entry }) => entry.id === id).forEach((one) => {
+      of.entries.splice(of.entries.indexOf(one), 1);
+      state.closed.set(id, { of, entry: one });
+    });
+  }
+}
+
 export const isBooking = (request: Request): boolean => new URL(request.url).searchParams.get('preview') !== 'true';
 
 /** The bookings sent to a path, without the previews. */

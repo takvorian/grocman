@@ -1,5 +1,5 @@
-import { watch } from 'vue';
-import { api, call, isApiError, type ApiError, type StockEntryPatchRequest, type StockEntryResponse } from '@/api';
+import { shallowRef, watch, type ShallowRef } from 'vue';
+import { api, call, ErrorCode, isApiError, type ApiError, type StockEntryPatchRequest, type StockEntryResponse } from '@/api';
 import type { BookedEntry, BookingResult } from '@/shared/booking';
 import { useStockEntry, type FollowedEntry } from '@/shared/booking/form';
 import { showPageNotice } from '@/shared/composables/pageNotices';
@@ -19,6 +19,8 @@ export type EntryDetailsOptions<V extends object> =
 export interface EntryDetails<V extends object> {
   readonly dialog: RecordDialogState<StockEntryResponse, V>;
   readonly entry: FollowedEntry;
+  /** The state of the entry the form holds, apart from the input: it can be newer or older than `entry` while that is read. */
+  readonly base: Readonly<ShallowRef<StockEntryResponse>>;
 }
 
 /**
@@ -38,6 +40,9 @@ export function useEntryDetails<V extends object>({ entry: { entry: handedOver }
       } catch (error) {
         if (isApiError(error)) {
           refused?.(error);
+          if (isApiError(error, ErrorCode.CONCURRENT_MODIFICATION)) {
+            events.changed(); // the page shows an older state, whatever becomes of the dialog
+          }
         }
         throw error;
       }
@@ -53,10 +58,15 @@ export function useEntryDetails<V extends object>({ entry: { entry: handedOver }
     },
   });
   const { form } = dialog;
+  const base = shallowRef(handedOver);
+  watch(dialog.record, (loaded) => {
+    base.value = loaded ?? base.value;
+  }, { flush: 'sync' });
   watch(entry.current, (now) => {
     if (!form.dirty.value && !form.busy.value) {
+      base.value = now;
       form.rebase(options.values(now), now.version);
     }
   });
-  return { dialog, entry };
+  return { dialog, entry, base };
 }

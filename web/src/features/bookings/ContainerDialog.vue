@@ -17,7 +17,7 @@ const emit = defineEmits<{ booked: [result: BookingResult]; changed: []; close: 
 const { t } = useText();
 const types = useReferenceList(loadContainerTypes);
 
-const { dialog, entry } = useEntryDetails({
+const { dialog, entry, base } = useEntryDetails({
   id: 'entry-container', entry: props.request.entry, initial: { containerTypeId: '', tareWeight: '' },
   rules: {
     containerTypeId: [(...value) => typeChoice.available(...value)],
@@ -31,11 +31,11 @@ const { dialog, entry } = useEntryDetails({
   events: { booked: (result) => emit('booked', result), changed: () => emit('changed'), close: () => emit('close') },
 });
 const { form } = dialog;
-const typeChoice = useRecordChoice(form, 'containerTypeId', types, () => entry.current.value.containerType);
+const typeChoice = useRecordChoice(form, 'containerTypeId', types, () => base.value.containerType);
 
 /** The tare of the type that is chosen; back at the type of the entry, and without one, the entry keeps its own. */
 watch(() => form.values.containerTypeId, (id) => {
-  const { containerType, tareWeight } = entry.current.value;
+  const { containerType, tareWeight } = base.value;
   const type = types.records.value?.find((record) => String(record.id) === id);
   form.propose('tareWeight', fromApiNumber(type === undefined || type.id === containerType?.id ? tareWeight : type.tareWeight));
 });
@@ -46,7 +46,7 @@ onMounted(() => document.getElementById(form.idOf('containerTypeId'))?.focus());
 <template>
   <RecordDialog :dialog="dialog" :title="t('web.booking.container')">
     <ScanGuard :text="textKey('web.bookings.details.scanNotUsed')" />
-    <EntrySummary :entry="entry" :next-field="form.idOf('containerTypeId')" />
+    <EntrySummary :entry="entry" :closed-text="t('web.bookings.details.closedContainer')" :next-field="form.idOf('containerTypeId')" />
     <ReferenceFailure :list="types" :text="t('web.booking.record.containerTypesFailed')" :next-field="form.idOf('containerTypeId')" />
     <UiSelectField v-bind="form.bind('containerTypeId')" :label="t('web.booking.record.containerType')" :options="typeChoice.options.value"
       :placeholder="t('web.booking.record.none')" />

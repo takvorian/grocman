@@ -1,14 +1,16 @@
 import { screen, within } from '@testing-library/vue';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { StockEntryResponse } from '@/api';
 import { stockChanged } from '@/shared/booking';
 import {
-  chooseProduct, confirmation, discardInput, effectOf, entryRadios, openFromButton, pressButton, renderBooking, renderEntries, renderStockForBooking, said,
+  chooseProduct, chooseWithKeys, confirmation, deactivate, discardInput, effectOf, entryRadios, openFromButton, pressButton, renderBooking, renderEntries, renderStockForBooking, said, tabTo,
 } from '@/test/booking/bookingPages';
 import { bookingsTo, loseAnswers, reversalOf, type BookingState } from '@/test/booking/bookingServer';
-import { TRANSFERS } from '@/test/booking/entryServer';
+import { entryPath, TRANSFERS } from '@/test/booking/entryServer';
 import { holdBookings, type HeldRequests } from '@/test/booking/heldBookings';
 import { onPage, pageBecomes, removed } from '@/test/events';
 import type { FakeServer } from '@/test/fakeServer';
+import { LOCATIONS_PATH } from '@/test/locations/locationsServer';
 import { problem } from '@/test/masterData/masterDataServer';
 import { sent, type User } from '@/test/pageActions';
 import { simulateKeys } from '@/test/products/scannerKeys';
@@ -171,21 +173,16 @@ describe('what is refused (FM-BK-11, D57)', () => {
     expect(server.requestsTo('POST', TRANSFERS).length).toBeGreaterThan(0);
   });
 
-  it('FM-L-1: a location deactivated meanwhile is refused at its field', async () => {
-    const { user, state } = await renderBooking(PAGE, { arrange: (booking, fake) => {
-      oneFlour()(booking);
-      const answer = fake.handlerFor('POST', TRANSFERS);
-      fake.on('POST', TRANSFERS, async (request) => {
-        const text = await request.clone().text();
-        return answer(text.includes('"locationId":1') // Fridge: as if it had been deactivated
-          ? new Request(request, { body: text.replace('"locationId":1', '"locationId":4') }) : request);
-      });
-    } });
+  it('FM-L-1: a location deactivated meanwhile is refused at its field; the locations are read again and show it', async () => {
+    const { user, server, state } = await renderBooking(PAGE, { arrange: oneFlour() });
     await chooseProduct(user, 'Flour');
     await user.selectOptions(target(), 'Fridge');
+    await said('Moves the whole entry');
+    deactivate(server, LOCATIONS_PATH, 1);
     await book(user);
     await pageBecomes(() => expect(target()).toBeInvalid());
     expect(target()).toHaveFocus();
+    await pageBecomes(() => expect(target()).toHaveDisplayValue('Fridge (inactive)'));
     expect(state.transactions).toHaveLength(0);
   });
 
@@ -318,7 +315,129 @@ describe('proposals and lost answers (FM-BK-6, D54, D66)', () => {
   });
 });
 
+describe('an entry somebody else changes (D59, D66)', () => {
+  const flour = (state: BookingState) => state.stock.products[1]?.entries[0]?.entry as StockEntryResponse;
+  const readings = (server: FakeServer) => server.requestsTo('GET', entryPath(103));
+  const CHANGED = 'the stock entry has changed in the meantime';
+
+  it('D59: a due date set by others is not booked back: said, shown, proposed anew, and booked by the next press', async () => {
+    const { user, server, state } = await renderBooking(PAGE, { arrange: oneFlour() });
+    await chooseProduct(user, 'Flour');
+    await user.selectOptions(target(), 'Fridge');
+    await said('Moves the whole entry');
+    expect(readings(server)).toHaveLength(0); // not with every change of the form
+    Object.assign(flour(state), { dueDate: '2027-02-03', version: flour(state).version + 1 });
+    await book(user);
+    await said(CHANGED);
+    expect(bookingsTo(server, TRANSFERS)).toHaveLength(0);
+    expect(readings(server)).toHaveLength(1);
+    expect(target()).toHaveDisplayValue('Fridge'); // input stays
+    await pageBecomes(() => expect(entryRadios()[0]?.closest('label')).toHaveTextContent(/02\/03\/2027/));
+    await pageBecomes(() => expect(due()).toHaveValue('2027-02-03'));
+    await book(user);
+    await confirmation('Moved: 1,250 g Flour');
+    expect(await booked(server)).toMatchObject({ lines: [{ dueDate: '2027-02-03' }] });
+    expect(readings(server)).toHaveLength(2);
+  });
+
+  it('D59: an entry that cannot be read is not booked; the next press tries again', async () => {
+    const { user, server } = await renderBooking(PAGE, { arrange: oneFlour() });
+    await chooseProduct(user, 'Flour');
+    await user.selectOptions(target(), 'Fridge');
+    await said('Moves the whole entry');
+    const answer = server.handlerFor('GET', entryPath(103));
+    server.on('GET', entryPath(103), () => problem(503, 'UNAVAILABLE'));
+    for (let press = 0; press < 2; press += 1) {
+      await book(user);
+      await said('whether the stock entry is still as shown could not be checked');
+      await pageBecomes(() => expect(readings(server)).toHaveLength(press + 1));
+    }
+    expect(bookingsTo(server, TRANSFERS)).toHaveLength(0);
+    server.on('GET', entryPath(103), answer);
+    await book(user);
+    await confirmation('Moved: 1,250 g Flour');
+  });
+
+  it('D59: an entry that no longer exists: said, nothing booked, and the choice is read again', async () => {
+    const { user, server, state } = await renderBooking(PAGE, { arrange: oneFlour() });
+    await chooseProduct(user, 'Flour');
+    await user.selectOptions(target(), 'Fridge');
+    await said('Moves the whole entry');
+    state.stock.products[1]?.entries.splice(0);
+    await book(user);
+    await said('this stock entry is no longer in stock');
+    await said('Nothing of this product is in stock.');
+    expect(bookingsTo(server, TRANSFERS)).toHaveLength(0);
+  });
+
+  it('D59: what was said of the entry as it was is outdated as soon as the choice shows another state', async () => {
+    let previews: HeldRequests | undefined;
+    const { user, state } = await renderBooking(PAGE, { arrange: (household, fake) => {
+      oneFlour()(household);
+      previews = holdBookings(fake, TRANSFERS, 'preview');
+    } });
+    await chooseProduct(user, 'Flour');
+    await user.selectOptions(target(), 'Fridge');
+    await said('Moves the whole entry: 1,250 g');
+    previews?.arm();
+    Object.assign(flour(state), { stockAmount: { ...flour(state).stockAmount, amount: 900 }, version: flour(state).version + 1 });
+    stockChanged();
+    await pageBecomes(() => expect(entryRadios()[0]?.closest('label')).toHaveTextContent(/900\sg/));
+    expect(effect()).toEqual([]);
+  });
+});
+
+describe('what the preview depends on (FM-BK-12, FM-CH-3, D66)', () => {
+  it('FM-BK-12, D66: a confirmation that was not on the page at the press is asked for first', async () => {
+    const { user, server } = await renderBooking(PAGE, { arrange: oneFlour({ freezable: false, dueDaysAfterFreezing: undefined }) });
+    await chooseProduct(user, 'Flour');
+    await user.selectOptions(target(), 'Fridge');
+    await said('Moves the whole entry');
+    await user.selectOptions(target(), 'Freezer');
+    await book(user);
+    await said('Please check them and book again. Changed: Freeze it anyway');
+    expect(freezeAnyway()).not.toBeChecked();
+    expect(bookingsTo(server, TRANSFERS)).toHaveLength(0);
+  });
+
+  it('FM-CH-3: a refrigerator chills as a freezer does', async () => {
+    const { user } = await renderEntries();
+    await openFromButton(user, 'Move: Cheese, 200 g, Pantry, due 02/01/2027, chill from 12/26/2026', 'Move');
+    await onPage(() => within(target()).queryByRole('option', { name: 'Fridge' }));
+    await user.selectOptions(target(), 'Fridge');
+    await said('It is chilled there');
+  });
+
+  it('FM-BK-12: the time of the booking counts for the proposed date', async () => {
+    const { user } = await renderBooking(PAGE, { arrange: oneFlour() });
+    await chooseProduct(user, 'Flour');
+    await user.selectOptions(target(), 'Freezer');
+    await pageBecomes(() => expect(due()).toHaveValue('2027-03-26'));
+    await user.type(screen.getByLabelText('Time'), '2026-12-20T18:30');
+    await pageBecomes(() => expect(due()).toHaveValue('2027-03-20'));
+  });
+});
+
 describe('from the stock page (W03.3, W19.1)', () => {
+  it('Q-UX-1, W20.1: filled in and booked with the keyboard alone', async () => {
+    const { user, server } = await renderEntries();
+    const dialog = await openFromButton(user, `Move: ${FLOUR}`, 'Move');
+    await pageBecomes(() => expect(within(dialog).getByRole('radio', { checked: true })).toHaveFocus());
+    await onPage(() => within(target()).queryByRole('option', { name: 'Fridge' }));
+    keys.likePerson();
+    await tabTo(user, whole);
+    await user.keyboard(' ');
+    await tabTo(user, amount);
+    await user.keyboard('250');
+    await chooseWithKeys(user, target, 'Fridge');
+    await said('Moves 250 g');
+    await tabTo(user, () => within(dialog).getByRole('button', { name: 'Move' }));
+    await user.keyboard('{Enter}');
+    await removed(dialog);
+    await confirmation('Moved: 250 g Flour');
+    expect(await booked(server)).toMatchObject({ lines: [{ stockEntryId: 103, amount: 250, unit: '1', locationId: 1 }] });
+  });
+
   it('W03.3: with its entry; the list is read again once; "undo" puts it back', async () => {
     const { user, server } = await renderEntries();
     const dialog = await openFromButton(user, `Move: ${FLOUR}`, 'Move');

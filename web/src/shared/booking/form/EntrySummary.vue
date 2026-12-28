@@ -16,6 +16,8 @@ const props = defineProps<{
   dueType?: DueType | undefined;
   /** The field that takes the focus from "try again". */
   nextField: string;
+  /** What is said of an entry that has been used up, where something about it can still be changed. */
+  closedText?: string | undefined;
 }>();
 const { t } = useText();
 const texts = useStockTexts();
@@ -36,7 +38,7 @@ const further = computed(() => [texts.chillFrom(now.value), now.value.containerT
     <span v-if="further !== ''">{{ further }}</span>
   </div>
   <ReferenceFailure :list="entry.reading" :text="t('web.booking.entry.readFailed')" :next-field="nextField" />
-  <UiMessage v-if="entry.state.value === 'closed'" politeness="polite">{{ t('web.booking.entry.closed') }}</UiMessage>
+  <UiMessage v-if="entry.state.value === 'closed'" politeness="polite">{{ closedText ?? t('web.booking.entry.closed') }}</UiMessage>
   <UiMessage v-else-if="entry.state.value === 'gone'" politeness="polite">{{ t('web.booking.entry.missing') }}</UiMessage>
 </template>
 

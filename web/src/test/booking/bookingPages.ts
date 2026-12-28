@@ -1,11 +1,11 @@
-import { screen, within } from '@testing-library/vue';
+import { fireEvent, screen, within } from '@testing-library/vue';
 import userEvent from '@testing-library/user-event';
 import { expect, vi } from 'vitest';
 import type { Permission } from '@/api';
 import type { Feature } from '@/app/features/feature';
 import { renderApp } from '@/test/app';
 import { onPage, pageBecomes, titleShown } from '@/test/events';
-import { withPermissions, type FakeServer } from '@/test/fakeServer';
+import { jsonResponse, withPermissions, type FakeServer } from '@/test/fakeServer';
 import { household as labelsHousehold, installLabelsServer } from '@/test/labels/labelsServer';
 import { chooseFrom, plain, type User } from '@/test/pageActions';
 import { completeProducts } from '@/test/products/productsServer';
@@ -148,3 +148,33 @@ export async function openFromMenu(user: User, entry: string, item: string, dial
 /** Gives up what was entered. */
 export const discardInput = async (user: User): Promise<void> =>
   user.click(within(await onPage(() => screen.queryByRole('alertdialog'))).getByRole('button', { name: /Discard/ }));
+
+/** Goes on with Tab, inside the dialog only, until `element` has the focus: a control the keyboard cannot reach fails here. */
+export async function tabTo(user: User, element: () => HTMLElement): Promise<void> {
+  const box = screen.getByRole('dialog');
+  const passed = new Set<Element | null>();
+  while (document.activeElement !== element()) {
+    expect(passed.has(document.activeElement)).toBe(false); // once around
+    passed.add(document.activeElement);
+    await user.tab();
+    expect(box).toContainElement(document.activeElement as HTMLElement);
+  }
+}
+
+/** What a browser makes of the arrow keys on the select that has the focus; the DOM of the tests knows no such keys. */
+export async function chooseWithKeys(user: User, select: () => HTMLElement, option: string): Promise<void> {
+  await tabTo(user, select);
+  const field = select() as HTMLSelectElement;
+  field.value = within(field).getByRole<HTMLOptionElement>('option', { name: option }).value;
+  await fireEvent(field, new Event('change', { bubbles: true }));
+  expect(field).toHaveFocus();
+}
+
+/** Someone deactivates a location or a container type while a form is open. */
+export function deactivate(server: FakeServer, path: string, id: number): void {
+  const answer = server.handlerFor('GET', path);
+  server.on('GET', path, async (request) => {
+    const list = await (await answer(request)).json() as { content: { id: number; active: boolean }[] };
+    return jsonResponse({ ...list, content: list.content.map((one) => (one.id === id ? { ...one, active: false } : one)) });
+  });
+}

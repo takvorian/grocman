@@ -3,7 +3,7 @@ import { api, call, type DivisionPreviewLineResponse, type TransferLineRequest, 
 import type { BookingResult, BookingStart } from '@/shared/booking';
 import {
   AMOUNT_RULES, amountRequest, dateOf, EMPTY_HEAD, FREEZER_RULE, headRequest, isEmptied, isEntered, loadLocations, present, useBookingPreview,
-  useFreezerConfirmations, useProductBooking, useProposals, useRecordField, type AmountInput, type BookingPreview, type EntryOption,
+  useFreezerConfirmations, useProductBooking, useProposals, useRecordField, useSeenEntry, type AmountInput, type BookingPreview, type EntryOption,
   type ProductBooking, type ProductBookingValues, type Proposals,
 } from '@/shared/booking/form';
 import { calendarDate, required } from '@/shared/form';
@@ -60,6 +60,7 @@ export function useTransfer(start: BookingStart, events: { booked: (result: Book
   const { booking, entries, known } = subject;
   const { form } = booking;
   const line = computed(() => lineIn(form.values));
+  const entry = computed(() => known.value?.find(({ id }) => String(id) === line.value.stockEntryId));
 
   function lineIn({ lines }: TransferValues): TransferLine {
     return lines[0] ?? NO_LINE;
@@ -81,7 +82,8 @@ export function useTransfer(start: BookingStart, events: { booked: (result: Book
   const effect: BookingPreview<DivisionPreviewLineResponse | undefined> = useBookingPreview<DivisionPreviewLineResponse | undefined>({
     subject: () => (line.value.stockEntryId === '' || line.value.locationId === ''
       || (!form.values.whole && amountRequest(line.value) === undefined) ? undefined : line.value.stockEntryId),
-    input: () => JSON.stringify(asked()),
+    // another state of the entry is another question: what was said of the one before is outdated
+    input: () => JSON.stringify([asked(), entry.value?.version]),
     read: async (signal) => (await call(api.bookTransfer({ query: { preview: true }, body: asked(), signal }))).preview?.lines[0],
   });
   const proposals: Proposals = useProposals<TransferValues, DivisionPreviewLineResponse | undefined>(booking, effect, {
@@ -89,6 +91,7 @@ export function useTransfer(start: BookingStart, events: { booked: (result: Book
     fields: () => [DUE_DATE],
     demanded: () => freezer.unconfirmed(),
   });
+  useSeenEntry(booking, { seen: () => entry.value, refresh: () => entries.load(), changed: events.changed });
 
   const locations = useRecordField({ load: loadLocations, field: 'locationId', isRepeat: () => booking.isRepeat(),
     chosen: () => [line.value.locationId] });
