@@ -39,8 +39,11 @@ export interface BookingForm<V extends BookingHeadValues> {
   submit(): Promise<void>;
   /** Whether the input was sent already without an answer: booking it again repeats that request, so no rule about the stock applies. */
   isRepeat(): boolean;
-  /** A proposal for fields the user has not changed (it is no input: leaving asks nothing because of it). */
-  propose(values: Partial<V>): void;
+  /**
+   * A proposal for one field, by its path (`lines[0].dueDate`), as `form.propose`: never replaces what the user entered, and is
+   * no input itself, so leaving asks nothing because of it. While the input would repeat what was sent it does nothing.
+   */
+  propose(path: string, value: unknown): void;
   /** Sets fields whatever the user entered, as a new beginning: another product was chosen. */
   replace(values: Partial<V>): void;
   /** The form as at the beginning, but for the proposed key. */
@@ -62,8 +65,6 @@ const HEAD_LABELS = {
  * nothing twice. A conflict offers "reload", which reads the stock again and keeps the input.
  */
 export function useBookingForm<V extends BookingHeadValues, Body>(options: BookingFormOptions<V, Body>): BookingForm<V> {
-  /** The form without any input: what it starts with and what was proposed since. */
-  let base = options.initial;
   /** The error of the last booking whose answer was lost; unlike an error while the request was being made. */
   let lost: unknown;
   const shortages = shallowRef<readonly Shortage[]>([]);
@@ -80,7 +81,7 @@ export function useBookingForm<V extends BookingHeadValues, Body>(options: Booki
   }
 
   /** The key proposed stays, whatever the user chose for the booking before. */
-  const beginning = (): V => ({ ...options.initial, keyId: base.keyId });
+  const beginning = (): V => ({ ...options.initial, keyId: form.loaded.value.keyId });
 
   /** A 409 or 422 says that the stock is not what the pages show; a key that is refused, that the keys are not. */
   async function noticingRefusal<T>(book: () => Promise<T>): Promise<T> {
@@ -112,13 +113,10 @@ export function useBookingForm<V extends BookingHeadValues, Body>(options: Booki
     },
     labels: { ...HEAD_LABELS, ...options.labels },
     save: (values) => noticingRefusal(() => sender.send(JSON.stringify(values), () => options.request(values))),
-    saved: () => {
-      base = beginning();
-      return { values: base };
-    },
+    saved: () => ({ values: beginning() }),
     reload: async () => {
       const version = await options.refresh();
-      form.rebase(base, version ?? form.version.value); // takes the conflict away and keeps what was entered
+      form.rebase(form.loaded.value, version ?? form.version.value); // takes the conflict away and keeps what was entered
     },
     failureText,
   });
@@ -129,28 +127,25 @@ export function useBookingForm<V extends BookingHeadValues, Body>(options: Booki
 
   const isRepeat = (): boolean => sender.isRepeat(JSON.stringify(form.values));
 
-  function propose(values: Partial<V>): void {
-    if (isRepeat()) {
-      return; // what was sent must stay as it is
+  function propose(path: string, value: unknown): void {
+    if (!isRepeat()) { // else what was sent must stay as it is
+      form.propose(path, value);
     }
-    base = { ...base, ...values };
-    form.rebase(base, form.version.value);
   }
 
-  const head = useBookingHead(options.type, (keyId) => propose({ keyId } as Partial<V>));
+  const head = useBookingHead(options.type, (keyId) => propose('keyId', keyId));
 
   return {
     form, head, isRepeat, propose, shortages,
     clear() {
-      base = beginning();
-      form.load(base);
+      form.load(beginning());
     },
     replace(values) {
+      const base = form.loaded.value;
       for (const field of Object.keys(values)) {
         form.set(field, base[field as keyof V]); // as if untouched, so that messages inside it go, too
       }
-      base = { ...base, ...values };
-      form.rebase(base, form.version.value);
+      form.rebase({ ...base, ...values }, form.version.value);
     },
     async submit() {
       const result = await form.submit();

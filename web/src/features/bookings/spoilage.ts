@@ -63,7 +63,7 @@ export function useSpoilage(start: BookingStart, events: { booked: (result: Book
   watch(entries.value, (read) => {
     const [only] = read ?? [];
     if (read?.length === 1 && only !== undefined && line.value.stockEntryId === '') {
-      booking.propose({ lines: [{ ...line.value, stockEntryId: String(only.id) }] });
+      booking.propose('lines[0].stockEntryId', String(only.id));
     }
   });
 

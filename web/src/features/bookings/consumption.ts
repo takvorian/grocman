@@ -104,10 +104,10 @@ export function useConsumption(start: BookingStart, events: { booked: (result: B
     () => (order.value.value === undefined && !order.failed.value ? undefined : entries.value.value));
   const taken = computed(() => takenByEntry(effect.value.value));
 
-  // the unit the product is consumed in, once it is known, as long as nothing has been entered
+  // the unit the product is consumed in, once it is known; an amount typed before was meant in the unit it was typed beside
   watch(product.details.value, (details) => {
-    if (details?.consumeUnit !== undefined) {
-      booking.propose({ lines: [{ ...line.value, amount: '', unit: String(details.consumeUnit.id) }] });
+    if (details?.consumeUnit !== undefined && line.value.amount === '') {
+      booking.propose('lines[0].unit', String(details.consumeUnit.id));
     }
   });
 

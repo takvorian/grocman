@@ -11,7 +11,9 @@ import { EMPTY_HEAD, headRequest, type BookingHeadValues } from './bookingHead';
 
 interface Values extends BookingHeadValues {
   text: string;
+  lines: { amount: string; dueDate: string }[];
 }
+const INITIAL: Values = { ...EMPTY_HEAD, text: '', lines: [{ amount: '', dueDate: '' }] };
 const TYPES: BookingTypeResponse[] = [
   { bookingType: 'TRANSFER', keyType: { id: 1, name: 'Why' }, required: false,
     keys: [{ id: 7, name: 'Tidy', color: '#112233', isDefault: false }, { id: 8, name: 'Usual', color: '#112233', isDefault: true }] },
@@ -26,7 +28,7 @@ async function booking(type: 'TRANSFER' | 'MERGE' = 'TRANSFER') {
   const send = vi.fn<(body: object, headers: object) => Promise<BookingResult>>().mockResolvedValue({});
   const events = { booked: vi.fn(), changed: vi.fn() };
   const refresh = vi.fn().mockResolvedValue(4);
-  const form = withSetup(() => useBookingForm<Values, object>({ kind: 'transfer', type, initial: { ...EMPTY_HEAD, text: '' },
+  const form = withSetup(() => useBookingForm<Values, object>({ kind: 'transfer', type, initial: INITIAL,
     request: (values) => ({ ...headRequest(values), text: values.text }), send, refresh, events }));
   await flushPromises();
   return { server, booking: form, send, events, refresh };
@@ -48,7 +50,7 @@ describe('the form of every booking (W19, W20)', () => {
     await submit();
     expect(send.mock.calls[0]?.[0]).toEqual({ keyId: 7, note: 'tidy up', text: '' });
     expect(events.booked).toHaveBeenCalledExactlyOnceWith({});
-    expect(form.values).toEqual({ keyId: '8', note: '', occurredAt: '', text: '' });
+    expect(form.values).toEqual({ ...INITIAL, keyId: '8' });
     expect(form.dirty.value).toBe(false);
   });
 
@@ -61,13 +63,16 @@ describe('the form of every booking (W19, W20)', () => {
 
   it('W19: a proposal replaces no input; a new beginning does', async () => {
     const { booking: { form, propose, replace, clear } } = await booking();
-    propose({ text: 'proposed' });
+    propose('text', 'proposed');
     expect(form.values.text).toBe('proposed');
     form.set('text', 'mine');
-    propose({ text: 'other' });
+    propose('text', 'other');
     expect(form.values.text).toBe('mine');
-    replace({ text: 'new' });
-    expect(form.values.text).toBe('new');
+    form.set('lines[0].amount', '5');
+    propose('lines[0].dueDate', '2026-12-31'); // beside an amount that was entered already
+    expect(form.values.lines).toEqual([{ amount: '5', dueDate: '2026-12-31' }]);
+    replace({ text: 'new', lines: [{ amount: '', dueDate: '2027-01-31' }] });
+    expect(form.values).toMatchObject({ text: 'new', lines: [{ amount: '', dueDate: '2027-01-31' }] });
     expect(form.dirty.value).toBe(false);
     clear();
     expect(form.values).toMatchObject({ text: '', keyId: '8' });
@@ -80,7 +85,7 @@ describe('the form of every booking (W19, W20)', () => {
     expect(form.message.value).toEqual({ text: expect.stringContaining('Nobody knows whether this was booked') as string, conflict: false });
     expect(events.changed).toHaveBeenCalledTimes(1);
     expect(isRepeat()).toBe(true);
-    propose({ text: 'later' });
+    propose('text', 'later');
     expect(form.values.text).toBe('');
     expect(await confirmDiscard()).toBe(true);
     expect(events.changed).toHaveBeenCalledTimes(2); // given up: what was booked meanwhile is read again
@@ -135,7 +140,7 @@ describe('the form of every booking (W19, W20)', () => {
   it('W19: the keys that cannot be read are told, and the server is asked again on request', async () => {
     const { server } = setUpApp({ before: (fake) => fake.on('GET', '/api/v1/booking-types', () => problemResponse(403, 'FORBIDDEN', 'No.')) });
     const { head } = withSetup(() => useBookingForm<Values, object>({ kind: 'transfer', type: 'TRANSFER',
-      initial: { ...EMPTY_HEAD, text: '' }, request: () => ({}), send: () => Promise.resolve({}),
+      initial: INITIAL, request: () => ({}), send: () => Promise.resolve({}),
       refresh: () => Promise.resolve(undefined), events: { booked: vi.fn(), changed: vi.fn() } }));
     await flushPromises();
     expect(head.types.failed.value).toBe(true);

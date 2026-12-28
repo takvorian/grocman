@@ -4,13 +4,14 @@ import { describe, expect, it, vi } from 'vitest';
 import { defineComponent, h, nextTick } from 'vue';
 import { defineFeature } from '@/app/features/feature';
 import { FEATURES } from '@/app/features/registry';
-import { renderApp, settle, type AppOptions } from '@/test/app';
+import { renderApp, setUpApp, settle, withSetup, type AppOptions } from '@/test/app';
 import { onPage, pageBecomes, routeIs } from '@/test/events';
 import { demoFeature } from '@/test/demo/demoFeature';
 import {
   DEMO_PATH, demoItem, installDemoServer, TAKEN_NAME, UNSHOWN_FIELD_TRIGGER, type DemoItem,
 } from '@/test/demo/demoServer';
 import { api, ApiError, call } from '@/api';
+import { textKey } from '@/shared/i18n';
 import { UiTextField } from '@/shared/ui';
 import FormActions from './FormActions.vue';
 import FormStatus from './FormStatus.vue';
@@ -800,6 +801,73 @@ describe('focus and closing around a save (W00.7, Q-UX-1)', () => {
           .toHaveFocus());
       }
     });
+});
+
+describe('proposals for single fields (W00.7, W19)', () => {
+  const LINE = { amount: '', unit: 'g', dueDate: '' };
+  function lined() {
+    setUpApp();
+    return withSetup(() => {
+      const form = useForm({ id: 'lined', initial: { keyId: '', lines: [LINE] }, save: () => Promise.resolve({}),
+        rules: { 'lines[].dueDate': [(value) => (value === '' ? { code: 'EMPTY', key: textKey('web.form.required') } : undefined)] } });
+      return { form, rows: form.rows<typeof LINE>('lines') };
+    });
+  }
+
+  it('W00.7: fills a field inside a row although the user has entered another one of it, and makes no input of its own', () => {
+    const { form } = lined();
+    form.set('lines[0].amount', '5');
+    form.propose('lines[0].dueDate', '2026-12-31');
+    form.propose('lines[0].unit', 'kg');
+    expect(form.values.lines).toEqual([{ amount: '5', unit: 'kg', dueDate: '2026-12-31' }]);
+    expect(form.loaded.value.lines).toEqual([{ amount: '', unit: 'kg', dueDate: '2026-12-31' }]); // the amount stays input
+    expect(form.dirty.value).toBe(true);
+    form.set('lines[0].amount', '');
+    expect(form.dirty.value).toBe(false);
+    form.propose('lines[0].dueDate', '2027-01-31'); // follows what it depends on, as long as the user leaves it alone
+    expect(form.values.lines[0]?.dueDate).toBe('2027-01-31');
+  });
+
+  it('W00.7: never replaces input, not even an emptied field; giving the input up shows the proposal', () => {
+    const { form } = lined();
+    form.propose('keyId', '8');
+    form.set('keyId', '');
+    form.set('lines[0].dueDate', '2026-01-01');
+    form.propose('keyId', '9');
+    form.propose('lines[0].dueDate', '2027-01-31');
+    expect(form.values).toMatchObject({ keyId: '', lines: [{ dueDate: '2026-01-01' }] });
+    form.reset();
+    expect(form.values).toMatchObject({ keyId: '9', lines: [{ dueDate: '2027-01-31' }] });
+  });
+
+  it('W00.7: takes the message of a field it fills away, and no other one', () => {
+    const { form } = lined();
+    const fields = ['lines[0].dueDate', 'lines[0].amount'].map((path) => form.bind(path));
+    fields.forEach(({ onVnodeMounted }, index) => onVnodeMounted({ component: { index } } as never));
+    form.touch('lines[0].dueDate');
+    expect(form.errorsOf('lines[0].dueDate')).toHaveLength(1);
+    form.propose('lines[0].unit', 'kg');
+    expect(form.errorsOf('lines[0].dueDate')).toHaveLength(1);
+    form.propose('lines[0].dueDate', '2026-12-31');
+    expect(form.errorsOf('lines[0].dueDate')).toEqual([]);
+  });
+
+  it('W00.7: finds its row after rows were added, moved and removed; an added row has input where it differs from what was added', () => {
+    const { form, rows } = lined();
+    rows.add({ ...LINE, unit: 'l' });
+    form.set('lines[1].dueDate', '2026-01-01');
+    rows.move(1, 0);
+    form.propose('lines[0].unit', 'ml');
+    form.propose('lines[0].dueDate', '2027-01-31');
+    form.propose('lines[1].dueDate', '2027-02-28');
+    expect(form.values.lines).toEqual([{ amount: '', unit: 'ml', dueDate: '2026-01-01' }, { amount: '', unit: 'g', dueDate: '2027-02-28' }]);
+    rows.remove(0);
+    form.propose('lines[0].dueDate', '2027-03-31');
+    expect(form.values.lines).toEqual([{ amount: '', unit: 'g', dueDate: '2027-03-31' }]);
+    form.load({ keyId: '', lines: [LINE, LINE] });
+    form.propose('lines[1].unit', 'kg');
+    expect(form.dirty.value).toBe(false);
+  });
 });
 
 describe('messages of a form in the language of the page (Q-I18N-3)', () => {

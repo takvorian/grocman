@@ -1,5 +1,5 @@
 import {
-  computed, nextTick, onScopeDispose, reactive, readonly, ref, shallowRef, type ComputedRef, type Ref, type VNode,
+  computed, nextTick, onScopeDispose, reactive, readonly, ref, shallowRef, type ComputedRef, type Ref, type ShallowRef, type VNode,
 } from 'vue';
 import { ErrorCode, isApiError, type ApiError } from '@/api';
 import { isFocusLost, keepingFocus } from '@/shared/composables/focusReturn';
@@ -115,6 +115,15 @@ export interface Form<T extends object, R> {
    * version is current now); other messages of the form stay.
    */
   rebase(values: T, version?: number): void;
+  /**
+   * A value the page works out for one field (a default, a date that follows another field), by its path, also inside a
+   * row (`lines[0].dueDate`): a field that holds input keeps it, any other takes the value. Either way it becomes the
+   * loaded state of this one field, so that a proposal is no change of the user, and what the user entered beside it
+   * stays input. A field has input when it differs from its loaded state; in a row that was added, from the row as added.
+   */
+  propose(path: string, value: unknown): void;
+  /** The state without any input: what was loaded, saved or proposed since. */
+  readonly loaded: Readonly<ShallowRef<T>>;
   /** Back to the loaded state. */
   reset(): void;
   /** Checks every field, focuses the first invalid one, saves; the result, or `undefined` when it did not save. */
@@ -191,6 +200,11 @@ export function useForm<T extends object, R = unknown>(options: FormOptions<T, R
   /** Stable `v-for` keys of the rows of each array field. */
   const rowKeys = new Map<string, number[]>();
   let nextRowKey = 0;
+  /**
+   * The rows of an array field without input, as `loaded` holds them, once rows were added, removed or moved: from then on
+   * the index of a row leads to another one in `loaded`.
+   */
+  const rowBases = new Map<string, unknown[]>();
 
   function isShown(path: string): boolean {
     return [...mountedFields.values()].includes(path);
@@ -291,6 +305,13 @@ export function useForm<T extends object, R = unknown>(options: FormOptions<T, R
     return keys;
   }
 
+  /** Call it before every change of the rows of `path`. */
+  function basesOf(path: string): unknown[] {
+    const bases = rowBases.get(path) ?? copyValues(valueAt(loaded.value, path) as unknown[]);
+    rowBases.set(path, bases);
+    return bases;
+  }
+
   function rows<Item>(path: string): FormRows<Item> {
     const list = (): Item[] => valueAt(values, path) as Item[];
     return {
@@ -300,17 +321,21 @@ export function useForm<T extends object, R = unknown>(options: FormOptions<T, R
       key: (index) => keysOf(path)[index] ?? -1,
       add(item) {
         const keys = keysOf(path);
+        basesOf(path).push(copyValues(item));
         list().push(item);
         keys.push((nextRowKey += 1));
       },
       remove(index) {
         const keys = keysOf(path);
+        basesOf(path).splice(index, 1);
         list().splice(index, 1);
         keys.splice(index, 1);
         moveMessages(path, (old) => (old === index ? undefined : old > index ? old - 1 : old));
       },
       move(from, to) {
         const keys = keysOf(path);
+        const bases = basesOf(path);
+        bases.splice(to, 0, ...bases.splice(from, 1));
         const order = list().map((_, index) => index);
         const [item] = list().splice(from, 1);
         const [key] = keys.splice(from, 1);
@@ -338,6 +363,7 @@ export function useForm<T extends object, R = unknown>(options: FormOptions<T, R
     });
     Object.assign(values, copyValues(next));
     rowKeys.clear();
+    rowBases.clear();
     version.value = nextVersion;
     clearMessages();
   }
@@ -357,12 +383,30 @@ export function useForm<T extends object, R = unknown>(options: FormOptions<T, R
     for (const [key, value] of Object.entries(copyValues(next))) {
       if (sameValues(target[key], before[key], unordered, key)) {
         forgetNestedMessages(key);
+        rowBases.delete(key);
         set(key, value);
       }
     }
     version.value = nextVersion;
     if (formMessage.value?.conflict === true) {
       formMessage.value = undefined; // the version is current now: "reload" is no longer needed
+    }
+  }
+
+  function propose(path: string, value: unknown): void {
+    const inRow = [...rowBases].flatMap(([array, bases]) => {
+      const row = rowOf(array, path);
+      return row === undefined ? [] : [{ base: bases, at: `[${row.index}]${row.rest}` }];
+    })[0];
+    const { base, at } = inRow ?? { base: copyValues(loaded.value), at: path };
+    const hasInput = !sameValues(valueAt(values, path), valueAt(base, at), unordered, path);
+    setValueAt(base, at, copyValues(value));
+    if (inRow === undefined) {
+      loaded.value = base as T;
+    }
+    if (!hasInput) {
+      forgetNestedMessages(path);
+      set(path, copyValues(value));
     }
   }
 
@@ -504,6 +548,8 @@ export function useForm<T extends object, R = unknown>(options: FormOptions<T, R
     touch,
     load,
     rebase,
+    propose,
+    loaded: loaded as Readonly<ShallowRef<T>>,
     reset: () => load(loaded.value, version.value),
     submit,
     leaveRequested: () => leaveRequestsAtSave !== undefined && leaveRequestCount() !== leaveRequestsAtSave,
