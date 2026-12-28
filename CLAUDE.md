@@ -360,6 +360,25 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   `KEY_ORDER_MISMATCH`), a stale version is 409 `CONCURRENT_MODIFICATION`. `PUT /product-groups/order?storeId=` saves
   a store's own order, where groups not placed yet are sent without version; `DELETE /product-groups/order?storeId=`
   returns to the default order and needs no version.
+- Query parameters (API-C-5, D67) are read by one rule for the whole API, in `common.api` (`QueryParameterCheck`,
+  `QueryParameters`, `QueryParameterBinding`, `QueryValues`); never check their form in a controller or filter, never
+  add an `@InitBinder`. Only the query is bound, never headers, cookies, path values or parts of a form. A known
+  parameter that is empty, repeated although single-valued, written with an index, a dot or in another case, of the
+  wrong type or with white space around its value (allowed only around a single free text) is 400 `INVALID` on its name.
+  An unknown name is ignored by `GET` and `HEAD` and refused by every changing method (400 `UNKNOWN_PARAMETER`), so a
+  client never sends an undeclared parameter with a change. The same holds for every part of a multipart form, with or
+  without a file name: file parts are declared with `@RequestPart`, a part named like a query parameter is `INVALID`,
+  any other is `UNKNOWN_PARAMETER`. "Any" is an absent parameter. Lists take a repeated name or one text with commas,
+  not both (only `sort` may mix). An undecodable query, an empty name and whatever Spring Security's firewall rejects
+  are 400 `MALFORMED_REQUEST`, inside Spring MVC (`SecurityExceptionHandler`, `GlobalExceptionHandler`) and in the
+  filter chain (`RejectedRequests`), never logged with the raw text. The form is checked before the permission (400
+  before 403 `FORBIDDEN`), after 401 and the 403 answers about the session. Query objects are records with
+  `@ParameterObject`. `QueryParametersIT` walks every operation of the contract, so a new endpoint is covered by itself;
+  what only a real Tomcat does is in `QueryParametersContainerIT`.
+- Reference lists the stock page and the booking dialogs choose from are readable with
+  `@RequiresPermission({Permission.MASTERDATA_READ, Permission.STOCK_READ})` (D63); `ReferenceListAccessIT` holds the
+  complete list and fails when an endpoint is opened or closed without it. Price history, export, nutrition, labels and
+  barcode lookup stay closed to `STOCK_READ`.
 - Uploaded pictures (FM-L-2, FM-P-9): logos and product pictures go through
   `masterdata.domain.PictureImages.prepare(PictureUse, bytes)`: type, size, pixels and, for JPEG,
   segments and scans are checked before `javax.imageio` decodes anything (`JpegSegments` must walk the markers
@@ -564,7 +583,9 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   (`StockedProduct.hasMinimum`, `canBeOutOfStock`; FM-CK-9); a dish as child still counts for its parent. `OUT_OF_STOCK`
   means that nothing is there at all: stock to be discarded is still stock. In `GET /stock` several statuses, tags or
   states mean any of them, a filter of entries leaves out products without stock, and the counters follow the other
-  filters but not the chosen status.
+  filters but not the chosen status. The totals say how far the value is known: `entriesAtLastPrice` (counted with the
+  last price of the product) and `entriesWithoutPrice` (counted with 0); both come from `StockValues` together with the
+  values.
 - A race test never lets many requests queue for one product: its lock is waited for at most 3 s
   (`StoreRepository.LOCK_TIMEOUT_MILLIS`), which a slow machine reaches without any deadlock. Use
   `HeldTransactions.race`, at most two requests at once per product, or a product for each request; a test of the lock
