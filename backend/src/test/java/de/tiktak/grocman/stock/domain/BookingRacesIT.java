@@ -453,15 +453,7 @@ class BookingRacesIT {
      */
     @Test
     void changedStockUnit_waitingForTheProduct_holdsNoEntry() throws Exception {
-        JsonNode product = stock.product();
-        long waiting = id(stock.entryOf(product, 100, 1));
-
-        held.race(() -> {
-            references.lockProducts(List.of(id(product)));
-            whenWaitedFor(() -> actions.consume(waiting, "40"));
-        }, () -> restock(product));
-
-        assertThat(amountsOf(product)).containsExactly("0.06");
+        assertHoldsNoEntryWhileItWaits(this::restock);
     }
 
     /** Another way to the stock unit kilogram than the single save (FM-P-7). */
@@ -511,18 +503,25 @@ class BookingRacesIT {
     }
 
     @Test // FM-U-6, FM-P-7, Q-NF-2: products before entries here too, or this is a deadlock
-    void changedStockUnitOfSeveral_waitingForTheProduct_holdsNoEntry() throws Exception {
-        for (Restocking change : List.<Restocking>of(this::restockInBulk, this::restockByImport)) {
-            JsonNode product = stock.product();
-            long waiting = id(stock.entryOf(product, 100, 1));
+    void changedStockUnit_ofABulkChange_waitingForTheProduct_holdsNoEntry() throws Exception {
+        assertHoldsNoEntryWhileItWaits(this::restockInBulk);
+    }
 
-            held.race(() -> {
-                references.lockProducts(List.of(id(product)));
-                whenWaitedFor(() -> actions.consume(waiting, "40"));
-            }, () -> change.restock(product));
+    @Test // FM-U-6, W06.5, Q-NF-2
+    void changedStockUnit_ofAnImport_waitingForTheProduct_holdsNoEntry() throws Exception {
+        assertHoldsNoEntryWhileItWaits(this::restockByImport);
+    }
 
-            assertThat(amountsOf(product)).containsExactly("0.06");
-        }
+    private void assertHoldsNoEntryWhileItWaits(Restocking change) throws Exception {
+        JsonNode product = stock.product();
+        long waiting = id(stock.entryOf(product, 100, 1));
+
+        held.race(() -> {
+            references.lockProducts(List.of(id(product)));
+            whenWaitedFor(() -> actions.consume(waiting, "40"));
+        }, () -> change.restock(product));
+
+        assertThat(amountsOf(product)).containsExactly("0.06");
     }
 
     /** FM-BK-16: the entry of this test has {@code amount} g, as somebody saw who read it with this version. */
