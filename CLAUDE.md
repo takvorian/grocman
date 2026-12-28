@@ -1049,8 +1049,7 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   and gives a field back what it had (`contentOf`, `putBack`); no key of a scan presses anything: the page prevents
   every key for which `wouldPress(kind, event)` says so (Enter anywhere, a space on a button, link, check box or date).
   Right after the Enter of a whole scan the next one may follow at once. A page or dialog that takes no scans but has
-  controls a scan could press wraps them in `features/labels/ScanGuard.vue` (it moves to `@/shared` with its second
-  feature), which says that the scan was not used.
+  controls a scan could press wraps them in `<ScanGuard>` from `@/shared/scan`, which says that the scan was not used.
 - Buttons while an action runs (Q-UX-1): a button whose own action runs is `:busy` (`aria-busy`, `aria-disabled`; it
   takes no press, stays in the Tab order and keeps the focus), never `:disabled`: a disabled button loses the focus to
   the page. A button beside it that may have the focus when the other action starts (a shortcut such as Ctrl+Enter) is
@@ -1148,6 +1147,46 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   became of a scan that arrived another way is said with `say` of `<BookingFields>`. The purchase and opening dialogs
   (`features/bookings`) are the examples; tests hold requests with `holdBookings` (`test/booking/heldBookings.ts`), and
   the fake of the stock-in endpoints is `installStockInServer` (`stockInServer.spec.ts` pins it against the backend).
+- Bookings about one entry (W20.1, W20.2, W03.7, D72): `useEntryBooking` reads the entry by id with its version, and
+  `<EntrySummary>` shows it with everything that tells it apart (a form that can repeat a booking passes
+  `:unanswered="booking.hasUnanswered.value"`, so that nothing is claimed about an entry whose booking has no answer
+  yet); what a booking does beyond the input is listed with `<EffectList>` in the words of `useChangeTexts`. A form
+  whose booking can do more than was entered (a correction that closes the entry or takes "chill from" along) passes
+  `mustBeSeen` to `useProposals`: the press stops once until the page has shown it, also after a preview that failed. A
+  request that names no version of its entry (transfer, split) calls `useSeenEntry(booking, { seen, refresh, changed })`
+  after `useProposals`: one `GET` per press; an entry that has changed, is used up, deleted or cannot be read books
+  nothing, says so and shows the present state, the input stays; `seen` names the chosen entry also while the form
+  cannot show it (`version: undefined`), and nothing is booked then. `booking.hasUnanswered` (a repetition is still
+  possible) is not `booking.unanswered` (the warning). A change of an entry that is no booking (container, note:
+  `useEntryDetails`) is a record dialog registered as a booking kind: no confirmation with "undo", afterwards the stock
+  page is told. Tests: `entryServer.ts`, `renderEntries`, `openFromButton`, `openFromMenu`, `tabTo`, `chooseWithKeys`,
+  `deactivate`, `useUp` (`test/booking`).
+- Notifications, start page and journal (W02, W00.5, W21, D70, D71): open notifications come only from
+  `app/notifications/source.ts` (`useNotifications()` for bell and start page, one source; never read `/notifications`
+  elsewhere), their words from `words.ts`, their quick actions from `quickActions.ts`; a new `NotificationType` is added
+  to both. "New" is judged by the report time of the server; what the user's own change of the stock causes is not
+  announced, until the reading of its last follow-up ends; at most 100 are read, and one that is missing counts as
+  settled only if the list is complete (`isKnownSettled`). A quick action is a booking through `createBookingSender` and
+  belongs to its session: a move without an answer keeps its notification (`source.keep`) until it is answered or given
+  up. A request outside a form that leaving must wait for registers a `settle` with `trackUnsavedChanges`. Regular
+  readings use `useRegularRefresh` / `startRegularRefresh` (`@/shared/composables/regularRefresh`), never a timer of
+  their own, never in a hidden tab; a `useReading` read this way calls `load({ background: true })`: a failure keeps
+  what is shown, and the page says politely that it is `outdated`. A tile of the start page is one entry in
+  `features/home/homeTiles.ts`, its number comes from the server; `useReachable()` (`app/navigation/reachable.ts`) says
+  whether a route exists and the user may open it. A list opened from a link reads its filters with `useListView({
+  preset: () => route.query, presetNames })` (`presetOf`: text, choice, multi-choice and record filters by their keys or
+  by the names in `presetNames`, and `search`); never read filters from the address in a feature. While `presetActive`,
+  the user's own filters wait unchanged and nothing about filters is remembered; `'unfiltered'` in place of the query:
+  the address shows something that is no filter (one booking of the journal, `?transactionId=`). `recordFilter` is a
+  filter by one record of many; a filter whose value is a record id says with `choosable` whether the user may read the
+  records: without it nothing is requested, but a value from the address or the remembered view applies, is shown as
+  "No. n" and can be removed (`offered` is for a filter that is not there at all). `exportFile` is for an endpoint that
+  writes the file itself, `subRowsOnDemand` for rows read when a row unfolds. The reversal is a booking form (`kind:
+  'reversal'`) inside `<BookingFields>`; the bookings that block one are shown with `<BlockingBookings>` and lead to the
+  journal through `journalOf(id)`. A dialog on a page that stays for another query asks before leaving with
+  `onBeforeRouteUpdate` and `confirmLeave()`; what it reports after the user has gone elsewhere is said only to the same
+  user, still signed in (`useLeftNotice`), and not once the user chose to stay (`stayCount()` from `@/shared/form`).
+  Tests: `renderNotified`, `signOut`, `endSession`, `nextUser` (`test/notifications/notificationPages.ts`).
 - Texts only screen readers hear go through `useAnnouncer()` and `<UiLiveRegion :announcer politeness>`; never add
   marks to repeat a text. A visible message that reports a state, not a failure, is
   `<UiMessage politeness="polite">`.
