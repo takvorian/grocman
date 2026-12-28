@@ -61,6 +61,8 @@ export function bookingHousehold(stock: StockState): BookingState {
       { bookingType: 'OPEN', required: false, keys: [] },
       { bookingType: 'TRANSFER', keyType: { id: 4, name: 'Transfer reason' }, required: false, keys: [key(88, 'Tidying up')] },
       { bookingType: 'SPLIT', keyType: { id: 4, name: 'Transfer reason' }, required: false, keys: [key(88, 'Tidying up')] },
+      { bookingType: 'MERGE', required: false, keys: [] },
+      { bookingType: 'STATE_CHANGE', keyType: { id: 6, name: 'State change reason' }, required: false, keys: [key(83, 'For the week')] },
       { bookingType: 'INVENTORY', keyType: { id: 5, name: 'Stocktaking reason' }, required: true, keys: [key(85, 'Counted'), key(86, 'Shrinkage')] },
       { bookingType: 'REVERSAL', required: false, keys: [] },
     ],

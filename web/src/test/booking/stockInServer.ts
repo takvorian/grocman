@@ -23,8 +23,8 @@ export const OPENINGS = '/api/v1/stock/openings';
 const ZONE = 'Europe/Berlin';
 const today = (): string => dateIn(ZONE, new Date());
 export const dayOf = (occurredAt: string | undefined): string => (occurredAt === undefined ? today() : dateIn(ZONE, new Date(occurredAt)));
-const plusDays = (day: string, days: number): string => new Date(Date.parse(`${day}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
-const earlier = (left: string | undefined, right: string): string => (left !== undefined && left < right ? left : right);
+export const plusDays = (day: string, days: number): string => new Date(Date.parse(`${day}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
+export const earlier = (left: string | undefined, right: string): string => (left !== undefined && left < right ? left : right);
 export const round = (value: number): number => Number(value.toFixed(4));
 export const refOf = ({ id, name }: { id: number; name: string }) => ({ id, name });
 
