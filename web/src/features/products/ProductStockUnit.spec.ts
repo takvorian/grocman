@@ -144,7 +144,7 @@ describe('another stock unit in the master data of a product (W04.2, FM-U-6, D68
   it('FM-P-4, D68: the unit of the packages is entered as the purchase unit, visibly, and goes with the change', async () => {
     const { chooseUnit, save, stored, state } = await open(1, 'Milk', { arrange: milkInPackages });
     await chooseUnit('Millilitre');
-    await pageHas(() => (note().includes('The barcodes say how much one Package holds.') ? true : undefined));
+    await pageHas(() => (note().includes(' The barcodes say how much one Package holds.') ? true : undefined));
     expect(choice('Purchase unit')).toHaveDisplayValue('Package');
     await chooseUnit('Package');
     expect(choice('Purchase unit')).toHaveDisplayValue('As the stock unit');

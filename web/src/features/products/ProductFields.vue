@@ -60,6 +60,12 @@ const keptPackageUnit = computed(() => props.stockUnitChange?.packageUnit.value)
 function recheckChilling(): void {
   props.form.touch('chillMode');
 }
+/** What another stock unit does, in whole sentences. */
+const stockUnitNotes = computed(() => (newStockUnit.value === undefined ? '' : [
+  t('web.products.stockUnit.amounts', [newStockUnit.value.to]),
+  ...(hasStock.value ? [t('web.products.stockUnit.stock', [newStockUnit.value.from, newStockUnit.value.to])] : []),
+  ...(keptPackageUnit.value === undefined ? [] : [t('web.products.stockUnit.package', [keptPackageUnit.value])]),
+].join(' ')));
 </script>
 
 <template>
@@ -98,11 +104,7 @@ function recheckChilling(): void {
         <ReferenceSelect :form="form" :choices="choices" name="stockUnitId" reports-failure required
           :label="t('web.products.amounts.stockUnit')" :none="t('web.products.amounts.chooseUnit')" />
         <UiMessage v-if="newStockUnit !== undefined" tone="info" politeness="polite">
-          {{ t('web.products.stockUnit.amounts', [newStockUnit.to]) }}
-          <template v-if="hasStock">{{ t('web.products.stockUnit.stock', [newStockUnit.from, newStockUnit.to]) }}</template>
-          <template v-if="keptPackageUnit !== undefined">
-            {{ t('web.products.stockUnit.package', [keptPackageUnit]) }}
-          </template>
+          {{ stockUnitNotes }}
         </UiMessage>
         <ReferenceSelect :form="form" :choices="choices" name="purchaseUnitId"
           :label="t('web.products.amounts.purchaseUnit')" :none="t('web.products.amounts.noUnit')" />
