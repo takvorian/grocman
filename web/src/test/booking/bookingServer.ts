@@ -22,7 +22,7 @@ export const reversalOf = (id: number): string => `/api/v1/stock-transactions/${
 export const PACK: UnitRef = { id: 4, name: 'Package', namePlural: 'Packages', abbreviation: 'pack', decimals: 2 };
 /** How much of the stock unit one of a unit is, by stock unit and unit. */
 const FACTORS: Record<string, number> = { [`${MILLILITRE.id}/${PACK.id}`]: 1000 };
-const UNITS = [MILLILITRE, GRAM, PACK, PIECE];
+export const UNITS = [MILLILITRE, GRAM, PACK, PIECE];
 
 const key = (id: number, name: string, isDefault = false) => ({ id, name, color: '#7A3E8E', isDefault });
 
@@ -31,28 +31,37 @@ export interface BookingState {
   types: BookingTypeResponse[];
   /** What the server knows of a product beyond the household of the products. */
   details: Record<number, Partial<ProductResponse>>;
+  /** What a product does not have, of what the server of the products says. */
+  lacking?: Record<number, readonly (keyof ProductResponse)[]>;
   transactions: StockTransactionResponse[];
   /** The answers of the keys used so far (D54). */
   answers: Map<string, { request: string; body: unknown }>;
   /** The entries used up, which a reversal puts back. */
   closed: Map<number, { of: StockedProduct; entry: StockedProduct['entries'][number] }>;
+  /** What an entry was before a booking that changed more than its amount, by transaction and entry: a reversal restores it. */
+  contents: Map<string, StockEntryResponse>;
+  /** FM-PR: the prices observed, each per stock unit. */
+  prices: { productId: number; barcodeId?: number; store?: { id: number; name: string }; date: string; perUnit: number }[];
 }
 
 export function bookingHousehold(stock: StockState): BookingState {
   return {
-    stock, transactions: [], answers: new Map(), closed: new Map(),
+    stock, transactions: [], answers: new Map(), closed: new Map(), contents: new Map(),
+    prices: [{ productId: 1, barcodeId: 11, store: { id: 1, name: 'ALDI' }, date: '2026-12-14', perUnit: 0.00119 },
+      { productId: 2, date: '2026-12-01', perUnit: 0.001 }],
     details: { 1: { quickConsumeAmount: 200, stockUnit: MILLILITRE, purchaseUnit: PACK, dueType: 'USE_BY' }, 2: { stockUnit: GRAM },
       7: { stockUnit: PIECE, purchaseUnit: undefined, consumeUnit: undefined, quickConsumeAmount: undefined } },
     types: [
       { bookingType: 'CONSUME', keyType: { id: 1, name: 'Use' }, required: false, keys: [key(91, 'Eaten', true), key(92, 'Baking')] },
       { bookingType: 'SPOIL', keyType: { id: 2, name: 'Reason' }, required: true, keys: [key(95, 'Mould'), key(96, 'Expired')] },
+      { bookingType: 'PURCHASE', keyType: { id: 3, name: 'Kind' }, required: false, keys: [key(98, 'Weekly shopping', true), key(99, 'Gift')] },
       { bookingType: 'OPEN', required: false, keys: [] },
       { bookingType: 'REVERSAL', required: false, keys: [] },
     ],
   };
 }
 
-const entriesOf = (state: BookingState): StockEntryResponse[] =>
+export const entriesOf = (state: BookingState): StockEntryResponse[] =>
   state.stock.products.flatMap(({ entries }) => entries.map(({ entry }) => entry));
 
 /** FM-S-4: opened, due date (none last), purchase date (none last), id. */
@@ -62,12 +71,12 @@ function byUse(left: StockEntryResponse, right: StockEntryResponse): number {
   return keyOf(left) < keyOf(right) ? -1 : 1;
 }
 
-function refusal(status: number, code: string, args: string[], more: object): Response {
+export function refusal(status: number, code: string, args: string[], more: object): Response {
   return jsonResponse({ type: 'about:blank', status, code, detail: serverText(`server.error.${code}`, ...args), instance: '/test', ...more },
     { status, headers: { 'Content-Type': 'application/problem+json' } });
 }
 
-const factorOf = (stockUnit: UnitRef, unit: UnitRef): number | undefined =>
+export const factorOf = (stockUnit: UnitRef, unit: UnitRef): number | undefined =>
   (unit.id === stockUnit.id ? 1 : FACTORS[`${stockUnit.id}/${unit.id}`]);
 
 interface Planned {
@@ -80,7 +89,7 @@ interface Planned {
 }
 
 /** 400 with every violated rule of the head (BookingHeads); a preview does not ask for a key that is missing. */
-function headViolations(state: BookingState, type: BookingTypeResponse['bookingType'], body: { keyId?: number; occurredAt?: string },
+export function headViolations(state: BookingState, type: BookingTypeResponse['bookingType'], body: { keyId?: number; occurredAt?: string },
   isPreview = false): Violation[] {
   const setup = state.types.find(({ bookingType }) => bookingType === type);
   const isUnknown = body.keyId !== undefined && setup?.keys.every(({ id }) => id !== body.keyId) !== false;
@@ -238,6 +247,15 @@ function carryOut(state: BookingState, type: 'CONSUME' | 'SPOIL', body: Consumpt
   return { entries: portions.map(({ entry }) => entry), transaction };
 }
 
+/** The content of an entry as another one; what the other lacks is gone. */
+export function replaceContent(entry: StockEntryResponse, content: StockEntryResponse): void {
+  const version = entry.version + 1;
+  Object.keys(entry).forEach((field) => {
+    delete (entry as unknown as Record<string, unknown>)[field];
+  });
+  Object.assign(entry, structuredClone(content), { version });
+}
+
 /** ReversalService: existence, key, what cannot be reversed; what blocks are later bookings that still count (FM-BK-3). */
 function reverse(state: BookingState, id: number, body: { keyId?: number; note?: string }): Response {
   const undone = state.transactions.find((transaction) => transaction.id === id);
@@ -273,13 +291,17 @@ function reverse(state: BookingState, id: number, body: { keyId?: number; note?:
     const entry = entriesOf(state).find((one) => one.id === stockEntryId);
     if (entry !== undefined) {
       setAmount(state, entry, amountOld ?? 0); // none: the booking had made the entry
+      const content = state.contents.get(`${id}/${stockEntryId}`);
+      if (content !== undefined) {
+        replaceContent(entry, content);
+      }
     }
   }
   return jsonResponse({ transaction: reversal, entries: entriesOf(state).filter(({ id: of }) => changed.has(of)) } satisfies BookingResponse);
 }
 
 /** D54: the first answer again for the same request, a refusal for another one; a refused request leaves nothing behind. */
-async function once(state: BookingState, request: Request, answer: (body: never) => Response): Promise<Response> {
+export async function once(state: BookingState, request: Request, answer: (body: never) => Response): Promise<Response> {
   const used = request.headers.get('Idempotency-Key');
   const text = await request.text();
   if (used === null) {
@@ -305,8 +327,11 @@ export function installBookingServer(server: FakeServer, state: BookingState): B
       dueDate: ({ dueDate }) => dueDate ?? '9999' }, (entry) => entry, 'dueDate');
   });
   const products = /^\/api\/v1\/products\/(\d+)$/;
-  const detailsOf = async (id: number): Promise<ProductResponse> => ({
-    ...await (await original(id)).json() as ProductResponse, ...state.details[id] });
+  const detailsOf = async (id: number): Promise<ProductResponse> => {
+    const product = { ...await (await original(id)).json() as ProductResponse, ...state.details[id] };
+    state.lacking?.[id]?.forEach((field) => Reflect.deleteProperty(product, field));
+    return product;
+  };
   const read = [1, 2, 3, 4, 5, 6, 7].map((id) => server.handlerFor('GET', `/api/v1/products/${id}`));
   const original = async (id: number): Promise<Response> =>
     read[id - 1]?.(new Request(`http://localhost/api/v1/products/${id}`)) ?? problem(404, 'NOT_FOUND');

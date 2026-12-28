@@ -1,0 +1,131 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { DivisionResponse, OpeningRequest, Problem, PurchaseLineRequest, PurchaseRequest, PurchaseResponse } from '@/api';
+import { newIdempotencyKey } from '@/shared/booking/idempotency';
+import { FakeServer } from '@/test/fakeServer';
+import { household, installLabelsServer } from '@/test/labels/labelsServer';
+import { completeProducts } from '@/test/products/productsServer';
+import { stockHousehold } from '@/test/stock/stockServer';
+import { bookingHousehold, installBookingServer, reversalOf, type BookingState } from './bookingServer';
+import { installStockInServer, OPENINGS, PURCHASES } from './stockInServer';
+
+/** The stand-in answers like the backend (PurchasePlanner, PriceProposals, OpeningService, DueDates), or tests prove nothing. */
+let server: FakeServer;
+let state: BookingState;
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-26T12:00:00Z') });
+  server = new FakeServer();
+  const labels = household();
+  labels.products.products.push(completeProducts()[0]);
+  installLabelsServer(server, labels);
+  state = installBookingServer(server, bookingHousehold(stockHousehold()));
+  installStockInServer(server, state);
+  return () => vi.useRealTimers();
+});
+
+async function post<T>(path: string, body: object, isPreview = false, key = newIdempotencyKey()): Promise<{ status: number; body: T }> {
+  const answer = await server.fetch(new Request(`http://localhost${path}${isPreview ? '?preview=true' : ''}`, { method: 'POST', body: JSON.stringify(body),
+    headers: { ...(isPreview ? {} : { 'Idempotency-Key': key }), 'Content-Type': 'application/json' } }));
+  return { status: answer.status, body: await answer.json() as T };
+}
+const line = async (request: PurchaseLineRequest, more: Partial<PurchaseRequest> = {}) =>
+  (await post<PurchaseResponse>(PURCHASES, { lines: [request], ...more }, true)).body.preview?.lines[0];
+const violations = async (path: string, body: object, isPreview = false) =>
+  (await post<Problem>(path, body, isPreview)).body.errors?.map(({ field, code }) => `${field} ${code}`);
+const opening = async (request: OpeningRequest) => (await post<DivisionResponse>(OPENINGS, request, true)).body.preview?.lines[0];
+
+describe('the test server of purchases (FM-BK-7)', () => {
+  it('FM-BK-7: proposes everything but the amount; with useDefaults=false nothing', async () => {
+    expect(await line({ productId: 1 })).toEqual({ product: { id: 1, name: 'Milk' }, notFreezable: false, opened: false,
+      unit: expect.objectContaining({ id: 4 }) as unknown, location: { id: 1, name: 'Fridge' }, purchasedOn: '2026-12-26', dueDate: '2027-01-02', chillFrom: '2026-12-31' });
+    expect(await line({ productId: 1, amount: 1, unit: '4' }, { useDefaults: false })).toEqual({ product: { id: 1, name: 'Milk' }, notFreezable: false,
+      opened: false, amount: 1, unit: expect.objectContaining({ id: 4 }) as unknown, stockAmount: { amount: 1000, unit: expect.objectContaining({ id: 3 }) as unknown } });
+    expect(await line({ productId: 7 })).toMatchObject({ containerType: { id: 2 }, tareWeight: 240.5 });
+  });
+
+  it('FM-BK-12: the due date depends on location and opening', async () => {
+    expect(await line({ productId: 1, opened: true })).toMatchObject({ openedOn: '2026-12-26', dueDate: '2026-12-29' });
+    state.details[1] = { ...state.details[1], dueDaysAfterFreezing: 90 };
+    expect(await line({ productId: 1, opened: true, locationId: 2 })).toMatchObject({ frozenOn: '2026-12-26', dueDate: '2027-03-26' });
+  });
+
+  it('D62: the price of the package at the store, of the product there, of the package, of the product anywhere; not for a dish', async () => {
+    const proposal = async (request: PurchaseLineRequest) => (await line({ amount: 1000, unit: '3', ...request }))?.priceProposal;
+    state.prices.unshift({ productId: 1, store: { id: 1, name: 'ALDI' }, date: '2026-12-20', perUnit: 0.001 }, { productId: 1, date: '2026-12-25', perUnit: 0.003 });
+    expect(await proposal({ productId: 1, productBarcodeId: 11, storeId: 1 })).toMatchObject({ price: 1.19, date: '2026-12-14', store: { id: 1 } });
+    expect(await proposal({ productId: 1, storeId: 1 })).toMatchObject({ price: 1, date: '2026-12-20' });
+    expect(await proposal({ productId: 1, productBarcodeId: 11 })).toEqual({ price: 1.19 });
+    expect(await proposal({ productId: 1 })).toEqual({ price: 3, date: '2026-12-25' });
+    expect(await proposal({ productId: 1, price: 2 })).toBeUndefined();
+    expect(await proposal({ productId: 7, amount: 1, unit: '5' })).toBeUndefined();
+  });
+
+  it('FM-BK-7: a booking refuses what is missing, a preview only what is wrong', async () => {
+    expect(await violations(PURCHASES, { useDefaults: false, lines: [{ productId: 1 }] }))
+      .toEqual(['lines[0].amount REQUIRED', 'lines[0].unit REQUIRED', 'lines[0].locationId REQUIRED']);
+    const wrong = { productId: 2, unit: 'x', locationId: 4, storeId: 99, purchasedOn: '2027-01-01' };
+    expect(await violations(PURCHASES, { lines: [wrong] }, true)).toEqual(['lines[0].unit UNIT_UNKNOWN', 'lines[0].locationId REFERENCE_INACTIVE',
+      'lines[0].purchasedOn DATE_IN_FUTURE', 'lines[0].storeId UNKNOWN_ID']);
+    state.details[2] = { ...state.details[2], active: false };
+    expect(await violations(PURCHASES, { lines: [{ productId: 2 }, { productId: 99 }] }, true))
+      .toEqual(['lines[0].productId REFERENCE_INACTIVE', 'lines[1].productId UNKNOWN_ID']);
+    state.details[2] = { ...state.details[2], active: true, freezable: false, neverExpires: true };
+    const frozen = { productId: 2, amount: 1, unit: '1', locationId: 2 };
+    expect(await line(frozen)).toMatchObject({ notFreezable: true });
+    expect(await violations(PURCHASES, { lines: [{ ...frozen, dueDate: '2027-01-01' }] }))
+      .toEqual(['lines[0].confirmNotFreezable NOT_FREEZABLE', 'lines[0].dueDate NEVER_EXPIRES']);
+    expect((await post(PURCHASES, { lines: [{ ...frozen, confirmNotFreezable: true }] })).status).toBe(200);
+  });
+
+  it('FM-BK-6, FM-BK-3: a repeated key books nothing twice; a reversal takes the new entries out again', async () => {
+    const key = newIdempotencyKey();
+    const body = { lines: [{ productId: 2, amount: 5, unit: '1', price: 2 }, { productId: 2, amount: 6, unit: '1' }] };
+    const first = await post<PurchaseResponse>(PURCHASES, body, false, key);
+    expect(await post(PURCHASES, body, false, key)).toEqual(first);
+    expect(first.body.transaction?.rows.map(({ entryCreated, amount }) => [entryCreated, amount])).toEqual([[true, 5], [true, 6]]);
+    expect(state.stock.products[1]?.entries).toHaveLength(4);
+    expect((await post(reversalOf(first.body.transaction?.id ?? 0), {})).status).toBe(200);
+    expect(state.stock.products[1]?.entries).toHaveLength(2);
+  });
+});
+
+describe('the test server of openings (FM-BK-10)', () => {
+  it('FM-BK-10: the earlier due date, the part as an entry of its own, moved where the product or the request says', async () => {
+    state.details[2] = { ...state.details[2], dueDaysAfterOpen: 10, moveOnOpen: true, consumeLocation: { id: 1, name: 'Fridge' } };
+    const part = await opening({ stockEntryId: 103, amount: 250, unit: '1' });
+    expect(part?.parts).toMatchObject([{ newEntry: true, stockAmount: { amount: 250 }, locationFrom: { id: 3 }, location: { id: 1 }, dueDate: '2027-01-05', openedOn: '2026-12-26' }]);
+    expect(part?.rest).toMatchObject({ stockAmount: { amount: 1000 }, opened: false });
+    expect(await opening({ stockEntryId: 103, move: false })).toMatchObject({ parts: [{ newEntry: false, location: { id: 3 } }] });
+    expect(await opening({ stockEntryId: 103, useDefaults: false })).toMatchObject({ parts: [{ location: { id: 3 } }] });
+    expect((await opening({ stockEntryId: 103, useDefaults: false }))?.parts[0]).not.toHaveProperty('dueDate');
+    expect((await opening({ stockEntryId: 101 }))?.parts[0]).toMatchObject({ dueDateOld: '2026-12-20', dueDate: '2026-12-20' });
+  });
+
+  it('FM-BK-12: thawing and freezing', async () => {
+    state.details[7] = { ...state.details[7], dueDaysAfterThawing: 5, dueDaysAfterOpen: 2 };
+    expect((await opening({ stockEntryId: 107, locationId: 1 }))?.parts[0]).toMatchObject({ thawing: true, dueDate: '2026-12-28' });
+    expect((await opening({ stockEntryId: 107 }))?.parts[0]).toMatchObject({ thawing: false, freezing: false, dueDate: '2027-06-01' });
+    state.details[2] = { ...state.details[2], freezable: false };
+    expect((await opening({ stockEntryId: 103, locationId: 2 }))?.parts[0]).toMatchObject({ freezing: true, notFreezable: true });
+    expect(await violations(OPENINGS, { stockEntryId: 103, locationId: 2 })).toEqual(['confirmNotFreezable NOT_FREEZABLE']);
+  });
+
+  it('FM-BK-10: what is refused: closed and opened entries first, then the values, then what is not there', async () => {
+    expect((await post<Problem>(OPENINGS, { stockEntryId: 102 })).body.code).toBe('STOCK_ENTRY_OPENED');
+    expect((await post<Problem>(OPENINGS, { stockEntryId: 999 }, true)).body.code).toBe('STOCK_ENTRY_CLOSED');
+    state.lacking = { 2: ['consumeLocation'] };
+    expect(await violations(OPENINGS, { stockEntryId: 103, move: true }, true)).toEqual(['locationId REQUIRED']);
+    expect(await violations(OPENINGS, { stockEntryId: 103, move: false, locationId: 1, amount: 5 }, true)).toEqual(['locationId INVALID', 'unit REQUIRED']);
+    expect((await post<Problem>(OPENINGS, { stockEntryId: 103, amount: 2000, unit: '1' }, true)).body)
+      .toMatchObject({ code: 'STOCK_AMOUNT_EXCEEDED', shortages: [{ field: 'amount', available: { amount: 1250 } }], errors: [{ field: 'amount' }] });
+  });
+
+  it('FM-BK-3: a reversal joins the parts again, and closes a whole entry again', async () => {
+    const before = (state.stock.products[1]?.entries ?? []).map(({ entry }) => ({ ...structuredClone(entry), version: expect.any(Number) as unknown }));
+    for (const request of [{ stockEntryId: 103, amount: 250, unit: '1' }, { stockEntryId: 103, locationId: 1 }]) {
+      const { transaction } = (await post<DivisionResponse>(OPENINGS, request)).body;
+      expect(state.stock.products[1]?.entries.some(({ entry }) => entry.opened)).toBe(true);
+      expect((await post(reversalOf(transaction?.id ?? 0), {})).status).toBe(200);
+      expect(state.stock.products[1]?.entries).toMatchObject(before.map((entry) => ({ entry })));
+    }
+  });
+});
