@@ -3,7 +3,7 @@ import { onBeforeUnmount, onMounted, shallowRef, useTemplateRef } from 'vue';
 import { contentOf, putBack, scannerInput, wouldPress, type InputContent } from '@/shared/composables/scannerInput';
 import { useText, type TextKey } from '@/shared/i18n';
 import { UiMessage } from '@/shared/ui';
-import { takesKeys } from '@/shared/scan';
+import { takesKeys } from './scanPlace';
 
 /**
  * W04.4, W27.1, W27.5: for a dialog or a page that takes no scan, while a hand scanner may be used on the page beside it.

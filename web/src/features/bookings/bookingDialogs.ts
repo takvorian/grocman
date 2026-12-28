@@ -9,5 +9,7 @@ export default defineBookingDialogs({
   amount: () => import('./CorrectionDialog.vue'),
   dueDate: () => import('./CorrectionDialog.vue'),
   chillFrom: () => import('./CorrectionDialog.vue'),
+  container: () => import('./ContainerDialog.vue'),
+  note: () => import('./NoteDialog.vue'),
   spoilage: () => import('./SpoilageDialog.vue'),
 });
