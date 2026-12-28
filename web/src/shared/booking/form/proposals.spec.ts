@@ -3,13 +3,15 @@ import { describe, expect, it, vi } from 'vitest';
 import { nextTick, ref } from 'vue';
 import { ApiError, ErrorCode } from '@/api';
 import { setUpApp, withSetup } from '@/test/app';
+import type { FormRules } from '@/shared/form';
+import { textKey } from '@/shared/i18n';
 import { jsonResponse } from '@/test/fakeServer';
 import type { BookingResult } from '../requests';
 import { useBookingForm } from './bookingForm';
 import { EMPTY_HEAD, type BookingHeadValues } from './bookingHead';
 import { FREEZER_RULE, useFreezerConfirmations } from './freezer';
-import { useBookingPreview } from './preview';
-import { isEntered, useProposals } from './proposals';
+import { useBookingPreview, type PreviewAnswer } from './preview';
+import { isEmptied, isEntered, useProposals } from './proposals';
 import { useRecordField } from './recordField';
 
 interface Line {
@@ -22,28 +24,32 @@ const LINE: Line = { locationId: '', dueDate: '', confirmNotFreezable: false };
 const DUE = 'lines[0].dueDate';
 const CONFIRMATION = 'lines[0].confirmNotFreezable';
 
-function bookingOf(send: () => Promise<BookingResult> = () => Promise.resolve({})) {
+function bookingOf(send: (body: object, headers: object) => Promise<BookingResult> = () => Promise.resolve({}), rules: FormRules = {}) {
   setUpApp({ before: (fake) => fake.on('GET', '/api/v1/booking-types', () => jsonResponse({ content: [] })) });
-  return withSetup(() => useBookingForm<Values, object>({ kind: 'transfer', type: 'TRANSFER', initial: { ...EMPTY_HEAD, lines: [LINE] },
+  return withSetup(() => useBookingForm<Values, object>({ kind: 'transfer', type: 'TRANSFER', initial: { ...EMPTY_HEAD, lines: [LINE] }, rules,
+    labels: { 'lines[].dueDate': textKey('web.booking.date.due'), 'lines[].confirmNotFreezable': textKey('web.booking.freezer.confirm') },
     request: ({ lines }) => ({ lines }), send, refresh: () => Promise.resolve(undefined), events: { booked: vi.fn(), changed: vi.fn() } }));
 }
 
-/** A form whose due date the "server" proposes for the location. */
-async function proposing(send?: () => Promise<BookingResult>) {
-  const booking = bookingOf(send);
+const NETWORK = new ApiError(0, ErrorCode.NETWORK, '', []);
+type Send = (body: object, headers: object) => Promise<BookingResult>;
+
+/** A form whose due date the "server" proposes for the location: `day` is what it says now. */
+async function proposing(send?: Send, demanded?: () => readonly string[], rules?: FormRules) {
+  const booking = bookingOf(send, rules);
   const { form } = booking;
   const day = ref<string | undefined>('2026-12-31');
-  const preview = withSetup(() => useBookingPreview({ subject: () => 'jam', input: () => JSON.stringify([form.values.lines[0]?.locationId, day.value]),
-    read: () => Promise.resolve({ due: day.value }) }));
-  const proposals = withSetup(() => useProposals(booking, preview, ({ due }) => [{ path: DUE, value: due ?? '' }]));
+  const read = vi.fn(() => Promise.resolve({ due: day.value }));
+  const preview = withSetup(() => useBookingPreview({ subject: () => 'jam', input: () => JSON.stringify([form.values.lines[0]?.locationId]), read }));
+  const proposals = withSetup(() => useProposals(booking, preview, { proposed: ({ due }) => [{ path: DUE, value: due ?? '' }], fields: () => [DUE],
+    ...(demanded === undefined ? {} : { demanded }) }));
   await flushPromises();
   const answer = async (next: string | undefined) => {
     day.value = next;
-    await nextTick();
     await preview.load();
     await nextTick();
   };
-  return { booking, form, proposals, answer, due: () => form.values.lines[0]?.dueDate };
+  return { booking, form, day, read, preview, proposals, answer, due: () => form.values.lines[0]?.dueDate };
 }
 
 describe('proposals of a preview (W19.4, W19.5)', () => {
@@ -62,18 +68,13 @@ describe('proposals of a preview (W19.4, W19.5)', () => {
     form.set(DUE, '');
     await answer(undefined);
     await answer('2027-01-31');
-    expect([due(), isEntered(form, DUE), proposals.isProposed(DUE)]).toEqual(['', false, false]);
-    expect(proposals.settle({ due: '2027-01-31' })(DUE)).toBe('');
+    expect([due(), isEntered(form, DUE), isEmptied(form, DUE), proposals.isProposed(DUE)]).toEqual(['', false, true, false]);
   });
 
-  it('W19.5: a proposal that no longer exists goes; what is booked is that of the given answer', async () => {
-    const { form, proposals, answer, due } = await proposing();
-    expect(proposals.settle({ due: '2027-05-05' })(DUE)).toBe('2027-05-05');
-    expect(proposals.settle({ due: '2027-05-05' })('lines[0].locationId')).toBe(''); // nothing is proposed for it
+  it('W19.5: a proposal that no longer exists goes', async () => {
+    const { answer, due } = await proposing();
     await answer(undefined);
     expect(due()).toBe('');
-    form.set(DUE, '2027-02-02');
-    expect(proposals.settle({ due: '2027-05-05' })(DUE)).toBe('2027-02-02');
   });
 
   it('D62: a proposal can be taken back, input cannot', async () => {
@@ -84,13 +85,160 @@ describe('proposals of a preview (W19.4, W19.5)', () => {
     proposals.withdraw(DUE);
     expect(due()).toBe('2027-02-02');
   });
+});
 
-  it('FM-BK-6: after a lost answer no proposal changes what a repetition sends', async () => {
-    const { booking, answer, due } = await proposing(() => Promise.reject(new ApiError(0, ErrorCode.NETWORK, '', [])));
-    await booking.submit().catch(() => undefined);
+describe('from the press to the answer (FM-BK-6, D62)', () => {
+  /** A request that waits; its answer comes when the test says so. */
+  function heldSend() {
+    const waiting: { answer: (result: BookingResult) => void; fail: (error: unknown) => void }[] = [];
+    const send = vi.fn<Send>(() => new Promise((answer, fail) => { waiting.push({ answer, fail }); }));
+    const arrived = (count: number) => vi.waitUntil(() => waiting.length === count);
+    return { send, waiting, arrived };
+  }
+  const keyOf = (send: ReturnType<typeof heldSend>['send'], call: number) => (send.mock.calls[call]?.[1] as Record<string, string>)['Idempotency-Key'];
+
+  it('FM-BK-6: a proposal that arrives between the press and the lost answer waits: the repetition has the same key and body', async () => {
+    const { send, waiting, arrived } = heldSend();
+    const { booking, form, answer, due } = await proposing(send);
+    const first = booking.submit();
+    await arrived(1);
     await answer('2027-01-31');
-    expect(due()).toBe('2026-12-31');
-    expect(booking.isRepeat()).toBe(true);
+    booking.propose('note', 'later');
+    expect([due(), form.values.note]).toEqual(['2026-12-31', '']);
+    waiting[0]?.fail(NETWORK);
+    await first;
+    await answer('2027-02-28');
+    expect([due(), booking.isRepeat(), booking.isOpen()]).toEqual(['2026-12-31', true, false]);
+    const second = booking.submit();
+    await arrived(2);
+    waiting[1]?.answer({});
+    await second;
+    expect(keyOf(send, 1)).toBe(keyOf(send, 0));
+    expect(send.mock.calls[1]?.[0]).toEqual(send.mock.calls[0]?.[0]);
+    expect(form.values.note).toBe(''); // it was for the booking that is done
+  });
+
+  it('FM-BK-6: what waited is put in once the user changes the input after a lost answer, or the booking was refused', async () => {
+    for (const error of [NETWORK, new ApiError(422, 'RULE', 'No.', [])]) {
+      const { send, waiting, arrived } = heldSend();
+      const { booking, form, answer, due } = await proposing(send);
+      const pressed = booking.submit();
+      await arrived(1);
+      await answer('2027-01-31');
+      booking.propose('note', 'later');
+      waiting[0]?.fail(error);
+      await pressed;
+      if (error === NETWORK) {
+        form.set('occurredAt', '2026-12-24T10:00');
+      }
+      await nextTick();
+      expect([due(), form.values.note]).toEqual(['2027-01-31', 'later']);
+    }
+  });
+
+  it('FM-BK-6: what has changed since the press is not in the request', async () => {
+    const send = vi.fn<Send>().mockResolvedValue({});
+    const { booking, form, preview } = await proposing(send);
+    let answered: (value: PreviewAnswer<{ due: string | undefined }>) => void = () => undefined;
+    vi.spyOn(preview, 'answer').mockReturnValue(new Promise((resolve) => { answered = resolve; }));
+    const pressed = booking.submit();
+    await nextTick();
+    form.set('lines[0].locationId', '9');
+    answered({ state: 'answered', value: { due: '2026-12-31' } });
+    await pressed;
+    expect(send.mock.calls[0]?.[0]).toEqual({ lines: [{ ...LINE, dueDate: '2026-12-31' }] });
+  });
+
+  it('D62: pressed before the server has answered to the input: a change of what is shown books nothing and is named; the next press books', async () => {
+    const send = vi.fn<Send>().mockResolvedValue({});
+    const { booking, form, day, due } = await proposing(send);
+    form.set('lines[0].locationId', '2');
+    day.value = '2027-03-03';
+    await booking.submit();
+    expect(send).not.toHaveBeenCalled();
+    expect(due()).toBe('2027-03-03');
+    expect(booking.notice.value).toEqual({ reason: 'changed', fields: [DUE] });
+    expect(booking.notice.value && booking.namesOf(booking.notice.value)).toEqual([{ key: 'web.booking.date.due' }]);
+    await booking.submit();
+    expect(send.mock.calls.map(([body]) => body)).toEqual([{ lines: [{ ...LINE, locationId: '2', dueDate: '2027-03-03' }] }]);
+    expect(booking.notice.value).toBeUndefined();
+  });
+
+  it('W19.5: pressed before the server has answered: it is asked once, and what stays as it is shown is booked', async () => {
+    const send = vi.fn<Send>().mockResolvedValue({});
+    const { booking, form, read } = await proposing(send);
+    form.set('lines[0].locationId', '2');
+    await booking.submit();
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it('FM-BK-12: something that must be confirmed by now stops the booking as well', async () => {
+    const send = vi.fn<Send>().mockResolvedValue({});
+    const { booking } = await proposing(send, () => [CONFIRMATION]);
+    await booking.submit();
+    expect(send).not.toHaveBeenCalled();
+    expect(booking.notice.value?.fields).toEqual([CONFIRMATION]);
+    booking.dismissNotice();
+    expect(booking.notice.value).toBeUndefined();
+  });
+
+  it('W19.5: the server cannot be asked: said once, the next press with the same input books what is shown', async () => {
+    const send = vi.fn<Send>().mockResolvedValue({});
+    const { booking, form, read } = await proposing(send);
+    read.mockRejectedValue(new ApiError(500, 'INTERNAL_ERROR', '', []));
+    form.set('lines[0].locationId', '2');
+    await booking.submit();
+    expect(booking.notice.value?.reason).toBe('unchecked');
+    form.set('lines[0].locationId', '3');
+    await booking.submit(); // another input is another question
+    expect([send.mock.calls.length, booking.notice.value?.reason]).toEqual([0, 'unchecked']);
+    await booking.submit();
+    expect(send.mock.calls[0]?.[0]).toEqual({ lines: [{ ...LINE, locationId: '3', dueDate: '2026-12-31' }] });
+  });
+
+  it('W19.5: where everything was entered or emptied, a preview that fails blocks nothing', async () => {
+    const send = vi.fn<Send>().mockResolvedValue({});
+    const { booking, form, read } = await proposing(send);
+    read.mockRejectedValue(NETWORK);
+    form.set('lines[0].locationId', '2');
+    form.set(DUE, '');
+    await booking.submit();
+    expect(send.mock.calls[0]?.[0]).toEqual({ lines: [{ ...LINE, locationId: '2' }] });
+  });
+
+  it('W19.5: what the server refuses of an input just entered is said at its field, and nothing is sent', async () => {
+    const send = vi.fn<Send>();
+    const { booking, form, read } = await proposing(send);
+    read.mockRejectedValue(new ApiError(400, ErrorCode.VALIDATION_FAILED, 'No.', [{ field: 'lines[0].locationId', code: 'UNKNOWN_ID', message: 'Gone.' }]));
+    form.set('lines[0].locationId', '2');
+    await booking.submit();
+    expect(send).not.toHaveBeenCalled();
+    expect(form.errorsOf('lines[0].locationId')).toEqual([{ code: 'UNKNOWN_ID', message: 'Gone.' }]);
+  });
+
+  it('FM-BK-6: a rule that is new since the press does not stop the repetition', async () => {
+    let isRequired = false;
+    const send = vi.fn<Send>().mockRejectedValueOnce(NETWORK).mockResolvedValue({});
+    const { booking, form } = await proposing(send, undefined, { note: [() => (isRequired ? { code: 'REQUIRED', key: textKey('web.form.required') } : undefined)] });
+    form.bind('note').onVnodeMounted({ component: {} } as never);
+    await booking.submit();
+    isRequired = true;
+    await booking.submit();
+    expect(keyOf(send, 1)).toBe(keyOf(send, 0));
+  });
+
+  it('W19.5: what began before a booking was sent knows it; with several lines a field is called with its line', async () => {
+    const { booking, form } = await proposing(() => Promise.reject(NETWORK));
+    const before = booking.mark();
+    expect(before()).toBe(true);
+    const pressed = booking.submit();
+    const during = booking.mark();
+    await pressed;
+    expect([before(), during(), booking.mark()()]).toEqual([false, false, true]);
+    form.rows<Line>('lines').add(LINE);
+    expect(booking.namesOf({ reason: 'changed', fields: ['lines[1].dueDate', 'lines[1].unknown'] }))
+      .toEqual([{ key: 'web.booking.form.fieldOfLine', args: [{ number: 2 }, { key: 'web.booking.date.due' }] }]);
   });
 });
 

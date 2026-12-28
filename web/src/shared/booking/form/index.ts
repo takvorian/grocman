@@ -14,7 +14,7 @@ export {
 } from './bookedProduct';
 export { default as BookingDialog } from './BookingDialog.vue';
 export { default as BookingFields } from './BookingFields.vue';
-export { useBookingForm, type BookingForm, type BookingFormOptions } from './bookingForm';
+export { useBookingForm, type BookingForm, type BookingFormOptions, type BookingNotice } from './bookingForm';
 export {
   EMPTY_HEAD, headRequest, NOTE_MAX_LENGTH, type BookingHead, type BookingHeadRequest, type BookingHeadValues, type BookingType,
 } from './bookingHead';
@@ -22,16 +22,16 @@ export { default as BookingHeadFields } from './BookingHeadFields.vue';
 export { default as BookingPage } from './BookingPage.vue';
 export { useEntryOptions, useProductEntries, type EntryOption, type UsableEntries } from './entries';
 export { default as EntryChoice } from './EntryChoice.vue';
-export { FREEZER_RULE, useFreezerConfirmations, type StockTarget } from './freezer';
+export { FREEZER_RULE, useFreezerConfirmations, type FreezerConfirmations, type StockTarget } from './freezer';
 export { default as FreezerConfirmation } from './FreezerConfirmation.vue';
 export {
   useProductBooking, type ProductBooking, type ProductBookingOptions, type ProductBookingValues,
 } from './productBooking';
-export { PREVIEW_DELAY_MS, useBookingPreview, type BookingPreview, type BookingPreviewOptions } from './preview';
+export { PREVIEW_DELAY_MS, useBookingPreview, type BookingPreview, type BookingPreviewOptions, type PreviewAnswer } from './preview';
 export { default as PreviewStatus } from './PreviewStatus.vue';
 export { default as ProductChoice } from './ProductChoice.vue';
 export { resolveCode, type ResolvedCode } from './productSearch';
-export { isEntered, useProposals, type FieldProposal, type Proposals } from './proposals';
+export { isEmptied, isEntered, useProposals, type FieldProposal, type ProposalOptions, type Proposals } from './proposals';
 export {
   loadContainerTypes, loadLocations, loadStores, useRecordField, type RecordField, type RecordFieldOptions,
 } from './recordField';

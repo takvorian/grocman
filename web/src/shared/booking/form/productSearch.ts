@@ -51,7 +51,7 @@ export async function resolveCode(code: string, language: string, signal?: Abort
       return { refused: { key: textKey('web.booking.product.otherCode'), args: [code] }, isBadCode: false };
     }
     return product.stockTracked ? { product: { id: product.id, name: product.name, stockUnit: product.stockUnit,
-      ...(packageContent === undefined ? {} : { scanned: packageContent }) } } : { refused: notTracked(product.name), isBadCode: false };
+      ...(packageContent === undefined ? {} : { scanned: { ...packageContent, code } }) } } : { refused: notTracked(product.name), isBadCode: false };
   } catch (error) {
     if (!isApiError(error) || (error.status !== NOT_FOUND && error.status !== BAD_REQUEST)) {
       throw error;

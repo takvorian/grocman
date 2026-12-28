@@ -22,7 +22,7 @@ describe('finding the product of a booking (W00.4, FM-QR-2)', () => {
     const packageContent = { barcodeId: 4, amount: 500, unit: GRAM };
     const { server, choose, search } = searching((fake) => fake.on('GET', SCAN, () => jsonResponse({ product: product(2, 'Flour'), packageContent })));
     await search.scan('4001234567893');
-    expect(choose).toHaveBeenCalledExactlyOnceWith({ id: 2, name: 'Flour', stockUnit: GRAM, scanned: packageContent });
+    expect(choose).toHaveBeenCalledExactlyOnceWith({ id: 2, name: 'Flour', stockUnit: GRAM, scanned: { ...packageContent, code: '4001234567893' } });
     expect(server.requestsTo('GET', PRODUCTS)).toHaveLength(0);
   });
 

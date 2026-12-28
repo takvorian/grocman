@@ -1,8 +1,8 @@
 import { computed, watch } from 'vue';
-import { api, call, type DivisionPreviewLineResponse, type OpeningRequest } from '@/api';
+import { api, call, type DivisionPreviewLineResponse, type DivisionPreviewPartResponse, type OpeningRequest } from '@/api';
 import type { BookingResult, BookingStart } from '@/shared/booking';
 import {
-  AMOUNT_RULES, amountRequest, dateOf, EMPTY_HEAD, FREEZER_RULE, headRequest, idOf, isEntered, loadLocations, present, useBookingPreview,
+  AMOUNT_RULES, amountRequest, dateOf, EMPTY_HEAD, FREEZER_RULE, headRequest, idOf, isEmptied, isEntered, loadLocations, present, useBookingPreview,
   useFreezerConfirmations, useProductBooking, useProposals, useRecordField, type AmountInput, type BookingPreview, type EntryOption,
   type ProductBooking, type ProductBookingValues, type Proposals, type UsableEntries,
 } from '@/shared/booking/form';
@@ -28,13 +28,15 @@ const INITIAL: OpeningValues = { ...EMPTY_HEAD, productId: '', stockEntryId: '',
 /** What the freezer confirmation belongs to: there is one part only. */
 export const OPENED_PART = 'opened';
 
+const isMoved = ({ location, locationFrom }: DivisionPreviewPartResponse): boolean => location.id !== locationFrom.id;
+
 const UNOPENED: UsableEntries = { is: ({ opened }) => !opened, otherwise: textKey('web.bookings.opening.alreadyOpened') };
 
 /** W19.4, FM-BK-10: the form of an opening: of one unopened entry, whole or a part of it, which may be moved by the same booking. */
 export function useOpening(start: BookingStart, events: { booked: (result: BookingResult) => void; changed: () => void }) {
-  /** Only an answer to this input says that a field gets no proposal. */
-  const isAnswered = (): boolean => effect.value.value !== undefined && !effect.pending.value;
-  const locationChosen: Validator = (value, context) => (isAnswered() ? required()(value, context) : undefined);
+  /** A field that waits for its proposal is not empty yet. What the server refuses, it says itself when the button is pressed. */
+  const isKnown = (): boolean => !effect.pending.value && effect.refusal.value.length === 0;
+  const locationChosen: Validator = (value, context) => (isKnown() ? required()(value, context) : undefined);
 
   const subject: ProductBooking<OpeningValues> = useProductBooking<OpeningValues, OpeningRequest>({
     kind: 'opening', type: 'OPEN', start, initial: INITIAL, events,
@@ -51,15 +53,11 @@ export function useOpening(start: BookingStart, events: { booked: (result: Booki
     labels: {
       stockEntryId: textKey('web.booking.entry.label'), amount: textKey('web.booking.amount.amount'), unit: textKey('web.booking.amount.unit'),
       dueDate: textKey('web.booking.date.due'), locationId: textKey('web.booking.record.location'),
-      confirmNotFreezable: textKey('web.booking.freezer.confirm'),
+      move: textKey('web.bookings.opening.move'), confirmNotFreezable: textKey('web.booking.freezer.confirm'),
     },
     refused: (error) => locations.refused(error),
-    request: async (values) => {
-      const valueOf = proposals.settle(await effect.answer());
-      return present<OpeningRequest>({ ...headRequest(values), ...openedPart(values), useDefaults: false, dueDate: dateOf(String(valueOf('dueDate'))),
-        ...targetOf(valueOf('move') === true, String(valueOf('locationId'))),
-        confirmNotFreezable: values.confirmNotFreezable ? true : undefined });
-    },
+    request: (values) => present<OpeningRequest>({ ...headRequest(values), ...openedPart(values), useDefaults: false, dueDate: dateOf(values.dueDate),
+      ...targetOf(values.move, values.locationId), confirmNotFreezable: values.confirmNotFreezable ? true : undefined }),
     send: (body, headers) => call(api.bookOpening({ body, headers })),
   });
   const { booking, product, entries, known } = subject;
@@ -80,6 +78,9 @@ export function useOpening(start: BookingStart, events: { booked: (result: Booki
     return id !== undefined && locations.list.records.value?.find((location) => location.id === id)?.active !== false;
   };
 
+  /** The user has emptied the due date: the entry keeps its own, which only `useDefaults: false` says (D57). */
+  const isDueKept = (): boolean => isEmptied(form, 'dueDate');
+
   /** What the preview is asked: only what the user entered, so that due date and target are proposed. */
   function asked(): OpeningRequest {
     const { values } = form;
@@ -92,22 +93,38 @@ export function useOpening(start: BookingStart, events: { booked: (result: Booki
     });
   }
 
+  const askFor = async (body: OpeningRequest, signal: AbortSignal): Promise<DivisionPreviewLineResponse | undefined> =>
+    (await call(api.bookOpening({ query: { preview: true }, body, signal }))).preview?.lines[0];
+
+  /**
+   * The effect of the decisions that will be booked. With a due date that is kept nothing may be left to the defaults of the product, or the
+   * effect would name a date that is not booked; where the entry goes then is asked for first, unless the user has said it.
+   */
+  async function readEffect(signal: AbortSignal): Promise<DivisionPreviewLineResponse | undefined> {
+    const body = asked();
+    if (!isDueKept()) {
+      return askFor(body, signal);
+    }
+    const isTold = body.move !== undefined || body.locationId !== undefined;
+    const [part] = isTold ? [] : (await askFor(body, signal))?.parts ?? [];
+    return askFor({ ...body, ...(part === undefined ? {} : targetOf(isMoved(part), String(part.location.id))), useDefaults: false }, signal);
+  }
+
   const effect: BookingPreview<DivisionPreviewLineResponse | undefined> = useBookingPreview<DivisionPreviewLineResponse | undefined>({
     subject: () => (form.values.stockEntryId === '' || (!form.values.whole && amountRequest(form.values) === undefined)
       ? undefined : form.values.stockEntryId),
-    input: () => JSON.stringify(asked()),
-    read: async (signal) => (await call(api.bookOpening({ query: { preview: true }, body: asked(), signal }))).preview?.lines[0],
+    input: () => JSON.stringify([asked(), isDueKept()]),
+    read: readEffect,
   });
-  const proposals: Proposals<DivisionPreviewLineResponse | undefined> = useProposals<OpeningValues, DivisionPreviewLineResponse | undefined>(
-    booking, effect, (answer) => {
+  const proposals: Proposals = useProposals<OpeningValues, DivisionPreviewLineResponse | undefined>(booking, effect, {
+    proposed(answer) {
       const [part] = answer?.parts ?? [];
-      if (part === undefined) {
-        return [];
-      }
-      const isMoved = part.location.id !== part.locationFrom.id;
-      return [{ path: 'dueDate', value: part.dueDate ?? '' }, { path: 'move', value: isMoved },
-        { path: 'locationId', value: isMoved ? String(part.location.id) : '' }];
-    });
+      return part === undefined ? [] : [{ path: 'dueDate', value: part.dueDate ?? '' }, { path: 'move', value: isMoved(part) },
+        { path: 'locationId', value: isMoved(part) ? String(part.location.id) : '' }];
+    },
+    fields: () => ['dueDate', 'move', ...(form.values.move ? ['locationId'] : [])],
+    demanded: () => freezer.unconfirmed(),
+  });
 
   const locations = useRecordField({
     load: loadLocations, field: 'locationId', isRepeat: () => booking.isRepeat(),

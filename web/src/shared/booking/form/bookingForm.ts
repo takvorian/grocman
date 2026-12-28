@@ -1,7 +1,8 @@
-import { nextTick, shallowRef, watch, type ShallowRef } from 'vue';
+import { nextTick, shallowReadonly, shallowRef, watch, type ShallowRef } from 'vue';
 import { ErrorCode, type ApiError, type Shortage, type UnitAmount } from '@/api';
 import { isRefusal } from '@/shared/composables/lostAnswer';
-import { localDateTime, maxLength, useForm, type Form, type FormOptions, type FormRules } from '@/shared/form';
+import { localDateTime, maxLength, useForm, type Form, type FormOptions, type FormRules, type StoredText, type Validator } from '@/shared/form';
+import { rulePathOf } from '@/shared/form/paths';
 import { textKey, type TextKey } from '@/shared/i18n';
 import { createBookingSender, type IdempotencyHeaders } from '../idempotency';
 import type { BookingKind, BookingResult } from '../requests';
@@ -22,7 +23,10 @@ export interface BookingFormOptions<V extends BookingHeadValues, Body> {
   fieldOf?: (serverField: string) => string;
   /** The server refused the booking: a choice whose records are older than the server's is read again (`useRecordField`). */
   refused?: (error: ApiError) => void;
-  /** Makes the request of what was entered; for a repetition after a lost answer it is not asked again. */
+  /**
+   * Makes the request of `values`: what the form held when the button was pressed. It reads nothing of the form itself, least of
+   * all after an `await`. For a repetition after a lost answer it is not asked again.
+   */
   request: (values: V) => Body | Promise<Body>;
   send: (body: Body, headers: IdempotencyHeaders) => Promise<BookingResult>;
   /**
@@ -35,6 +39,14 @@ export interface BookingFormOptions<V extends BookingHeadValues, Body> {
     booked: (result: BookingResult) => void;
     changed: () => void;
   };
+}
+
+/** Why a press booked nothing although nothing is wrong with the input; the next press may book. */
+export interface BookingNotice {
+  /** `changed`: these fields have another proposal by now, or ask for something; `unchecked`: the proposals could not be asked for. */
+  readonly reason: 'changed' | 'unchecked';
+  /** Paths (`lines[1].dueDate`), called as in `labels`. */
+  readonly fields: readonly string[];
 }
 
 export interface BookingForm<V extends BookingHeadValues> {
@@ -52,10 +64,31 @@ export interface BookingForm<V extends BookingHeadValues> {
   /** Whether the input was sent already without an answer: booking it again repeats that request, so no rule about the stock applies. */
   isRepeat(): boolean;
   /**
+   * The form may change: nothing is being sent, and the input would not repeat what was sent without an answer. From the press of the
+   * button until then it stays as it is, or a repetition would be another booking (FM-BK-6). Reactive.
+   */
+  isOpen(): boolean;
+  /**
    * A proposal for one field, by its path (`lines[0].dueDate`), as `form.propose`: never replaces what the user entered, and is
-   * no input itself, so leaving asks nothing because of it. While the input would repeat what was sent it does nothing.
+   * no input itself, so leaving asks nothing because of it. While the form may not change (`isOpen`) it is held back; then the
+   * latest one of the field is put in, unless it was booked or given up: only the key is for the next booking as well.
    */
   propose(path: string, value: unknown): void;
+  /**
+   * What is asked between the press and the request, while the form is `busy` (`useProposals` does it): an answer means that
+   * nothing is booked, and why. Not asked for a repetition.
+   */
+  beforeSending(check: () => Promise<BookingNotice | undefined>): void;
+  /** Said beside the button until something is entered or the button is pressed again. */
+  readonly notice: Readonly<ShallowRef<BookingNotice | undefined>>;
+  dismissNotice(): void;
+  /** What the fields of a notice are called; in a form with several lines with the number of the line. */
+  namesOf(notice: BookingNotice): StoredText[];
+  /**
+   * For what the user began before the press and what is answered later (a scan): whether nothing has been sent since `mark` was
+   * called and nothing is being sent. Else it is dropped, and said where the user would miss it.
+   */
+  mark(): () => boolean;
   /** Sets fields whatever the user entered, as a new beginning: another product was chosen. */
   replace(values: Partial<V>): void;
   /** The form as at the beginning, but for the proposed key. */
@@ -70,6 +103,7 @@ export interface BookingForm<V extends BookingHeadValues> {
 }
 
 const BAD_REQUEST = 400;
+const LINE_OF_PATH = /^lines\[(\d+)\]/;
 const HEAD_LABELS = {
   keyId: textKey('web.booking.form.key'), note: textKey('web.booking.form.note'), occurredAt: textKey('web.booking.form.occurredAt'),
 } as const;
@@ -83,6 +117,7 @@ export function useBookingForm<V extends BookingHeadValues, Body>(options: Booki
   /** The error of the last booking whose answer was lost; unlike an error while the request was being made. */
   let lost: unknown;
   const shortages = shallowRef<readonly Shortage[]>([]);
+  const labels: NonNullable<FormOptions<V, BookingResult>['labels']> = { ...HEAD_LABELS, ...options.labels };
   const sender = createBookingSender<Body, BookingResult>({ post: options.send, lost: (error) => {
     lost = error;
     options.events.changed();
@@ -97,6 +132,30 @@ export function useBookingForm<V extends BookingHeadValues, Body>(options: Booki
 
   /** The key proposed stays, whatever the user chose for the booking before. */
   const beginning = (): V => ({ ...options.initial, keyId: form.loaded.value.keyId });
+
+  const checks: (() => Promise<BookingNotice | undefined>)[] = [];
+  const notice = shallowRef<BookingNotice>();
+  /** How many bookings have been sent. */
+  let sent = 0;
+
+  /** What was sent once was right then: whatever the form has learned since, a repetition is the same request. */
+  const unlessRepeated = (rule: Validator): Validator => (value, context) => (isRepeat() ? undefined : rule(value, context));
+  const guarded = (rules: FormRules): FormRules =>
+    Object.fromEntries(Object.entries(rules).map(([path, all]) => [path, all.map(unlessRepeated)]));
+
+  /** Asks the checks one after another; the first that objects says why nothing is booked. */
+  async function isReady(): Promise<boolean> {
+    notice.value = undefined;
+    if (!isRepeat()) {
+      for (const check of checks) {
+        notice.value = await check();
+        if (notice.value !== undefined) {
+          return false;
+        }
+      }
+    }
+    return true;
+  }
 
   /** A 409 or 422 says that the stock is not what the pages show; a key that is refused, that the keys are not. */
   async function noticingRefusal<T>(book: () => Promise<T>): Promise<T> {
@@ -121,15 +180,22 @@ export function useBookingForm<V extends BookingHeadValues, Body>(options: Booki
   const form: Form<V, BookingResult> = useForm<V, BookingResult>({
     id: `booking-${options.kind}`,
     initial: options.initial,
-    rules: {
+    rules: guarded({
       note: [maxLength(NOTE_MAX_LENGTH)], occurredAt: [localDateTime()],
       keyId: [(value) => (head.keyRequired.value && value === ''
         ? { code: 'REQUIRED', key: textKey('web.booking.form.keyRequired') } : undefined)],
       ...options.rules,
+    }),
+    labels,
+    ready: () => noticingRefusal(isReady),
+    save(values) {
+      sent += 1;
+      return noticingRefusal(() => sender.send(JSON.stringify(values), () => options.request(values)));
     },
-    labels: { ...HEAD_LABELS, ...options.labels },
-    save: (values) => noticingRefusal(() => sender.send(JSON.stringify(values), () => options.request(values))),
-    saved: () => ({ values: beginning() }),
+    saved() {
+      dropHeld();
+      return { values: beginning() };
+    },
     reload: async () => {
       const version = await options.refresh();
       form.rebase(form.loaded.value, version ?? form.version.value); // takes the conflict away and keeps what was entered
@@ -143,17 +209,60 @@ export function useBookingForm<V extends BookingHeadValues, Body>(options: Booki
   });
 
   const isRepeat = (): boolean => sender.isRepeat(JSON.stringify(form.values));
+  const isOpen = (): boolean => !form.busy.value && !isRepeat();
 
+  /** Proposals that arrived while the form may not change, by their path. */
+  const held = new Map<string, unknown>();
   function propose(path: string, value: unknown): void {
-    if (!isRepeat()) { // else what was sent must stay as it is
+    if (isOpen()) {
       form.propose(path, value);
+    } else {
+      held.set(path, value);
     }
+  }
+  function release(): void {
+    const waiting = [...held];
+    held.clear();
+    waiting.forEach(([path, value]) => propose(path, value));
+  }
+  /** They were for the booking that is done or given up; the default key is that of the next one, too. */
+  function dropHeld(): void {
+    [...held.keys()].filter((path) => path !== 'keyId').forEach((path) => held.delete(path));
+  }
+  watch(isOpen, (now) => {
+    if (now) {
+      release();
+    }
+  });
+
+  /** The user has given up what was entered. */
+  function forget(): void {
+    sender.forget();
+    notice.value = undefined;
+    dropHeld();
+    release();
   }
 
   const head = useBookingHead(options.type, (keyId) => propose('keyId', keyId));
 
   return {
-    form, head, isRepeat, propose, shortages,
+    form, head, isRepeat, isOpen, propose, shortages,
+    notice: shallowReadonly(notice),
+    dismissNotice() {
+      notice.value = undefined;
+    },
+    beforeSending: (check) => checks.push(check),
+    namesOf: ({ fields }) => fields.flatMap((path): StoredText[] => {
+      const label = labels[rulePathOf(path)];
+      const line = LINE_OF_PATH.exec(path)?.[1];
+      const lines = (form.values as { lines?: readonly unknown[] }).lines ?? [];
+      return label === undefined ? [] : [line === undefined || lines.length < 2 ? { key: label }
+        : { key: textKey('web.booking.form.fieldOfLine'), args: [{ number: Number(line) + 1 }, { key: label }] }];
+    }),
+    mark() {
+      const before = form.busy.value ? undefined : sent;
+      return () => sent === before && !form.busy.value;
+    },
     frameId: `booking-${options.kind}-fields`,
     async takeAmount(line, available) {
       const { amount, unit } = amountInput(available);
@@ -163,11 +272,11 @@ export function useBookingForm<V extends BookingHeadValues, Body>(options: Booki
       document.getElementById(form.idOf(fieldOfLine(line, 'amount')))?.focus();
     },
     clear() {
-      sender.forget();
+      forget();
       form.load(beginning());
     },
     replace(values) {
-      sender.forget();
+      forget();
       const base = form.loaded.value;
       for (const field of Object.keys(values)) {
         form.set(field, base[field as keyof V]); // as if untouched, so that messages inside it go, too
@@ -185,7 +294,7 @@ export function useBookingForm<V extends BookingHeadValues, Body>(options: Booki
       if (!await form.confirmDiscard()) {
         return false;
       }
-      sender.forget();
+      forget();
       if (lost !== undefined) {
         lost = undefined;
         options.events.changed();

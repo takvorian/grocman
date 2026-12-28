@@ -17,14 +17,24 @@ const shownIn = ({ values }: FormOfProposals, path: string) => valueAt(values, p
 /** The user has filled in the field: this is what a preview is asked with, and what no proposal replaces. */
 export const isEntered = (form: FormOfProposals, path: string): boolean => shownIn(form, path) !== '' && form.holdsInput(path);
 
-export interface Proposals<T> {
+/** The user has emptied the field: it stays empty and is booked empty, whatever the server proposes. */
+export const isEmptied = (form: FormOfProposals, path: string): boolean => shownIn(form, path) === '' && form.holdsInput(path);
+
+export interface ProposalOptions<T> {
+  /** What an answer proposes. Asked again when the form changes, so it may depend on it (nothing for a field whose basis is empty). */
+  proposed: (answer: T) => readonly FieldProposal[];
+  /** Every field on the page a proposal can go into: when the server cannot be asked, those without input are unchecked. */
+  fields: () => readonly string[];
+  /**
+   * The fields the latest answer asks for although they are not filled in: a confirmation that was not on the page when the button was
+   * pressed (`useFreezerConfirmations.unconfirmed`).
+   */
+  demanded?: () => readonly string[];
+}
+
+export interface Proposals {
   /** What stands in the field is a proposal: it is shown as one (`PREFILLED_FIELD_CLASS`, a hint). */
   isProposed(path: string): boolean;
-  /**
-   * What is booked for a field, given an answer to the present input (`preview.answer()`): what the user entered, also an
-   * emptied field, else what the server proposes. So nothing old is sent when the input changed a moment ago.
-   */
-  settle(answer: T): (path: string) => string | boolean;
   /** Takes a proposal back because what it was made for has changed; the next answer brings another one. Input stays. */
   withdraw(path: string): void;
 }
@@ -34,29 +44,49 @@ export interface Proposals<T> {
  * the present input. A field follows what it depends on (the due date a location) until the user enters something there; an
  * emptied field stays empty. The preview must be asked with the entered fields only (`isEntered`), or the server would answer
  * a proposal of its own as if it were input.
+ *
+ * What is booked is what the form showed when the button was pressed (D62, FM-BK-6): `request` of the form gets these values and
+ * reads nothing else. So before a booking is sent, the proposals shown must be those for the present input. If they are not yet
+ * known, the server is asked first; if that changes anything the user sees, nothing is booked: the form shows the new values, says
+ * which (`booking.notice`), and the next press books. If the server cannot be asked, input alone can be booked at once; anything
+ * else is said to be unchecked, and a further press with the same input books what is shown.
  */
-export function useProposals<V extends BookingHeadValues, T>(booking: BookingForm<V>, preview: Pick<BookingPreview<T>, 'pending' | 'value'>,
-  proposed: (answer: T) => readonly FieldProposal[]): Proposals<T> {
+export function useProposals<V extends BookingHeadValues, T>(booking: BookingForm<V>,
+  preview: Pick<BookingPreview<T>, 'pending' | 'value' | 'answer'>, { proposed, fields, demanded = () => [] }: ProposalOptions<T>): Proposals {
   const { form } = booking;
-  const valueOf = (path: string) => shownIn(form, path);
-  const isEmptied = (path: string): boolean => valueOf(path) === '' && form.holdsInput(path);
+  /** What an answer would change about the form as it is shown. */
+  const changedBy = (answer: T): FieldProposal[] => proposed(answer)
+    .filter(({ path, value }) => !form.holdsInput(path) && shownIn(form, path) !== value);
 
-  // while the input would repeat what was sent nothing is proposed; afterwards the answer that is there still counts
-  watch(() => (preview.pending.value || booking.isRepeat() ? undefined : preview.value.value), (answer) => {
-    for (const { path, value } of answer === undefined ? [] : proposed(answer)) {
-      // an entered field was part of the question, so the answer is no proposal for it; "nothing" would undo an emptied field
-      if (!isEntered(form, path) && !(value === '' && isEmptied(path))) {
-        booking.propose(path, value);
-      }
+  // held back from the press until the request is answered, and while the input would repeat it; the latest answer counts then
+  watch(() => {
+    const answer = booking.isOpen() && !preview.pending.value ? preview.value.value : undefined;
+    return answer === undefined ? [] : changedBy(answer);
+  }, (changes) => changes.forEach(({ path, value }) => booking.propose(path, value)), { immediate: true });
+
+  /** The input of which was said that its proposals could not be checked: the next press books it. */
+  let unchecked: string | undefined;
+  booking.beforeSending(async () => {
+    const input = JSON.stringify(form.values);
+    const isTold = unchecked === input;
+    unchecked = undefined;
+    if (isTold && preview.value.value === undefined) {
+      return undefined;
     }
-  }, { immediate: true });
+    const answer = await preview.answer();
+    if (answer.state === 'answered') {
+      const changed = [...changedBy(answer.value).map(({ path }) => path), ...demanded()];
+      return changed.length === 0 ? undefined : { reason: 'changed', fields: changed };
+    }
+    if (answer.state === 'none' || isTold || fields().every((path) => form.holdsInput(path))) {
+      return undefined;
+    }
+    unchecked = input;
+    return { reason: 'unchecked', fields: [] };
+  });
 
   return {
-    isProposed: (path) => valueOf(path) !== '' && !form.holdsInput(path),
-    settle(answer) {
-      const values = new Map(proposed(answer).map(({ path, value }) => [path, value]));
-      return (path) => (form.holdsInput(path) ? valueOf(path) : values.get(path) ?? valueOf(path));
-    },
+    isProposed: (path) => shownIn(form, path) !== '' && !form.holdsInput(path),
     withdraw(path) {
       if (!form.holdsInput(path)) {
         booking.propose(path, '');

@@ -5,6 +5,7 @@ import { installationCurrency, useFormat } from '@/shared/format';
 import { useText } from '@/shared/i18n';
 import { PREFILLED_FIELD_CLASS, UiButton, UiCheckbox, UiDateField, UiDecimalField, UiSelectField, UiTextField } from '@/shared/ui';
 import type { Purchase } from './purchase';
+import PurchasePackage from './PurchasePackage.vue';
 
 /** W19.5, FM-BK-7: the fields of one entry a purchase makes. What the server proposes is marked until the user changes it. */
 const props = defineProps<{ purchase: Purchase; index: number }>();
@@ -17,7 +18,7 @@ const line = computed(() => rows.items[props.index]);
 /** The paths of the fields of this line. */
 const at = computed(() => {
   const path = lineAt(props.index);
-  return { amount: `${path}.amount`, unit: `${path}.unit`, price: `${path}.price`, locationId: `${path}.locationId`,
+  return { package: `${path}.productBarcodeId`, amount: `${path}.amount`, unit: `${path}.unit`, price: `${path}.price`, locationId: `${path}.locationId`,
     confirmation: `${path}.confirmNotFreezable`, dueDate: `${path}.dueDate`, chillFrom: `${path}.chillFrom`, opened: `${path}.opened`,
     containerTypeId: `${path}.containerTypeId`, tareWeight: `${path}.tareWeight`, note: `${path}.note` };
 });
@@ -63,7 +64,9 @@ const converted = computed(() => {
       <UiButton variant="quiet" icon="close" :label="t('web.bookings.purchase.removeEntry', [format.number(index + 1)])"
         :blocked="form.busy.value" @click="purchase.removeLine(index)" />
     </div>
-    <AmountFields :amount="form.bind(at.amount)" :unit="form.bind(at.unit)" :units="units" />
+    <PurchasePackage v-if="line.productBarcodeId !== ''" v-bind="form.bind(at.package)" :scanned="purchase.packageOf(line.productBarcodeId)"
+      :blocked="form.busy.value" @remove="purchase.removePackage(index)" />
+    <AmountFields :amount="form.bind(at.amount)" :unit="{ ...form.bind(at.unit), ...mark(at.unit) }" :units="units" />
     <p v-if="converted !== undefined" class="purchase-line__converted">{{ converted }}</p>
     <div class="purchase-line__fields">
       <UiDecimalField v-bind="{ ...form.bind(at.price), ...mark(at.price) }" :fraction-digits="PRICE.fractionDigits" :min="0"

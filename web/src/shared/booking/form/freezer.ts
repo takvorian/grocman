@@ -19,13 +19,19 @@ export interface StockTarget {
 export const FREEZER_RULE: Validator = (value) => (value === true ? undefined
   : { code: 'REQUIRED', key: textKey('web.booking.freezer.required') });
 
+export interface FreezerConfirmations {
+  isAsked(key: string | number): boolean;
+  /** The paths of the confirmations that are asked for and not given: `demanded` of `useProposals`. */
+  unconfirmed(): readonly string[];
+}
+
 /**
  * FM-BK-12, D57: the confirmation that stock which is not freezable goes into a freezer. It belongs to one line and its
  * location: another location takes it back. It is asked for when the preview says so, and also when the server refused the
  * booking because of it although the preview had not said so. Draw it with `<FreezerConfirmation v-if="isAsked(key)">`.
  */
 export function useFreezerConfirmations(form: Pick<Form<object, unknown>, 'values' | 'errorsOf' | 'set'>,
-  targets: () => readonly StockTarget[]): { isAsked: (key: string | number) => boolean } {
+  targets: () => readonly StockTarget[]): FreezerConfirmations {
   /** The lines the server refused at their present location. */
   const refused = shallowReactive(new Set<string | number>());
   const targetOf = (key: string | number) => targets().find((target) => target.key === key);
@@ -43,11 +49,14 @@ export function useFreezerConfirmations(form: Pick<Form<object, unknown>, 'value
   watch(() => targets().filter(({ path }) => form.errorsOf(path).length > 0).map(({ key }) => key), (keys) => {
     keys.forEach((key) => refused.add(key)); // it stays there when the message goes, or an answer could not be taken back
   });
+  const isGiven = ({ path }: StockTarget): boolean => valueAt(form.values, path) === true;
+  const isAskedFor = (target: StockTarget): boolean => target.notFreezable || refused.has(target.key) || isGiven(target)
+    || form.errorsOf(target.path).length > 0;
   return {
     isAsked(key) {
       const target = targetOf(key);
-      return target !== undefined && (target.notFreezable || refused.has(key) || valueAt(form.values, target.path) === true
-        || form.errorsOf(target.path).length > 0);
+      return target !== undefined && isAskedFor(target);
     },
+    unconfirmed: () => targets().filter((target) => isAskedFor(target) && !isGiven(target)).map(({ path }) => path),
   };
 }

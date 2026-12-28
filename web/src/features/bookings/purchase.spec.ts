@@ -1,7 +1,9 @@
 import { screen, within } from '@testing-library/vue';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { openBooking, stockChanged } from '@/shared/booking';
 import { chooseAnother, confirmation, findProduct, openedDialog, renderBooking, renderStockForBooking } from '@/test/booking/bookingPages';
 import { bookingsTo, isBooking, loseAnswers, reversalOf, type BookingState } from '@/test/booking/bookingServer';
+import { holdBookings, type HeldRequests } from '@/test/booking/heldBookings';
 import { PURCHASES } from '@/test/booking/stockInServer';
 import { onPage, pageBecomes, removed } from '@/test/events';
 import type { FakeServer } from '@/test/fakeServer';
@@ -10,7 +12,10 @@ import { LOCATIONS_PATH } from '@/test/locations/locationsServer';
 import { invalid, problem } from '@/test/masterData/masterDataServer';
 import { holdAnswers, plain, sent, type User } from '@/test/pageActions';
 import { simulateKeys } from '@/test/products/scannerKeys';
+import { installFakeCamera } from '@/test/scan/fakeCamera';
 import { named } from '@/test/stock/stockPages';
+import { MILLILITRE } from '@/test/stock/stockServer';
+import { UNITS_PATH } from '@/test/units/unitsServer';
 
 const PAGE = '/bookings/purchase';
 const PACKAGE = '4001234567893';
@@ -31,6 +36,8 @@ const freezeAnyway = (number = 1) => entry(number).queryByRole('checkbox', { nam
 const book = (user: User) => press(user, 'Book purchase');
 const booked = async (server: FakeServer) => (await sent(bookingsTo(server, PURCHASES).at(-1))) as { lines: Record<string, unknown>[] };
 const previews = (server: FakeServer) => server.requestsTo('POST', PURCHASES).filter((request) => !isBooking(request));
+/** The server has answered to the amount: its price is proposed, so nothing about the entry changes any more. */
+const priced = (value: string, number = 1) => pageBecomes(() => expect(price(number)).toHaveValue(value));
 /** The proposals of the server are in the fields. */
 const proposed = () => pageBecomes(() => expect(location()).not.toHaveValue(''));
 
@@ -107,16 +114,23 @@ describe('one entry (W19.5, FM-BK-7)', () => {
     expect(bookingsTo(server, PURCHASES)).toHaveLength(0);
   });
 
-  it('W19.5: booked right after the last key, it is what the server proposes for this input, asked once more', async () => {
-    const { user, server } = await renderBooking(PAGE);
+  it('D62, FM-BK-6: booked right after the last key: nothing the user has not seen is booked, the form shows and names it; the next press books', async () => {
+    const { user, server } = await renderBooking(PAGE, { arrange: (state) => {
+      state.details[2] = { ...state.details[2], dueDaysAfterFreezing: 90 };
+    } });
     await findProduct(user, 'Flour');
     await proposed();
-    await user.type(amount(), '5');
+    await user.type(amount(), '500');
     await user.selectOptions(location(), 'Freezer');
     await book(user);
-    await confirmation('Purchased: 5 g Flour');
-    expect((await booked(server)).lines).toEqual([expect.objectContaining({ locationId: 2, unit: '1', dueDate: '2027-06-24' })]);
-    expect((await booked(server)).lines[0]).not.toHaveProperty('price'); // never one that was not seen
+    await said('the proposals have been adapted to your input. Please check them and book again. Changed: Due date, Price.');
+    expect(bookingsTo(server, PURCHASES)).toHaveLength(0);
+    await priced('0.5');
+    expect(due()).toHaveValue('2027-03-26');
+    expect(screen.getByRole('button', { name: 'Book purchase' })).toHaveFocus();
+    await book(user);
+    await confirmation('Purchased: 500 g Flour');
+    expect((await booked(server)).lines).toEqual([expect.objectContaining({ locationId: 2, unit: '1', dueDate: '2027-03-26', price: 0.5 })]);
   });
 
   it('W19.5, Q-I18N: a location the product lacks must be chosen; the server names a date in the future at the shared field, once', async () => {
@@ -182,6 +196,46 @@ describe('proposals (W19.5, FM-BK-12, D57)', () => {
     expect((await booked(server)).lines[0]).not.toHaveProperty('dueDate');
   });
 
+  it('FM-CH-1: "chill from" goes with a due date the user empties and comes back with one; what the user enters there stays', async () => {
+    const { user, server } = await renderBooking(PAGE);
+    await findProduct(user, 'Milk');
+    await pageBecomes(() => expect(chill()).toHaveValue('2026-12-31'));
+    await user.clear(due());
+    await pageBecomes(() => expect(chill()).toHaveValue(''));
+    await user.type(amount(), '1');
+    await priced('1.19');
+    expect(chill()).toHaveValue('');
+    await user.type(due(), '2027-01-02');
+    await pageBecomes(() => expect(chill()).toHaveValue('2026-12-31'));
+    await user.clear(due());
+    await pageBecomes(() => expect(chill()).toHaveValue(''));
+    await book(user);
+    await confirmation('Purchased: 1 pack Milk');
+    expect((await booked(server)).lines[0]).not.toHaveProperty('chillFrom');
+    await findProduct(user, 'Milk');
+    await pageBecomes(() => expect(due()).toHaveValue('2027-01-02'));
+    await user.type(amount(), '1');
+    await user.clear(due());
+    await pageBecomes(() => expect(chill()).toHaveValue(''));
+    await user.type(chill(), '2027-01-03');
+    await priced('1.19');
+    await book(user);
+    await pageBecomes(() => expect(bookingsTo(server, PURCHASES)).toHaveLength(2));
+    expect((await booked(server)).lines[0]).toMatchObject({ chillFrom: '2027-01-03' });
+  });
+
+  it('W19.5: what is entered is what the server is asked with: "already opened" and the time; the due date follows', async () => {
+    const { user, server } = await renderBooking(PAGE);
+    await findProduct(user, 'Milk');
+    await pageBecomes(() => expect(due()).toHaveValue('2027-01-02'));
+    expect(unit()).toHaveAccessibleDescription('Proposed');
+    await user.click(entry(1).getByRole('checkbox', { name: 'Already opened' }));
+    await pageBecomes(() => expect(due()).toHaveValue('2026-12-29'));
+    await user.type(screen.getByLabelText('Time'), '2026-12-25T18:30');
+    await pageBecomes(() => expect(screen.getByLabelText('Purchase date')).toHaveValue('2026-12-25'));
+    expect(await sent(previews(server).at(-1))).toMatchObject({ occurredAt: '2026-12-25T17:30:00.000Z', lines: [{ opened: true }] });
+  });
+
   it('D35: a product that never expires has no due date', async () => {
     const { user, server } = await renderBooking(PAGE, { arrange: (state) => {
       state.details[2] = { ...state.details[2], neverExpires: true };
@@ -191,6 +245,7 @@ describe('proposals (W19.5, FM-BK-12, D57)', () => {
     await proposed();
     expect(entry(1).queryByLabelText('Due date')).toBeNull();
     await user.type(amount(), '5');
+    await priced('0.005');
     await book(user);
     await confirmation('Purchased: 5 g Flour');
     expect((await booked(server)).lines[0]).not.toHaveProperty('dueDate');
@@ -269,6 +324,17 @@ describe('the price (FM-PR-5, D62)', () => {
     await pageBecomes(() => expect(price()).toHaveValue('11.9'));
   });
 
+  it('D62: a proposal is taken back as soon as the store it was made for changes', async () => {
+    const { user } = await renderBooking(PAGE);
+    await findProduct(user, 'Milk');
+    await proposed();
+    await user.type(amount(), '1');
+    await priced('1.19');
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Store' }), 'ALDI');
+    expect(price()).toHaveValue('');
+    await priced('1.19');
+  });
+
   it.each([
     ['of a day at an unknown store', 'Flour', '500', '0.5', 'Proposed from the price of 12/01/2026'],
     ['of the package, without a day', PACKAGE, undefined, '1.19', 'Proposed from the last price of this package'],
@@ -300,6 +366,125 @@ describe('the price (FM-PR-5, D62)', () => {
   });
 });
 
+describe('from the press to the answer (FM-BK-6, D62)', () => {
+  async function held(kind: 'booking' | 'preview', arrange: (state: BookingState, server: FakeServer) => void = () => undefined) {
+    let requests: HeldRequests | undefined;
+    const page = await renderBooking(PAGE, { arrange: (state, server) => {
+      arrange(state, server);
+      requests = holdBookings(server, PURCHASES, kind);
+    } });
+    await findProduct(page.user, 'Milk');
+    await proposed();
+    return { ...page, held: requests as HeldRequests, arrived: (count: number) => pageBecomes(() => expect(requests?.waiting).toHaveLength(count)) };
+  }
+
+  it('D62: a price nobody has seen is not booked: pressed while the server is asked, it is shown and named first', async () => {
+    const { user, server, held: { arm, waiting }, arrived } = await held('preview');
+    arm();
+    await user.type(amount(), '2');
+    await arrived(1);
+    await book(user);
+    expect(price()).toHaveValue('');
+    waiting[0]?.();
+    await said('Nothing has been booked yet: the proposals have been adapted to your input. Please check them and book again. Changed: Price.');
+    await priced('2.38');
+    expect(bookingsTo(server, PURCHASES)).toHaveLength(0);
+    await book(user);
+    await confirmation('Purchased: 2 pack Milk');
+    expect((await booked(server)).lines[0]).toMatchObject({ price: 2.38 });
+  });
+
+  it('D62: what was said about a press goes as soon as something is entered, chosen or added', async () => {
+    const { user } = await held('booking');
+    const gone = () => pageBecomes(() => expect(screen.queryByText(/Nothing has been booked yet/)).toBeNull());
+    await user.type(amount(), '2');
+    await book(user);
+    await said('Changed: Price.');
+    await user.type(screen.getByRole('textbox', { name: 'Note' }), 'x');
+    await gone();
+    await user.type(amount(), '0');
+    await book(user);
+    await said('Changed: Price.');
+    await press(user, 'Another entry');
+    await gone();
+    await user.type(amount(2), '3');
+    await book(user);
+    await said('Changed: entry 2: Unit, entry 2: Location');
+  });
+
+  it('FM-BK-6: a proposal that changes between the press and the lost answer changes nothing: bought once, with the same key and body', async () => {
+    const { user, server, state, held: { arm, waiting }, arrived } = await held('booking', (_state, fake) => loseAnswers(fake, PURCHASES));
+    await user.type(amount(), '1');
+    await priced('1.19');
+    arm();
+    await book(user);
+    await arrived(1);
+    const asked = previews(server).length;
+    state.details[1] = { ...state.details[1], defaultLocation: { id: 3, name: 'Pantry' } };
+    state.prices.unshift({ productId: 1, date: '2026-12-26', perUnit: 0.002 });
+    stockChanged();
+    await pageBecomes(() => expect(previews(server).length).toBeGreaterThan(asked));
+    waiting[0]?.();
+    await said('Nobody knows whether this was booked.');
+    expect([price(), location()].map((field) => (field as HTMLInputElement).value)).toEqual(['1.19', '1']);
+    await book(user);
+    await arrived(2);
+    waiting[1]?.();
+    await confirmation('Purchased: 1 pack Milk');
+    const [first, second] = bookingsTo(server, PURCHASES);
+    expect(second?.headers.get('Idempotency-Key')).toBe(first?.headers.get('Idempotency-Key'));
+    expect(await sent(second)).toEqual(await sent(first));
+    expect(state.transactions).toHaveLength(1);
+  });
+
+  it('FM-BK-6: from the press on neither mouse nor keys nor a scan change the form', async () => {
+    const { user, server, state, held: { arm, waiting }, arrived } = await held('booking', (_state, fake) => loseAnswers(fake, PURCHASES));
+    await user.type(amount(), '1');
+    await priced('1.19');
+    arm();
+    await book(user);
+    await arrived(1);
+    const store = screen.getByRole('combobox', { name: 'Store' });
+    await user.selectOptions(store, 'ALDI');
+    await user.click(entry(1).getByRole('checkbox', { name: 'Already opened' }));
+    await press(user, 'Another entry');
+    await user.type(screen.getByRole('textbox', { name: 'Note' }), 'late');
+    await scan(user, PACKAGE);
+    waiting[0]?.();
+    await said('Nobody knows whether this was booked.');
+    expect(store).toHaveValue('');
+    expect(entry(1).getByRole('checkbox', { name: 'Already opened' })).not.toBeChecked();
+    expect(screen.getByRole('textbox', { name: 'Note' })).toHaveValue('');
+    expect(entries()).toHaveLength(1);
+    await book(user);
+    await arrived(2);
+    waiting[1]?.();
+    await confirmation('Purchased: 1 pack Milk');
+    const [first, second] = bookingsTo(server, PURCHASES);
+    expect(await sent(second)).toEqual(await sent(first));
+    expect(state.transactions).toHaveLength(1);
+  });
+
+  it('W19.5: when the proposals cannot be checked that is said; the next press books what is shown', async () => {
+    let isDown = false;
+    const { user, server } = await renderBooking(PAGE, { arrange: (_state, fake) => {
+      const answer = fake.handlerFor('POST', PURCHASES);
+      fake.on('POST', PURCHASES, (request) => (isDown && !isBooking(request) ? problem(500, 'INTERNAL_ERROR') : answer(request)));
+    } });
+    await findProduct(user, 'Milk');
+    await proposed();
+    isDown = true;
+    await user.type(amount(), '1');
+    await book(user);
+    await said('whether the proposals fit your input could not be checked');
+    expect(bookingsTo(server, PURCHASES)).toHaveLength(0);
+    await book(user);
+    await confirmation('Purchased: 1 pack Milk');
+    expect((await booked(server)).lines[0]).toMatchObject({ unit: '4', locationId: 1, dueDate: '2027-01-02' });
+    expect((await booked(server)).lines[0]).not.toHaveProperty('price');
+  });
+});
+
 describe('several entries (W19.5)', () => {
   it('W19.5: another entry for another location; store and day are sent with each', async () => {
     const { user, server, state } = await renderBooking(PAGE);
@@ -320,22 +505,46 @@ describe('several entries (W19.5)', () => {
   });
 
   it('W19.5: an entry removed while the server is asked leaves the others what they are', async () => {
-    const { user, server } = await renderBooking(PAGE);
+    let previewsHeld: HeldRequests | undefined;
+    const { user, server } = await renderBooking(PAGE, { arrange: (_state, fake) => {
+      previewsHeld = holdBookings(fake, PURCHASES, 'preview');
+    } });
     await findProduct(user, 'Milk');
     await proposed();
     await user.type(amount(), '2');
     await press(user, 'Another entry');
-    await user.type(amount(2), '4');
     await user.selectOptions(location(2), 'Pantry');
-    await pageBecomes(() => expect(price(2)).toHaveValue('4.76'));
+    await pageBecomes(() => expect(due(2)).toHaveValue('2027-01-02'));
+    previewsHeld?.arm();
+    await user.type(amount(2), '4');
+    await pageBecomes(() => expect(previewsHeld?.waiting).toHaveLength(1));
     await press(user, 'Remove entry 1');
+    previewsHeld?.waiting[0]?.(); // it speaks of two entries
     await pageBecomes(() => expect(entries()).toHaveLength(1));
     expect(amount()).toHaveValue('4');
     expect(amount()).toHaveFocus();
-    expect(price()).toHaveValue('4.76');
+    await pageBecomes(() => expect(previewsHeld?.waiting).toHaveLength(2));
+    previewsHeld?.waiting[1]?.();
+    await priced('4.76');
     await book(user);
     await confirmation('Purchased: 4 pack Milk');
     expect((await booked(server)).lines).toMatchObject([{ amount: 4, locationId: 3 }]);
+  });
+
+  it('W19.5: the answer about an entry that was removed is not that of an equal one added since', async () => {
+    const { user } = await renderBooking(PAGE);
+    await findProduct(user, 'Milk');
+    await proposed();
+    await user.type(amount(), '2');
+    await press(user, 'Another entry');
+    await pageBecomes(() => expect(location(2)).toHaveDisplayValue('Fridge'));
+    await priced('2.38');
+    await press(user, 'Remove entry 2');
+    await press(user, 'Another entry');
+    await book(user); // the server has not said anything about the new one: only the amount is missing
+    expect(amount(2)).toBeInvalid();
+    expect(location(2)).not.toHaveAttribute('aria-invalid', 'true');
+    await pageBecomes(() => expect(location(2)).toHaveDisplayValue('Fridge'));
   });
 });
 
@@ -448,6 +657,8 @@ describe('scans (W19.5, W00.4, FM-P-4, FM-QR-2)', () => {
     expect(amount(2)).toHaveValue('1');
     await scan(user, PACKAGE);
     await pageBecomes(() => expect(amount(2)).toHaveValue('2'));
+    await priced('23.8');
+    await priced('2.38', 2);
     await book(user);
     await confirmation('Purchased: 20 pack Milk, 2 pack Milk');
     expect(screen.queryByText(/The scanned code/)).toBeNull(); // it was about that booking
@@ -484,9 +695,150 @@ describe('scans (W19.5, W00.4, FM-P-4, FM-QR-2)', () => {
     await pageBecomes(() => expect(amount(2)).toHaveFocus());
     expect(unit(2)).toHaveDisplayValue('ml');
     await user.type(amount(2), '3');
+    await pageBecomes(() => expect(price(2)).not.toHaveValue(''));
     await book(user);
     await confirmation('Purchased: 1 ml Milk, 3 ml Milk');
     expect((await booked(server)).lines).toMatchObject([{ productBarcodeId: 11, unit: '3' }, { productBarcodeId: 11, unit: '3' }]);
+  });
+
+  it('FM-P-4: a unit the user has chosen is not replaced: the package is another entry, and that is said', async () => {
+    const { user, server } = await renderBooking(PAGE);
+    await findProduct(user, 'Milk');
+    await proposed();
+    await user.selectOptions(unit(), 'ml');
+    await scan(user, PACKAGE);
+    await said('The scanned code 4001234567893 was added as entry 2.');
+    expect(unit()).toHaveDisplayValue('ml');
+    expect(amount()).toHaveValue('');
+    expect(unit(2)).toHaveDisplayValue('Package (pack)');
+    expect(entry(1).queryByText(/^Package 4/)).toBeNull();
+    await press(user, 'Remove entry 1');
+    await priced('1.19');
+    await book(user);
+    await confirmation('Purchased: 1 pack Milk');
+    expect((await booked(server)).lines).toMatchObject([{ productBarcodeId: 11, amount: 1, unit: '4' }]);
+  });
+
+  it('W19.5: a unit changed after the scan is that of the user: a further package is another entry', async () => {
+    const { user } = await scanned();
+    await user.selectOptions(unit(), 'ml');
+    await scan(user, PACKAGE);
+    await said('was added as entry 2');
+    expect([amount(), amount(2)].map((field) => (field as HTMLInputElement).value)).toEqual(['1', '1']);
+    expect([unit(), unit(2)].map((field) => (field as HTMLInputElement).value)).toEqual(['3', '4']);
+  });
+
+  it('W19.5: an entry of another package takes none, even without an amount', async () => {
+    const { user } = await scanned((state) => state.barcodes.push({ id: 12, productId: 1, code: '4009876543210', content: 500 }));
+    await press(user, 'Another entry');
+    await scan(user, '4009876543210');
+    await said('The scanned code 4009876543210 was added as entry 3.');
+    expect(entry(2).getByText('Package 4001234567893 (1,000 ml)')).toBeInTheDocument();
+    expect(entry(3).getByText('Package 4009876543210 (500 ml)')).toBeInTheDocument();
+    expect(amount(2)).toHaveValue('');
+  });
+
+  it('D40: only a purchase unit that counts packages is one: else the content of the package is entered', async () => {
+    const { user } = await renderBooking(PAGE, { arrange: (state) => {
+      state.details[1] = { ...state.details[1], purchaseUnit: state.details[1]?.stockUnit };
+    } });
+    await scan(user, PACKAGE);
+    await pageBecomes(() => expect(amount()).toHaveValue('1000'));
+    expect(unit()).toHaveDisplayValue('ml');
+  });
+
+  it('W19.5: a further scan waits until the first package is in its entry', async () => {
+    let requests = 0;
+    const held = holdAnswers('GET', `${UNITS_PATH}/4`, () => {
+      requests += 1;
+      return requests === 1;
+    });
+    const { user, server } = await renderBooking(PAGE, { arrange: (_state, fake) => held.before(fake) });
+    await scan(user, PACKAGE);
+    await onPage(() => screen.queryByText('Milk', { selector: 'strong' }));
+    await pageBecomes(() => expect(requests).toBe(1));
+    await scan(user, PACKAGE);
+    held.open();
+    await said('The scanned code 4001234567893 is one more package in entry 1.');
+    expect(amount()).toHaveValue('2');
+    expect(server.requestsTo('GET', SCAN_PATH)).toHaveLength(2);
+  });
+
+  it('W19.5: a package the server describes only after the booking was sent is not taken', async () => {
+    const held = holdAnswers('GET', `${UNITS_PATH}/4`);
+    const { user, server } = await renderBooking(PAGE, { arrange: (_state, fake) => held.before(fake) });
+    await findProduct(user, 'Milk');
+    await proposed();
+    await user.type(amount(), '1');
+    await priced('1.19');
+    await scan(user, PACKAGE);
+    await pageBecomes(() => expect(server.requestsTo('GET', `${UNITS_PATH}/4`)).toHaveLength(1));
+    await book(user);
+    await confirmation('Purchased: 1 pack Milk');
+    held.open();
+    await said('The scanned code 4001234567893 was not used');
+  });
+
+  it('FM-BK-6: a package described after a lost answer does not change what is repeated', async () => {
+    const held = holdAnswers('GET', `${UNITS_PATH}/4`);
+    const { user, server, state } = await renderBooking(PAGE, { arrange: (_state, fake) => {
+      held.before(fake);
+      loseAnswers(fake, PURCHASES);
+    } });
+    await findProduct(user, 'Milk');
+    await proposed();
+    await user.type(amount(), '1');
+    await priced('1.19');
+    await scan(user, PACKAGE);
+    await pageBecomes(() => expect(server.requestsTo('GET', `${UNITS_PATH}/4`)).toHaveLength(1));
+    await book(user);
+    await said('Nobody knows whether this was booked.');
+    held.open();
+    await said('The scanned code 4001234567893 was not used');
+    expect(entries()).toHaveLength(1);
+    await book(user);
+    await confirmation('Purchased: 1 pack Milk');
+    expect(state.transactions).toHaveLength(1);
+  });
+
+  it('FM-P-4: a barcode deleted meanwhile is said at its entry, which can do without the package', async () => {
+    const { user, server, state } = await scanned();
+    await priced('1.19');
+    expect(entry(1).getByText('Package 4001234567893 (1,000 ml)')).toBeInTheDocument();
+    const remove = entry(1).getByRole('button', { name: 'Not this package' });
+    state.barcodes.splice(0);
+    await book(user);
+    await pageBecomes(() => expect(remove).toHaveFocus());
+    expect(remove).toHaveAccessibleDescription(/^Package 4001234567893 \(1,000\sml\) There is no such record/);
+    await user.click(remove);
+    expect(amount()).toHaveFocus();
+    expect(amount()).toHaveValue('1');
+    expect(entry(1).queryByRole('button', { name: 'Not this package' })).toBeNull();
+    await pageBecomes(() => expect(unit()).toHaveAccessibleDescription('Proposed'));
+    await priced('1.19');
+    await book(user);
+    await confirmation('Purchased: 1 pack Milk');
+    expect((await booked(server)).lines[0]).not.toHaveProperty('productBarcodeId');
+  });
+
+  it('FM-P-4: a unit the user has chosen stays when the package is taken off', async () => {
+    const { user } = await scanned();
+    await user.selectOptions(unit(), 'ml');
+    await user.click(entry(1).getByRole('button', { name: 'Not this package' }));
+    await said('Goes into the stock as 1 ml');
+    expect(unit()).toHaveDisplayValue('ml');
+  });
+
+  it('W04.4, FM-QR-2: the camera reads a further package as the hand scanner does', async () => {
+    const camera = installFakeCamera();
+    const { user } = await scanned();
+    camera.sees([]);
+    await press(user, 'Scan with camera');
+    const dialog = await onPage(() => screen.queryByRole('dialog', { name: 'Scan with the camera' }));
+    camera.sees([PACKAGE]);
+    await removed(dialog);
+    await said('is one more package in entry 1');
+    expect(amount()).toHaveValue('2');
   });
 
   it.each([
@@ -535,6 +887,7 @@ describe('scans (W19.5, W00.4, FM-P-4, FM-QR-2)', () => {
     await findProduct(user, 'Flour');
     await proposed();
     await user.type(amount(), '5');
+    await pageBecomes(() => expect(price()).not.toHaveValue(''));
     await scan(user, PACKAGE);
     await book(user);
     await confirmation('Purchased: 5 g Flour');
@@ -630,6 +983,7 @@ describe('from the stock page (W03.6, W03.3)', () => {
     await pageBecomes(() => expect(amount()).toHaveFocus());
     await proposed();
     await user.type(amount(), '750');
+    await pageBecomes(() => expect(price()).not.toHaveValue(''));
     await user.click(within(dialog).getByRole('button', { name: 'Book purchase' }));
     await removed(dialog);
     const notice = await confirmation('Purchased: 750 g Flour');
@@ -639,6 +993,16 @@ describe('from the stock page (W03.6, W03.3)', () => {
     await pageBecomes(() => expect(booking.transactions).toHaveLength(2));
     expect(server.requestsTo('POST', reversalOf(501))).toHaveLength(1);
     expect(booking.stock.products[1]?.entries).toHaveLength(2);
+  });
+
+  it('W19.5, FM-QR-2: a scan does not replace the product the purchase was opened for', async () => {
+    const { user } = await renderStockForBooking();
+    void openBooking({ kind: 'purchase', product: { id: 1, name: 'Milk', kind: 'FOOD', stockUnit: MILLILITRE } });
+    const dialog = await openedDialog('Purchase');
+    await proposed();
+    await scan(user, 'grocman:p:2');
+    await said('The scanned code grocman:p:2 was not used because this booking was opened for one product.');
+    expect(within(dialog).getByText('Milk', { selector: 'strong' })).toBeInTheDocument();
   });
 
   it('W19.5: another product can be chosen in the dialog', async () => {

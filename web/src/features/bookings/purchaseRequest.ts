@@ -3,6 +3,7 @@ import {
   AMOUNT, dateOf, fieldOfLine, headRequest, idOf, lineAt, numberOf, present, PRICE, textOf,
   type AmountInput, type BookingHeadValues, type FieldProposal, type ProductBookingValues,
 } from '@/shared/booking/form';
+import { valueAt } from '@/shared/form/paths';
 import { fromApiNumber, isLocalDateTime } from '@/shared/format';
 
 /** One entry a purchase makes, as entered. */
@@ -20,6 +21,8 @@ export interface PurchaseLine extends AmountInput {
   confirmNotFreezable: boolean;
   /** The amount as scans have made it: only while it is still that one does a further package raise it. */
   scannedAmount: string;
+  /** The unit a scan has put in: while it is still that one, it goes with the package; any other was chosen by the user. */
+  scannedUnit: string;
 }
 
 export interface PurchaseValues extends ProductBookingValues {
@@ -30,7 +33,8 @@ export interface PurchaseValues extends ProductBookingValues {
 }
 
 export const NO_LINE: Readonly<PurchaseLine> = { amount: '', unit: '', locationId: '', dueDate: '', chillFrom: '', opened: false,
-  containerTypeId: '', tareWeight: '', price: '', note: '', productBarcodeId: '', confirmNotFreezable: false, scannedAmount: '' };
+  containerTypeId: '', tareWeight: '', price: '', note: '', productBarcodeId: '', confirmNotFreezable: false, scannedAmount: '',
+  scannedUnit: '' };
 
 /** FM-U-5, FM-PR-1: 0 is a price and a tare, but no amount. */
 export const TARE_RULE = { ...AMOUNT, min: 0 } as const;
@@ -64,28 +68,35 @@ const linesOf = (values: PurchaseValues, valueOf: ValueOf): PurchaseLineRequest[
  * What the preview is asked: only what the user entered, so that everything else is proposed. Key and notes change nothing about
  * the answer, nor does the confirmation: they are left out and ask no new question.
  */
-export function previewRequest(values: PurchaseValues, isEntered: (path: string) => boolean, valueAt: ValueOf): PurchaseRequest {
+export function previewRequest(values: PurchaseValues, isEntered: (path: string) => boolean): PurchaseRequest {
   const occurredAt = isLocalDateTime(values.occurredAt) ? values.occurredAt : '';
   const head: BookingHeadValues = { keyId: '', note: '', occurredAt };
-  return { ...headRequest(head), lines: linesOf(values, (path) => (isEntered(path) ? valueAt(path) : '')) };
+  return { ...headRequest(head), lines: linesOf(values, (path) => (isEntered(path) ? valueAt(values, path) as string | boolean : '')) };
 }
 
-/** What is booked: every field as it stands (`valueOf`); `useDefaults: false`, so that an emptied one stays empty. */
-export function bookingRequest(values: PurchaseValues, valueOf: ValueOf): PurchaseRequest {
-  return { ...headRequest(values), useDefaults: false, lines: linesOf(values, valueOf).map((line, index) => {
+/** What is booked: every field as it stands in `values`; `useDefaults: false`, so that an emptied one stays empty. */
+export function bookingRequest(values: PurchaseValues): PurchaseRequest {
+  return { ...headRequest(values), useDefaults: false, lines: linesOf(values, (path) => valueAt(values, path) as string | boolean).map((line, index) => {
     const { note = '', confirmNotFreezable } = values.lines[index] ?? {};
     return present<PurchaseLineRequest>({ ...line, note: textOf(note), confirmNotFreezable: confirmNotFreezable === true ? true : undefined });
   }) };
 }
 
+/** The fields of a line the server proposes something for. */
+export const PROPOSED_FIELDS = ['unit', 'locationId', 'dueDate', 'chillFrom', 'containerTypeId', 'tareWeight', 'price'] as const;
+
 const idText = (record: { id: number } | undefined): string => (record === undefined ? '' : String(record.id));
 const numberText = (value: number | undefined): string => (value === undefined ? '' : fromApiNumber(value));
 
-/** W19.5: what the server proposes for a line, by the fields of the form (FM-BK-7, FM-BK-12, FM-CH-1, FM-CT-2, D62). */
-export function lineProposals(index: number, line: PurchasePreviewLineResponse): FieldProposal[] {
-  const proposals: Partial<Record<keyof PurchaseLine, string>> = {
-    unit: idText(line.unit), locationId: idText(line.location), dueDate: line.dueDate ?? '', chillFrom: line.chillFrom ?? '',
+/**
+ * W19.5: what the server proposes for a line, by the fields of the form (FM-BK-7, FM-BK-12, FM-CH-1, FM-CT-2, D62). The preview
+ * cannot be told that a due date is to stay empty, so its "chill from" may be counted from the date the user has rejected: without
+ * a due date (`isDueEmptied`) none is proposed.
+ */
+export function lineProposals(index: number, line: PurchasePreviewLineResponse, isDueEmptied: boolean): FieldProposal[] {
+  const proposals: Record<typeof PROPOSED_FIELDS[number], string> = {
+    unit: idText(line.unit), locationId: idText(line.location), dueDate: line.dueDate ?? '', chillFrom: isDueEmptied ? '' : line.chillFrom ?? '',
     containerTypeId: idText(line.containerType), tareWeight: numberText(line.tareWeight), price: numberText(line.priceProposal?.price),
   };
-  return Object.entries(proposals).map(([field, value]) => ({ path: fieldOfLine(lineAt(index), field), value }));
+  return PROPOSED_FIELDS.map((field) => ({ path: fieldOfLine(lineAt(index), field), value: proposals[field] }));
 }

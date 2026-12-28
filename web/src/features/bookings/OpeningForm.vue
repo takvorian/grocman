@@ -24,9 +24,9 @@ const { booking, product, entries, given, choose, effect, proposals, options, lo
 const { form } = booking;
 const details = computed(() => product.details.value.value);
 
-/** The marks of a proposal; an emptied due date is no proposal: the entry then keeps its own. */
+/** The marks of a proposal; an emptied due date is no proposal: the entry then keeps its own, once there is one. */
 const dueMark = computed(() => (proposals.isProposed('dueDate') ? { class: PREFILLED_FIELD_CLASS, hint: t('web.booking.proposal.hint') }
-  : form.values.dueDate === '' ? { hint: t('web.bookings.opening.dueKept') } : {}));
+  : form.values.dueDate === '' && form.values.stockEntryId !== '' ? { hint: t('web.bookings.opening.dueKept') } : {}));
 const locationMark = computed(() => (proposals.isProposed('locationId')
   ? { class: PREFILLED_FIELD_CLASS, hint: t('web.booking.proposal.hint') } : {}));
 const isFreezingAsked = computed(() => freezer.isAsked(OPENED_PART));
@@ -66,7 +66,7 @@ defineExpose({ confirmDiscard: () => booking.confirmDiscard(), startAnew: () => 
         :product="product.chosen.value.name" />
       <UiDateField v-if="details?.neverExpires !== true" v-bind="{ ...form.bind('dueDate'), ...dueMark }" :label="t('web.booking.date.due')" />
       <PreviewStatus :preview="effect" :next-field="form.idOf('whole')" />
-      <OpeningEffect v-if="shown !== undefined" :line="shown" />
+      <OpeningEffect :line="shown" />
       <BookingHeadFields :booking="booking" />
     </template>
   </BookingFields>

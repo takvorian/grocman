@@ -1,5 +1,5 @@
 import { computed, onScopeDispose, readonly, ref, shallowRef, watch, type ComputedRef, type Ref } from 'vue';
-import { ErrorCode, isApiError } from '@/api';
+import { ErrorCode, isApiError, type ApiError } from '@/api';
 import { isRefusal, isSessionAnswer } from '@/shared/composables/lostAnswer';
 import type { StoredText } from '@/shared/form';
 import { useText } from '@/shared/i18n';
@@ -17,16 +17,29 @@ export interface BookingPreview<T> {
   /** The server has not yet said anything about this input: it is about to be asked, or has been. */
   readonly pending: ComputedRef<boolean>;
   readonly loading: Readonly<Ref<boolean>>;
-  /** The server could not be asked. The booking itself does not need the preview. */
+  /** The server could not be asked. That blocks no booking for good: see `useProposals` for one that sends proposals. */
   readonly failed: Readonly<Ref<boolean>>;
   /** Why the server refuses this input already now (a unit that does not convert, an entry that is used up). */
   readonly refusal: ComputedRef<readonly StoredText[]>;
   load(): Promise<void>;
   /**
-   * The answer to the present input: the one that is there, else the server is asked now. For a booking that sends what the
-   * preview proposes (`useProposals`): it never sends what was said of an input before. Throws what the server refuses.
+   * The answer to the present input: the one that is there, else the server is asked now, without waiting for the input to rest.
+   * What it says is in `value` then, too. For the check before a booking (`useProposals`). Throws what the server refuses.
    */
-  answer(): Promise<T>;
+  answer(): Promise<PreviewAnswer<T>>;
+}
+
+/** `none`: there is nothing to ask (no subject); `failed`: the server could not be asked. */
+export type PreviewAnswer<T> = { readonly state: 'answered'; readonly value: T } | { readonly state: 'none' | 'failed' };
+
+/** What a question led to: the last one counts, whether it was answered, refused or not heard. */
+interface Asked<T> {
+  readonly subject: string;
+  readonly input: string;
+  readonly answered?: { readonly value: T };
+  /** The refusal itself, for whoever wanted to book, and its texts. */
+  readonly refused?: ApiError;
+  readonly refusal: readonly StoredText[];
 }
 
 export interface BookingPreviewOptions<T> {
@@ -45,17 +58,44 @@ export interface BookingPreviewOptions<T> {
  */
 export function useBookingPreview<T>({ subject, input, read }: BookingPreviewOptions<T>): BookingPreview<T> {
   const { locale } = useText();
-  const answer = shallowRef<{ subject: string; input: string; value?: T; refusal: readonly StoredText[] }>();
+  const answer = shallowRef<Asked<T>>();
   const loading = ref(false);
   const failed = ref(false);
   let latest = new AbortController();
+  /** The question that is on its way, or was last; it fails only with what is no answer to it (the session has ended). */
+  let running: { subject: string; input: string; done: Promise<void> } | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   onScopeDispose(() => {
     clearTimeout(timer);
     latest.abort();
   });
 
-  async function load(): Promise<void> {
+  async function ask(about: { subject: string; input: string }, current: AbortController): Promise<void> {
+    const language = locale.value;
+    try {
+      const value = await read(current.signal);
+      if (latest === current) {
+        answer.value = { ...about, answered: { value }, refusal: [] };
+        failed.value = false;
+      }
+    } catch (error) {
+      if (latest !== current && isApiError(error)) {
+        return; // nobody waits for this one any more
+      }
+      if (!isApiError(error) || error.code === ErrorCode.ABORTED || isSessionAnswer(error)) {
+        throw error;
+      }
+      const texts = error.fieldErrors.length > 0 ? new Set(error.fieldErrors.map(({ message }) => message)) : [error.detail];
+      answer.value = { ...about, ...(isRefusal(error) ? { refused: error, refusal: [...texts].map((text) => ({ text, language })) } : { refusal: [] }) };
+      failed.value = !isRefusal(error);
+    } finally {
+      if (latest === current) {
+        loading.value = false;
+      }
+    }
+  }
+
+  function start(): Promise<void> {
     clearTimeout(timer);
     latest.abort();
     const about = subject();
@@ -63,31 +103,23 @@ export function useBookingPreview<T>({ subject, input, read }: BookingPreviewOpt
       answer.value = undefined;
       failed.value = false;
       loading.value = false;
-      return;
+      running = undefined;
+      return Promise.resolve();
     }
-    const asked = { subject: about, input: input() };
-    const current = new AbortController();
-    latest = current;
+    latest = new AbortController();
     loading.value = true;
-    const language = locale.value;
+    const question = { subject: about, input: input() };
+    const done = ask(question, latest);
+    running = { ...question, done };
+    return done;
+  }
+
+  async function load(): Promise<void> {
     try {
-      const value = await read(current.signal);
-      if (latest === current) {
-        answer.value = { ...asked, value, refusal: [] };
-        failed.value = false;
-      }
+      await start();
     } catch (error) {
       if (!isApiError(error)) {
         throw error;
-      }
-      if (latest === current && error.code !== ErrorCode.ABORTED && !isSessionAnswer(error)) {
-        const texts = error.fieldErrors.length > 0 ? new Set(error.fieldErrors.map(({ message }) => message)) : [error.detail];
-        answer.value = { ...asked, refusal: isRefusal(error) ? [...texts].map((text) => ({ text, language })) : [] };
-        failed.value = !isRefusal(error);
-      }
-    } finally {
-      if (latest === current) {
-        loading.value = false;
       }
     }
   }
@@ -103,16 +135,33 @@ export function useBookingPreview<T>({ subject, input, read }: BookingPreviewOpt
 
   const current = computed(() => (answer.value?.subject === subject() ? answer.value : undefined));
   const isCurrent = computed(() => current.value?.input === input());
-  async function answerNow(): Promise<T> {
-    const known = isCurrent.value ? current.value?.value : undefined;
-    return known ?? read(new AbortController().signal);
+  const answered = (): { readonly value: T } | undefined => (isCurrent.value ? current.value?.answered : undefined);
+
+  async function answerNow(): Promise<PreviewAnswer<T>> {
+    if (subject() === undefined) {
+      return { state: 'none' };
+    }
+    const isAsked = loading.value && running?.subject === subject() && running?.input === input();
+    if (answered() === undefined && !isAsked) {
+      void start().catch(() => undefined); // heard below
+    }
+    let heard: typeof running;
+    while (answered() === undefined && running !== heard) { // the stock may have changed meanwhile: then the newer question counts
+      heard = running;
+      await heard?.done;
+    }
+    const known = answered();
+    if (known === undefined && isCurrent.value && current.value?.refused !== undefined) {
+      throw current.value.refused;
+    }
+    return known === undefined ? { state: 'failed' } : { state: 'answered', value: known.value };
   }
 
   const pending = computed(() => subject() !== undefined && !isCurrent.value);
   return {
     pending,
-    value: computed(() => current.value?.value), loading: readonly(loading), failed: readonly(failed),
-    outdated: computed(() => current.value?.value !== undefined && pending.value),
+    value: computed(() => current.value?.answered?.value), loading: readonly(loading), failed: readonly(failed),
+    outdated: computed(() => current.value?.answered?.value !== undefined && pending.value),
     refusal: computed(() => (isCurrent.value ? current.value?.refusal ?? [] : [])), load, answer: answerNow,
   };
 }

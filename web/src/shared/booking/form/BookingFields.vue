@@ -1,5 +1,5 @@
 <script setup lang="ts" generic="V extends BookingHeadValues">
-import { onBeforeUnmount, onMounted, shallowRef, useTemplateRef, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, shallowRef, useTemplateRef, watch } from 'vue';
 import { contentOf, putBack, scannerInput, wouldPress, type InputContent } from '@/shared/composables/scannerInput';
 import { FormActions, FormStatus, TRY_AGAIN, useStoredMessages, type StoredText } from '@/shared/form';
 import { textKey, useText } from '@/shared/i18n';
@@ -15,6 +15,9 @@ import type { BookingHeadValues } from './bookingHead';
  * (the product choice). While something is entered or sent, or while the booking is for the product the page has handed over, a
  * scan is not used and that is said, or the booking for one product would silently become that of another. A form that has
  * lines a further scan can go into says so with `furtherScan`: it decides about every scan once there is a product.
+ *
+ * From the press of the button until the booking is answered or given up nothing changes the form (`booking.isOpen`): scans, keys,
+ * presses and choices inside it are refused, proposals of the server wait.
  *
  * The frame itself can have the focus (`booking.frameId`): while the first field is not there yet, and when a control inside goes.
  */
@@ -72,8 +75,9 @@ let scans: Promise<unknown> = Promise.resolve();
 
 /** A code of the camera, too, goes where one of the hand scanner goes. */
 function takeScan(code: string): Promise<void> {
+  const isUnsent = props.booking.mark();
   const taken = scans.then(async () => {
-    notice.value = await props.furtherScan?.(code);
+    notice.value = isUnsent() ? await props.furtherScan?.(code) : { key: textKey('web.booking.form.scanNotUsed'), args: [code] };
   });
   scans = taken.catch(() => undefined); // told to the global handler once; the next scan still counts
   return taken;
@@ -100,23 +104,75 @@ function keyPressed(event: KeyboardEvent): void {
 onMounted(() => document.addEventListener('keydown', keyPressed, true));
 onBeforeUnmount(() => document.removeEventListener('keydown', keyPressed, true));
 
-/** What is typed or pasted while the booking is sent is not part of it. */
+type Control = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
+const isChecked = (control: Control): boolean | undefined => (control instanceof HTMLInputElement ? control.checked : undefined);
+/** What the fields showed when the button was pressed; `undefined`: nothing is being sent. */
+let pressed: { control: Control; value: string; checked: boolean | undefined }[] | undefined;
+watch(() => props.booking.form.busy.value, (isSending) => {
+  pressed = isSending ? [...root.value?.querySelectorAll<Control>('input, select, textarea') ?? []]
+    .map((control) => ({ control, value: control.value, checked: isChecked(control) })) : undefined;
+}, { flush: 'sync' });
+
+/** FM-BK-6: a key, a paste or a press while the booking is sent would change what a repetition sends. */
 function refuseWhileSending(event: Event): void {
-  if (props.booking.form.busy.value) {
+  if (pressed !== undefined) {
     event.preventDefault();
+    if (event.type === 'click') {
+      event.stopPropagation(); // else a button inside would act
+    }
+  } else if (event.type === 'click' && event.target instanceof Element && event.target.closest('button') !== null) {
+    props.booking.dismissNotice(); // "another entry", "remove": the form changes
   }
 }
+
+/** What cannot be refused (a choice made in a list the browser had open already, a date picker) is taken back unheard. */
+function inputArrived(event: Event): void {
+  if (pressed === undefined) {
+    props.booking.dismissNotice();
+    return;
+  }
+  event.stopPropagation();
+  for (const { control, value, checked } of pressed) {
+    control.value = value;
+    if (control instanceof HTMLInputElement && checked !== undefined) {
+      control.checked = checked;
+    }
+  }
+}
+
+const input = useTemplateRef<HTMLElement>('input');
+// listeners of the browser, not of Vue: Vue would then skip handlers inside that were added within the millisecond of the event
+onMounted(() => {
+  for (const type of ['beforeinput', 'mousedown', 'click']) {
+    input.value?.addEventListener(type, refuseWhileSending, true);
+  }
+  for (const type of ['input', 'change']) {
+    input.value?.addEventListener(type, inputArrived, true);
+  }
+});
+
+/** Why the last press booked nothing although nothing is wrong. */
+const bookingNotice = computed(() => {
+  const why = props.booking.notice.value;
+  if (why === undefined) {
+    return undefined;
+  }
+  return why.reason === 'unchecked' ? t('web.booking.form.unchecked')
+    : t('web.booking.form.changed', [props.booking.namesOf(why).map((name) => messages.text(name)).join(', ')]);
+});
 </script>
 
 <template>
-  <form :id="booking.frameId" ref="root" class="booking-fields" tabindex="-1" data-focus-home novalidate @beforeinput.capture="refuseWhileSending"
-    @submit.prevent="booking.submit()">
+  <form :id="booking.frameId" ref="root" class="booking-fields" tabindex="-1" data-focus-home novalidate @submit.prevent="booking.submit()">
     <UiMessage v-if="notice !== undefined" tone="info" politeness="polite" :dismiss-label="t('web.list.dismiss')"
       @dismiss="notice = undefined">
       {{ messages.text(notice, TRY_AGAIN) }}
     </UiMessage>
-    <slot />
+    <div ref="input" class="booking-fields__input">
+      <slot />
+    </div>
     <template v-if="!incomplete">
+      <UiMessage v-if="bookingNotice !== undefined" tone="info" politeness="polite">{{ bookingNotice }}</UiMessage>
       <FormStatus :form="booking.form" />
       <FormActions :form="booking.form" :save-label="bookLabel" :cancel-label="cancelLabel" @cancel="emit('cancel')" />
     </template>
@@ -129,5 +185,10 @@ function refuseWhileSending(event: Event): void {
   flex-direction: column;
   gap: var(--app-space-4);
   outline: none;
+}
+
+/* only there for what happens inside it */
+.booking-fields__input {
+  display: contents;
 }
 </style>
