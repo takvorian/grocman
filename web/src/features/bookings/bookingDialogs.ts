@@ -4,5 +4,6 @@ import { defineBookingDialogs } from '@/shared/booking';
 export default defineBookingDialogs({
   purchase: () => import('./PurchaseDialog.vue'),
   consumption: () => import('./ConsumptionDialog.vue'),
+  opening: () => import('./OpeningDialog.vue'),
   spoilage: () => import('./SpoilageDialog.vue'),
 });
