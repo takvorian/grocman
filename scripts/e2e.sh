@@ -1,7 +1,7 @@
 #!/bin/sh
 # Runs the end-to-end tests (Q-QA-5, e2e/) against a stack of their own (deploy/docker-compose.e2e.yml), locally and in
-# CI alike: starts the stack from an existing image, waits until the application is healthy, runs the tests, and
-# removes the stack again, also after a failure, Ctrl+C or a closed terminal. One run at a time per machine. Run from
+# CI alike: starts the stack from an existing image, waits until all of it is healthy, runs the tests, and removes
+# the stack again, also after a failure, Ctrl+C or a closed terminal. One run at a time per machine. Run from
 # anywhere, after building the image:
 #   (cd web && npm ci && npm run build) && (cd backend && ./gradlew bootJar)
 #   sh scripts/build-image.sh --apk none grocman:local
@@ -10,7 +10,8 @@
 #     image    default: GROCMAN_E2E_IMAGE, else grocman:local; never built here
 #     --keep   leaves the stack running afterwards, and uses the one that is running already (for debugging)
 #     --stop   removes a stack that was kept or left behind
-# GROCMAN_E2E_HTTP_PORT: port on localhost (default 18090). Installs the packages of e2e/ and the browser if missing.
+# GROCMAN_E2E_HTTP_PORT, GROCMAN_E2E_MAIL_PORT: ports on localhost of the application (default 18090) and of the mail
+# catcher (default 18091). Installs the packages of e2e/ and the browser if missing.
 # Needs docker with Compose and Node. Exit code: that of the tests; 2 = usage; 1 also when the stack does not start.
 
 set -eu
@@ -107,6 +108,7 @@ done
 
 export GROCMAN_E2E_IMAGE="$image"
 export GROCMAN_E2E_URL="http://127.0.0.1:${GROCMAN_E2E_HTTP_PORT:-18090}"
+export GROCMAN_E2E_MAIL_URL="http://127.0.0.1:${GROCMAN_E2E_MAIL_PORT:-18091}"
 
 if ! docker image inspect "$image" > /dev/null 2>&1; then
     echo "ERROR: there is no local image $image; build it first: sh scripts/build-image.sh --apk none $image" >&2
