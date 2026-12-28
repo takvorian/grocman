@@ -27,7 +27,8 @@ watch(() => props.sentences.join('. '), (text) => {
 <style scoped>
 .effect-list {
   margin: 0;
-  padding-inline-start: var(--app-space-4);
+  /* the marks stay inside: the actions of a dialog cover the content below them only as wide as that is */
+  padding-inline-start: 1.5rem;
   overflow-wrap: anywhere;
 }
 </style>

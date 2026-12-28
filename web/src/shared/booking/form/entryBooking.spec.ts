@@ -27,7 +27,7 @@ interface Values extends BookingHeadValues {
 const GRAM = { id: 1, name: 'Gram', namePlural: 'Grams', abbreviation: 'g', decimals: 0 };
 const FRIDGE = { id: 1, name: 'Fridge' };
 const JAM: StockEntryResponse = { id: 9, version: 3, product: { id: 2, name: 'Jam' }, stockAmount: { amount: 200, unit: GRAM }, location: FRIDGE,
-  opened: true, purchasedOn: '2026-12-01', dueDate: '2027-01-02', chillFrom: '2027-01-01', containerType: { id: 1, name: 'Jar' }, note: 'left shelf',
+  opened: true, createdAt: '2026-12-01T08:00:00Z', purchasedOn: '2026-12-01', dueDate: '2027-01-02', chillFrom: '2027-01-01', containerType: { id: 1, name: 'Jar' }, note: 'left shelf',
   store: { id: 1, name: 'Market' }, state: { id: 1, name: 'cooked', color: '#112233' } };
 type Answer = () => Response | Promise<Response>;
 
