@@ -14,9 +14,11 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import java.time.LocalDate;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
 import org.springdoc.core.annotations.ParameterObject;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpHeaders;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -52,18 +54,27 @@ public class StockEntryController {
             description = "Without sort parameter by due date. Entries without a value of the sort property come last, "
                     + "such as those that never expire.")
     @SortableFields({"product", "location", "state", "amount", DUE_DATE, "chillFrom", "purchasedOn", "createdAt",
-        "closedAt", "id"})
+        "closedAt", "containerType", "tareWeight", "opened", "id"})
     public PageResponse<StockEntryResponse> list(@ParameterObject PageQuery query,
             @RequestParam(required = false) @Nullable Long productId,
             @RequestParam(required = false) @Nullable Long locationId,
             @RequestParam(required = false) @Nullable Long stateId,
+            @Parameter(description = "Only entries in a container of this type.")
+            @RequestParam(required = false) @Nullable Long containerTypeId,
+            @Parameter(description = "Only entries that are (true) or are not (false) opened.")
+            @RequestParam(required = false) @Nullable Boolean opened,
+            @Parameter(description = "First due date, inclusive. With it or dueTo, entries without due date are left "
+                    + "out.")
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) @Nullable LocalDate dueFrom,
+            @Parameter(description = "Last due date, inclusive; 400 PERIOD_REVERSED when it lies before dueFrom.")
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) @Nullable LocalDate dueTo,
             @Parameter(description = "true: entries in stock; false: closed ones, whose amount is 0. Not to be "
                     + "confused with opened.")
             @RequestParam(defaultValue = "true") boolean open) {
         PageQuery sorted = query.sort() == null || query.sort().isEmpty()
                 ? new PageQuery(query.page(), query.size(), List.of(DUE_DATE)) : query;
-        return PageResponse.of(queries.entries(new StockEntryFilter(productId, locationId, stateId, open),
-                Paging.toPageable(sorted)), mapper::toResponse);
+        return PageResponse.of(queries.entries(new StockEntryFilter(productId, locationId, stateId, containerTypeId,
+                opened, dueFrom, dueTo, open), Paging.toPageable(sorted)), mapper::toResponse);
     }
 
     @GetMapping("/{id}")

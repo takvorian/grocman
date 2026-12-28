@@ -71,10 +71,34 @@ class StockEntriesIT {
         assertThat(listed(ofProduct + "&open=false")).containsExactly(closed);
         assertThat(listed(ofProduct + "&stateId=" + id(stock.state()))).isEmpty();
         for (String field : List.of("product", "location", "state", "amount", "chillFrom", "purchasedOn",
-                "createdAt", "closedAt")) {
+                "createdAt", "closedAt", "containerType", "tareWeight", "opened")) {
             assertThat(listed(ofProduct + "&sort=" + field)).as(field).hasSize(3);
         }
         stock.expect(stock.getAs(ENTRIES + "?sort=note", stock.user()), 400);
+    }
+
+    @Test // W06.6: what the table of entries is filtered by, and the period of due dates with both days
+    void list_filtersByContainerOpenedAndDueDate() throws Exception {
+        JsonNode product = stock.product();
+        JsonNode place = stock.location();
+        JsonNode tin = stock.containerType(120);
+        long never = bought(product, place, null);
+        long first = bought(product, place, "2030-01-01");
+        long last = bought(product, place, "2030-01-31");
+        long opened = id(stock.purchase("productId", id(product), "amount", 1, "unit", "g", "opened", true,
+                "containerTypeId", id(tin)).at("/entries/0"));
+        String ofProduct = "sort=id&productId=" + id(product);
+
+        assertThat(listed(ofProduct + "&containerTypeId=" + id(tin))).containsExactly(opened);
+        assertThat(listed(ofProduct + "&opened=true")).containsExactly(opened);
+        assertThat(listed(ofProduct + "&opened=false")).containsExactly(never, first, last);
+        assertThat(listed(ofProduct + "&dueFrom=2030-01-01&dueTo=2030-01-31")).containsExactly(first, last);
+        assertThat(listed(ofProduct + "&dueFrom=2030-01-02")).containsExactly(last);
+        assertThat(listed(ofProduct + "&dueTo=2030-01-30")).containsExactly(first);
+        assertThat(listed("sort=containerType&productId=" + id(product))).startsWith(opened);
+        stock.assertViolations(stock.getAs(ENTRIES + "?dueFrom=2030-01-02&dueTo=2030-01-01", stock.user()),
+                "dueTo:PERIOD_REVERSED");
+        stock.assertViolations(stock.getAs(ENTRIES + "?dueFrom=1800-01-01", stock.user()), "dueFrom:INVALID");
     }
 
     @Test
