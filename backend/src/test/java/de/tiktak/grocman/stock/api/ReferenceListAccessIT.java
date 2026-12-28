@@ -19,6 +19,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.function.Predicate;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -151,8 +152,8 @@ class ReferenceListAccessIT {
         for (Operation operation : closed) {
             for (RequestPostProcessor booker : bookers) {
                 assertRefused(booker, request(HttpMethod.valueOf(operation.method().toUpperCase(Locale.ROOT)),
-                        operation.path().replaceAll("\\{\\w+}", "1")).header(HttpHeaders.IF_MATCH, "\"0\"")
-                        .queryParam("amount", "1").queryParam("unit", "g").queryParam("storeId", "1"));
+                        operation.path().replaceAll("\\{\\w+}", "1") + requiredQuery(operation))
+                        .header(HttpHeaders.IF_MATCH, "\"0\""));
             }
         }
     }
@@ -187,6 +188,14 @@ class ReferenceListAccessIT {
                         "FORBIDDEN");
             }
         }
+    }
+
+    /** What the operation cannot do without; an unknown parameter of a change would be refused first (API-C-5). */
+    private String requiredQuery(Operation operation) {
+        return paths.get(operation.path()).get(operation.method()).path("parameters").valueStream()
+                .filter(parameter -> parameter.get("in").asString().equals("query")
+                        && parameter.path("required").asBoolean(false))
+                .map(parameter -> parameter.get("name").asString() + "=1").collect(Collectors.joining("&", "?", ""));
     }
 
     private static Map<String, Object> named(Object... more) {
