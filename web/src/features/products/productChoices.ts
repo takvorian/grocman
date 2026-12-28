@@ -5,6 +5,7 @@ import { useOfferedRecords, useReferenceList, type OfferedRecord, type Reference
 import type { ChoiceOption } from '@/shared/ui';
 import { loadAllUnits } from '@/shared/units';
 import { REFERENCE_FIELDS, type Availability, type ProductForm, type ReferenceField } from './productForm';
+import { stockListOf } from './initialStock';
 import {
   loadContainerTypes, loadLocations, loadParentProducts, loadProductGroups, loadStores, loadTags, type Product,
 } from './productsApi';
@@ -32,7 +33,7 @@ const TAGS = /^keyIds(\[\d+\])?$/;
 
 /** The list behind a field the server refuses. */
 export function listOf(field: string): ListName | undefined {
-  return TAGS.test(field) ? 'tags' : (LIST_OF as Partial<Record<string, ListName>>)[field];
+  return TAGS.test(field) ? 'tags' : (LIST_OF as Partial<Record<string, ListName>>)[field] ?? stockListOf(field);
 }
 
 /** Starts reading every list a product chooses from. */

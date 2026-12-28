@@ -6,6 +6,7 @@ import type { Takeover } from './followUps';
 import { findProductNamed } from './lookupApi';
 import { productBody, productValues } from './productForm';
 import { createProduct, loadProduct, type Product } from './productsApi';
+import { findStock, hasStock, type StockOutcome } from './stockOfCreation';
 
 /** A request to create a product, with what follows it. */
 interface Sent {
@@ -18,10 +19,12 @@ export interface Created {
   readonly takeover: Takeover | undefined;
   /** An attempt before created it, with other values than those entered now, which were not sent. */
   readonly isEarlier: boolean;
+  /** FM-P-6: what became of the stock sent with it; absent when none was. */
+  readonly stock?: StockOutcome | undefined;
 }
 
 /** What is known of a product an attempt before created. */
-export type Earlier = Pick<Created, 'product' | 'takeover'>;
+export type Earlier = Pick<Created, 'product' | 'takeover' | 'stock'>;
 
 export interface CreationRequest {
   /** Creates the product, or finds that an attempt before has done it. */
@@ -32,10 +35,14 @@ export interface CreationRequest {
 
 const UNORDERED: ReadonlySet<string> = new Set(['keyIds']);
 
-/** Whether the product is what the request asked for; the server adds only the reference of a nutrition table (FM-NU-2). */
+/**
+ * Whether the product is what the request asked for; the server adds only the reference of a nutrition table (FM-NU-2). Its
+ * stock is looked at apart (`findStock`): it can have been used since.
+ */
 function isAsSent(product: Product, { nutrition, ...sent }: ProductCreateRequest): boolean {
   const stored = productBody(productValues(product));
-  const expected: ProductCreateRequest = { ...sent, barcodes: undefined, useDefaults: undefined,
+  const expected: ProductCreateRequest = { ...sent, barcodes: undefined, useDefaults: undefined, initialStock: undefined,
+    initialStockBooking: undefined,
     nutrition: nutrition === undefined ? undefined : { ...nutrition,
       refAmount: nutrition.refAmount ?? stored.nutrition?.refAmount,
       refUnitId: nutrition.refUnitId ?? stored.nutrition?.refUnitId } };
@@ -73,7 +80,8 @@ export function useCreationRequest(): CreationRequest {
       return undefined;
     }
     const isEarlier = !sameValues(before.body, body, UNORDERED);
-    return { product, takeover: isEarlier ? before.takeover : takeover, isEarlier };
+    return { product, takeover: isEarlier ? before.takeover : takeover, isEarlier,
+      stock: hasStock(before.body) ? await findStock(product, before.body) : undefined };
   }
 
   return {
@@ -83,7 +91,7 @@ export function useCreationRequest(): CreationRequest {
         return earlier;
       }
       try {
-        return { product: await createProduct(body), takeover, isEarlier: false };
+        return { product: await createProduct(body), takeover, isEarlier: false, stock: hasStock(body) ? 'booked' : undefined };
       } catch (error) {
         if (!isAnswerLost(error)) {
           throw error;

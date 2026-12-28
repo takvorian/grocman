@@ -19,7 +19,7 @@ export { default as BookingDialog } from './BookingDialog.vue';
 export { default as BookingFields } from './BookingFields.vue';
 export { useBookingForm, type BookingForm, type BookingFormOptions, type BookingNotice } from './bookingForm';
 export {
-  EMPTY_HEAD, headRequest, NOTE_MAX_LENGTH, type BookingHead, type BookingHeadRequest, type BookingHeadValues, type BookingType,
+  EMPTY_HEAD, headRequest, NOTE_MAX_LENGTH, useBookingHead, type BookingHead, type BookingHeadRequest, type BookingHeadValues, type BookingType,
 } from './bookingHead';
 export { default as BookingHeadFields } from './BookingHeadFields.vue';
 export { default as BookingPage } from './BookingPage.vue';

@@ -1,0 +1,378 @@
+import { screen, waitFor, within } from '@testing-library/vue';
+import { afterEach, describe, expect, it } from 'vitest';
+import type { Permission, ProductCreateRequest } from '@/api';
+import { FEATURES } from '@/app/features/registry';
+import { openProductCreation } from '@/shared/composables/productCreation';
+import { settle } from '@/test/app';
+import { callerFeature } from '@/test/creation/callerFeature';
+import { appeared, pageBecomes, pageHas, routeIs } from '@/test/events';
+import type { FakeServer } from '@/test/fakeServer';
+import { expectBusyWithFocus, holdAnswers, plain, replace, type User } from '@/test/pageActions';
+import {
+  code, created, focused, handScanner, MILK, name, open, openWithChocolate, pageShows,
+} from '@/test/products/creationPage';
+import { STOCK_ENTRIES_PATH } from '@/test/products/initialStock';
+import { CHOCOLATE } from '@/test/products/lookupServer';
+import { button, check, choice, optionsOf, renderProducts, text, WRITER, type ProductPageOptions } from '@/test/products/productPages';
+import { PRODUCTS_PATH } from '@/test/products/productsServer';
+
+const BOOKER: Permission[] = [...WRITER, 'STOCK_READ', 'STOCK_BOOK'];
+const scan = handScanner();
+afterEach(() => openProductCreation().value?.answer(undefined));
+
+const booker = (options: ProductPageOptions = {}): ProductPageOptions => ({ permissions: BOOKER, ...options });
+const entry = (number: number) => within(screen.getByRole('group', { name: `Stock entry ${number}` }));
+const amount = (number: number) => entry(number).getByRole('textbox', { name: 'Amount' });
+const inEntry = (number: number, label: string, role = 'textbox') => entry(number).getByRole(role, { name: label });
+const dateOf = (number: number, label: string) => entry(number).getByLabelText(label);
+/** The id of the unit; no conversion leads to it. */
+const PACKAGE = '4';
+const ADD = 'Add a stock entry';
+
+async function add(user: User, number: number, entered?: string): Promise<void> {
+  await user.click(button(ADD));
+  await focused(() => amount(number));
+  if (entered !== undefined) {
+    await user.type(amount(number), entered);
+  }
+}
+async function bodyOf(server: FakeServer): Promise<ProductCreateRequest> {
+  return await (created(server).at(-1) as Request).clone().json() as ProductCreateRequest;
+}
+
+describe('the first stock of a new product (W05.4, FM-P-6)', () => {
+  it('W05.4, FM-P-6: is offered only to a user who may book stock', async () => {
+    await open();
+    expect(screen.queryByRole('button', { name: ADD })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Initial stock (optional)' })).toBeNull();
+  });
+
+  it('W05.4, FM-P-6: without an entry nothing of it is asked or sent, also after one was removed', async () => {
+    const { user, server } = await open(booker());
+    expect(server.requestsTo('GET', '/api/v1/booking-types')).toEqual([]);
+    expect(screen.queryByRole('group', { name: 'Booking of the initial stock' })).toBeNull();
+    await user.type(name(), 'Barley');
+    await add(user, 1, '5');
+    await user.click(button('Remove stock entry 1'));
+    await focused(() => button(ADD));
+    await user.click(button('Save & next'));
+    await pageShows('“Barley” has been created.');
+    const body = await bodyOf(server);
+    expect(body).not.toHaveProperty('initialStock');
+    expect(body).not.toHaveProperty('initialStockBooking');
+  });
+
+  it('W05.4, FM-P-6: books several entries with the product as a stocktaking, with the key the server provides', async () => {
+    const { user, server, state } = await open(booker());
+    await user.type(name(), 'Barley');
+    await add(user, 1, '500');
+    await add(user, 2, '1.5');
+    await user.selectOptions(inEntry(2, 'Unit', 'combobox'), 'Kilogram (kg)');
+    await user.selectOptions(inEntry(2, 'Location', 'combobox'), 'Pantry');
+    await user.type(inEntry(2, 'Note on this stock entry'), 'Open bag');
+    await user.click(inEntry(2, 'Already opened', 'checkbox'));
+    await pageHas(() => optionsOf('Key').includes('Initial stock') || undefined);
+    expect(choice('Key')).toHaveValue('');
+    expect(optionsOf('Key')[0]).toBe('The key provided for the initial stock');
+    await user.click(button('Save & next'));
+    await pageShows('The initial stock of “Barley” has been booked.');
+    expect(await bodyOf(server)).toMatchObject({
+      initialStock: [{ amount: 500, unit: '1', locationId: 1 }, { amount: 1.5, locationId: 3, opened: true, note: 'Open bag' }],
+      initialStockBooking: { type: 'INVENTORY', useDefaults: true },
+    });
+    expect((await bodyOf(server)).initialStockBooking).not.toHaveProperty('keyId');
+    expect(state.stock.slice(-2).map((stored) => stored.amount)).toEqual([500, 1500]);
+    expect(state.initialBookings).toMatchObject([{ type: 'INVENTORY', key: 'Initial stock' }]);
+    await focused(code);
+    expect(screen.queryByRole('group', { name: 'Stock entry 1' })).toBeNull();
+  });
+
+  it('W05.4, FM-P-6, FM-PR-2: as a purchase with price, store and a key of its own; a key belongs to its type', async () => {
+    const { user, server, state } = await open(booker());
+    await user.type(name(), 'Barley');
+    await add(user, 1, '500');
+    await pageHas(() => optionsOf('Key').includes('Count correction') || undefined);
+    await user.selectOptions(choice('Key'), 'Count correction');
+    expect(inEntry(1, 'Price of the whole amount (EUR)')).toHaveAccessibleDescription(/only when it is booked as a purchase/);
+    await user.selectOptions(choice('Book as'), 'Purchase (just bought)');
+    await pageHas(() => optionsOf('Key').includes('Initial purchase') || undefined);
+    expect(choice('Key')).toHaveValue('');
+    expect(optionsOf('Key')).not.toContain('Count correction');
+    await user.selectOptions(choice('Key'), 'Initial purchase');
+    await user.type(inEntry(1, 'Price of the whole amount (EUR)'), '2.49');
+    await user.click(button('Save & next'));
+    await pageShows('The initial stock of “Barley” has been booked.');
+    expect(await bodyOf(server)).toMatchObject({ initialStock: [{ price: 2.49 }],
+      initialStockBooking: { type: 'PURCHASE', keyId: 13 } });
+    expect(state.initialBookings).toMatchObject([{ type: 'PURCHASE', key: 'Initial purchase' }]);
+  });
+
+  it('W05.4: unit and location follow the product until they are changed', async () => {
+    const { user } = await open(booker());
+    await add(user, 1);
+    expect(inEntry(1, 'Unit', 'combobox')).toHaveDisplayValue('Gram (g)');
+    expect(inEntry(1, 'Location', 'combobox')).toHaveDisplayValue('Fridge');
+    await user.selectOptions(choice('Default location'), 'Pantry');
+    await user.selectOptions(choice('Purchase unit'), 'Kilogram');
+    await waitFor(() => expect(inEntry(1, 'Unit', 'combobox')).toHaveDisplayValue('Kilogram (kg)'));
+    expect(inEntry(1, 'Location', 'combobox')).toHaveDisplayValue('Pantry');
+    await user.selectOptions(inEntry(1, 'Location', 'combobox'), 'Freezer');
+    await user.selectOptions(choice('Default location'), 'Fridge');
+    expect(inEntry(1, 'Location', 'combobox')).toHaveDisplayValue('Freezer');
+  });
+
+  it('W05.4, FM-BK-7: what the server works out is left empty and said; it can be switched off', async () => {
+    const { user, server } = await open(booker());
+    await user.type(name(), 'Barley');
+    await add(user, 1, '1');
+    expect(dateOf(1, 'Due date')).toHaveAccessibleDescription(/worked out from the entries of the product/);
+    await user.click(check('Work out empty fields from the product'));
+    expect(dateOf(1, 'Due date')).not.toHaveAccessibleDescription(/worked out/);
+    await user.click(button('Save & next'));
+    await pageShows('The initial stock of “Barley” has been booked.');
+    const body = await bodyOf(server);
+    expect(body.initialStockBooking).toMatchObject({ useDefaults: false });
+    expect(Object.keys(body.initialStock?.[0] ?? {}).sort()).toEqual(['amount', 'locationId', 'unit']);
+  });
+
+  it('W05.4, FM-P-4: the entry names the barcode of its package, unless it is of no package', async () => {
+    const { user, server, state } = await openWithChocolate(booker());
+    await add(user, 1, '2');
+    await add(user, 2, '3');
+    await user.click(inEntry(2, `Of the package with the barcode ${CHOCOLATE}`, 'checkbox'));
+    await user.click(button('Save & next'));
+    await pageShows('The initial stock of “Milk chocolate” has been booked.');
+    const { initialStock } = await bodyOf(server);
+    expect(initialStock?.map(({ barcode }) => barcode)).toEqual([CHOCOLATE, undefined]);
+    expect(state.stock.slice(-2).map(({ barcodeId }) => barcodeId !== undefined)).toEqual([true, false]);
+  });
+});
+
+describe('refusals of the first stock (W05.4, FM-P-6)', () => {
+  it('W05.4: an entry without amount is not sent; the focus goes there', async () => {
+    const { user, server } = await open(booker());
+    await user.type(name(), 'Barley');
+    await add(user, 1);
+    await user.click(button('Save & next'));
+    await focused(() => amount(1));
+    expect(amount(1)).toBeInvalid();
+    expect(created(server)).toEqual([]);
+  });
+
+  it('FM-P-6: both stages of refusals land at their fields, and nothing is created meanwhile', async () => {
+    const { user, state } = await open(booker());
+    const before = state.products.length;
+    await user.type(name(), 'Rice');
+    await add(user, 1, '1');
+    await add(user, 2, '1');
+    await user.selectOptions(inEntry(2, 'Unit', 'combobox'), PACKAGE);
+    await user.type(dateOf(1, 'Purchase date'), '2999-12-31');
+    await user.click(button('Save & next'));
+    await waitFor(() => expect(dateOf(1, 'Purchase date')).toBeInvalid());
+    expect(inEntry(2, 'Unit', 'combobox')).toBeValid();
+    await user.clear(dateOf(1, 'Purchase date'));
+    await replace(user, name(), 'Barley');
+    await user.click(button('Save & next'));
+    await waitFor(() => expect(inEntry(2, 'Unit', 'combobox')).toBeInvalid());
+    await focused(() => inEntry(2, 'Unit', 'combobox'));
+    expect(state.products).toHaveLength(before);
+    await user.click(button('Remove stock entry 1'));
+    expect(inEntry(1, 'Unit', 'combobox')).toBeInvalid();
+    await focused(() => amount(1));
+  });
+
+  it('FM-P-6, FM-L-3: stock that is not freezable needs the confirmation before it is sent', async () => {
+    const { user, server } = await open(booker());
+    await user.type(name(), 'Barley');
+    await user.click(button('Show all fields'));
+    if ((check('Can be frozen') as HTMLInputElement).checked) {
+      await user.click(check('Can be frozen'));
+    }
+    await add(user, 1, '1');
+    expect(entry(1).queryByRole('checkbox', { name: 'Freeze it anyway' })).toBeNull();
+    await user.selectOptions(inEntry(1, 'Location', 'combobox'), 'Freezer');
+    const confirmation = await entry(1).findByRole('checkbox', { name: 'Freeze it anyway' });
+    await user.click(button('Save & next'));
+    await focused(() => confirmation);
+    expect(created(server)).toEqual([]);
+    await user.click(confirmation);
+    await user.click(button('Save & next'));
+    await pageShows('The initial stock of “Barley” has been booked.');
+    expect(await bodyOf(server)).toMatchObject({ initialStock: [{ confirmNotFreezable: true }] });
+  });
+
+  it('FM-P-6: a key type without a usable key is refused at the key', async () => {
+    const { user } = await open(booker({ arrange: (state) => {
+      state.keys.keys.filter(({ id }) => state.initialStockKeys.includes(id)).forEach((key) => Object.assign(key, { active: false }));
+    } }));
+    await user.type(name(), 'Barley');
+    await add(user, 1, '1');
+    await pageHas(() => optionsOf('Key').includes('Count correction') || undefined);
+    await user.click(button('Save & next'));
+    await waitFor(() => expect(choice('Key')).toBeInvalid());
+    await focused(() => choice('Key'));
+    await user.selectOptions(choice('Key'), 'Count correction');
+    await user.click(button('Save & next'));
+    await pageShows('The initial stock of “Barley” has been booked.');
+  });
+
+  it('FM-P-6: a product without stock takes none: said at once, entries can be removed only', async () => {
+    const { user } = await open(booker());
+    await add(user, 1, '1');
+    await user.click(button('Show all fields'));
+    await user.click(check('Track stock'));
+    await pageShows('No stock is tracked for this product');
+    expect(screen.queryByRole('button', { name: ADD })).toBeNull();
+    await user.click(button('Remove stock entry 1'));
+    await settle();
+    expect(document.body).not.toHaveFocus();
+  });
+});
+
+describe('a creation with stock whose answer is lost (W05.5, FM-P-6)', () => {
+  /** The answer of the creation gets lost after the server did `stored` of it. */
+  function losing(server: FakeServer, afterwards: () => void = () => undefined): void {
+    const answer = server.handlerFor('POST', PRODUCTS_PATH);
+    server.on('POST', PRODUCTS_PATH, async (request) => {
+      await answer(request);
+      afterwards();
+      throw new TypeError('no connection');
+    });
+  }
+  async function saveBarley(options: ProductPageOptions) {
+    const app = await open(booker(options));
+    await app.user.type(name(), 'Barley');
+    await add(app.user, 1, '500');
+    await app.user.click(button('Save & next'));
+    return app;
+  }
+
+  it('W05.5: the stock is read and found booked; nothing is sent twice', async () => {
+    const { server, state } = await saveBarley({ before: (fake) => losing(fake) });
+    await pageShows('The initial stock of “Barley” has been booked.');
+    expect(created(server)).toHaveLength(1);
+    expect(server.requestsTo('GET', STOCK_ENTRIES_PATH)).toHaveLength(1);
+    expect(state.initialBookings).toHaveLength(1);
+  });
+
+  it('W05.5: a product without stock is said to have none', async () => {
+    await saveBarley({ arrange: (state, server) => losing(server, () => state.stock.splice(0)) });
+    await pageShows('“Barley” has been created, but it has no stock.');
+    expect(plain(document.body.textContent)).not.toContain('has been booked');
+  });
+
+  it('W05.5: stock that differs, or cannot be read, is never called booked', async () => {
+    await saveBarley({ arrange: (state, server) => losing(server, () => Object.assign(state.stock.at(-1) ?? {}, { amount: 3 })) });
+    await pageShows('it is not known whether its initial stock was booked as entered');
+    expect(plain(document.body.textContent)).not.toContain('has been booked');
+  });
+
+  it('W05.5: without the right to read stock nobody knows', async () => {
+    await saveBarley({ permissions: [...WRITER, 'STOCK_BOOK'], before: (fake) => losing(fake) });
+    await pageShows('it is not known whether its initial stock was booked as entered');
+  });
+
+  it('W05.5: the stock of an earlier attempt is said with its product, and not booked again', async () => {
+    let isDown = true;
+    const { user, state } = await saveBarley({ before: (server) => {
+      const [post, list] = [server.handlerFor('POST', PRODUCTS_PATH), server.handlerFor('GET', PRODUCTS_PATH)];
+      server.on('POST', PRODUCTS_PATH, async (request) => {
+        const answer = await post(request);
+        if (isDown) {
+          throw new TypeError('no connection');
+        }
+        return answer;
+      });
+      server.on('GET', PRODUCTS_PATH, (request) => {
+        if (isDown) {
+          throw new TypeError('no connection');
+        }
+        return list(request);
+      });
+    } });
+    await pageBecomes(() => expect(document.getElementById('product-status')).toHaveTextContent('The server cannot be reached.'));
+    isDown = false;
+    await user.type(text('Description'), 'Pearled');
+    await user.click(button('Save & next'));
+    await pageShows('“Barley” has already been created by your earlier attempt to save.');
+    await pageShows('The initial stock sent with it has been booked.');
+    expect(state.initialBookings).toHaveLength(1);
+    expect(amount(1)).toHaveValue('500');
+  });
+});
+
+describe('keyboard, scanner and dialog in the first stock (W05.4, W05.6, Q-UX-1)', () => {
+  it('Q-UX-1: with the keyboard only; Enter never saves', async () => {
+    const { user, server } = await open(booker());
+    await user.type(name(), 'Barley');
+    button(ADD).focus();
+    await user.keyboard('{Enter}');
+    await focused(() => amount(1));
+    await user.keyboard('5{Enter}');
+    await settle();
+    expect(created(server)).toEqual([]);
+    expect(amount(1)).toHaveValue('5');
+    await user.tab();
+    expect(inEntry(1, 'Unit', 'combobox')).toHaveFocus();
+    button('Save & next').focus();
+    await user.keyboard('{Enter}');
+    await pageShows('The initial stock of “Barley” has been booked.');
+  });
+
+  it('W05.1, W05.4: a scan in an amount waits, gives the amount back and presses nothing', async () => {
+    const { user, server } = await open(booker());
+    await add(user, 1, '5');
+    await scan(user, CHOCOLATE);
+    await pageShows(`Scanned: ${CHOCOLATE}.`);
+    expect(amount(1)).toHaveValue('5');
+    button('Remove stock entry 1').focus();
+    await scan(user, MILK);
+    await pageShows(`Scanned: ${CHOCOLATE}, ${MILK}.`);
+    expect(amount(1)).toHaveValue('5');
+    expect(code()).toHaveValue('');
+    expect(created(server)).toEqual([]);
+  });
+
+  it('Q-UX-1: while it is being saved, entries are neither added nor removed', async () => {
+    const held = holdAnswers('POST', PRODUCTS_PATH);
+    const { user } = await open(booker({ before: held.before }));
+    await user.type(name(), 'Barley');
+    await add(user, 1, '1');
+    await user.click(button('Save & next'));
+    await waitFor(() => expectBusyWithFocus(button('Save & next')));
+    await user.click(button('Remove stock entry 1'));
+    await user.click(button(ADD));
+    expect(screen.queryByRole('group', { name: 'Stock entry 2' })).toBeNull();
+    expect(amount(1)).toHaveValue('1');
+    held.open();
+    await pageShows('The initial stock of “Barley” has been booked.');
+  });
+
+  it('W05.6: also in the dialog above another page', async () => {
+    const { user, state, router } = await renderProducts('/caller', booker({ features: [...FEATURES, callerFeature] }));
+    await appeared('#caller-note');
+    await user.type(text('Note'), 'Barley');
+    await user.click(button('New product'));
+    await appeared('[role="dialog"] .product-creation');
+    await pageHas(() => optionsOf('Stock unit').includes('Gram') || undefined);
+    await settle();
+    await user.selectOptions(choice('Stock unit'), 'Gram');
+    await add(user, 1, '500');
+    await user.selectOptions(inEntry(1, 'Location', 'combobox'), 'Pantry');
+    await user.click(button('Save'));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(router.currentRoute.value.path).toBe('/caller');
+    await pageShows('The initial stock of “Barley” has been booked.');
+    expect(state.initialBookings).toHaveLength(1);
+    expect(button('New product')).toHaveFocus();
+  });
+
+  it('W05.4, W05.5: "Save" opens the product and says there that the stock is booked', async () => {
+    const { user, router } = await open(booker());
+    await user.type(name(), 'Barley');
+    await add(user, 1, '500');
+    await user.click(button('Save'));
+    await routeIs(router, ({ path }) => expect(path).toBe('/products/100'));
+    await pageShows('The initial stock of “Barley” has been booked.');
+  });
+});

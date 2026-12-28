@@ -4,6 +4,9 @@ import { fromApiNumber, toApiNumber } from '@/shared/format';
 import { textKey, type TextKey } from '@/shared/i18n';
 import { barcodeOf, validBarcode } from './barcodeCodes';
 import { amountRules, contentComplete } from './barcodeContent';
+import {
+  INITIAL_STOCK_LABELS, initialStockBody, initialStockRules, NO_INITIAL_STOCK, type InitialStockForm, type StockReference,
+} from './initialStock';
 import type { Suggestion } from './lookupApi';
 import {
   NEW_PRODUCT, NUTRIENTS, PRODUCT_LABELS, productBody, productRules, type Availability, type ProductForm,
@@ -16,8 +19,8 @@ interface PackageForm {
   unitId: string;
 }
 
-/** W05: a new product together with its barcode, which the server creates in one go or not at all. */
-export interface CreationForm extends ProductForm {
+/** W05: a new product together with its barcode and its first stock, which the server creates in one go or not at all. */
+export interface CreationForm extends ProductForm, InitialStockForm {
   barcodes: [PackageForm];
 }
 
@@ -28,13 +31,18 @@ export const PACKAGE = {
   unitId: 'barcodes[0].unitId',
 } as const;
 
-export const NEW_CREATION: CreationForm = { ...NEW_PRODUCT, barcodes: [{ barcode: '', amount: '', unitId: '' }] };
+export const NEW_CREATION: CreationForm = { ...NEW_PRODUCT, ...NO_INITIAL_STOCK,
+  barcodes: [{ barcode: '', amount: '', unitId: '' }] };
 
-/** `free`: the barcode is not known to belong to another product; `unitAvailable`: the unit can still be chosen. */
-export function creationRules(availability: () => Availability | undefined, free: Validator, unitAvailable: Validator):
-  FormRules {
+/**
+ * `free`: the barcode is not known to belong to another product; `unitAvailable`: the unit can still be chosen;
+ * `stockAvailable`: the same of the records the first stock names.
+ */
+export function creationRules(availability: () => Availability | undefined, free: Validator, unitAvailable: Validator,
+  stockAvailable: (field: StockReference) => Validator): FormRules {
   return {
     ...productRules(availability),
+    ...initialStockRules(stockAvailable),
     'barcodes[].barcode': [validBarcode, free],
     'barcodes[].amount': amountRules(PACKAGE.unitId),
     'barcodes[].unitId': [contentComplete(PACKAGE.amount), unitAvailable],
@@ -43,6 +51,7 @@ export function creationRules(availability: () => Availability | undefined, free
 
 export const CREATION_LABELS: Readonly<Record<string, TextKey>> = {
   ...PRODUCT_LABELS,
+  ...INITIAL_STOCK_LABELS,
   'barcodes[].barcode': textKey('web.products.barcodes.code'),
   'barcodes[].amount': textKey('web.products.barcodes.amount'),
   'barcodes[].unitId': textKey('web.products.barcodes.unit'),
@@ -52,11 +61,12 @@ export const CREATION_LABELS: Readonly<Record<string, TextKey>> = {
 };
 
 /** The form shows every default, so the server adds none (`useDefaults: false`, D36 b). */
-export function creationBody({ barcodes: [entered], ...product }: CreationForm): ProductCreateRequest {
+export function creationBody({ barcodes: [entered], initialStock, initialStockBooking, ...product }: CreationForm): ProductCreateRequest {
   const barcode = barcodeOf(entered.barcode);
   return {
     ...productBody(product), useDefaults: false,
     barcodes: barcode === '' ? undefined : [{ barcode, ...contentBody(entered) }],
+    ...initialStockBody({ initialStock, initialStockBooking }, barcode),
   };
 }
 
