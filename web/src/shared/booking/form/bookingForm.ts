@@ -1,4 +1,4 @@
-import { nextTick, shallowReadonly, shallowRef, watch, type ShallowRef } from 'vue';
+import { computed, nextTick, shallowReadonly, shallowRef, watch, type ComputedRef, type ShallowRef } from 'vue';
 import { ErrorCode, type ApiError, type Shortage, type UnitAmount } from '@/api';
 import { isRefusal } from '@/shared/composables/lostAnswer';
 import { localDateTime, maxLength, useForm, type Form, type FormOptions, type FormRules, type StoredText, type Validator } from '@/shared/form';
@@ -41,7 +41,7 @@ export interface BookingFormOptions<V extends BookingHeadValues, Body> {
   };
 }
 
-/** Why a press booked nothing although nothing is wrong with the input; the next press may book. */
+/** Why a press booked nothing although nothing is wrong with the input; the next press may book. It says nothing about earlier ones. */
 export interface BookingNotice {
   /** `changed`: these fields have another proposal by now, or ask for something; `unchecked`: the proposals could not be asked for. */
   readonly reason: 'changed' | 'unchecked';
@@ -79,6 +79,12 @@ export interface BookingForm<V extends BookingHeadValues> {
    * nothing is booked, and why. Not asked for a repetition.
    */
   beforeSending(check: () => Promise<BookingNotice | undefined>): void;
+  /**
+   * What must be said of a booking whose answer was lost, for as long as it can still be repeated: until a booking was answered,
+   * the repetition was refused, or the user has given it up. `repeat`: the input would repeat it, `another`: it would be another booking.
+   * `undefined` also while the message of the form says it (right after the answer was lost).
+   */
+  readonly unanswered: ComputedRef<'repeat' | 'another' | undefined>;
   /** Said beside the button until something is entered or the button is pressed again. */
   readonly notice: Readonly<ShallowRef<BookingNotice | undefined>>;
   dismissNotice(): void;
@@ -116,6 +122,10 @@ const HEAD_LABELS = {
 export function useBookingForm<V extends BookingHeadValues, Body>(options: BookingFormOptions<V, Body>): BookingForm<V> {
   /** The error of the last booking whose answer was lost; unlike an error while the request was being made. */
   let lost: unknown;
+  /** Bookings without an answer can still be repeated: the sender keeps their keys. */
+  const hasUnanswered = shallowRef(false);
+  /** The message of the form is the one about the lost answer. */
+  const isLossSaid = shallowRef(false);
   const shortages = shallowRef<readonly Shortage[]>([]);
   const labels: NonNullable<FormOptions<V, BookingResult>['labels']> = { ...HEAD_LABELS, ...options.labels };
   const sender = createBookingSender<Body, BookingResult>({ post: options.send, lost: (error) => {
@@ -125,6 +135,7 @@ export function useBookingForm<V extends BookingHeadValues, Body>(options: Booki
 
   function failureText(error: ApiError): TextKey | undefined {
     if (error === lost) {
+      isLossSaid.value = true;
       return textKey('web.booking.form.lost');
     }
     return error.code === ErrorCode.CONCURRENT_MODIFICATION ? textKey('web.booking.form.conflict') : undefined;
@@ -145,7 +156,6 @@ export function useBookingForm<V extends BookingHeadValues, Body>(options: Booki
 
   /** Asks the checks one after another; the first that objects says why nothing is booked. */
   async function isReady(): Promise<boolean> {
-    notice.value = undefined;
     if (!isRepeat()) {
       for (const check of checks) {
         notice.value = await check();
@@ -188,9 +198,13 @@ export function useBookingForm<V extends BookingHeadValues, Body>(options: Booki
     }),
     labels,
     ready: () => noticingRefusal(isReady),
-    save(values) {
+    async save(values) {
       sent += 1;
-      return noticingRefusal(() => sender.send(JSON.stringify(values), () => options.request(values)));
+      try {
+        return await noticingRefusal(() => sender.send(JSON.stringify(values), () => options.request(values)));
+      } finally {
+        hasUnanswered.value = sender.hasUnanswered();
+      }
     },
     saved() {
       dropHeld();
@@ -238,6 +252,7 @@ export function useBookingForm<V extends BookingHeadValues, Body>(options: Booki
   /** The user has given up what was entered. */
   function forget(): void {
     sender.forget();
+    hasUnanswered.value = false;
     notice.value = undefined;
     dropHeld();
     release();
@@ -247,6 +262,10 @@ export function useBookingForm<V extends BookingHeadValues, Body>(options: Booki
 
   return {
     form, head, isRepeat, isOpen, propose, shortages,
+    unanswered: computed(() => {
+      const isSaid = isLossSaid.value && form.message.value !== undefined;
+      return !hasUnanswered.value || isSaid ? undefined : isRepeat() ? 'repeat' : 'another';
+    }),
     notice: shallowReadonly(notice),
     dismissNotice() {
       notice.value = undefined;
@@ -284,6 +303,10 @@ export function useBookingForm<V extends BookingHeadValues, Body>(options: Booki
       form.rebase({ ...base, ...values }, form.version.value);
     },
     async submit() {
+      if (!form.busy.value) {
+        notice.value = undefined; // of an earlier press, whatever becomes of this one
+        isLossSaid.value = false;
+      }
       const result = await form.submit();
       if (result !== undefined) {
         lost = undefined;

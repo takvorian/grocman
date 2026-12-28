@@ -1,5 +1,6 @@
 <script setup lang="ts" generic="V extends BookingHeadValues">
 import { computed, onBeforeUnmount, onMounted, shallowRef, useTemplateRef, watch } from 'vue';
+import { showPageNotice } from '@/shared/composables/pageNotices';
 import { contentOf, putBack, scannerInput, wouldPress, type InputContent } from '@/shared/composables/scannerInput';
 import { FormActions, FormStatus, TRY_AGAIN, useStoredMessages, type StoredText } from '@/shared/form';
 import { textKey, useText } from '@/shared/i18n';
@@ -42,19 +43,35 @@ const root = useTemplateRef<HTMLElement>('root');
 const messages = useStoredMessages();
 /** What is said about the last scan. */
 const notice = shallowRef<StoredText>();
+/** The code scanned while the last booking was sent, until the user goes on: the end of that booking does not take the message away. */
+let dropped: string | undefined;
 // it was about the booking that is done or given up by now
 watch(() => props.incomplete, (isIncomplete) => {
-  if (isIncomplete) {
+  if (isIncomplete && dropped === undefined) {
     notice.value = undefined;
   }
 });
+onBeforeUnmount(() => {
+  if (dropped !== undefined) { // the dialog closes with the booking
+    showPageNotice({ key: textKey('web.booking.form.scanWhileSending'), args: [dropped] }, 'information');
+  }
+});
+function noticeRead(): void {
+  notice.value = undefined;
+  dropped = undefined;
+}
 /** Keys that lead out of a field or the dialog; every other one can change what a select has chosen. */
 const KEYS_TO_LEAVE: readonly string[] = ['Tab', 'Escape'];
 
 const noticeScan = scannerInput<{ content: InputContent | undefined; hadInput: boolean }>({
   isBlocked: () => props.booking.form.busy.value,
+  dropped(code) {
+    dropped = code;
+    notice.value = { key: textKey('web.booking.form.scanWhileSending'), args: [code] };
+  },
   before: (target) => ({ content: contentOf(target), hadInput: props.booking.form.dirty.value }),
   scanned(code, { content, hadInput }) {
+    dropped = undefined;
     if (content !== undefined) {
       putBack(content);
     }
@@ -82,7 +99,13 @@ function takeScan(code: string): Promise<void> {
   scans = taken.catch(() => undefined); // told to the global handler once; the next scan still counts
   return taken;
 }
-defineExpose({ takeScan });
+defineExpose({
+  takeScan,
+  /** Says what became of a scan that came another way: the one the product was chosen with. */
+  say(text: StoredText): void {
+    notice.value = text;
+  },
+});
 
 /** Whether a key pressed while a booking is sent would change a field or press a button. */
 const wouldAct = ({ key, ctrlKey, metaKey, target }: KeyboardEvent): boolean => key === 'Enter'
@@ -109,6 +132,9 @@ const isChecked = (control: Control): boolean | undefined => (control instanceof
 /** What the fields showed when the button was pressed; `undefined`: nothing is being sent. */
 let pressed: { control: Control; value: string; checked: boolean | undefined }[] | undefined;
 watch(() => props.booking.form.busy.value, (isSending) => {
+  if (isSending || props.booking.form.message.value !== undefined || props.booking.notice.value !== undefined) {
+    dropped = undefined; // a new press; or nothing was booked, so the form and its message stay
+  }
   pressed = isSending ? [...root.value?.querySelectorAll<Control>('input, select, textarea') ?? []]
     .map((control) => ({ control, value: control.value, checked: isChecked(control) })) : undefined;
 }, { flush: 'sync' });
@@ -128,6 +154,7 @@ function refuseWhileSending(event: Event): void {
 /** What cannot be refused (a choice made in a list the browser had open already, a date picker) is taken back unheard. */
 function inputArrived(event: Event): void {
   if (pressed === undefined) {
+    dropped = undefined;
     props.booking.dismissNotice();
     return;
   }
@@ -160,18 +187,25 @@ const bookingNotice = computed(() => {
   return why.reason === 'unchecked' ? t('web.booking.form.unchecked')
     : t('web.booking.form.changed', [props.booking.namesOf(why).map((name) => messages.text(name)).join(', ')]);
 });
+
+/** FM-BK-6: whatever else is said of a press, an earlier booking may have been made; this stays until that is settled. */
+const warning = computed(() => {
+  const { value } = props.booking.unanswered;
+  return value === undefined ? undefined : value === 'repeat' ? t('web.booking.form.lost') : t('web.booking.form.lostEarlier');
+});
 </script>
 
 <template>
   <form :id="booking.frameId" ref="root" class="booking-fields" tabindex="-1" data-focus-home novalidate @submit.prevent="booking.submit()">
     <UiMessage v-if="notice !== undefined" tone="info" politeness="polite" :dismiss-label="t('web.list.dismiss')"
-      @dismiss="notice = undefined">
+      @dismiss="noticeRead">
       {{ messages.text(notice, TRY_AGAIN) }}
     </UiMessage>
     <div ref="input" class="booking-fields__input">
       <slot />
     </div>
     <template v-if="!incomplete">
+      <UiMessage v-if="warning !== undefined" politeness="polite">{{ warning }}</UiMessage>
       <UiMessage v-if="bookingNotice !== undefined" tone="info" politeness="polite">{{ bookingNotice }}</UiMessage>
       <FormStatus :form="booking.form" />
       <FormActions :form="booking.form" :save-label="bookLabel" :cancel-label="cancelLabel" @cancel="emit('cancel')" />

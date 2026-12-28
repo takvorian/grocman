@@ -351,6 +351,45 @@ describe('refusals and repetition (FM-BK-6, FM-BK-10, D57)', () => {
     expect(await booked(server)).toMatchObject({ dueDate: '2027-03-26', locationId: 2 });
   });
 
+  it.each([[false, 'the proposals have been adapted to your input'], [true, 'whether the proposals fit your input could not be checked']])(
+    'FM-BK-6, D54: after a lost answer (the server away afterwards: %s) a press that stops speaks of itself only, the warning stays', async (isAway, reason) => {
+      let isDown = false;
+      const { user, state } = await renderBooking(PAGE, { arrange: (booking, fake) => {
+        movedFlour({ dueDaysAfterFreezing: 90, dueDaysAfterOpen: undefined })(booking);
+        loseAnswers(fake, OPENINGS);
+        const answer = fake.handlerFor('POST', OPENINGS);
+        fake.on('POST', OPENINGS, (request) => (isDown ? Promise.reject(new TypeError('no connection')) : answer(request)));
+      } });
+      await chooseProduct(user, 'Flour');
+      await pageBecomes(() => expect(location()).toHaveDisplayValue('Fridge'));
+      await user.click(whole());
+      await user.type(amount(), '500');
+      await said('500 g');
+      await open(user);
+      await said('Nobody knows whether this was booked.');
+      expect(state.transactions).toHaveLength(1);
+      isDown = isAway;
+      await user.selectOptions(location(), 'Freezer');
+      await open(user);
+      await said(`This time nothing was booked: ${reason}`);
+      await said('The server did not answer to an earlier booking of this form: nobody knows whether it was booked.');
+      expect(state.transactions).toHaveLength(1);
+    });
+
+  it('FM-BK-12, D62: a confirmation nobody has been asked for yet stops the press and is named; that goes at the next press', async () => {
+    const { user, server } = await renderBooking(PAGE, { arrange: movedFlour({ freezable: false }) });
+    await chooseProduct(user, 'Flour');
+    await pageBecomes(() => expect(location()).toHaveDisplayValue('Fridge'));
+    await user.clear(due()); // so that only the confirmation is new
+    await user.selectOptions(location(), 'Freezer');
+    await open(user);
+    await said('Changed: Freeze it anyway.');
+    await open(user);
+    await said('Please correct the marked fields');
+    expect(screen.queryByText(/This time nothing was booked/)).toBeNull();
+    expect(bookingsTo(server, OPENINGS)).toHaveLength(0);
+  });
+
   it('D57: a preview the server cannot give is said; a second press books what is shown', async () => {
     let isDown = true;
     const { user, server } = await renderBooking(PAGE, { arrange: (state, fake) => {
