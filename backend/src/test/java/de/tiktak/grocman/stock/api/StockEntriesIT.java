@@ -11,8 +11,11 @@ import de.tiktak.grocman.masterdata.domain.UnitService;
 import de.tiktak.grocman.testsupport.IntegrationTest;
 import de.tiktak.grocman.testsupport.TestUsers;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -99,6 +102,30 @@ class StockEntriesIT {
         stock.assertViolations(stock.getAs(ENTRIES + "?dueFrom=2030-01-02&dueTo=2030-01-01", stock.user()),
                 "dueTo:PERIOD_REVERSED");
         stock.assertViolations(stock.getAs(ENTRIES + "?dueFrom=1800-01-01", stock.user()), "dueFrom:INVALID");
+    }
+
+    private long packed(JsonNode product, JsonNode tin, Integer tareWeight, boolean opened) throws Exception {
+        return id(stock.purchase("productId", id(product), "amount", 1, "unit", "g", "opened", opened,
+                "containerTypeId", tin == null ? null : id(tin), "tareWeight", tareWeight).at("/entries/0"));
+    }
+
+    @Test // W06.6, API-C-5: each field has an order of its own, no value comes last both ways, equal ones go by id
+    void list_sortsByContainerTareAndOpened() throws Exception {
+        JsonNode product = stock.product();
+        List<JsonNode> tins = Stream.of(stock.containerType(1), stock.containerType(1)).sorted(
+                Comparator.comparing(tin -> tin.get("name").asString().toLowerCase(Locale.ROOT))).toList();
+        long loose = packed(product, null, null, false);
+        long inSecond = packed(product, tins.get(1), 20, false);
+        long inFirst = packed(product, tins.get(0), 300, true);
+        long alsoInFirst = packed(product, tins.get(0), 300, true);
+        String sorted = "productId=" + id(product) + "&sort=";
+
+        assertThat(listed(sorted + "containerType")).containsExactly(inFirst, alsoInFirst, inSecond, loose);
+        assertThat(listed(sorted + "containerType,desc")).containsExactly(inSecond, inFirst, alsoInFirst, loose);
+        assertThat(listed(sorted + "tareWeight")).containsExactly(inSecond, inFirst, alsoInFirst, loose);
+        assertThat(listed(sorted + "tareWeight,desc")).containsExactly(inFirst, alsoInFirst, inSecond, loose);
+        assertThat(listed(sorted + "opened")).containsExactly(loose, inSecond, inFirst, alsoInFirst);
+        assertThat(listed(sorted + "opened,desc")).containsExactly(inFirst, alsoInFirst, loose, inSecond);
     }
 
     @Test
