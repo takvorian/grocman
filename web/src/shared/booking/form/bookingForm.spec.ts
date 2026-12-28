@@ -36,8 +36,8 @@ async function booking(type: 'TRANSFER' | 'MERGE' = 'TRANSFER') {
 
 const refusal = (status: number, code: string, field?: string): ApiError =>
   new ApiError(status, code, 'No.', field === undefined ? [] : [{ field, code: 'REQUIRED', message: 'No.' }], undefined,
-    { shortages: [{ field: 'lines[0].amount', available: { amount: 1, unit: TESTED }, requested: { amount: 2, unit: TESTED } }] });
-const TESTED = { id: 1, name: 'g', namePlural: 'g', abbreviation: 'g', decimals: 0 };
+    { shortages: [{ field: 'lines[0].amount', available: { amount: 1, unit: TESTED }, requested: { amount: 2, unit: TESTED }, missing: { amount: 1, unit: TESTED } }] });
+const TESTED = { id: 1, name: 'g', namePlural: 'g', abbreviation: 'g', decimals: 0, kind: 'WEIGHT' as const };
 
 describe('the form of every booking (W19, W20)', () => {
   it('FM-BK-4: the default key is proposed and is no input; it stays for the next booking', async () => {

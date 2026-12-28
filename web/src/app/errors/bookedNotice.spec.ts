@@ -354,7 +354,7 @@ describe('what the confirmation names (W00.8)', () => {
 
   it('W00.8, FM-BK-10: the amount entered, a moved entry with what it holds, new parts not twice, and at most three rows', async () => {
     await renderStockForBooking();
-    const pack = { id: 4, name: 'Package', namePlural: 'Packages', abbreviation: 'pack', decimals: 2 };
+    const pack = { id: 4, name: 'Package', namePlural: 'Packages', abbreviation: 'pack', decimals: 2, kind: 'PACKAGE' as const };
     bookingDone('transfer', { transaction: transaction(601, [row({ enteredAmount: 0.5, enteredUnit: pack, amount: -500 }),
       row({ id: 2, entryCreated: true, amount: 500 })], 'TRANSFER') });
     await pageBecomes(() => expect(plain(document.querySelector('.booked-notice')?.textContent)).toMatch(/^Moved: 0\.5 pack Milk(?!,)/));

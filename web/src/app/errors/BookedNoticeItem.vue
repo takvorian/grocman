@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue';
 import { useRouter } from 'vue-router';
-import type { BookingTypeResponse } from '@/api';
 import { routePermitted } from '@/app/navigation/access';
 import { useSessionStore } from '@/app/stores/session';
 import { keepBookedNotice, type BookedNotice } from '@/shared/booking/confirmation';
@@ -26,8 +25,6 @@ const namesShortcut = !altTypesCharacters();
 const JOURNAL_ROUTE = 'journal';
 /** In place of a reason in the language before: a refusal that trying again does not change cannot be shown anew. */
 const REFUSED = textKey('web.booking.undo.refused');
-/** The contract names the type of a blocking record as a text; for a reversal it is that of a booking. */
-type BookingType = BookingTypeResponse['bookingType'];
 
 const props = defineProps<{ notice: BookedNotice; newest: boolean }>();
 const emit = defineEmits<{ expired: []; dismiss: [] }>();
@@ -119,7 +116,7 @@ const tone = computed(() => (undoing.state.value.is === 'refused' || undoing.sta
           </template>
           <ul v-if="undoing.state.value.blockedBy.length > 0" :aria-label="t('web.booking.undo.blockedBy')">
             <li v-for="{ id, type, occurredAt } in undoing.state.value.blockedBy" :key="id">
-              {{ t('web.booking.undo.blocking', [t(enumKey('BookingType', type as BookingType)), format.dateTime(occurredAt)]) }}
+              {{ t('web.booking.undo.blocking', [t(enumKey('BookingType', type)), format.dateTime(occurredAt)]) }}
             </li>
           </ul>
         </template>

@@ -210,8 +210,8 @@ export function installProductsServer(server: FakeServer, state: ProductsState):
   };
 
   const unitRef = (id: number): UnitRef => {
-    const { name, namePlural, abbreviation, decimals } = units().find((unit) => unit.id === id) as UnitRef;
-    return { id, name, namePlural, abbreviation, decimals };
+    const { name, namePlural, abbreviation, decimals, kind } = units().find((unit) => unit.id === id) as UnitRef;
+    return { id, name, namePlural, abbreviation, decimals, kind };
   };
   const optionalUnit = (id: number | undefined) => (id === undefined ? undefined : unitRef(id));
   const ref = (records: readonly Named[] | readonly StoredProduct[], id: number | undefined) => {
