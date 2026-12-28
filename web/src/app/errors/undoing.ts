@@ -2,6 +2,7 @@ import { computed, readonly, shallowRef, type ComputedRef, type ShallowRef } fro
 import { api, call, ErrorCode, isApiError, type ApiError, type BlockingRecord, type ReversalRequest } from '@/api';
 import { stockChanged } from '@/shared/booking';
 import { createBookingSender } from '@/shared/booking/idempotency';
+import { reversalOf } from '@/shared/booking/reversal';
 import { isAnswerLost, isSessionAnswer } from '@/shared/composables/lostAnswer';
 import type { StoredText } from '@/shared/form/storedMessages';
 import { textKey, useText } from '@/shared/i18n';
@@ -50,8 +51,7 @@ export function useUndoing(transactionId: number): Undoing {
   const { locale } = useText();
   const state = shallowRef<UndoState>({ is: 'offered' });
   const sender = createBookingSender({
-    post: (body: ReversalRequest, headers) =>
-      call(api.reverseStockTransaction({ path: { id: transactionId }, body, headers })),
+    post: reversalOf(transactionId),
     lost: stockChanged,
   });
 

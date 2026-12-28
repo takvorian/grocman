@@ -7,8 +7,11 @@ import { UiDateTimeField, UiSelectField, UiTextArea } from '@/shared/ui';
 import type { BookingForm } from './bookingForm';
 import type { BookingHeadValues } from './bookingHead';
 
-/** FM-BK-4, FM-BK-5: the fields every booking has: its key (if its type has any), a note and when it happened. */
-defineProps<{ booking: BookingForm<V>; keyLabel?: string }>();
+/**
+ * FM-BK-4, FM-BK-5: the fields every booking has: its key (if its type has any), a note and when it happened; a reversal happens
+ * when it is booked (`withoutTime`).
+ */
+defineProps<{ booking: BookingForm<V>; keyLabel?: string; withoutTime?: boolean }>();
 const { t } = useText();
 /** Q-NF-5: said only where the clock of the user shows another time than the installation's. */
 const timeHint = computed(() => (browserTimeZone() === installationTimeZone.value ? t('web.booking.form.occurredAtHint')
@@ -23,6 +26,6 @@ const timeHint = computed(() => (browserTimeZone() === installationTimeZone.valu
     :placeholder="booking.head.keyRequired.value ? t('web.booking.form.chooseKey') : t('web.booking.form.noKey')"
     :required="booking.head.keyRequired.value" />
   <UiTextArea v-bind="booking.form.bind('note')" :label="t('web.booking.form.note')" :rows="2" />
-  <UiDateTimeField v-bind="booking.form.bind('occurredAt')" :label="t('web.booking.form.occurredAt')"
+  <UiDateTimeField v-if="!withoutTime" v-bind="booking.form.bind('occurredAt')" :label="t('web.booking.form.occurredAt')"
     :hint="timeHint" />
 </template>
