@@ -6,7 +6,7 @@ import { shippedTexts } from '@/test/shippedTexts';
 import { setUpApp, withSetup } from '@/test/app';
 import { jsonResponse, problemResponse } from '@/test/fakeServer';
 import type { BookingResult } from '../requests';
-import { useBookingForm } from './bookingForm';
+import { useBookingForm, type BookingForm } from './bookingForm';
 import { EMPTY_HEAD, headRequest, type BookingHeadValues } from './bookingHead';
 
 interface Values extends BookingHeadValues {
@@ -90,6 +90,24 @@ describe('the form of every booking (W19, W20)', () => {
     expect(await confirmDiscard()).toBe(true);
     expect(events.changed).toHaveBeenCalledTimes(2); // given up: what was booked meanwhile is read again
   });
+
+  it.each([['confirmDiscard', (of: BookingForm<Values>) => of.confirmDiscard()], ['clear', (of: BookingForm<Values>) => of.clear()],
+    ['replace', (of: BookingForm<Values>) => of.replace({ text: 'milk' })]] as const)(
+    'FM-BK-6: %s ends what was sent without an answer: the same input is another booking', async (_name, giveUp) => {
+      const { booking: made, send } = await booking();
+      made.form.set('text', 'milk');
+      send.mockRejectedValueOnce(refusal(0, ErrorCode.NETWORK));
+      await made.submit();
+      if (made.form.dirty.value && _name === 'confirmDiscard') {
+        made.form.set('text', ''); // so that nothing is asked
+      }
+      await giveUp(made);
+      made.form.set('text', 'milk');
+      expect(made.isRepeat()).toBe(false);
+      await made.submit();
+      const keys = send.mock.calls.map(([, headers]) => (headers as Record<string, string>)['Idempotency-Key']);
+      expect(new Set(keys).size).toBe(2);
+    });
 
   it('W19: a conflict is read again with the current version and keeps the input', async () => {
     const { booking: { form, submit }, send, events, refresh } = await booking();

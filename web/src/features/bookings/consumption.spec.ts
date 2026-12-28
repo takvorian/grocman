@@ -1,6 +1,6 @@
 import { screen, within } from '@testing-library/vue';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { problem } from '@/test/masterData/masterDataServer';
+import { problem, serverText } from '@/test/masterData/masterDataServer';
 import {
   chooseProduct, confirmation, entryRadios, entryTexts, openedDialog, renderBooking, renderStockForBooking,
 } from '@/test/booking/bookingPages';
@@ -262,6 +262,43 @@ describe('sending once (FM-BK-6, D54)', () => {
     await user.click(book());
     await pageBecomes(() => expect(state.transactions).toHaveLength(3));
     expect(new Set(bookingsTo(server, CONSUMPTIONS).map(headerOf)).size).toBe(3);
+  });
+
+  it.each([['Cancel'], ['Choose another product']])(
+    'FM-BK-6, D54: "%s" and "discard" give up what had no answer: the same input afterwards is booked, not only confirmed', async (way) => {
+      const { user, server, state } = await renderBooking(PAGE);
+      loseAnswers(server, CONSUMPTIONS);
+      await chooseProduct(user, 'Milk');
+      await user.type(amount(), '100');
+      await user.click(book());
+      await said('Nobody knows');
+      await press(user, way);
+      await user.click(within(await onPage(() => screen.queryByRole('alertdialog'))).getByRole('button', { name: /Discard/ }));
+      await pageBecomes(() => expect(screen.getByRole('searchbox')).toHaveFocus());
+      await chooseProduct(user, 'Milk');
+      await user.type(amount(), '100');
+      await user.click(book());
+      await confirmation('Consumed: 100 ml Milk');
+      expect(state.transactions).toHaveLength(2);
+    });
+
+  it('FM-BK-6: a permission taken away and given back between the repetitions does not book twice', async () => {
+    let isForbidden = false;
+    const { user, server, state } = await renderBooking(PAGE);
+    loseAnswers(server, CONSUMPTIONS);
+    const answer = server.handlerFor('POST', CONSUMPTIONS);
+    server.on('POST', CONSUMPTIONS, (request) => (isForbidden && !request.url.includes('preview') ? problem(403, 'FORBIDDEN') : answer(request)));
+    await chooseProduct(user, 'Milk');
+    await user.type(amount(), '100');
+    await user.click(book());
+    await said('Nobody knows');
+    isForbidden = true;
+    await user.click(book());
+    await said(serverText('server.error.FORBIDDEN'));
+    isForbidden = false;
+    await user.click(book());
+    await confirmation('Consumed: 100 ml Milk');
+    expect(state.transactions).toHaveLength(1);
   });
 
   it('FM-BK-6: a repetition for the entry that was used up is not stopped by the entry being gone', async () => {

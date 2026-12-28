@@ -50,7 +50,10 @@ export interface BookingForm<V extends BookingHeadValues> {
   clear(): void;
   /** What a refused booking lacked (422), until something is entered or booked again; the preview says it more exactly. */
   readonly shortages: Readonly<ShallowRef<readonly Shortage[]>>;
-  /** Whether the form may go: asks when there is input; after a lost answer the pages read the stock once more. */
+  /**
+   * Whether the form may go: asks when there is input. Then the input is given up: what was sent without an answer is not
+   * repeated any more (`createBookingSender`), and after a lost answer the pages read the stock once more.
+   */
   confirmDiscard(): Promise<boolean>;
 }
 
@@ -138,9 +141,11 @@ export function useBookingForm<V extends BookingHeadValues, Body>(options: Booki
   return {
     form, head, isRepeat, propose, shortages,
     clear() {
+      sender.forget();
       form.load(beginning());
     },
     replace(values) {
+      sender.forget();
       const base = form.loaded.value;
       for (const field of Object.keys(values)) {
         form.set(field, base[field as keyof V]); // as if untouched, so that messages inside it go, too
@@ -158,6 +163,7 @@ export function useBookingForm<V extends BookingHeadValues, Body>(options: Booki
       if (!await form.confirmDiscard()) {
         return false;
       }
+      sender.forget();
       if (lost !== undefined) {
         lost = undefined;
         options.events.changed();

@@ -71,6 +71,43 @@ describe('sending a booking once (FM-BK-6, D54)', () => {
     expect(fourth).not.toBe(first);
   });
 
+  it.each([[401, 'UNAUTHENTICATED'], [403, 'FORBIDDEN'], [403, 'CSRF_TOKEN_INVALID'], [429, 'TOO_MANY_ATTEMPTS'], [503, 'UNEXPECTED_RESPONSE'],
+    [404, 'UNEXPECTED_RESPONSE'], [0, 'NETWORK'], [409, 'CONCURRENT_MODIFICATION']])(
+    'FM-BK-6: %i %s says nothing about a request without an answer: its key is kept', async (status, code) => {
+      const { send, requests } = sending(LOST, failure(status, code));
+      await send('milk');
+      await send('milk');
+      expect(await send('milk')).toBe('booked');
+      expect(requests[2]).toEqual(requests[0]);
+    });
+
+  it.each([[400, 'VALIDATION_FAILED'], [404, 'NOT_FOUND'], [409, 'ALREADY_REVERSED'], [422, 'STOCK_ENTRY_CLOSED']])(
+    'FM-BK-6: %i %s of a repetition proves that the first request was not booked: the next one is new', async (status, code) => {
+      const { send, keys } = sending(LOST, failure(status, code));
+      await send('milk');
+      await send('milk');
+      await send('milk');
+      const [first, second, third] = keys();
+      expect(second).toBe(first);
+      expect(third).not.toBe(first);
+    });
+
+  it('FM-BK-6: what is refused at once leaves no key, whatever the answer', async () => {
+    const { sender, send } = sending(failure(403, 'FORBIDDEN'));
+    await send('milk');
+    expect(sender.isRepeat('milk')).toBe(false);
+  });
+
+  it('FM-BK-6: what the user has given up is not repeated: the same input is another booking', async () => {
+    const { sender, send, keys } = sending(LOST, LOST);
+    await send('milk');
+    await send('flour');
+    sender.forget();
+    expect([sender.isRepeat('milk'), sender.isRepeat('flour')]).toEqual([false, false]);
+    await send('milk');
+    expect(new Set(keys()).size).toBe(3);
+  });
+
   it('FM-BK-6: nothing is kept when the request could not be made', async () => {
     const { sender } = sending();
     await expect(sender.send('milk', () => Promise.reject(LOST))).rejects.toBe(LOST);

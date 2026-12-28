@@ -1,5 +1,5 @@
 import { ErrorCode, isApiError } from '@/api';
-import { isAnswerLost, isRefusal } from '@/shared/composables/lostAnswer';
+import { isAnswerLost } from '@/shared/composables/lostAnswer';
 
 /** The header every booking is sent with (FM-BK-6, D54). */
 export type IdempotencyHeaders = Readonly<{ 'Idempotency-Key': string }>;
@@ -34,26 +34,50 @@ export interface BookingSender<Body, Answer> {
    * booking (what it throws goes on; nothing was sent then).
    */
   send(input: string, build: () => Body | Promise<Body>): Promise<Answer>;
+  /**
+   * The user has given up what was sent without an answer (discarded the input, cancelled, began anew, chose another product):
+   * whatever is entered from now on is another booking, also the same input.
+   */
+  forget(): void;
   /** Whether this input was sent already without an answer, so that `send` would repeat it. */
   isRepeat(input: string): boolean;
 }
 
+/** The answers a booking itself gives: not found, a wrong value, a rule or the state of the stock. */
+const ANSWERS_OF_BOOKINGS: readonly number[] = [400, 404, 409, 422];
+/** 4xx of these codes say nothing about it: a lock that was waited for too long, or an answer that is not of the application. */
+const NO_ANSWERS: readonly string[] = [ErrorCode.CONCURRENT_MODIFICATION, ErrorCode.UNEXPECTED_RESPONSE];
+
+const isAnswerOfBooking = (error: unknown): boolean => isApiError(error) && ANSWERS_OF_BOOKINGS.includes(error.status)
+  && !NO_ANSWERS.includes(error.code);
+
 /**
- * FM-BK-6, D54: sends a booking exactly once. The key belongs to one request: it is made when a booking is sent for the
- * first time and kept, together with the very body it was sent with, while its answer is lost (network, timeout, 5xx).
- * Sending the same input again then repeats that request, byte for byte: whatever happened to the first one, it is booked
- * once, and the answer is that of the first. There is a new key
- * - after every booking that was answered: the same input again is another booking;
- * - for another input: it is another booking, also when the answer before was lost (which the user is told); going back to
- *   the first input goes back to its key;
- * - after a refusal: the server keeps no key of a refused request, and the request is built anew. Only a repetition that is
- *   refused with `CONCURRENT_MODIFICATION` keeps its key, because the first request may still be running.
+ * FM-BK-6, D54: sends a booking exactly once. The key belongs to one request: it is made when a booking is sent for the first
+ * time.
+ *
+ * It is kept, together with the very body it was sent with, when the answer to that first request is lost (network, timeout,
+ * 5xx). Sending the same input again then repeats the request, byte for byte: whatever happened to the first one, it is booked
+ * once, and the answer is that of the first. Another input meanwhile is another booking with a key of its own (the user is told
+ * that nobody knows about the first); going back to the first input goes back to its key.
+ *
+ * A key that is kept ends only with
+ * - a booking that was answered, whichever: the same input again is another booking;
+ * - a refusal by the booking itself (400, 404, 409, 422) of its repetition. The server looks the key up before anything else of
+ *   the booking (`BookingRequests.once`) and answers a request that was booked with its first answer, so a refusal proves that
+ *   it was not. What is refused before that is the form of the request alone, which is that of the first one;
+ * - `forget`: the user has given it up.
+ *
+ * It outlasts every answer that says nothing about the first request: 401 and 403 of the security layer (it answers before the
+ * key is looked up), 429, 5xx, network, and 409 `CONCURRENT_MODIFICATION` (the first request may still be running).
+ *
+ * A request that is refused at once leaves no key behind, here as on the server: the next one is built anew.
  */
 export function createBookingSender<Body, Answer>({ post, lost }: BookingSenderOptions<Body, Answer>):
   BookingSender<Body, Answer> {
   const unanswered = new Map<string, { key: string; body: Body }>();
   return {
     isRepeat: (input) => unanswered.has(input),
+    forget: () => unanswered.clear(),
     async send(input, build) {
       const repeated = unanswered.get(input);
       const request = repeated ?? { key: newIdempotencyKey(), body: await build() };
@@ -65,7 +89,7 @@ export function createBookingSender<Body, Answer>({ post, lost }: BookingSenderO
         if (isAnswerLost(error)) {
           unanswered.set(input, request);
           lost?.(error);
-        } else if (isRefusal(error) && !isApiError(error, ErrorCode.CONCURRENT_MODIFICATION)) {
+        } else if (isAnswerOfBooking(error)) {
           unanswered.delete(input);
         }
         throw error;
