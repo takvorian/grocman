@@ -443,6 +443,8 @@ public final class ErrorCodes {
     public static final String FIELD_MERGE_STATE_DIFFERS = "MERGE_STATE_DIFFERS";
     /** Field: the target of a merge is not one of its entries (FM-BK-14). */
     public static final String FIELD_MERGE_TARGET_UNKNOWN = "MERGE_TARGET_UNKNOWN";
+    /** Field: "not opened" is asked for a merge of which a part is opened (FM-BK-14). */
+    public static final String FIELD_MERGE_HAS_OPENED = "MERGE_HAS_OPENED";
     /** 422, also field: the product {0} has no such action in the present state of the entry (FM-ST-3). */
     public static final String STATE_CHANGE_NOT_POSSIBLE = "STATE_CHANGE_NOT_POSSIBLE";
     /** Field: the amount that comes out is 0 after rounding, or too large to be stored (FM-BK-14, FM-ST-4). */

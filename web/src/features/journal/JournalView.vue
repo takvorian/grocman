@@ -1,16 +1,12 @@
 <script setup lang="ts">
-import { computed, nextTick, shallowRef, watch } from 'vue';
-import { useRoute } from 'vue-router';
-import { ErrorCode, isApiError } from '@/api';
+import { computed, nextTick, shallowRef, useTemplateRef, watch } from 'vue';
+import { onBeforeRouteUpdate, useRoute } from 'vue-router';
+import { usePageAccess } from '@/app/navigation/pageAccess';
 import { rememberFocus } from '@/shared/composables/focusReturn';
-import { useReading } from '@/shared/composables/useReading';
 import { useText } from '@/shared/i18n';
-import { ReferenceFailure } from '@/shared/record';
+import JournalList from '@/shared/journal/JournalList.vue';
 import { UiMessage, UiPageHeader } from '@/shared/ui';
-import { bookingIn, momentOf, type BookingMoment } from './bookingMoment';
-import { loadTransaction } from './journalApi';
-import { LIST_ID } from './journalLines';
-import JournalList from './JournalList.vue';
+import { bookingIn } from './wantedBooking';
 
 /**
  * W21, W04.6: the page of the journal for its address: with filters from links of other pages (`productId`, `locationId`,
@@ -18,6 +14,7 @@ import JournalList from './JournalList.vue';
  * elsewhere and the bookings that block one lead. The list is made anew for each booking.
  */
 const { t } = useText();
+const access = usePageAccess();
 const route = useRoute();
 /** The address of this page; on the way to another one the list stays as it is. */
 const query = shallowRef(route.query);
@@ -27,29 +24,11 @@ watch(() => route.query, (next) => {
   }
 });
 const wanted = computed(() => bookingIn(query.value));
-
-/** The booking the address names: its moment, or `undefined` inside when there is no such booking. */
-const booking = useReading(async (signal): Promise<{ moment: BookingMoment | undefined }> => {
-  const transactionId = wanted.value;
-  if (transactionId === undefined) {
-    return { moment: undefined };
-  }
-  try {
-    return { moment: momentOf(await loadTransaction(transactionId, signal)) };
-  } catch (error) {
-    if (isApiError(error) && error.code === ErrorCode.NOT_FOUND) {
-      return { moment: undefined };
-    }
-    throw error;
-  }
-});
-const moment = computed(() => {
-  const read = booking.value.value?.moment;
-  return read?.transactionId === wanted.value ? read : undefined;
-});
-const isMissing = computed(() => wanted.value !== undefined && !booking.loading.value && booking.value.value !== undefined
-  && moment.value === undefined);
-const isReady = computed(() => wanted.value === undefined || moment.value !== undefined || isMissing.value);
+/** The booking the server does not know. */
+const unknown = shallowRef<number>();
+const isMissing = computed(() => wanted.value !== undefined && unknown.value === wanted.value);
+/** The booking shown alone. */
+const shown = computed(() => (isMissing.value ? undefined : wanted.value));
 /** The booking stands alone; the filters beside one that does not exist say nothing. */
 const preset = computed(() => {
   if (wanted.value === undefined) {
@@ -58,27 +37,24 @@ const preset = computed(() => {
   return isMissing.value ? {} : 'unfiltered';
 });
 
-watch(wanted, async () => {
+const list = useTemplateRef<{ confirmDiscard(): Promise<boolean> }>('list');
+onBeforeRouteUpdate(() => list.value?.confirmDiscard() ?? true);
+
+watch([wanted, shown], async () => {
   const restore = rememberFocus();
-  if (wanted.value !== undefined) {
-    void booking.load();
-  }
   await nextTick();
   await restore(); // the link that led here has gone with its list
-}, { immediate: true });
+});
 </script>
 
 <template>
   <UiPageHeader :title="t('web.journal.title')" />
-  <ReferenceFailure v-if="wanted !== undefined" :list="booking" :text="t('web.journal.one.failed')" :next-field="LIST_ID" />
-  <p v-if="!isReady && booking.loading.value">{{ t('web.journal.one.loading') }}</p>
-  <template v-if="isReady">
-    <UiMessage v-if="wanted !== undefined" class="journal-one" tone="info" politeness="polite">
-      {{ isMissing ? t('web.journal.one.missing') : t('web.journal.one.shown') }}
-      <RouterLink :to="{ name: 'journal' }">{{ t('web.journal.one.showAll') }}</RouterLink>
-    </UiMessage>
-    <JournalList :key="wanted" :preset="preset" :moment="moment" />
-  </template>
+  <UiMessage v-if="wanted !== undefined" class="journal-one" tone="info" politeness="polite">
+    {{ isMissing ? t('web.journal.one.missing') : t('web.journal.one.shown') }}
+    <RouterLink :to="{ name: 'journal' }">{{ t('web.journal.one.showAll') }}</RouterLink>
+  </UiMessage>
+  <JournalList :key="shown" ref="list" :access="access" :preset="preset" :transaction-id="shown"
+    @missing="unknown = wanted" />
 </template>
 
 <style scoped>

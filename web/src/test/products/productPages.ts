@@ -44,10 +44,12 @@ export async function renderProducts(path: string, options: ProductPageOptions =
   return { ...app, state, states, transitions, lookup: lookup as unknown as LookupState, user: userEvent.setup({ delay: null }) };
 }
 
-export async function renderProduct(id: number, name: string, options: ProductPageOptions = {}) {
+/** `id` may go on with a query: `1?tab=stock`. */
+export async function renderProduct(id: number | string, name: string, options: ProductPageOptions = {}) {
   const app = await renderProducts(`/products/${id}`, options);
   await titleShown(name);
-  return { ...app, path: `${PRODUCTS_PATH}/${id}`, stored: () => app.state.products.find((product) => product.id === id) as
+  return { ...app, path: `${PRODUCTS_PATH}/${id}`,
+    stored: () => app.state.products.find((product) => product.id === Number.parseInt(String(id), 10)) as
     StoredProduct };
 }
 

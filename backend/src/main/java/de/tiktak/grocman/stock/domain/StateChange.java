@@ -19,11 +19,11 @@ import org.jspecify.annotations.Nullable;
  *
  * @param path what stands before the names of its fields, e.g. {@code lines[2].}
  * @param location where the result goes; {@code null}: it stays where it is
- * @param dueDate as entered; {@code null}: the proposal
+ * @param dates as entered
  * @param freezingConfirmed the user knows that the product is not meant for a freezer (FM-BK-12)
  */
 record StateChange(String path, StockEntry entry, ProductTransition transition, @Nullable Location location,
-        @Nullable LocalDate dueDate, boolean freezingConfirmed) {
+        EnteredDates dates, boolean freezingConfirmed) {
 
     /**
      * How much comes out by the yield factor, rounded once; it may round to 0.
@@ -42,15 +42,16 @@ record StateChange(String path, StockEntry entry, ProductTransition transition, 
         PartChange.requireConfirmation(entry.getProduct(), passage, path, rules.booking() && !freezingConfirmed,
                 violations);
         ShelfLife shelfLife = entry.getProduct().getShelfLife();
-        if (dueDate != null && isDueDateKept() && shelfLife.neverExpires() && !dueDate.equals(old.dueDate())) {
+        LocalDate given = dates.dueDate();
+        if (given != null && isDueDateKept() && shelfLife.neverExpires() && !given.equals(old.dueDate())) {
             violations.add(new FieldViolation(path + "dueDate", ErrorCodes.FIELD_NEVER_EXPIRES)); // D35
         }
-        LocalDate due = dueDate != null ? dueDate
+        LocalDate due = given != null ? given
                 : rules.useDefaults() ? proposedDueDate(shelfLife, target, passage, rules.day()) : old.dueDate();
         return new EntryContent(old.amount(), transition.getToState(), target, due,
-                ChillDates.following(shelfLife, old, due), old.purchasedOn(), old.pricePerUnit(), false, null,
-                passage.frozenOn(old.frozenOn(), rules.day()), old.containerType(), old.tareWeight(), old.store(),
-                old.productBarcodeId());
+                dates.chill().orElse(ChillDates.following(shelfLife, old, due)), old.purchasedOn(),
+                old.pricePerUnit(), false, null, passage.frozenOn(old.frozenOn(), rules.day()),
+                old.containerType(), old.tareWeight(), old.store(), old.productBarcodeId());
     }
 
     private boolean isDueDateKept() {

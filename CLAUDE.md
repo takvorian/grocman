@@ -272,17 +272,18 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   `common.domain.ReadCommitted.require(purpose)`, which refuses (`IllegalStateException`) to run in a joined transaction
   of another isolation. Used by `AdministratorGuard`, `PairingService`, `ProductService.create` / `update` and
   `ProductBarcodeService`; a caller with an outer transaction (bulk change, import) starts it as `READ_COMMITTED`.
-- Settings (FM-SET): a module declares each setting as a `@Bean` of `setting.domain.SettingDefinition` in its
-  `config` (`SettingDefinition.global(key, codec, default)`, `.perUser(…)`, `.secret(key, maxLength)`; optional
+- Settings (FM-SET): a module declares each setting as a `@Bean` of `setting.domain.SettingDefinition` in its `config`
+  (`SettingDefinition.global(key, codec, default)`, `.perUser(…)`, `.secret(key, maxLength)`; optional
   `.readableByAll()`, `.changeableWith(Permission)`; default permission `SETTINGS_ADMIN`). Key `<group>.<name>` in
   camelCase, group `view` is reserved; value types from `SettingCodecs` (text, integer, decimal, boolean, choice, enum,
   enum set, time of day, time zone, currency). Values are canonical strings in table `setting`; a value never changed
-  needs no row. A reset keeps the row with value `null`, so its version keeps counting; rows disappear only with
-  their user. Read them through `setting.domain.SettingsService` (`timeZone()`, `currency()`,
-  `weekStart()`, `value(definition)`, `userValue(definition, userId)`, `secret(definition)`): an in-memory snapshot
-  replaced after each committed change, so reading costs no query (single instance). Never use a constant time zone
-  or currency: `SettingsService.timeZone()` / `currency()` (Q-NF-5). Changes go only through
-  `PUT /api/v1/settings` and `PUT /api/v1/me/settings` (version per entry, `null` = never changed).
+  needs no row. A reset keeps the row with value `null`, so its version keeps counting; rows disappear only with their
+  user. Read them through `setting.domain.SettingsService` (`timeZone()`, `currency()`, `weekStart()`,
+  `value(definition)`, `userValue(definition, userId)`, `secret(definition)`): an in-memory snapshot replaced after each
+  committed change, so reading costs no query (single instance). Never use a constant time zone or currency:
+  `SettingsService.timeZone()` / `currency()` (Q-NF-5). Changes go only through `PUT /api/v1/settings` and `PUT
+  /api/v1/me/settings` (version per entry, `null` = never changed). The answer names the settings a bound secret is sent
+  to (`destinationKeys`, from `.sentTo(…)`); a client keeps no table of its own.
 - Secrets (Q-SEC-9): `SettingDefinition.secret` values are encrypted with AES-256-GCM under a key derived (HKDF-SHA-256)
   from `GROCMAN_SECRET_KEY` (at least 32 characters; the application does not start without it, except profile `dev`
   with its public development key). The API returns only `stored`; writing `null` deletes, an absent `value` keeps it.
@@ -655,12 +656,13 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   temporarily and has certainly not arrived is sent again. Nothing the server said is logged or returned:
   `SmtpClient.SILENCED` drops the library's log at every level, and a newly used part of the library adds its logger
   there. Who gets a mail for an event is answered only by `NotificationRecipients` (`mailRecipients(type)`,
-  `isEnabled(type, channel)`, `hasUnsubscribed(userId, type)`). A new `NotificationType` needs its channel setting
-  (`NotificationSettings`, bean in `NotificationConfig`), texts, and its entry in `dynamicKeys.ts`. The mail server may
-  have any address (an administrator chose it); `MailHosts` checks only its text. `GROCMAN_SMTP_HOST` / `_PORT` /
-  `_SECURITY` are only defaults of the settings, `GROCMAN_SMTP_TRUSTED_CERTIFICATES_FILE` adds trusted certificates for
-  the mail server only; an invalid one stops the start and the message names the variable. Tests send only to GreenMail
-  or `SmtpTestServer` on localhost.
+  `isEnabled(type, channel)`, `hasUnsubscribed(userId, type)`). Whether a mail about an event reaches a user, and if not
+  why (`MailObstacle`), is answered there too (`mailReach`; one rule for the mails and for what the pages say). A new
+  `NotificationType` needs its channel setting (`NotificationSettings`, bean in `NotificationConfig`), texts, and its
+  entry in `dynamicKeys.ts`. The mail server may have any address (an administrator chose it); `MailHosts` checks only
+  its text. `GROCMAN_SMTP_HOST` / `_PORT` / `_SECURITY` are only defaults of the settings,
+  `GROCMAN_SMTP_TRUSTED_CERTIFICATES_FILE` adds trusted certificates for the mail server only; an invalid one stops the
+  start and the message names the variable. Tests send only to GreenMail or `SmtpTestServer` on localhost.
 - Notifications (`notification`, FM-N, D64): only `NotificationRun` creates and resolves notifications, always from
   `StockStatusService.statuses()` / `statusesOf(…)` read after `NotificationGuardRepository.lock()`; one open
   notification per type and subject is enforced by `open_key`. `notification` names product and stock entry by id
@@ -677,12 +679,24 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   `NotificationFixture` (`runAfterBookings()`, `runAll()`); schedules are off in profile `test`; `NotificationMailsIT`
   has a database of its own (`grocman_notification_mails`), because the daily mail looks at all stock, and it leaves
   reversed transactions in place (a transaction and its reversal refer to each other, so MariaDB deletes neither).
+- More of the notifications (D69, D70, D77): the preview of the daily mail (`DailyMailPreviewService`, for the caller
+  only) goes the way of the real one: `NotificationRun.openAfterwards`, `NotificationMailQueue.news`,
+  `NotificationMailTexts`, `MailTexts`, read in one `REPEATABLE_READ` snapshot; whoever changes what a mail says or to
+  whom it goes changes it there, never in the preview. Read marks are written only by `NotificationService`: first
+  `UserDirectory.lockShared`, then the notifications in ascending id, the order in which `NotificationCleanUp` deletes
+  them; several are marked by their ids (at most 500), never by a time. Requests of one user run side by side, so an
+  attempt that another mark or a removal got in the way of is repeated, at most `MAX_ATTEMPTS` times, then 409
+  `CONCURRENT_MODIFICATION`.
 - Users for other modules: `security.domain.UserDirectory` (`displayNames(ids)`, `contact(id)` and `contacts(ids)` with
-  language and address, `lock(id)`); never a repository of `security`. A secret that is sent to a configurable server
-  names the settings of its destination: `SettingDefinition.secret(…).sentTo(host, port, …)`. Changing one of them while
-  the secret is stored is 400 `STORED_SECRET_BOUND`, unless the same request sets or deletes the secret; such a change
-  always writes the row of the secret too (created without value, or its version raised), so that a secret stored at the
-  same moment, or with the version of before, is answered with 409.
+  language and address, `lock(id)`); never a repository of `security`. `lock(id)` is for changing in bulk what goes with
+  a user; `lockShared(id)` is for a user's own request that adds such records: it waits for `lock` and for the deletion
+  of the user, not for other requests of the same kind (on H2 it is exclusive among its holders, so test what depends on
+  sharing on MariaDB and PostgreSQL). Both come before any other lock. `allContacts()` is for choosing among users; an
+  endpoint passes on the display name and flags, never the address or the user name. A secret that is sent to a
+  configurable server names the settings of its destination: `SettingDefinition.secret(…).sentTo(host, port, …)`.
+  Changing one of them while the secret is stored is 400 `STORED_SECRET_BOUND`, unless the same request sets or deletes
+  the secret; such a change always writes the row of the secret too (created without value, or its version raised), so
+  that a secret stored at the same moment, or with the version of before, is answered with 409.
 - No test asks a name server or an outside address: connections go to a loopback address or `localhost`, other names
   appear only as stored values, and validation never resolves a name. Liquibase's usage analytics stay off
   (`spring.liquibase.analytics-enabled: false`); a new library is checked for calls home before it is added.
@@ -691,6 +705,8 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   They keep at most 12 Spring contexts (`spring.test.context.cache.maxSize`): a test that needs another clock imports
   `testsupport.MutableClockConfiguration` (one shared context; set the time absolutely before every test) instead of a
   nested configuration, which would be a context of its own.
+- An in-memory H2 database of a test's own has `;DB_CLOSE_DELAY=-1` in its URL: an idle pool closes its connections, and
+  H2 would drop the database with the last one.
 - `backend/openapi/openapi.json` is the committed API contract. Whoever changes it runs `npm run generate:api` in `web/`
   and commits the result (`npm run check` fails otherwise). A test fails when it does not match the code; regenerate it
   with the Gradle task documented below. Web and app clients are generated from this file. A property whose type is an
@@ -938,12 +954,12 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   slot `after-<id>`); a setting in no group is still shown, after them. Options of `useSettingEntries`: `source:
   OWN_SETTINGS` for the user's own settings (`applied` may then be a no-op when the page changes nothing the preferences
   hold), `choices` also for a TEXT setting that lists ids (labels from `recordOptions` for a single record), `inverted`
-  for a set that names what is not wanted, `secretDestinations` for a secret bound to its server (D56 b): the contract
-  does not name the destinations, so a new `.sentTo(…)` in the backend is entered there too
-  (`features/notifications/notificationGroups.ts`). Test servers: `test/settings/settingsServer.ts`
-  (`installSettingsServer` with `destinations`, `installOwnSettingsServer`) and `test/settings/notificationSettings.ts`
-  (settings and test mail); they answer like the backend, pinned in `settingsServer.spec.ts`. The test mail always uses
-  the saved settings (D69).
+  for a set that names what is not wanted, What a secret is bound to (D56 b) comes from `destinationKeys` of the
+  contract; the client keeps no table. Test servers: `test/settings/settingsServer.ts` (`installSettingsServer`, which
+  follows the `destinationKeys` of its rows, `installOwnSettingsServer`), `test/settings/notificationSettings.ts`
+  (settings and test mail) and `test/settings/notificationMails.ts` (`installMyMails`, `installDailyMailPreview`,
+  `installMailRecipients`; installed after the settings servers); they answer like the backend, pinned in
+  `settingsServer.spec.ts`. The test mail always uses the saved settings (D69).
 - More shared pieces: `callForText(api.x(…))` for endpoints that answer text (exports; `{ text, response }`); list
   column `labelArgs` for a head with arguments; `useDeletion().remove({ …, question: { message, args } })` when deleting
   takes more with it than the name says; `trackUnsavedChanges(hasChanges, settle?)` (`@/shared/form`) for editing
@@ -1228,27 +1244,33 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   elsewhere), their words from `words.ts`, their quick actions from `quickActions.ts`; a new `NotificationType` is added
   to both. "New" is judged by the report time of the server; what the user's own change of the stock causes is not
   announced, until the reading of its last follow-up ends; at most 100 are read, and one that is missing counts as
-  settled only if the list is complete (`isKnownSettled`). A quick action is a booking through `createBookingSender` and
-  belongs to its session: a move without an answer keeps its notification (`source.keep`) until it is answered or given
-  up. A request outside a form that leaving must wait for registers a `settle` with `trackUnsavedChanges`. Regular
-  readings use `useRegularRefresh` / `startRegularRefresh` (`@/shared/composables/regularRefresh`), never a timer of
-  their own, never in a hidden tab; a `useReading` read this way calls `load({ background: true })`: a failure keeps
-  what is shown, and the page says politely that it is `outdated`. A tile of the start page is one entry in
-  `features/home/homeTiles.ts`, its number comes from the server; `useReachable()` (`app/navigation/reachable.ts`) says
-  whether a route exists and the user may open it. A list opened from a link reads its filters with `useListView({
-  preset: () => route.query, presetNames })` (`presetOf`: text, choice, multi-choice and record filters by their keys or
-  by the names in `presetNames`, and `search`); never read filters from the address in a feature. While `presetActive`,
-  the user's own filters wait unchanged and nothing about filters is remembered; `'unfiltered'` in place of the query:
-  the address shows something that is no filter (one booking of the journal, `?transactionId=`). `recordFilter` is a
-  filter by one record of many; a filter whose value is a record id says with `choosable` whether the user may read the
-  records: without it nothing is requested, but a value from the address or the remembered view applies, is shown as
-  "No. n" and can be removed (`offered` is for a filter that is not there at all). `exportFile` is for an endpoint that
-  writes the file itself, `subRowsOnDemand` for rows read when a row unfolds. The reversal is a booking form (`kind:
-  'reversal'`) inside `<BookingFields>`; the bookings that block one are shown with `<BlockingBookings>` and lead to the
-  journal through `journalOf(id)`. A dialog on a page that stays for another query asks before leaving with
-  `onBeforeRouteUpdate` and `confirmLeave()`; what it reports after the user has gone elsewhere is said only to the same
-  user, still signed in (`useLeftNotice`), and not once the user chose to stay (`stayCount()` from `@/shared/form`).
-  Tests: `renderNotified`, `signOut`, `endSession`, `nextUser` (`test/notifications/notificationPages.ts`).
+  settled only if the list is complete (`isKnownSettled`). Marking as read always names the ids shown and counted
+  (`markNotificationsRead`, at most 500 per request), never "everything unread"; it ends with its session. Why no mail
+  reaches a user is said only with `MailObstacle` from the server (W23.5), and recipients are named through
+  `listMailRecipientChoices`, never through `/users`. The preview of the daily mail belongs to the saved settings and
+  the user's language it was asked with (`savedState`, as for the test mail): when they change, a shown preview goes and
+  the page says so, and a running one is read again; never a `:key`, which would take the button and the focus along. A
+  quick action is a booking through `createBookingSender` and belongs to its session: a move without an answer keeps its
+  notification (`source.keep`) until it is answered or given up. A request outside a form that leaving must wait for
+  registers a `settle` with `trackUnsavedChanges`. Regular readings use `useRegularRefresh` / `startRegularRefresh`
+  (`@/shared/composables/regularRefresh`), never a timer of their own, never in a hidden tab; a `useReading` read this
+  way calls `load({ background: true })`: a failure keeps what is shown, and the page says politely that it is
+  `outdated`. A tile of the start page is one entry in `features/home/homeTiles.ts`, its number comes from the server;
+  `useReachable()` (`app/navigation/reachable.ts`) says whether a route exists and the user may open it. A list opened
+  from a link reads its filters with `useListView({ preset: () => route.query, presetNames })` (`presetOf`: text,
+  choice, multi-choice and record filters by their keys or by the names in `presetNames`, and `search`); never read
+  filters from the address in a feature. While `presetActive`, the user's own filters wait unchanged and nothing about
+  filters is remembered; `'unfiltered'` in place of the query: the address shows something that is no filter (one
+  booking of the journal, `?transactionId=`). `recordFilter` is a filter by one record of many; a filter whose value is
+  a record id says with `choosable` whether the user may read the records: without it nothing is requested, but a value
+  from the address or the remembered view applies, is shown as "No. n" and can be removed (`offered` is for a filter
+  that is not there at all). `exportFile` is for an endpoint that writes the file itself, `subRowsOnDemand` for rows
+  read when a row unfolds. The reversal is a booking form (`kind: 'reversal'`) inside `<BookingFields>`; the bookings
+  that block one are shown with `<BlockingBookings>` and lead to the journal through `journalOf(id)`. A dialog on a page
+  that stays for another query asks before leaving with `onBeforeRouteUpdate` and `confirmLeave()`; what it reports
+  after the user has gone elsewhere is said only to the same user, still signed in (`useLeftNotice`), and not once the
+  user chose to stay (`stayCount()` from `@/shared/form`). Tests: `renderNotified`, `signOut`, `endSession`, `nextUser`
+  (`test/notifications/notificationPages.ts`).
 - Texts only screen readers hear go through `useAnnouncer()` and `<UiLiveRegion :announcer politeness>`; never add
   marks to repeat a text. A visible message that reports a state, not a failure, is
   `<UiMessage politeness="polite">`.

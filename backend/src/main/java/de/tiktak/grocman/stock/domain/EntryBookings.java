@@ -2,6 +2,7 @@ package de.tiktak.grocman.stock.domain;
 
 import de.tiktak.grocman.common.domain.BookingType;
 import de.tiktak.grocman.common.error.BusinessRuleException;
+import de.tiktak.grocman.common.error.ConflictException;
 import de.tiktak.grocman.common.error.ErrorCodes;
 import de.tiktak.grocman.common.error.FieldViolation;
 import de.tiktak.grocman.masterdata.domain.InstallationCalendar;
@@ -13,6 +14,7 @@ import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -31,6 +33,7 @@ import org.springframework.transaction.annotation.Transactional;
 class EntryBookings {
 
     static final String ENTRY_FIELD = "stockEntryId";
+    private static final String VERSION_FIELD = "version";
 
     private final StockLedger ledger;
     private final StockEntryRepository entries;
@@ -62,8 +65,17 @@ class EntryBookings {
      * An entry a request names.
      *
      * @param path what stands before the names of its fields, e.g. {@code lines[2].}
+     * @param version of the entry as the user has seen it; {@code null}: the request does not say
      */
-    record Named(String path, long entryId) {
+    record Named(String path, long entryId, @Nullable Long version) {
+
+        Named(String path, long entryId) {
+            this(path, entryId, null);
+        }
+
+        private boolean isOutdated(Map<Long, StockEntry> found) {
+            return version != null && found.containsKey(entryId) && !version.equals(found.get(entryId).getVersion());
+        }
     }
 
     /**
@@ -125,6 +137,7 @@ class EntryBookings {
             Planner<P> planner, List<FieldViolation> violations) {
         Map<Long, StockEntry> found = read.stream().collect(Collectors.toMap(StockEntry::getId, Function.identity()));
         requireNoneUsedUp(command.named(), found);
+        requireUnchanged(command.named(), found);
         Set<Long> seen = new HashSet<>();
         for (Named named : command.named()) {
             String refusal = refusal(named.entryId(), found, seen);
@@ -155,6 +168,28 @@ class EntryBookings {
                 .map(next -> new FieldViolation(next.path() + ENTRY_FIELD, ErrorCodes.STOCK_ENTRY_CLOSED)).toList();
         if (!closed.isEmpty()) {
             throw BusinessRuleException.onFields(ErrorCodes.STOCK_ENTRY_CLOSED, closed);
+        }
+    }
+
+    /**
+     * API-C-6: what the user decided on is no longer there, so nothing else about the request is checked. An entry that
+     * is named without a version is taken as it is.
+     */
+    static void requireUnchanged(List<Named> named, Map<Long, StockEntry> found) {
+        requireNoneOutdated(named.stream().flatMap(next -> outdated(next, found).stream()).toList());
+    }
+
+    /** That the entry, if it is there, is not as the user has seen it. */
+    static Optional<FieldViolation> outdated(Named named, Map<Long, StockEntry> found) {
+        return named.isOutdated(found)
+                ? Optional.of(new FieldViolation(named.path() + VERSION_FIELD, ErrorCodes.CONCURRENT_MODIFICATION))
+                : Optional.empty();
+    }
+
+    /** @param outdated as {@link #outdated} names them */
+    static void requireNoneOutdated(List<FieldViolation> outdated) {
+        if (!outdated.isEmpty()) {
+            throw ConflictException.onFields(ErrorCodes.CONCURRENT_MODIFICATION, outdated);
         }
     }
 
@@ -191,7 +226,8 @@ class EntryBookings {
             StockAmount amount) {
         EntryContent before = entry.getContent();
         FreezerPassage passage = FreezerPassage.between(before.location(), after.location());
-        return new DivisionPreview.Part(newEntry, amount, EntryPrice.value(after.pricePerUnit(), after.amount()),
+        return new DivisionPreview.Part(newEntry, amount, EntryPrice.shown(after.pricePerUnit()),
+                EntryPrice.value(after.pricePerUnit(), after.amount()),
                 RecordRef.of(before.location()), RecordRef.of(after.location()), before.dueDate(), after.dueDate(),
                 before.chillFrom(), after.chillFrom(), after.opened(), after.openedOn(), after.frozenOn(),
                 StockViews.containerType(after.containerType()), after.tareWeight(),

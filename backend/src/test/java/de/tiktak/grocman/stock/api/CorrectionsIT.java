@@ -617,6 +617,82 @@ class CorrectionsIT {
         assertThat(stock.entry(id(entry)).get("version").asLong()).isZero();
     }
 
+    private static List<String> statuses(JsonNode content) {
+        return content.get("statuses").valueStream().map(JsonNode::asString).toList();
+    }
+
+    @Test // FM-BK-16, FM-S-3, FM-CH-2, W20.1: what the correction does to the statuses, as the overview shows them
+    void preview_showsTheStatusesBeforeAndAfter() throws Exception {
+        String yesterday = calendar.today().minusDays(1).toString();
+        String today = calendar.today().toString();
+        String later = calendar.today().plusDays(90).toString();
+        correct(line("dueDate", later, "chillFrom", later));
+
+        JsonNode corrected = preview(line("dueDate", yesterday, "chillFrom", today)).at("/lines/0");
+        assertThat(statuses(corrected.get("before"))).isEmpty();
+        assertThat(statuses(corrected.get("after"))).containsExactly("EXPIRED", "TO_CHILL");
+        correct(line("dueDate", yesterday, "chillFrom", today));
+        JsonNode shown = stock.expect(stock.getAs("/api/v1/stock?productId=" + id(product), stock.user()), 200);
+        assertThat(statuses(shown.at("/content/0/entries/0"))).containsExactly("EXPIRED", "TO_CHILL");
+
+        JsonNode usedUp = preview(line("amount", 0, "unit", "g")).at("/lines/0");
+        assertThat(statuses(usedUp.get("before"))).containsExactly("EXPIRED", "TO_CHILL");
+        assertThat(statuses(usedUp.get("after"))).isEmpty();
+        assertThat(statuses(preview(found("amount", 1, "unit", "g", "opened", true, "dueDate", today))
+                .at("/lines/0/after"))).containsExactly("EXPIRING", "OPENED");
+    }
+
+    @Test // FM-BK-16, FM-BK-7, D66: found stock is left empty on purpose like a purchase; an entry has its own way
+    void found_canLeaveProposalsEmpty() throws Exception {
+        JsonNode milk = stock.product("defaultDueDays", 30, "tareWeight", 9);
+        Map<String, Object> line = body("productId", id(milk), "amount", 7, "leaveEmpty", List.of("DUE_DATE",
+                "PURCHASED_ON", "TARE_WEIGHT"));
+
+        JsonNode shown = preview(line).at("/lines/0/after");
+        JsonNode created = correct(line).at("/entries/0");
+        for (String property : List.of("dueDate", "purchasedOn", "tareWeight")) {
+            assertThat(shown.has(property)).as(property).isFalse();
+            assertThat(created.has(property)).as(property).isFalse();
+        }
+        stock.assertViolations(refused(line("amount", 3, "unit", "g", "leaveEmpty", List.of("DUE_DATE"))),
+                "lines[0].leaveEmpty:NOT_APPLICABLE");
+        stock.assertViolations(refused(found("amount", 3, "unit", "g", "dueDate", "2026-09-09", "leaveEmpty",
+                List.of("DUE_DATE"))), "lines[0].leaveEmpty[0]:NOT_APPLICABLE");
+    }
+
+    @Test // FM-BK-16, FM-BK-10, D62, D66: opening has a day of its own, also for found stock without a purchase date
+    void foundOpenedWithoutPurchaseDate_countsFromTheBooking() throws Exception {
+        JsonNode milk = stock.product("defaultDueDays", 1, "dueDaysAfterOpen", 3, "chillMode", "DAYS_BEFORE_DUE",
+                "chillDays", 1);
+        Map<String, Object> line = body("productId", id(milk), "amount", 7, "opened", true, "leaveEmpty",
+                List.of("PURCHASED_ON"));
+
+        for (JsonNode content : List.of(preview(line).at("/lines/0/after"), correct(line).at("/entries/0"))) {
+            assertThat(content.has("purchasedOn")).isFalse();
+            assertThat(content.get("dueDate").asString()).isEqualTo(calendar.today().plusDays(3).toString());
+            assertThat(content.get("chillFrom").asString()).isEqualTo(calendar.today().plusDays(2).toString());
+        }
+    }
+
+    @Test // FM-BK-16, D59, D62: the preview shows the stock unit instead; the booking names the unit it lacks
+    void foundInAPackageThatDoesNotConvert_needsItsUnit() throws Exception {
+        JsonNode packed = stock.product("purchaseUnitId", id(stock.packageUnit()));
+        Map<String, Object> line = body("productId", id(packed), "amount", 2);
+
+        JsonNode shown = preview(line).at("/lines/0");
+        assertThat(shown.at("/enteredUnit/abbreviation").asString()).isEqualTo("g");
+        assertNumber(shown.get("difference"), "2");
+        stock.assertViolations(send(newKey(), line), "lines[0].unit:CONVERSION_NOT_FOUND");
+    }
+
+    @Test // FM-BK-16, D66: an empty list says nothing, so a client may send it with every line
+    void entryWithNothingLeftEmpty_isCorrected() throws Exception {
+        Map<String, Object> line = line("amount", 3, "unit", "g", "leaveEmpty", List.of());
+
+        assertNumber(preview(line).at("/lines/0/after/stockAmount/amount"), "3");
+        assertNumber(correct(line).at("/entries/0/stockAmount/amount"), "3");
+    }
+
     @Test // FM-BK-16: a difference too small for the unit the amount was entered in is shown in the stock unit only
     void preview_leavesOutADifferenceTooSmallForItsUnit() throws Exception {
         correct(line("amount", new BigDecimal("500.01"), "unit", "g"));

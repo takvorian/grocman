@@ -5,6 +5,7 @@ import de.tiktak.grocman.common.api.StockAmountResponse;
 import de.tiktak.grocman.common.api.StockStateRef;
 import de.tiktak.grocman.common.api.UnitRef;
 import de.tiktak.grocman.stock.domain.CorrectionWarning;
+import de.tiktak.grocman.stock.domain.StockStatus;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -55,6 +56,9 @@ public record CorrectionPreviewResponse(Instant occurredAt,
             @Schema(description = "Price of one stock unit, rounded for display.") @Nullable BigDecimal pricePerUnit,
             @Schema(description = "What the whole amount is worth.") @Nullable BigDecimal value, Boolean opened,
             @Nullable LocalDate openedOn, @Nullable LocalDate frozenOn, @Nullable Ref containerType,
-            @Nullable BigDecimal tareWeight) {
+            @Nullable BigDecimal tareWeight,
+            @Schema(description = "Computed for today in the time zone of the installation, as in the stock overview: "
+                    + "EXPIRED, EXPIRING (never both), TO_CHILL, OPENED. Empty once nothing is left.")
+            List<StockStatus> statuses) {
     }
 }

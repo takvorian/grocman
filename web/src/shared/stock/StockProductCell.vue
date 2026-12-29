@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import { useFormat } from '@/shared/format';
 import { useText } from '@/shared/i18n';
 import { UiBadge, UiColorMarker } from '@/shared/ui';
 import type { StockLine } from './stockLines';
+import { useStockTexts } from './stockTexts';
 
 /**
  * W03.2: what a line is about. A product with its group and its tags (FM-K-4); an entry with its purchase and its state.
@@ -11,14 +11,10 @@ import type { StockLine } from './stockLines';
  */
 const props = defineProps<{ line: StockLine; leadsToProduct: boolean }>();
 const { t } = useText();
-const format = useFormat();
+const texts = useStockTexts();
 
 const product = computed(() => props.line.row.product);
-const purchase = computed(() => {
-  const { purchasedOn, store } = props.line.entry?.entry ?? {};
-  const bought = purchasedOn === undefined ? t('web.stock.entry') : t('web.stock.purchasedOn', [format.date(purchasedOn)]);
-  return store === undefined ? bought : t('web.stock.purchasedAt', [bought, store.name]);
-});
+const purchase = computed(() => texts.purchaseOf(props.line));
 </script>
 
 <template>

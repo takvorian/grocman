@@ -6,8 +6,8 @@ import { useText } from '@/shared/i18n';
 import type { JournalLine } from './journalLines';
 import { useJournalTexts } from './journalTexts';
 
-/** W21.2: what a line refers to, one thing below the other; a booking and its reversal lead to each other. */
-const props = defineProps<{ line: JournalLine }>();
+/** W21.2: what a line refers to, one thing below the other; a booking and its reversal lead to each other (`leads`). */
+const props = defineProps<{ line: JournalLine; leads: boolean }>();
 const { t } = useText();
 const format = useFormat();
 const texts = useJournalTexts();
@@ -26,7 +26,8 @@ const parts = computed(() => texts.reference(props.line));
 <template>
   <ul v-if="linked !== undefined || parts.length > 0" class="journal-reference">
     <li v-if="linked !== undefined">
-      <RouterLink :to="journalOf(linked.id)">{{ linked.text }}</RouterLink>
+      <RouterLink v-if="leads" :to="journalOf(linked.id)">{{ linked.text }}</RouterLink>
+      <template v-else>{{ linked.text }}</template>
     </li>
     <li v-for="part in parts" :key="part">{{ part }}</li>
   </ul>

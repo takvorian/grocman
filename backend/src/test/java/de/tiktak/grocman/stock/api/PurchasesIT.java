@@ -201,6 +201,103 @@ class PurchasesIT {
         stock.assertViolations(send(request), "lines[0].unit:REQUIRED", "lines[0].locationId:REQUIRED");
     }
 
+    @Test // FM-BK-7, FM-CH-1, FM-CT-2, D62, D66: left empty on purpose while everything else is proposed
+    void fieldsLeftEmpty_getNoProposal() throws Exception {
+        JsonNode product = stock.product("defaultDueDays", 30, "chillMode", "DAYS_BEFORE_DUE", "chillDays", 5,
+                "defaultContainerTypeId", id(stock.containerType(180)), "tareWeight", 42);
+        List<String> all = List.of("DUE_DATE", "CHILL_FROM", "PURCHASED_ON", "CONTAINER_TYPE", "TARE_WEIGHT");
+        List<String> properties = List.of("dueDate", "chillFrom", "purchasedOn", "containerType", "tareWeight");
+
+        for (int index = 0; index < all.size(); index++) {
+            Map<String, Object> request = request("productId", id(product), "amount", 1, "leaveEmpty",
+                    List.of(all.get(index)));
+            JsonNode line = stock.preview(request).at("/preview/lines/0");
+            JsonNode entry = stock.expect(send(request), 200).get("entries").get(0);
+            for (JsonNode shown : List.of(line, entry)) {
+                assertThat(shown.has(properties.get(index))).as(properties.get(index)).isFalse();
+                assertThat(shown.has("location")).isTrue();
+                assertThat(shown.has("chillFrom")).as("counts from the due date").isEqualTo(index > 2);
+                assertThat(shown.has("dueDate")).as("counts from the purchase").isEqualTo(index == 1 || index > 2);
+                assertThat(shown.has("tareWeight")).as("belongs to a container").isEqualTo(index < 3);
+            }
+        }
+        JsonNode weighed = stock.purchase("productId", id(product), "amount", 1, "tareWeight", 7, "leaveEmpty",
+                List.of("CONTAINER_TYPE", "CONTAINER_TYPE")).at("/entries/0"); // named twice is accepted
+        assertThat(decimal(weighed.get("tareWeight"))).isEqualByComparingTo("7");
+        stock.assertViolations(send(request("productId", id(product), "amount", 1, "dueDate", "2030-01-01",
+                "chillFrom", "2030-01-01", "purchasedOn", "2026-01-01", "containerTypeId", -1, "tareWeight", 1,
+                "leaveEmpty", all)), "lines[0].leaveEmpty[0]:NOT_APPLICABLE",
+                "lines[0].leaveEmpty[1]:NOT_APPLICABLE", "lines[0].leaveEmpty[2]:NOT_APPLICABLE",
+                "lines[0].leaveEmpty[3]:NOT_APPLICABLE", "lines[0].leaveEmpty[4]:NOT_APPLICABLE",
+                "lines[0].containerTypeId:UNKNOWN_ID");
+    }
+
+    /** What the preview shows and the booking makes of a line without a purchase date, booked at noon of 11 March. */
+    private List<JsonNode> withoutPurchaseDate(Object... line) throws Exception {
+        Map<String, Object> bought = body(line);
+        bought.putAll(body("amount", 1, "leaveEmpty", List.of("PURCHASED_ON")));
+        Map<String, Object> request = body("occurredAt", "2026-03-11T11:00:00Z", "lines", List.of(bought));
+        List<JsonNode> shown = List.of(stock.preview(request).at("/preview/lines/0"),
+                stock.expect(send(request), 200).at("/entries/0"));
+        assertThat(shown).noneMatch(entry -> entry.has("purchasedOn"));
+        return shown;
+    }
+
+    @Test // FM-BK-7, FM-BK-10, D62, D66: opening has a day of its own, so its due date needs no purchase date
+    void openedWithoutPurchaseDate_countsFromTheBooking() throws Exception {
+        JsonNode product = stock.product("defaultDueDays", 1, "dueDaysAfterOpen", 3, "chillMode", "DAYS_BEFORE_DUE",
+                "chillDays", 1);
+
+        assertThat(withoutPurchaseDate("productId", id(product), "opened", true)).allSatisfy(entry -> {
+            assertThat(entry.get("openedOn").asString()).isEqualTo("2026-03-11");
+            assertThat(entry.get("dueDate").asString()).as("not the usual 12 March").isEqualTo("2026-03-14");
+            assertThat(entry.get("chillFrom").asString()).isEqualTo("2026-03-13");
+        });
+        assertThat(withoutPurchaseDate("productId", id(product))).noneMatch(entry -> entry.has("dueDate"));
+    }
+
+    @Test // FM-BK-7, FM-BK-12, D62, D66: so has freezing
+    void frozenWithoutPurchaseDate_countsFromTheBooking() throws Exception {
+        JsonNode product = stock.product("freezable", true, "defaultDueDays", 1, "dueDaysAfterFreezing", 90);
+        JsonNode freezer = stock.createMaster("/api/v1/locations", "name", StockClient.unique("Freezer"), "type",
+                "FREEZER", "active", true);
+
+        assertThat(withoutPurchaseDate("productId", id(product), "locationId", id(freezer))).allSatisfy(entry -> {
+            assertThat(entry.get("frozenOn").asString()).isEqualTo("2026-03-11");
+            assertThat(entry.get("dueDate").asString()).isEqualTo("2026-06-09");
+        });
+    }
+
+    @Test // D62, FM-U-5: only a unit that does not convert is replaced, not one the amount is too large for
+    void amountTooLargeForTheProposedUnit_isRefused() throws Exception {
+        JsonNode product = stock.product("purchaseUnitId", stock.unit(ShippedUnit.KILOGRAM));
+        Map<String, Object> request = request("productId", id(product), "amount", 99999999999L);
+
+        stock.assertViolations(stock.post(PURCHASES + "?preview=true", request, null, stock.user()),
+                "lines[0].amount:CONVERSION_OUT_OF_RANGE");
+        stock.assertViolations(send(request), "lines[0].amount:CONVERSION_OUT_OF_RANGE");
+    }
+
+    @Test // D62, FM-BK-7, FM-P-4: a package known by its barcodes only is no unit to propose without one of them
+    void purchaseUnit_isProposedOnlyWhereItConverts() throws Exception {
+        JsonNode product = stock.product("purchaseUnitId", id(stock.packageUnit()));
+        JsonNode barcode = stock.barcode(product, 250);
+        JsonNode kilograms = stock.product("purchaseUnitId", stock.unit(ShippedUnit.KILOGRAM));
+        Map<String, Object> preview = body("lines", List.of(body("productId", id(product), "amount", 2),
+                body("productId", id(product)), body("productId", id(product), "productBarcodeId", id(barcode)),
+                body("productId", id(kilograms), "amount", 2)));
+
+        JsonNode lines = stock.preview(preview).at("/preview/lines");
+        assertThat(lines).extracting(line -> line.at("/unit/id").asLong()).containsExactly(
+                stock.unit(ShippedUnit.GRAM), stock.unit(ShippedUnit.GRAM), product.at("/purchaseUnit/id").asLong(),
+                stock.unit(ShippedUnit.KILOGRAM));
+        assertThat(decimal(lines.at("/0/stockAmount/amount"))).isEqualByComparingTo("2");
+
+        // 2 packages must not become 2 g without anybody having seen it: the booking names the unit it lacks
+        stock.assertViolations(send(request("productId", id(product), "amount", 2)),
+                "lines[0].unit:CONVERSION_NOT_FOUND");
+    }
+
     @Test // FM-U-3, FM-U-8, FM-P-4: the package of the barcode counts, for the amount and for the second unit
     void barcode_decidesWhatItsPackageHolds() throws Exception {
         JsonNode pack = stock.packageUnit();

@@ -7,10 +7,10 @@ import { ReferenceFailure, useCombinedFailure, useReferenceList, type ReferenceL
 import {
   recordOptions, settingFieldId, SettingEntriesForm, useSettingEntries, type NamedRecord, type SettingGroup,
 } from '@/shared/settings';
+import { loadLocations } from '@/shared/stock/stockApi';
 import { UiPageHeader, type ChoiceOption } from '@/shared/ui';
 import { loadAllUnits } from '@/shared/units';
 import { SETTING_TEXTS } from './settingTexts';
-import { loadLocations } from './stockApi';
 
 /**
  * W23.1 "Bestand & Haltbarkeit", FM-SET: how many days ahead stock counts as expiring or to chill (FM-S-3, FM-CH-2), and the

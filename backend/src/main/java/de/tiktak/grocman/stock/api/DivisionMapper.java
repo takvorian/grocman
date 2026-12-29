@@ -4,9 +4,13 @@ import de.tiktak.grocman.stock.domain.BookingHead;
 import de.tiktak.grocman.stock.domain.BookingSource;
 import de.tiktak.grocman.stock.domain.BookingView;
 import de.tiktak.grocman.stock.domain.DivisionPreview;
+import de.tiktak.grocman.stock.domain.EmptyField;
+import de.tiktak.grocman.stock.domain.EmptyFields;
+import de.tiktak.grocman.stock.domain.EnteredDates;
 import de.tiktak.grocman.stock.domain.OpeningDraft;
 import de.tiktak.grocman.stock.domain.SplitDraft;
 import de.tiktak.grocman.stock.domain.TransferDraft;
+import java.time.LocalDate;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
@@ -28,8 +32,9 @@ public class DivisionMapper {
 
     public TransferDraft toDraft(TransferRequest request, BookingSource source) {
         return new TransferDraft(new BookingHead(request.keyId(), request.occurredAt(), request.note(), source),
-                request.lines().stream().map(line -> new TransferDraft.Line(line.stockEntryId(), line.amount(),
-                        line.unit(), line.locationId(), line.dueDate(),
+                request.lines().stream().map(line -> new TransferDraft.Line(line.stockEntryId(), line.version(),
+                        line.amount(), line.unit(), line.locationId(),
+                        toDates(line.dueDate(), line.chillFrom(), line.leaveEmpty()),
                         Boolean.TRUE.equals(line.confirmNotFreezable()))).toList(),
                 isOn(request.useDefaults()));
     }
@@ -43,14 +48,20 @@ public class DivisionMapper {
     public SplitDraft toDraft(SplitRequest request, BookingSource source) {
         SplitRestRequest rest = request.rest();
         return new SplitDraft(new BookingHead(request.keyId(), request.occurredAt(), request.note(), source),
-                request.stockEntryId(), request.parts().stream().map(part -> new SplitDraft.Part(part.amount(),
-                        part.unit(), new SplitDraft.Changes(part.locationId(), part.opened(),
-                                toContainer(part.container()), part.dueDate(),
-                                Boolean.TRUE.equals(part.confirmNotFreezable())))).toList(),
+                request.stockEntryId(), request.version(),
+                request.parts().stream().map(part -> new SplitDraft.Part(part.amount(), part.unit(),
+                        new SplitDraft.Changes(part.locationId(), part.opened(),
+                                toContainer(part.container()), Boolean.TRUE.equals(part.confirmNotFreezable()),
+                                toDates(part.dueDate(), part.chillFrom(), part.leaveEmpty())))).toList(),
                 rest == null ? null : new SplitDraft.Changes(rest.locationId(), rest.opened(),
-                        toContainer(rest.container()), rest.dueDate(),
-                        Boolean.TRUE.equals(rest.confirmNotFreezable())),
+                        toContainer(rest.container()), Boolean.TRUE.equals(rest.confirmNotFreezable()),
+                        toDates(rest.dueDate(), rest.chillFrom(), rest.leaveEmpty())),
                 isOn(request.useDefaults()));
+    }
+
+    static EnteredDates toDates(@Nullable LocalDate dueDate, @Nullable LocalDate chillFrom,
+            @Nullable List<EmptyField> leaveEmpty) {
+        return new EnteredDates(dueDate, chillFrom, EmptyFields.of(leaveEmpty));
     }
 
     private static SplitDraft.@Nullable Container toContainer(@Nullable SplitContainerRequest container) {
@@ -78,9 +89,9 @@ public class DivisionMapper {
 
     static DivisionPreviewResponse.DivisionPreviewPartResponse toResponse(DivisionPreview.Part part) {
         return new DivisionPreviewResponse.DivisionPreviewPartResponse(part.newEntry(),
-                StockMapper.toResponse(part.amount()), part.value(), StockMapper.toRef(part.locationFrom()),
-                StockMapper.toRef(part.location()), part.dueDateOld(), part.dueDate(), part.chillFromOld(),
-                part.chillFrom(), part.opened(), part.openedOn(), part.frozenOn(),
+                StockMapper.toResponse(part.amount()), part.pricePerUnit(), part.value(),
+                StockMapper.toRef(part.locationFrom()), StockMapper.toRef(part.location()), part.dueDateOld(),
+                part.dueDate(), part.chillFromOld(), part.chillFrom(), part.opened(), part.openedOn(), part.frozenOn(),
                 StockMapper.toRef(part.containerType()), part.tareWeight(), part.freezing(), part.thawing(),
                 part.notFreezable());
     }

@@ -26,6 +26,9 @@ public record StateChangePreviewResponse(Instant occurredAt,
             @Schema(description = "Of the transition; absent with KEEP.") @Nullable Integer dueDays,
             @Schema(description = "Absent: fresh.") @Nullable StockStateRef stateFrom, StockStateRef stateTo,
             @Schema(description = "How much of the entry changes its state.") StockAmountResponse takenAmount,
+            @Schema(description = "The entry has no price, so neither result nor rest has pricePerUnit and value. A "
+                    + "state change itself never loses a price.")
+            Boolean priceMissing,
             @Schema(description = "What comes out, with its proposals.") DivisionPreviewPartResponse result,
             @Schema(description = "What stays in the entry. Absent: it changes as a whole.")
             @Nullable DivisionPreviewPartResponse rest) {

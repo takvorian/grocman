@@ -125,6 +125,19 @@ class StockStatementCountsIT {
         assertThat(statementsOfPurchase(lines(MANY, 0), true)).isEqualTo(statementsOfPurchase(lines(FEW, 0), true));
     }
 
+    @Test // Q-NF-1, D62: whether the proposed units convert is asked once for all lines
+    void proposedUnits_areCheckedTogether() throws Exception {
+        assertThat(statementsOfPurchase(linesWithoutUnit(MANY), true))
+                .isEqualTo(statementsOfPurchase(linesWithoutUnit(FEW), true));
+    }
+
+    /** Lines for packages known by their barcodes only, without one. */
+    private List<Map<String, Object>> linesWithoutUnit(int count) throws Exception {
+        List<Map<String, Object>> lines = lines(count, 0);
+        lines.forEach(line -> line.keySet().removeAll(List.of("unit", "productBarcodeId")));
+        return lines;
+    }
+
     /** Every line names the unit of its product, a different one each, by its abbreviation. */
     private List<Map<String, Object>> linesWithAbbreviations(int count) throws Exception {
         List<Map<String, Object>> lines = new ArrayList<>();

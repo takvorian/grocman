@@ -2,7 +2,7 @@
 import { computed, watch } from 'vue';
 import type { UnitRef } from '@/api';
 import type { Form } from '@/shared/form';
-import { useText } from '@/shared/i18n';
+import { textKey, useText, type TextKey } from '@/shared/i18n';
 import { ReferenceFailure, useReferenceList } from '@/shared/record';
 import { UiCheckbox, UiDecimalField, UiSelectField, UiTextArea, UiTextField } from '@/shared/ui';
 import { loadAllUnits } from '@/shared/units';
@@ -11,9 +11,11 @@ import { AMOUNT_FRACTION_DIGITS } from './limits';
 import type { ContainerType } from './locationsApi';
 
 /** W08.4: the fields of a container type, the same for a new one (dialog) and the chosen one (panel). */
-const props = defineProps<{ form: Form<ContainerTypeForm, ContainerType>;
+const props = withDefaults(defineProps<{ form: Form<ContainerTypeForm, ContainerType>;
   /** The capacity unit it has now: offered also when inactive. */
-  savedUnit?: UnitRef; }>();
+  savedUnit?: UnitRef;
+  /** What a changed tare means for the stock entries there are; a new type has none. */
+  tareHint?: TextKey; }>(), { savedUnit: undefined, tareHint: () => textKey('web.locations.containerType.tareHint') });
 const { t } = useText();
 const units = useReferenceList(loadAllUnits);
 
@@ -41,7 +43,7 @@ recheck('capacityUnitId', 'capacityAmount');
 <template>
   <UiTextField v-bind="form.bind('name')" :label="t('web.locations.containerType.name')" required />
   <UiDecimalField v-bind="form.bind('tareWeight')" :label="t('web.locations.containerType.tareWeight')"
-    :fraction-digits="AMOUNT_FRACTION_DIGITS" :min="0" :hint="t('web.locations.containerType.tareHint')" required />
+    :fraction-digits="AMOUNT_FRACTION_DIGITS" :min="0" :hint="t(tareHint)" required />
   <ReferenceFailure :list="units" :text="t('web.locations.containerType.unitsFailed')"
     :next-field="form.idOf('capacityUnitId')" />
   <div class="container-type-capacity">

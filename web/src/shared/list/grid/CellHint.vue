@@ -37,10 +37,11 @@ const lines = computed(() => {
       ...messages.fieldMessages(state.errors.get(key) ?? []).map(({ message }) => message),
       ...(state.conflicts.has(key) ? [state.doubts.has(key) ? t('web.grid.unsure', [loaded]) : t('web.grid.conflict', [loaded])] : []),
       ...lostText(state, column),
-      ...(state.gone ? [t('web.grid.gone')] : []),
-      ...(block === undefined ? [] : [t(block.reason)]),
+      ...(state.gone ? [t(props.grid.goneTexts.cell)] : []),
+      ...(block === undefined || column.readonly === true ? [] : [t(block.reason)]),
     ],
-    heard: state.changes.has(key) ? [t('web.grid.changedFrom', [loaded])] : [],
+    // that a column can only be read is seen; said at every step beside the cell it would cover the others
+    heard: column.readonly === true && block !== undefined ? [t(block.reason)] : state.changes.has(key) ? [t('web.grid.changedFrom', [loaded])] : [],
   };
 });
 const visible = computed(() => props.focused && props.grid.editing.value === undefined && lines.value.shown.length > 0);

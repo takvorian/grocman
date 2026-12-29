@@ -3,7 +3,9 @@ import { api, call, type DivisionPreviewLineResponse, type TransferLineRequest, 
 import type { BookingResult, BookingStart } from '@/shared/booking';
 import {
   AMOUNT_RULES, amountRequest, dateOf, EMPTY_HEAD, FREEZER_RULE, headRequest, isEmptied, isEntered, loadLocations, present, useBookingPreview,
-  useFreezerConfirmations, useProductBooking, useProposals, useRecordField, useSeenEntry, type AmountInput, type BookingPreview, type EntryOption,
+  useFreezerConfirmations, useProductBooking, useProposals, useRecordField, useSeenEntry, useUnitsOfEntry,
+  type AmountInput, type BookingPreview,
+  type EnterableUnits, type EntryOption,
   type ProductBooking, type ProductBookingValues, type Proposals,
 } from '@/shared/booking/form';
 import { calendarDate, required } from '@/shared/form';
@@ -38,7 +40,9 @@ export function useTransfer(start: BookingStart, events: { booked: (result: Book
       lines: [{ ...NO_LINE, unit: String(stockUnit.id), stockEntryId: entry === undefined ? '' : String(entry.id) }],
     }),
     rules: {
-      'lines[].stockEntryId': [required()], 'lines[].amount': AMOUNT_RULES, 'lines[].unit': [required()], 'lines[].dueDate': [calendarDate()],
+      'lines[].stockEntryId': [required()], 'lines[].amount': AMOUNT_RULES,
+        'lines[].unit': [required(), (value, context) => units.available(value, context)],
+        'lines[].dueDate': [calendarDate()],
       'lines[].locationId': [required(), (value, context) => locations.available(value, context)],
       'lines[].confirmNotFreezable': [FREEZER_RULE],
     },
@@ -49,7 +53,7 @@ export function useTransfer(start: BookingStart, events: { booked: (result: Book
       'lines[].unit': textKey('web.booking.amount.unit'), 'lines[].dueDate': textKey('web.booking.date.due'),
       'lines[].locationId': textKey('web.bookings.transfer.target'), 'lines[].confirmNotFreezable': textKey('web.booking.freezer.confirm'),
     },
-    refused: (error) => locations.refused(error),
+    refused: (error) => [locations, units].forEach((field) => field.refused(error)),
     request: (values) => {
       const { dueDate, confirmNotFreezable } = lineIn(values);
       return { ...headRequest(values), useDefaults: false, lines: [present<TransferLineRequest>({ ...movedPart(values), dueDate: dateOf(dueDate),
@@ -57,10 +61,14 @@ export function useTransfer(start: BookingStart, events: { booked: (result: Book
     },
     send: (body, headers) => call(api.bookTransfer({ body, headers })),
   });
-  const { booking, entries, known } = subject;
+  const { booking, entries, known, product } = subject;
   const { form } = booking;
   const line = computed(() => lineIn(form.values));
   const entry = computed(() => known.value?.find(({ id }) => String(id) === line.value.stockEntryId));
+
+  const units: EnterableUnits = useUnitsOfEntry({
+    product: () => product.chosen.value, booking,
+    fields: () => (form.values.whole ? [] : ['lines[0].unit']), entry: () => entry.value });
 
   function lineIn({ lines }: TransferValues): TransferLine {
     return lines[0] ?? NO_LINE;
@@ -115,7 +123,7 @@ export function useTransfer(start: BookingStart, events: { booked: (result: Book
   const options = computed<readonly EntryOption[]>(() => (known.value ?? []).map((entry) => ({ entry })));
 
   return {
-    ...subject, effect, proposals, options, locations, freezer, line,
+    ...subject, units, effect, proposals, options, locations, freezer, line,
     /** There is an entry to choose, or one was chosen that a repetition is about: else nothing can be booked. */
     isComplete: computed(() => options.value.length > 0 || line.value.stockEntryId !== ''),
     /** What the preview says, as long as it is about this input. */

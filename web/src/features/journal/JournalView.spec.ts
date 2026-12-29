@@ -1,11 +1,10 @@
 import { screen, within } from '@testing-library/vue';
-import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { stockChanged } from '@/shared/booking';
 import { EXPORT_REQUEST_TIMEOUT_MS } from '@/shared/list';
 import { flushViewSaves } from '@/shared/list/viewMemory';
 import { catchDownloads } from '@/test/downloads';
-import { onPage, pageBecomes, removed, routeIs } from '@/test/events';
+import { onPage, pageBecomes, routeIs } from '@/test/events';
 import { installationSettings, type FakeServer } from '@/test/fakeServer';
 import { cellOf, lineOf, lines, renderJournal, sums, table, type JournalPageOptions } from '@/test/journal/journalPages';
 import {
@@ -376,18 +375,24 @@ describe('the address and what is remembered (W21, Q-UX-2, W04.6)', () => {
     expect(filtersOf(server, JOURNAL_PATH)).toEqual(['source=API', 'reversed=false', 'reversal=false']);
   });
 
-  it('FM-BK-4: the address of one booking shows it highlighted at its moment, whatever is remembered; from there to all', async () => {
+  it('FM-BK-4, FM-BK-18: the address of one booking shows it alone, by its number, whatever is remembered',
+    async () => {
     const { user, server, router } = await renderJournal('/journal?transactionId=509', remembered());
     expect(lines()).toEqual(['12']);
     expect(lineOf(12)).toHaveClass('data-table__row--selected');
     expect(within(lineOf(12)).getByText('The booking you were looking for')).toBeInTheDocument(); // the mark in words
-    expect(filtersOf(server, JOURNAL_PATH)).toEqual(['from=2026-12-27T07:15:30.123456Z', 'before=2026-12-27T07:15:30.124Z']);
-    expect(filtersOf(server, TOTALS_PATH)).toEqual(filtersOf(server, JOURNAL_PATH));
+    expect(screen.getByText(/^The list shows only the booking you were looking for\./)).toBeInTheDocument();
+    expect(filtersOf(server, JOURNAL_PATH)).toEqual(['transactionId=509']);
+    expect(filtersOf(server, TOTALS_PATH)).toEqual(['transactionId=509']);
+    expect(server.requestsTo('GET', transactionPath(509))).toEqual([]); // the list knows it
+    await user.click(exportButton());
+    await pageBecomes(() => expect(downloads).toHaveLength(1));
+    expect(filtersOf(server, EXPORT_PATH)).toEqual(['transactionId=509']);
     expect(screen.queryByLabelText('From')).toBeNull();
     await user.click(screen.getByRole('link', { name: 'To the journal with your filters' }));
     await routeIs(router, ({ query }) => expect(query).toEqual({}));
     await pageBecomes(() => expect(lines()).toEqual(['8'])); // as remembered
-    expect(screen.queryByText(/is highlighted/)).toBeNull();
+    expect(screen.queryByText(/^The list shows only/)).toBeNull();
     await pageBecomes(() => expect(screen.getByRole('heading', { level: 1, name: 'Journal' })).toHaveFocus());
   });
 
@@ -422,31 +427,43 @@ describe('the address and what is remembered (W21, Q-UX-2, W04.6)', () => {
     expect(screen.queryByText('The booking you were looking for')).toBeNull();
   });
 
-  it('FM-BK-4: that a booking could not be loaded is not said beside the journal opened from the navigation', async () => {
-    void renderJournal('/journal?transactionId=509', { before: (server) =>
-      server.on('GET', transactionPath(509), () => problem(500, 'INTERNAL_ERROR')) });
-    await onPage(() => screen.queryByText('The booking could not be loaded.'));
-    await userEvent.setup({ delay: null }).click(within(screen.getByRole('navigation', { name: 'Navigation' }))
-      .getByRole('link', { name: 'Journal' }));
-    await pageBecomes(() => expect(lines()).toEqual(EVERY_LINE));
-    expect(screen.queryByText('The booking could not be loaded.')).toBeNull();
+  it('FM-BK-18: a booking with more rows than a page: the list turns its pages, all of them of this booking',
+    async () => {
+    const { user, server } = await renderJournal('/journal?transactionId=503', { arrange: ({ transactions }) => {
+      const { rows } = transactions[2] ?? { rows: [] };
+      const [first] = rows;
+      rows.splice(0, rows.length,
+        ...Array.from({ length: 30 }, (_, index) => ({ ...first, id: 100 + index }) as typeof rows[number]));
+    } });
+    expect(lines()).toHaveLength(25);
+    await user.click(screen.getByRole('button', { name: 'Next page' }));
+    await pageBecomes(() => expect(lines()).toEqual(['104', '103', '102', '101', '100']));
+    expect(filtersOf(server, JOURNAL_PATH)).toEqual(['transactionId=503']);
+    expect(within(table()).getAllByText('The booking you were looking for')).toHaveLength(5);
+  });
+
+  it('FM-BK-4: a filter that hides the booking does not say that it does not exist', async () => {
+    const { user } = await renderJournal('/journal?transactionId=509');
+    await user.selectOptions(select('Source'), 'API');
+    await pageBecomes(() => expect(lines()).toEqual([]));
+    expect(screen.queryByText(/does not exist/)).toBeNull();
+    expect(screen.getByText(/^The list shows only the booking you were looking for\./)).toBeInTheDocument();
   });
 
   it('FM-BK-4: a booking that cannot be loaded can be tried again', async () => {
     let fails = true;
     const page = renderJournal('/journal?transactionId=509', { before: (server) => {
-      const answer = server.handlerFor('GET', transactionPath(509));
-      server.on('GET', transactionPath(509), (request) => (fails ? problem(500, 'INTERNAL_ERROR') : answer(request)));
+      const answer = server.handlerFor('GET', JOURNAL_PATH);
+      server.on('GET', JOURNAL_PATH, (request) => (fails ? problem(500, 'INTERNAL_ERROR') : answer(request)));
     } });
-    const message = await onPage(() => screen.queryByText('The booking could not be loaded.'));
-    expect(screen.queryByRole('table')).toBeNull();
+    const again = await onPage(() => screen.queryByRole('button', { name: 'Try again' }));
+    expect(screen.queryByText(/does not exist/)).toBeNull();
     fails = false;
-    screen.getByRole('button', { name: 'Try again' }).focus();
-    screen.getByRole('button', { name: 'Try again' }).click();
-    await removed(message);
+    again.focus();
+    again.click();
     await page;
     expect(lines()).toEqual(['12']);
-    expect(document.body).not.toHaveFocus();
+    await pageBecomes(() => expect(document.body).not.toHaveFocus());
   });
 });
 

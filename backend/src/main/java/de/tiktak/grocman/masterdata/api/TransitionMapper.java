@@ -1,7 +1,6 @@
 package de.tiktak.grocman.masterdata.api;
 
 import de.tiktak.grocman.common.api.Ref;
-import de.tiktak.grocman.masterdata.domain.RecordRef;
 import de.tiktak.grocman.masterdata.domain.TransitionDraft;
 import de.tiktak.grocman.masterdata.domain.TransitionView;
 import java.math.BigDecimal;
@@ -15,11 +14,12 @@ public class TransitionMapper {
     public TransitionResponse toResponse(TransitionView view) {
         TransitionView.ActionRef action = view.action();
         TransitionView.StateRef from = view.fromState();
-        RecordRef location = view.targetLocation();
+        TransitionView.LocationRef location = view.targetLocation();
         return new TransitionResponse(view.id(), view.version(), new Ref(view.product().id(), view.product().name()),
-                new TransitionResponse.ActionRef(action.id(), action.name(), action.icon()),
+                new TransitionResponse.ActionRef(action.id(), action.name(), action.icon(), action.active()),
                 from == null ? null : toResponse(from), toResponse(view.toState()), view.dueMode(), view.dueDays(),
-                location == null ? null : new Ref(location.id(), location.name()), view.yieldFactor());
+                location == null ? null : new TransitionResponse.TargetLocationRef(location.id(),
+                        location.name(), location.active()), view.yieldFactor());
     }
 
     public TransitionCopyResponse toResponse(List<TransitionView> copies) {
@@ -38,6 +38,6 @@ public class TransitionMapper {
     }
 
     private static TransitionResponse.StateRef toResponse(TransitionView.StateRef state) {
-        return new TransitionResponse.StateRef(state.id(), state.name(), state.color());
+        return new TransitionResponse.StateRef(state.id(), state.name(), state.color(), state.active());
     }
 }

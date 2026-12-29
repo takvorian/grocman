@@ -1,17 +1,21 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import type { BookingResponse, ConsumptionRequest, Problem } from '@/api';
+import type { BookingResponse, ConsumptionRequest, Problem, ScanResponse, UnitRef } from '@/api';
 import { newIdempotencyKey } from '@/shared/booking/idempotency';
-import { FakeServer, jsonResponse } from '@/test/fakeServer';
-import { SCAN_PATH } from '@/test/labels/labelsServer';
-import { PRODUCTS_PATH } from '@/test/products/productsServer';
+import { FakeServer, withPermissions } from '@/test/fakeServer';
+import { household, installLabelsServer, SCAN_PATH } from '@/test/labels/labelsServer';
+import { completeProducts } from '@/test/products/productsServer';
 import { COOKED, GRAM, stockedEntry, stockHousehold } from '@/test/stock/stockServer';
-import { bookingHousehold, CONSUMPTIONS, installBookingServer, reversalOf, type BookingState } from './bookingServer';
+import { bookingHousehold, CONSUMPTIONS, installBookingServer, PACK, reversalOf,
+  type BookingState } from './bookingServer';
 
 /** The stand-in answers like the backend (WithdrawalService, ReversalService, StockShortageException), or tests prove nothing. */
 let server: FakeServer;
 let state: BookingState;
 beforeEach(() => {
-  server = new FakeServer().on('GET', PRODUCTS_PATH, () => jsonResponse({ content: [] })).on('GET', SCAN_PATH, () => jsonResponse({}));
+  server = new FakeServer();
+  const labels = household();
+  labels.products.products.push(completeProducts()[0]);
+  installLabelsServer(server, labels);
   state = installBookingServer(server, bookingHousehold(stockHousehold()));
 });
 
@@ -24,7 +28,41 @@ const consume = (...lines: ConsumptionRequest['lines']) => post<BookingResponse>
 const refused = async (...lines: ConsumptionRequest['lines']) => (await post<Problem>(CONSUMPTIONS, { lines })).body;
 const milk = () => state.stock.products[0]?.entries.map(({ entry }) => [entry.id, entry.stockAmount.amount]);
 
+async function get<T>(path: string): Promise<{ status: number; body: T }> {
+  const answer = await server.fetch(new Request(`http://localhost${path}`));
+  return { status: answer.status, body: await answer.json() as T };
+}
+
 describe('the test server of bookings', () => {
+  it('FM-U-5, D73: the enterable units: stock unit, unit of consumption, purchase unit, then by name',
+    async () => {
+    const abbreviations = async (path: string) => (await get<UnitRef[]>(path))
+      .body.map(({ abbreviation }) => abbreviation);
+    expect(await abbreviations('/api/v1/products/1/units')).toEqual(['ml', 'pack']);
+    Object.assign(state.details[2] ?? {}, { purchaseUnit: PACK });
+    state.barcodes.push({ id: 12, productId: 2, code: 'FLOUR-500', content: 500 });
+    expect(await abbreviations('/api/v1/products/2/units')).toEqual(['g']);
+    expect(await abbreviations('/api/v1/products/2/units?productBarcodeId=12')).toEqual(['g', 'pack']);
+    expect((await get<Problem>('/api/v1/products/2/units?productBarcodeId=11')).body.errors)
+      .toMatchObject([{ field: 'productBarcodeId', code: 'BARCODE_NOT_OF_PRODUCT' }]);
+    const unknown = await get<Problem>('/api/v1/products/2/units?productBarcodeId=99');
+    expect([unknown.status, unknown.body.errors?.[0]?.code]).toEqual([400, 'UNKNOWN_ID']);
+    expect((await get('/api/v1/products/99/units')).status).toBe(404);
+  });
+
+  it('FM-QR-2: a scanned code names what is in stock, 0 when there is nothing, and nothing without STOCK_READ',
+    async () => {
+    const stock = async (code: string) => (await get<ScanResponse>(`${SCAN_PATH}?code=${code}`)).body.product?.stock;
+    server.user = withPermissions('STOCK_READ');
+    expect(await stock('4001234567893'))
+      .toMatchObject({ stockAmount: { amount: 1500, unit: { abbreviation: 'ml' } },
+      amountsByState: [{ stockAmount: { amount: 1500 } }] });
+    state.barcodes.push({ id: 13, productId: 5, code: 'SALT-1', content: 500 });
+    expect(await stock('SALT-1')).toMatchObject({ stockAmount: { amount: 0 }, amountsByState: [] });
+    server.user = withPermissions('STOCK_BOOK');
+    expect(await stock('4001234567893')).toBeUndefined();
+  });
+
   it('FM-BK-3: reversals and reversed bookings block nothing; a reversal answers transaction and entries and puts back what was used up', async () => {
     const before = milk()?.sort();
     const first = (await consume({ productId: 1, amount: 700, unit: '3' })).body.transaction.id;

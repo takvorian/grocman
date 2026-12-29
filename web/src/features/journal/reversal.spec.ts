@@ -9,7 +9,7 @@ import { BOOKING_TYPES_PATH, JOURNAL_PATH, reversalPath, TOTALS_PATH, type Journ
 import { problem } from '@/test/masterData/masterDataServer';
 import { expectBusyWithFocus, expectReady, holdAnswers, sent, type User } from '@/test/pageActions';
 import { simulateKeys } from '@/test/products/scannerKeys';
-import { LIST_ID } from './journalLines';
+import { LIST_ID } from '@/shared/journal/journalLines';
 
 /** W21.3, FM-BK-3, FM-BK-4, FM-BK-6: a booking reversed from the journal. */
 const render = (options: JournalPageOptions = {}, path = '/journal') => renderJournal(path, { permissions: REVERSER, ...options });

@@ -55,6 +55,6 @@ public class CorrectionMapper {
                 StockMapper.toRef(content.state()), StockMapper.toRef(content.location()), content.dueDate(),
                 content.chillFrom(), content.purchasedOn(), content.pricePerUnit(), content.value(), content.opened(),
                 content.openedOn(), content.frozenOn(), StockMapper.toRef(content.containerType()),
-                content.tareWeight());
+                content.tareWeight(), content.statuses());
     }
 }

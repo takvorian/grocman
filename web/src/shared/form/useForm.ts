@@ -56,6 +56,8 @@ export interface FormOptions<T extends object, R> {
    * whose repetition books nothing twice). `undefined`: the usual message.
    */
   failureText?: (error: ApiError) => TextKey | undefined;
+  /** `false` for a conflict (409) that is not about the entity: saving again is enough, and "reload", which discards the input, is not offered. */
+  offersReload?: () => boolean;
   /**
    * The field of this form that a field of the server is entered in, where they differ: one that the page offers once for
    * all lines while the server takes it per line (`lines[1].storeId` → `storeId`). Several errors of it with the same text
@@ -254,7 +256,7 @@ export function useForm<T extends object, R = unknown>(options: FormOptions<T, R
 
   function validate(path: string): boolean {
     const rules = options.rules?.[rulePathOf(path)] ?? [];
-    const context = { values };
+    const context = { values, path };
     const failure = rules.map((rule) => rule(valueAt(values, path), context)).find((message) => message !== undefined);
     if (failure === undefined) {
       clientErrors.delete(path);
@@ -508,7 +510,7 @@ export function useForm<T extends object, R = unknown>(options: FormOptions<T, R
   function showFailure(error: ApiError, language: string): void {
     const own = options.failureText?.(error);
     if (error.code === ErrorCode.CONCURRENT_MODIFICATION) {
-      showMessage(own ?? textKey('web.form.conflict'), true);
+      showMessage(own ?? textKey('web.form.conflict'), options.offersReload?.() ?? true);
       return;
     }
     if (own !== undefined) {

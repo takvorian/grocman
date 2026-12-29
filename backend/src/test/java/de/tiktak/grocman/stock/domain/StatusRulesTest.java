@@ -3,6 +3,8 @@ package de.tiktak.grocman.stock.domain;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tiktak.grocman.masterdata.domain.DueType;
+import de.tiktak.grocman.masterdata.domain.Location;
+import de.tiktak.grocman.masterdata.domain.LocationDraft;
 import de.tiktak.grocman.masterdata.domain.LocationType;
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -49,6 +51,21 @@ class StatusRulesTest {
     void chillFrom_countsOnlyInNormalLocations(LocationType type, int daysAhead, boolean toChill) {
         assertThat(RULES.of(entry(null, TODAY.plusDays(daysAhead), type, false), DueType.USE_BY)
                 .contains(StockStatus.TO_CHILL)).isEqualTo(toChill);
+    }
+
+    private static EntryContent content(@Nullable BigDecimal amount, @Nullable LocationType type) {
+        Location location = type == null ? null : new Location(new LocationDraft("cellar", null, type, true), 0);
+        return new EntryContent(amount, null, location, TODAY.minusDays(1), TODAY, null, null, true, null, null, null,
+                null, null, null);
+    }
+
+    @Test // FM-BK-16, FM-S-3: a content that is not booked yet is judged by the same rules
+    void contentToBe_hasTheStatusItWouldHave() {
+        assertThat(RULES.of(content(BigDecimal.ONE, LocationType.NORMAL), DueType.BEST_BEFORE))
+                .containsExactly(StockStatus.EXPIRED, StockStatus.TO_CHILL, StockStatus.OPENED);
+        assertThat(RULES.of(content(null, null), DueType.BEST_BEFORE)).as("found, amount and location missing")
+                .containsExactly(StockStatus.EXPIRED, StockStatus.OPENED);
+        assertThat(RULES.of(content(BigDecimal.ZERO, LocationType.NORMAL), DueType.BEST_BEFORE)).isEmpty();
     }
 
     @Test // D35: without a date nothing expires and nothing is thrown away

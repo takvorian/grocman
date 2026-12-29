@@ -1,9 +1,11 @@
 <script setup lang="ts">
-import { onMounted, useTemplateRef } from 'vue';
+import { computed, onMounted, useTemplateRef } from 'vue';
 import { useRoute } from 'vue-router';
+import { useSessionStore } from '@/app/stores/session';
 import { FormActions, FormStatus } from '@/shared/form';
 import ProductFacts from './ProductFacts.vue';
 import ProductFields from './ProductFields.vue';
+import ProductKeyFigures from './ProductKeyFigures.vue';
 import type { ProductPage } from './productPage';
 import ProductPictureField from './ProductPictureField.vue';
 import type { Product } from './productsApi';
@@ -11,12 +13,14 @@ import ProductSources from './ProductSources.vue';
 import { PURCHASE_UNIT_HASH } from './routeNames';
 
 /**
- * W04.2: the tab "master data": the form with MASTERDATA_WRITE, else the values as text; the picture and the origin of
- * looked-up data below it.
+ * W04.2: the tab "master data": the form with MASTERDATA_WRITE, else the values as text; the picture with the key
+ * figures beside it, and the origin of looked-up data, below it.
  */
 const props = defineProps<{ product: Product; page: ProductPage }>();
 const { panel, choices, stockUnitChange } = props.page;
 const { form } = panel;
+const session = useSessionStore();
+const mayReadStock = computed(() => session.holdsAny(['STOCK_READ']));
 
 const route = useRoute();
 const root = useTemplateRef<HTMLElement>('root');
@@ -34,7 +38,10 @@ onMounted(() => props.page.arrived((route.hash === PURCHASE_UNIT_HASH
       <FormActions :form="form" @cancel="form.reset()" />
     </form>
     <ProductFacts v-else :product="product" />
-    <ProductPictureField :product="product" :page="page" />
+    <div class="product-data__beside">
+      <ProductPictureField :product="product" :page="page" />
+      <ProductKeyFigures v-if="mayReadStock" :product="product" />
+    </div>
     <ProductSources :product="product" />
   </div>
 </template>
@@ -44,5 +51,16 @@ onMounted(() => props.page.arrived((route.hash === PURCHASE_UNIT_HASH
   display: flex;
   flex-direction: column;
   gap: var(--app-space-4);
+}
+
+.product-data__beside {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
+  gap: var(--app-space-4);
+  align-items: start;
+}
+
+.product-data__beside:empty {
+  display: none;
 }
 </style>

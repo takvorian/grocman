@@ -23,6 +23,7 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.SortedMap;
 import java.util.TreeMap;
@@ -136,9 +137,7 @@ class CorrectionPlanner {
         List<EntryLine> lines = entryLines(draft, records.entries(), violations, stale);
         SortedMap<Integer, EntryChange> changes = new TreeMap<>(corrected(lines, violations));
         changes.putAll(found(draft, records.products(), occurredAt, booking, violations));
-        if (!stale.isEmpty()) {
-            throw ConflictException.onFields(ErrorCodes.CONCURRENT_MODIFICATION, stale);
-        }
+        EntryBookings.requireNoneOutdated(stale); // after every 400, unlike the other booking types (D59)
         return List.copyOf(changes.values());
     }
 
@@ -153,11 +152,13 @@ class CorrectionPlanner {
             if (draft.lines().get(index) instanceof CorrectionDraft.OfEntry line) {
                 String path = FieldPaths.line(index);
                 StockEntry entry = entries.get(line.stockEntryId());
+                Optional<FieldViolation> outdated = EntryBookings.outdated(
+                        new EntryBookings.Named(path, line.stockEntryId(), line.version()), entries);
                 String refusal = EntryBookings.refusal(line.stockEntryId(), entries, seen);
                 if (refusal != null) {
                     violations.add(new FieldViolation(path + EntryBookings.ENTRY_FIELD, refusal));
-                } else if (line.version() != entry.getVersion()) {
-                    stale.add(new FieldViolation(path + "version", ErrorCodes.CONCURRENT_MODIFICATION));
+                } else if (outdated.isPresent()) {
+                    stale.add(outdated.get());
                 } else {
                     lines.add(new EntryLine(index, line, entry, line.unit() == null ? null
                             : EnteredUnits.find(named, path + "unit", line.unit(), entry.getProduct(), violations)));

@@ -98,6 +98,8 @@ public class PurchaseService {
                 line.price(), EntryPrice.shown(line.pricePerUnit()), StockViews.store(line.store()),
                 line.openedOn() != null, StockViews.containerType(line.containerType()), line.tareWeight(),
                 line.note(), line.openedOn(), line.frozenOn(),
-                FreezerPassage.between(null, line.location()).isUnsuitableFor(line.product()), proposal);
+                FreezerPassage.between(null, line.location()).isUnsuitableFor(line.product()), proposal,
+                proposal == null ? null
+                        : EntryPrice.shown(EntryPrice.perUnit(proposal.price(), line.stockAmount())));
     }
 }

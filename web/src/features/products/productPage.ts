@@ -23,6 +23,11 @@ export interface ProductPage {
   refresh(): Promise<void>;
   /** A tab changed its entries (conversions, barcodes, state changes): the numbers in the tabs are read again. */
   entriesChanged(): void;
+  /**
+   * W04.1: how many open entries the product has now: an answer without filters, asked for after the last change of the
+   * stock.
+   */
+  stockCounted(openEntries: number): void;
   /** The server told a tab that someone else changed the product: it is read again. */
   productChanged(): void;
   /**

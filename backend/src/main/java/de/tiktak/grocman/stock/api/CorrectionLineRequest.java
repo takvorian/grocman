@@ -4,12 +4,15 @@ import de.tiktak.grocman.common.validation.Amount;
 import de.tiktak.grocman.common.validation.Price;
 import de.tiktak.grocman.common.validation.StorableText;
 import de.tiktak.grocman.masterdata.domain.NamedRecord;
+import de.tiktak.grocman.stock.domain.EmptyField;
 import de.tiktak.grocman.stock.domain.StockEntry;
 import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.List;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -32,7 +35,7 @@ public record CorrectionLineRequest(
                 + "means unchanged, and 0 closes the entry; stock that was found has more than 0.")
         @Nullable @PositiveOrZero @Amount BigDecimal amount,
         @Schema(description = "Id (digits only) or abbreviation. Required beside amount with stockEntryId; for stock "
-                + "that was found the proposal is the purchase unit of the product, else its stock unit.")
+                + "that was found the proposal is " + StockApi.PROPOSED_UNIT)
         @Nullable @Size(max = PurchaseLineRequest.UNIT_MAX_LENGTH) String unit,
         @Schema(description = StockApi.NAME_RULE + "unit; the name or the abbreviation of a unit.")
         @Nullable @Size(max = NamedRecord.NAME_MAX_LENGTH) @StorableText String unitName,
@@ -65,6 +68,10 @@ public record CorrectionLineRequest(
         @Schema(description = "Proposal: the container type of the product.") @Nullable Long containerTypeId,
         @Schema(description = "In grams. Proposal: the tare of the container type, else that of the product.")
         @Nullable @PositiveOrZero @Amount BigDecimal tareWeight,
+        @Schema(description = StockApi.LEAVE_EMPTY + "Only stock that was found; an entry that is set right "
+                + "has clearDueDate and clearChillFrom. None that is given " + StockApi.NOT_TO_LEAVE_EMPTY
+                + StockApi.COUNTED_FROM_EMPTY)
+        @Nullable List<@NotNull EmptyField> leaveEmpty,
         @Schema(description = "Note of the new entry.")
         @Nullable @Size(max = StockEntry.NOTE_MAX_LENGTH) @StorableText String note,
         @Schema(description = StockApi.FREEZER_RULE) @Nullable Boolean confirmNotFreezable) implements LineOfRecords {

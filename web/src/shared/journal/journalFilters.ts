@@ -1,5 +1,5 @@
 import { watch } from 'vue';
-import { useSessionStore } from '@/app/stores/session';
+import type { PageAccess } from '@/shared/composables/pageAccess';
 import { dayRangeInstants, installationTimeZone } from '@/shared/format';
 import { enumKey, textKey, useText } from '@/shared/i18n';
 import { BOOKING_SOURCES, BOOKING_TYPES } from '@/shared/i18n/dynamicKeys';
@@ -9,7 +9,6 @@ import {
 import { useCombinedFailure, useReferenceList } from '@/shared/record';
 import type { ChoiceOption } from '@/shared/ui';
 import { findProducts, loadBookingKeys, loadLocations, loadUsers, nameOfProduct } from './journalApi';
-import type { BookingMoment } from './bookingMoment';
 
 /**
  * W21.3: what to do with reversed bookings. The sums count neither them nor their reversals, so both go together: what is left
@@ -34,12 +33,17 @@ const LABELS = {
 /** W04.6: what links from other pages call the filters by these records; every other filter is called by its key. */
 export const ADDRESS_NAMES = { product: 'productId', location: 'locationId' } as const;
 
-/** W21.1, FM-BK-18. @param moment the page shows one booking: its moment takes the place of the period. */
-export function useJournalFilters(moment: BookingMoment | undefined) {
+/** What the list is about besides its filters: one booking (`?transactionId=`), or one product (W04.6). */
+export interface JournalSubject {
+  readonly transactionId?: number | undefined;
+  readonly productId?: number | undefined;
+}
+
+/** W21.1, FM-BK-18. One booking has one time, so there is no period; where the product is fixed it is no filter. */
+export function useJournalFilters(access: PageAccess, subject: JournalSubject) {
   const { t } = useText();
-  const session = useSessionStore();
   /** Q-SEC-7, D63: what the contract asks for locations and products; without it none can be chosen and nothing is read. */
-  const readsRecords = (): boolean => session.holdsAny(['MASTERDATA_READ', 'STOCK_READ']);
+  const readsRecords = (): boolean => access.holdsAny(['MASTERDATA_READ', 'STOCK_READ']);
   const lists = {
     key: useReferenceList(loadBookingKeys),
     location: useReferenceList(async (signal) => (readsRecords() ? loadLocations(signal) : [])), user: useReferenceList(loadUsers),
@@ -55,10 +59,12 @@ export function useJournalFilters(moment: BookingMoment | undefined) {
     .map(({ id, name }) => ({ value: String(id), label: name ?? t('web.journal.deletedUser', [String(id)]) }));
 
   const filters = {
-    period: { ...dateRangeFilter(textKey('web.journal.period')), offered: () => moment === undefined },
+    period: { ...dateRangeFilter(textKey('web.journal.period')), offered: () => subject.transactionId === undefined },
     type: multiChoiceFilter(textKey('web.journal.type'),
       () => BOOKING_TYPES.map((type) => ({ value: type, label: t(enumKey('BookingType', type)) }))),
-    product: { ...recordFilter(textKey('web.journal.product'), { search: findProducts, nameOf: nameOfProduct }), choosable: readsRecords },
+    product: { ...recordFilter(textKey('web.journal.product'), { search: findProducts, nameOf: nameOfProduct }),
+      choosable: readsRecords,
+      offered: () => subject.productId === undefined },
     key: { ...choiceFilter(LABELS.key, keyOptions), complete: () => lists.key.records.value !== undefined },
     location: { ...choiceFilter(LABELS.location, locationOptions), complete: () => lists.location.records.value !== undefined,
       choosable: readsRecords },
@@ -87,13 +93,13 @@ const idOf = (value: string): number | undefined => (value === '' ? undefined : 
 
 /** The filter parameters of the list, its sums and its export: one and the same for all three. */
 export function journalParams({ period, type, product, key, location, user, source, reversals }: JournalFilterValues,
-  moment: BookingMoment | undefined) {
+  { transactionId, productId }: JournalSubject) {
   const types = BOOKING_TYPES.filter((name) => type.includes(name));
   return {
-    ...(moment === undefined ? dayRangeInstants(installationTimeZone.value, period.from, period.to)
-      : { from: moment.from, before: moment.before }),
+    ...dayRangeInstants(installationTimeZone.value, period.from, period.to),
     type: types.length === 0 ? undefined : types,
-    keyId: idOf(key), productId: idOf(product), locationId: idOf(location), userId: idOf(user),
+    keyId: idOf(key), productId: productId ?? idOf(product), locationId: idOf(location), userId: idOf(user),
+      transactionId,
     source: BOOKING_SOURCES.find((name) => name === source),
     ...(isReversals(reversals) ? REVERSALS[reversals] : {}),
   };

@@ -20,6 +20,7 @@ import org.jspecify.annotations.Nullable;
  */
 public record SplitRequest(
         @NotNull Long stockEntryId,
+        @Schema(description = StockApi.SEEN_VERSION) @Nullable Long version,
         @Schema(description = "The parts taken out: each becomes an entry of its own. What they leave stays in the "
                 + "entry and has no amount here, so nothing gets lost by rounding; something has to stay "
                 + "(SPLIT_NOTHING_LEFT).")

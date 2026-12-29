@@ -37,6 +37,8 @@ const props = defineProps<{
    * replace input. Codes come one after another, each once the one before is done.
    */
   furtherScan?: ((code: string) => Promise<StoredText | undefined>) | undefined;
+  /** What the page has found out about a booking whose answer was lost, in place of "nobody knows". */
+  foundOut?: string | undefined;
 }>();
 const emit = defineEmits<{ scan: [code: string]; cancel: [] }>();
 const { t } = useText();
@@ -183,6 +185,8 @@ const NOTICES: Readonly<Record<Exclude<BookingNotice['reason'], 'changed'>, Text
   unchecked: textKey('web.booking.form.unchecked'), effect: textKey('web.booking.form.effect'), unforeseen: textKey('web.booking.form.unforeseen'),
   entryChanged: textKey('web.booking.form.entryChanged'), entryGone: textKey('web.booking.form.entryGone'),
   entryUnread: textKey('web.booking.form.entryUnread'), entryNotShown: textKey('web.booking.form.entryNotShown'),
+  unitsAwaited: textKey('web.booking.form.unitsAwaited'),
+  shownNow: textKey('web.booking.form.shownNow'), undetermined: textKey('web.booking.form.undetermined'),
 };
 /** Why the last press booked nothing although nothing is wrong. */
 const bookingNotice = computed(() => {
@@ -211,7 +215,7 @@ watch(() => props.booking.form.busy.value, async (isSending) => {
 /** FM-BK-6: whatever else is said of a press, an earlier booking may have been made; this stays until that is settled. */
 const warning = computed(() => {
   const { value } = props.booking.unanswered;
-  return value === undefined ? undefined : value === 'repeat' ? t('web.booking.form.lost') : t('web.booking.form.lostEarlier');
+  return value === undefined ? undefined : props.foundOut !== undefined ? props.foundOut : value === 'repeat' ? t('web.booking.form.lost') : t('web.booking.form.lostEarlier');
 });
 </script>
 
@@ -225,7 +229,7 @@ const warning = computed(() => {
       <slot />
     </div>
     <template v-if="!incomplete">
-      <UiMessage v-if="warning !== undefined" politeness="polite">{{ warning }}</UiMessage>
+      <UiMessage v-if="warning !== undefined" :tone="foundOut === undefined ? 'error' : 'info'" politeness="polite">{{ warning }}</UiMessage>
       <UiMessage v-if="bookingNotice !== undefined" ref="nothingBooked" tone="info" politeness="polite">{{ bookingNotice }}</UiMessage>
       <FormStatus :form="booking.form" />
       <FormActions :form="booking.form" :save-label="bookLabel" :cancel-label="cancelLabel" @cancel="emit('cancel')" />

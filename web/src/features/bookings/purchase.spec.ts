@@ -7,7 +7,7 @@ import { bookingsTo, isBooking, loseAnswers, reversalOf, type BookingState } fro
 import { holdBookings, type HeldRequests } from '@/test/booking/heldBookings';
 import { PURCHASES } from '@/test/booking/stockInServer';
 import { onPage, pageBecomes, removed } from '@/test/events';
-import type { FakeServer } from '@/test/fakeServer';
+import { jsonResponse, type FakeServer } from '@/test/fakeServer';
 import { SCAN_PATH } from '@/test/labels/labelsServer';
 import { LOCATIONS_PATH } from '@/test/locations/locationsServer';
 import { invalid, problem } from '@/test/masterData/masterDataServer';
@@ -15,11 +15,13 @@ import { holdAnswers, plain, sent, type User } from '@/test/pageActions';
 import { simulateKeys } from '@/test/products/scannerKeys';
 import { installFakeCamera } from '@/test/scan/fakeCamera';
 import { named } from '@/test/stock/stockPages';
-import { MILLILITRE } from '@/test/stock/stockServer';
-import { UNITS_PATH } from '@/test/units/unitsServer';
+import { GRAM, MILLILITRE, PIECE } from '@/test/stock/stockServer';
 
 const PAGE = '/bookings/purchase';
 const PACKAGE = '4001234567893';
+/** What the package waits for: the units an amount of it can be entered in. */
+const UNITS_OF_MILK = '/api/v1/products/1/units';
+const isOfPackage = ({ url }: Request): boolean => new URL(url).searchParams.get('productBarcodeId') === '11';
 const keys = simulateKeys();
 const press = (user: User, name: string) => user.click(screen.getByRole('button', { name: named(name) }));
 const said = (text: string) => onPage(() => screen.queryByText((_, element) => element !== null
@@ -268,12 +270,14 @@ describe('proposals (W19.5, FM-BK-12, D57)', () => {
   });
 
   it('FM-K-4, W19.5: what the server refuses is said before booking', async () => {
-    const { user } = await renderBooking(PAGE, { arrange: (state) => {
-      state.details[2] = { ...state.details[2], consumeUnit: { id: 5, name: 'pcs', namePlural: 'pcs', abbreviation: 'pcs', decimals: 0, kind: 'COUNT' } };
+    const { user } = await renderBooking(PAGE, { arrange: (_state, server) => {
+      // the conversion was deleted after its unit was offered
+      server.on('GET', '/api/v1/products/2/units', () => jsonResponse([GRAM, PIECE]));
     } });
     await findProduct(user, 'Flour');
     await proposed();
     await user.type(amount(), '5');
+    await pageBecomes(() => expect(unit()).toHaveTextContent('pcs'));
     await user.selectOptions(unit(), 'pcs');
     await said('There is no conversion from pcs to g (product: Flour).');
     await book(user);
@@ -827,8 +831,8 @@ describe('scans (W19.5, W00.4, FM-P-4, FM-QR-2)', () => {
 
   it('W19.5: a further scan waits until the first package is in its entry', async () => {
     let requests = 0;
-    const held = holdAnswers('GET', `${UNITS_PATH}/4`, () => {
-      requests += 1;
+    const held = holdAnswers('GET', UNITS_OF_MILK, (request) => {
+      requests += isOfPackage(request) ? 1 : 0;
       return requests === 1;
     });
     const { user, server } = await renderBooking(PAGE, { arrange: (_state, fake) => held.before(fake) });
@@ -846,7 +850,7 @@ describe('scans (W19.5, W00.4, FM-P-4, FM-QR-2)', () => {
 
   /** Milk by the scan of its package, which the server has not described yet; the user goes on and enters 3. */
   async function describedLate(arrange: (state: BookingState, server: FakeServer) => void = () => undefined) {
-    const held = holdAnswers('GET', `${UNITS_PATH}/4`);
+    const held = holdAnswers('GET', UNITS_OF_MILK, isOfPackage);
     const page = await renderBooking(PAGE, { arrange: (state, fake) => {
       arrange(state, fake);
       held.before(fake);
@@ -936,14 +940,14 @@ describe('scans (W19.5, W00.4, FM-P-4, FM-QR-2)', () => {
   });
 
   it('W19.5: a package the server describes only after the booking was sent is not taken', async () => {
-    const held = holdAnswers('GET', `${UNITS_PATH}/4`);
+    const held = holdAnswers('GET', UNITS_OF_MILK, isOfPackage);
     const { user, server } = await renderBooking(PAGE, { arrange: (_state, fake) => held.before(fake) });
     await findProduct(user, 'Milk');
     await proposed();
     await user.type(amount(), '1');
     await priced('1.19');
     await scan(user, PACKAGE);
-    await pageBecomes(() => expect(server.requestsTo('GET', `${UNITS_PATH}/4`)).toHaveLength(1));
+    await pageBecomes(() => expect(server.requestsTo('GET', UNITS_OF_MILK).filter(isOfPackage)).toHaveLength(1));
     await book(user);
     await confirmation('Purchased: 1 pack Milk');
     held.open();
@@ -951,7 +955,7 @@ describe('scans (W19.5, W00.4, FM-P-4, FM-QR-2)', () => {
   });
 
   it('FM-BK-6: a package described after a lost answer does not change what is repeated', async () => {
-    const held = holdAnswers('GET', `${UNITS_PATH}/4`);
+    const held = holdAnswers('GET', UNITS_OF_MILK, isOfPackage);
     const { user, server, state } = await renderBooking(PAGE, { arrange: (_state, fake) => {
       held.before(fake);
       loseAnswers(fake, PURCHASES);
@@ -961,7 +965,7 @@ describe('scans (W19.5, W00.4, FM-P-4, FM-QR-2)', () => {
     await user.type(amount(), '1');
     await priced('1.19');
     await scan(user, PACKAGE);
-    await pageBecomes(() => expect(server.requestsTo('GET', `${UNITS_PATH}/4`)).toHaveLength(1));
+    await pageBecomes(() => expect(server.requestsTo('GET', UNITS_OF_MILK).filter(isOfPackage)).toHaveLength(1));
     await book(user);
     await said('Nobody knows whether this was booked.');
     held.open();
