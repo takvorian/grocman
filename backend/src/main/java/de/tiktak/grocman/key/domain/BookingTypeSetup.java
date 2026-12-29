@@ -23,9 +23,10 @@ public record BookingTypeSetup(BookingType bookingType, @Nullable KeyTypeRef key
     /**
      * An active key offered in a booking dialog.
      *
+     * @param shippedKey which shipped key it is, whatever it is called now; {@code null}: the user made it
      * @param defaultKey the suggestion when the key type is not required (FM-BK-4)
      */
-    public record KeyChoice(long id, String name, String color, boolean defaultKey) {
+    public record KeyChoice(long id, String name, String color, @Nullable ShippedKey shippedKey, boolean defaultKey) {
     }
 
     /** The default key, the suggestion of the booking dialog (FM-BK-4). */

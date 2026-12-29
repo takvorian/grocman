@@ -11,7 +11,9 @@ import org.jspecify.annotations.Nullable;
  * @param keyType its key type; absent when it has none, i.e. it is free for a key type (W22.3)
  * @param required a booking of this type must carry a key
  * @param keys the active keys of the key type in sort order
+ * @param initialStockKey the key initial stock gets by itself when it is booked as this type (FM-P-6); absent for a
+ *     booking type it is never booked as
  */
 public record BookingTypeResponse(BookingType bookingType, @Nullable Ref keyType, Boolean required,
-        List<BookingTypeKeyResponse> keys) {
+        List<BookingTypeKeyResponse> keys, @Nullable InitialStockKeyResponse initialStockKey) {
 }

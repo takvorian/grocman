@@ -42,6 +42,27 @@ public class BookingTypeService {
                 .toList();
     }
 
+    /** The same with the key initial stock gets by itself (FM-P-6), for a page that proposes it. */
+    @Transactional(readOnly = true)
+    public List<ListedBookingType> listed() {
+        return setups().stream().map(setup -> new ListedBookingType(setup, ShippedKey.ofInitialStock(
+                setup.bookingType()).map(shipped -> initialStockKey(setup, shipped)).orElse(null))).toList();
+    }
+
+    private InitialStockKey initialStockKey(BookingTypeSetup setup, ShippedKey shipped) {
+        BookingKey key = keys.findByKeyTypeShippedKeyAndShippedKey(shipped.keyType(), shipped.code()).orElse(null);
+        return key == null ? new InitialStockKey(shipped, InitialStockKey.State.DELETED, null)
+                : new InitialStockKey(shipped, stateOf(key, setup),
+                        new InitialStockKey.KeyRef(key.getId(), key.getName()));
+    }
+
+    private static InitialStockKey.State stateOf(BookingKey key, BookingTypeSetup setup) {
+        if (setup.keyType() == null || setup.keyType().id() != key.getKeyType().getId()) {
+            return InitialStockKey.State.OTHER_BOOKING_TYPE;
+        }
+        return key.isActive() ? InitialStockKey.State.OFFERED : InitialStockKey.State.INACTIVE;
+    }
+
     /** The setup of one booking type. */
     @Transactional(readOnly = true)
     public BookingTypeSetup setup(BookingType bookingType) {
@@ -55,7 +76,7 @@ public class BookingTypeService {
         }
         List<BookingTypeSetup.KeyChoice> choices = activeKeys.getOrDefault(owner.getId(), List.of()).stream()
                 .map(key -> new BookingTypeSetup.KeyChoice(key.getId(), key.getName(), key.getColor(),
-                        key.isDefaultKey()))
+                        ShippedKey.of(key).orElse(null), key.isDefaultKey()))
                 .toList();
         return new BookingTypeSetup(bookingType, new KeyTypeRef(owner.getId(), owner.getName()), owner.isRequired(),
                 choices);
