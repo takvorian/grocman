@@ -20,6 +20,7 @@ import de.tiktak.grocman.key.domain.KeyDraft;
 import de.tiktak.grocman.masterdata.domain.UnitService;
 import de.tiktak.grocman.testsupport.IntegrationTest;
 import de.tiktak.grocman.testsupport.TestUsers;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
@@ -183,6 +184,53 @@ class TransfersIT {
         assertThat(chillFrom(moved(client.entry(afterPurchase, own), shelf))).isEqualTo("2026-04-04");
         JsonNode without = stock.product("dueDaysAfterThawing", 5);
         assertThat(chillFrom(moved(client.entry(without, own), shelf))).isEqualTo("2026-04-04");
+    }
+
+    @Test // FM-BK-11, FM-CH-1, D57: the user's own day wins over the rule, or there is none
+    void chillFrom_canBeGivenOrLeftEmpty() throws Exception {
+        JsonNode product = stock.product("dueDaysAfterThawing", 5, "chillMode", "DAYS_BEFORE_DUE", "chillDays", 2);
+        JsonNode freezer = client.location("FREEZER");
+        JsonNode shelf = client.location("NORMAL");
+
+        assertThat(chillFrom(moved(product, freezer, shelf, "chillFrom", "2026-03-30"))).isEqualTo("2026-03-30");
+        assertThat(chillFrom(moved(product, freezer, shelf, "leaveEmpty", List.of("CHILL_FROM")))).isEqualTo("none");
+        assertThat(chillFrom(moved(product, shelf, stock.location(), "amount", 500, "unit", "g", "leaveEmpty",
+                List.of("CHILL_FROM", "CHILL_FROM")))).isEqualTo("none");
+        assertThat(chillFrom(moved(product, freezer, shelf, "leaveEmpty", List.of())))
+                .isEqualTo(DAY.plusDays(3).toString());
+    }
+
+    @Test // FM-BK-11, D57: only a day to chill from is taken away here, and none that is given
+    void fieldsThatCannotBeLeftEmpty_areNamed() throws Exception {
+        JsonNode entry = client.entry(stock.product());
+        long shelf = id(stock.location());
+
+        stock.assertViolations(client.refused(TRANSFERS, transfer("stockEntryId", id(entry), "locationId", shelf,
+                "chillFrom", "2026-03-30", "leaveEmpty", List.of("CHILL_FROM", "DUE_DATE", "TARE_WEIGHT"))),
+                "lines[0].leaveEmpty[0]:NOT_APPLICABLE", "lines[0].leaveEmpty[1]:NOT_APPLICABLE",
+                "lines[0].leaveEmpty[2]:NOT_APPLICABLE");
+        stock.assertViolations(client.refused(TRANSFERS, transfer("stockEntryId", id(entry), "locationId", shelf,
+                "leaveEmpty", Arrays.asList("CHILL_FROM", null))), "lines[0].leaveEmpty[1]:NOT_NULL");
+    }
+
+    @Test // FM-BK-6, FM-CH-1: another day, an empty one or another version is another request
+    void repetitionWithOtherDates_isAnotherRequest() throws Exception {
+        JsonNode entry = client.entry(stock.product());
+        String key = newKey();
+        Map<String, Object> line = body("stockEntryId", id(entry), "version", entry.get("version"), "locationId",
+                id(stock.location()), "chillFrom", "2026-03-30");
+        Map<String, Object> request = at("lines", List.of(line));
+        JsonNode first = stock.expect(stock.post(TRANSFERS, request, key, stock.user()), 200);
+        assertThat(stock.expect(stock.post(TRANSFERS, request, key, stock.user()), 200)).isEqualTo(first);
+
+        line.put("chillFrom", "2026-03-31");
+        stock.assertProblem(stock.post(TRANSFERS, request, key, stock.user()), 409, "IDEMPOTENCY_KEY_REUSED");
+        line.remove("chillFrom");
+        line.put("leaveEmpty", List.of("CHILL_FROM"));
+        stock.assertProblem(stock.post(TRANSFERS, request, key, stock.user()), 409, "IDEMPOTENCY_KEY_REUSED");
+        line.putAll(body("chillFrom", "2026-03-30", "version", 77));
+        line.remove("leaveEmpty");
+        stock.assertProblem(stock.post(TRANSFERS, request, key, stock.user()), 409, "IDEMPOTENCY_KEY_REUSED");
     }
 
     private static String chillFrom(JsonNode entry) {

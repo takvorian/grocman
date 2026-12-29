@@ -18,11 +18,11 @@ import org.jspecify.annotations.Nullable;
  * @param location {@code null}: it stays where it is
  * @param opened {@code null}: as it is; opening it has the same effect whatever the booking type (FM-BK-10)
  * @param container {@code null}: as it is (FM-CT-4)
- * @param dueDate as entered; {@code null}: the proposal
+ * @param dates as entered
  * @param freezingConfirmed the user knows that the product is not meant for a freezer (FM-BK-12)
  */
 record PartChange(String path, @Nullable Location location, @Nullable Boolean opened, @Nullable Container container,
-        @Nullable LocalDate dueDate, boolean freezingConfirmed) {
+        EnteredDates dates, boolean freezingConfirmed) {
 
     static final String CONFIRMATION_FIELD = "confirmNotFreezable";
 
@@ -53,8 +53,9 @@ record PartChange(String path, @Nullable Location location, @Nullable Boolean op
         ShelfLife shelfLife = entry.getProduct().getShelfLife();
         LocalDate due = dueDate(shelfLife, old, passage, open, openedNow, rules);
         return new EntryContent(old.amount(), old.state(), target, due,
-                ChillDates.following(shelfLife, old, due), old.purchasedOn(), old.pricePerUnit(), open,
-                openedNow == null ? openedBefore : openedNow, passage.frozenOn(old.frozenOn(), rules.day()),
+                dates.chill().orElse(ChillDates.following(shelfLife, old, due)), old.purchasedOn(),
+                old.pricePerUnit(), open, openedNow == null ? openedBefore : openedNow,
+                passage.frozenOn(old.frozenOn(), rules.day()),
                 container == null ? old.containerType() : container.type(),
                 container == null ? old.tareWeight() : container.tareWeight(), old.store(),
                 old.productBarcodeId());
@@ -62,7 +63,8 @@ record PartChange(String path, @Nullable Location location, @Nullable Boolean op
 
     private void check(Product product, EntryContent old, FreezerPassage passage, Rules rules,
             List<FieldViolation> violations) {
-        if (dueDate != null && product.getShelfLife().neverExpires() && !dueDate.equals(old.dueDate())) {
+        LocalDate given = dates.dueDate();
+        if (given != null && product.getShelfLife().neverExpires() && !given.equals(old.dueDate())) {
             violations.add(new FieldViolation(path + "dueDate", ErrorCodes.FIELD_NEVER_EXPIRES)); // D35
         }
         requireConfirmation(product, passage, path, rules.booking() && !freezingConfirmed, violations);
@@ -79,8 +81,8 @@ record PartChange(String path, @Nullable Location location, @Nullable Boolean op
 
     private @Nullable LocalDate dueDate(ShelfLife shelfLife, EntryContent old, FreezerPassage passage,
             boolean open, @Nullable LocalDate openedNow, Rules rules) {
-        if (dueDate != null) {
-            return dueDate;
+        if (dates.due().isPresent()) {
+            return dates.due().value();
         }
         return rules.useDefaults() ? DueDates.proposal(shelfLife, old.dueDate(), passage, open,
                 openedNow, rules.day()) : old.dueDate();

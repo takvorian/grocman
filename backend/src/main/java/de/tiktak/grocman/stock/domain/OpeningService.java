@@ -67,7 +67,7 @@ public class OpeningService {
                     new FieldViolation(EntryBookings.ENTRY_FIELD, ErrorCodes.STOCK_ENTRY_OPENED)));
         }
         EntryContent content = new PartChange("", target(draft, entry, violations), true, null,
-                draft.dueDate(), draft.freezingConfirmed()).appliedTo(entry, rules, violations);
+                EnteredDates.ofDueDate(draft.dueDate()), draft.freezingConfirmed()).appliedTo(entry, rules, violations);
         return amounts.take(List.of(new EntryAmounts.Asked("", entry, draft.amount(), draft.unit())), violations)
                 .stream().map(taken -> EntryDivision.of(entry, taken.toPart(content))).toList();
     }

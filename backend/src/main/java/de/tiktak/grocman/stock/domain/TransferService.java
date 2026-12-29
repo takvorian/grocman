@@ -69,9 +69,10 @@ public class TransferService {
             StockEntry entry = found.get(line.stockEntryId());
             if (entry != null) {
                 String path = FieldPaths.line(index);
+                line.dates().checkKeepingDueDate(path, violations);
                 asked.add(new EntryAmounts.Asked(path, entry, line.amount(), line.unit()));
                 contents.add(new PartChange(path, locations.findOther(path + PartLocations.LOCATION_FIELD,
-                        line.locationId(), entry, violations), null, null, line.dueDate(),
+                        line.locationId(), entry, violations), null, null, line.dates(),
                         line.freezingConfirmed()).appliedTo(entry, rules, violations));
             }
         }

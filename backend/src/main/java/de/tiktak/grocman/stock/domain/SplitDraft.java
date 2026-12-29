@@ -31,7 +31,12 @@ public record SplitDraft(BookingHead head, long stockEntryId, @Nullable Long ver
      * @param freezingConfirmed see {@link TransferDraft.Line}
      */
     public record Changes(@Nullable Long locationId, @Nullable Boolean opened, @Nullable Container container,
-            @Nullable LocalDate dueDate, boolean freezingConfirmed) {
+            boolean freezingConfirmed, EnteredDates dates) {
+
+        public Changes(@Nullable Long locationId, @Nullable Boolean opened, @Nullable Container container,
+                @Nullable LocalDate dueDate, boolean freezingConfirmed) {
+            this(locationId, opened, container, freezingConfirmed, EnteredDates.ofDueDate(dueDate));
+        }
     }
 
     /** The container of a part (FM-CT-4). Without a tare that of the type counts; neither: it is in none. */

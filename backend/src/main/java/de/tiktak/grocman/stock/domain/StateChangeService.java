@@ -183,8 +183,9 @@ public class StateChangeService {
             ProductTransition transition, PartChange.Rules rules, List<FieldViolation> violations) {
         StockEntry entry = found.get(line.stockEntryId());
         requireActive(path, transition, violations);
+        line.dates().checkKeepingDueDate(path, violations);
         StateChange change = new StateChange(path, entry, transition,
-                location(path, line, entry, transition, rules, violations), line.dueDate(), line.freezingConfirmed());
+                location(path, line, entry, transition, rules, violations), line.dates(), line.freezingConfirmed());
         return new Worked(line, change, change.applied(rules, violations), GivenResult.NONE);
     }
 

@@ -151,14 +151,16 @@ class DivisionsIT {
         long there = id(stock.location());
         long seen = stock.entry(entry).get("version").asLong();
         held.race(() -> move(entry, "100", there), () -> assertRefused(() -> transfers.book(new TransferDraft(HEAD,
-                List.of(new TransferDraft.Line(entry, seen, BigDecimal.TEN, "g", there, null, false)), true)),
+                List.of(new TransferDraft.Line(entry, seen, BigDecimal.TEN, "g", there,
+                        EnteredDates.ofDueDate(null), false)), true)),
                 ErrorCodes.CONCURRENT_MODIFICATION));
         assertThat(amount()).isEqualTo("400");
 
         long seenNext = stock.entry(entry).get("version").asLong();
+        SplitDraft.Part part = new SplitDraft.Part(BigDecimal.TEN, "g",
+                new SplitDraft.Changes(null, null, null, null, false));
         held.race(() -> open(null), () -> assertRefused(() -> splits.book(new SplitDraft(HEAD, entry, seenNext,
-                List.of(new SplitDraft.Part(BigDecimal.TEN, "g", new SplitDraft.Changes(null, null, null, null, false))),
-                null, true)), ErrorCodes.CONCURRENT_MODIFICATION));
+                List.of(part), null, true)), ErrorCodes.CONCURRENT_MODIFICATION));
         assertThat(amount()).isEqualTo("400");
     }
 

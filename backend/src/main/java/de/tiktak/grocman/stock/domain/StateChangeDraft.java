@@ -22,13 +22,14 @@ public record StateChangeDraft(BookingHead head, List<Line> lines, boolean useDe
      * @param freezingConfirmed the product goes into a freezer although it is not meant for one (FM-BK-12)
      */
     public record Line(long stockEntryId, @Nullable Long version, long actionId, @Nullable BigDecimal amount,
-            @Nullable String unit, @Nullable Result result, @Nullable LocalDate dueDate, @Nullable Long locationId,
+            @Nullable String unit, @Nullable Result result, EnteredDates dates, @Nullable Long locationId,
             boolean freezingConfirmed) {
 
         public Line(long stockEntryId, long actionId, @Nullable BigDecimal amount, @Nullable String unit,
                 @Nullable Result result, @Nullable LocalDate dueDate, @Nullable Long locationId,
                 boolean freezingConfirmed) {
-            this(stockEntryId, null, actionId, amount, unit, result, dueDate, locationId, freezingConfirmed);
+            this(stockEntryId, null, actionId, amount, unit, result, EnteredDates.ofDueDate(dueDate), locationId,
+                    freezingConfirmed);
         }
     }
 

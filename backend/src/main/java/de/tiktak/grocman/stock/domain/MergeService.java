@@ -29,6 +29,7 @@ public class MergeService {
     private static final String TARGET_FIELD = "targetEntryId";
     private static final String ENTRIES_FIELD = "entries";
     private static final String DUE_DATE_FIELD = "dueDate";
+    private static final String OPENED_FIELD = "opened";
 
     private final EntryBookings bookings;
     private final PartLocations locations;
@@ -114,7 +115,8 @@ public class MergeService {
         Location location = draft.locationId() == null ? null
                 : locations.find("locationId", draft.locationId(), target, violations);
         EntryMerge merge = new EntryMerge(target, entries,
-                location == null ? target.getContent().location() : location, rules);
+                location == null ? target.getContent().location() : location, draft.opened(),
+                draft.dates().chill(), rules);
         LocalDate dueDate = dueDate(draft, merge, violations);
         check(draft, merge, rules, violations);
         if (!violations.isEmpty()) {
@@ -164,7 +166,7 @@ public class MergeService {
     }
 
     private static @Nullable LocalDate dueDate(MergeDraft draft, EntryMerge merge, List<FieldViolation> violations) {
-        LocalDate own = draft.dueDate();
+        LocalDate own = draft.dates().dueDate();
         if (own == null) {
             return merge.dueDate(draft.dueDateRule() == null ? MergeDueDateRule.EARLIEST : draft.dueDateRule());
         }
@@ -179,6 +181,10 @@ public class MergeService {
 
     private static void check(MergeDraft draft, EntryMerge merge, PartChange.Rules rules,
             List<FieldViolation> violations) {
+        draft.dates().checkKeepingDueDate("", violations);
+        if (Boolean.FALSE.equals(draft.opened()) && merge.hasOpened()) {
+            violations.add(new FieldViolation(OPENED_FIELD, ErrorCodes.FIELD_MERGE_HAS_OPENED));
+        }
         if (!merge.isStorable()) {
             violations.add(new FieldViolation(ENTRIES_FIELD, ErrorCodes.FIELD_RESULT_AMOUNT_OUT_OF_RANGE));
         }

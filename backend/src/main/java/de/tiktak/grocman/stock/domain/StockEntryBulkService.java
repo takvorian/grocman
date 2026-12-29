@@ -211,7 +211,7 @@ public class StockEntryBulkService {
         }
         EntryContent moved = new PartChange(named.path(), locations.findOther(
                 named.path() + PartLocations.LOCATION_FIELD, named.line().locationId(), entry, violations), null, null,
-                named.line().dueDate().orElse(null), named.line().freezingConfirmed())
+                EnteredDates.ofDueDate(named.line().dueDate().orElse(null)), named.line().freezingConfirmed())
                 .appliedTo(entry, rules, violations);
         return new Planned(entry, moved, correctedAfterTransfer(named, moved), changed);
     }

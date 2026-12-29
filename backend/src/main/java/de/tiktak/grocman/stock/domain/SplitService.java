@@ -23,7 +23,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class SplitService {
 
-    private static final SplitDraft.Changes NO_CHANGES = new SplitDraft.Changes(null, null, null, null, false);
+    private static final SplitDraft.Changes NO_CHANGES = new SplitDraft.Changes(null, null, null, false,
+            EnteredDates.ofDueDate(null));
 
     private final EntryBookings bookings;
     private final EntryAmounts amounts;
@@ -108,8 +109,9 @@ public class SplitService {
 
     private EntryContent content(String path, SplitDraft.Changes changes, StockEntry entry, PartChange.Rules rules,
             List<FieldViolation> violations) {
+        changes.dates().check(path, violations);
         return new PartChange(path, locations.find(path + "locationId", changes.locationId(), entry, violations),
-                changes.opened(), container(path, changes.container(), entry, violations), changes.dueDate(),
+                changes.opened(), container(path, changes.container(), entry, violations), changes.dates(),
                 changes.freezingConfirmed()).appliedTo(entry, rules, violations);
     }
 

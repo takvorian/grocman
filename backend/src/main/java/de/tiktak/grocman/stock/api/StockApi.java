@@ -24,6 +24,11 @@ final class StockApi {
     static final String NAMES_RULE = "422 NAME_NOT_RESOLVED, judged before the records are looked at, when a name "
             + "does not name exactly one active record: NAME_UNKNOWN, NAME_AMBIGUOUS or REFERENCE_INACTIVE on each such "
             + "name and what it may have meant in candidates. ";
+    static final String CHILL_FROM = "Absent: with the chill mode DAYS_BEFORE_DUE it follows a due date that changes; "
+            + "otherwise it stays.";
+    static final String LEAVE_EMPTY = "Fields the user has left empty on purpose: they get no proposal, while absent "
+            + "ones do. ";
+    static final String NOT_TO_LEAVE_EMPTY = "(NOT_APPLICABLE on leaveEmpty[i]).";
     static final String SEEN_VERSION = "The version of the entry the user has seen. Another one is 409 "
             + "CONCURRENT_MODIFICATION on this property, right after STOCK_ENTRY_CLOSED and before every other rule, "
             + "also with preview=true. Absent: the entry is taken as it is now.";

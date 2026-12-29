@@ -52,6 +52,7 @@ public class MergeController {
                     + "violated: UNKNOWN_ID and DUPLICATE on entries[i].stockEntryId, "
                     + "MERGE_TARGET_UNKNOWN on targetEntryId, RESULT_AMOUNT_OUT_OF_RANGE on "
                     + "entries, REFERENCE_INACTIVE and UNKNOWN_ID on locationId, NEVER_EXPIRES and INVALID on dueDate, "
+                    + "MERGE_HAS_OPENED on opened, "
                     + "NOT_FREEZABLE on confirmNotFreezable. All of it also with preview=true, except NOT_FREEZABLE."
                     + StockApi.CONFLICT_RULE)
     @ApiResponse(responseCode = StockApi.OK, description = StockApi.BOOKED,

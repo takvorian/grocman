@@ -285,6 +285,21 @@ class StateChangesIT {
                 .isEqualTo("2026-06-01");
     }
 
+    @Test // FM-BK-15, FM-ST-4, FM-CH-1, D61: the day of the user's own, or none, whatever the due date does to it
+    void chillFrom_canBeGivenOrLeftEmpty() throws Exception {
+        JsonNode product = stock.product("chillMode", "DAYS_BEFORE_DUE", "chillDays", 2);
+        JsonNode transition = transitions.transition(product, "dueMode", "REPLACE", "dueDays", 5);
+
+        assertThat(text(result(client.entry(product), transition), "chillFrom"))
+                .isEqualTo(DAY.plusDays(3).toString());
+        assertThat(text(result(client.entry(product), transition, "chillFrom", "2026-03-30"), "chillFrom"))
+                .isEqualTo("2026-03-30");
+        assertThat(text(result(client.entry(product), transition, "amount", 100, "unit", "g", "leaveEmpty",
+                List.of("CHILL_FROM")), "chillFrom")).isEqualTo("none");
+        stock.assertViolations(client.refused(STATE_CHANGES, request(List.of(line(client.entry(product), transition,
+                "leaveEmpty", List.of("DUE_DATE"))))), "lines[0].leaveEmpty[0]:NOT_APPLICABLE");
+    }
+
     @Test // FM-ST-1, D35: what never expires may well expire in another state, but not by an action that keeps the date
     void productThatNeverExpires_expiresByItsTransition() throws Exception {
         JsonNode product = stock.product("neverExpires", true);

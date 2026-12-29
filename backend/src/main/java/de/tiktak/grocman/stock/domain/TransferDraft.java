@@ -20,11 +20,11 @@ public record TransferDraft(BookingHead head, List<Line> lines, boolean useDefau
      * @param freezingConfirmed the product goes into a freezer although it is not meant for one (FM-BK-12)
      */
     public record Line(long stockEntryId, @Nullable Long version, @Nullable BigDecimal amount, @Nullable String unit,
-            long locationId, @Nullable LocalDate dueDate, boolean freezingConfirmed) {
+            long locationId, EnteredDates dates, boolean freezingConfirmed) {
 
         public Line(long stockEntryId, @Nullable BigDecimal amount, @Nullable String unit, long locationId,
                 @Nullable LocalDate dueDate, boolean freezingConfirmed) {
-            this(stockEntryId, null, amount, unit, locationId, dueDate, freezingConfirmed);
+            this(stockEntryId, null, amount, unit, locationId, EnteredDates.ofDueDate(dueDate), freezingConfirmed);
         }
     }
 }

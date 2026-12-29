@@ -149,7 +149,8 @@ class MergeAndStateChangeRacesIT {
         long there = id(stock.location());
         held.race(() -> move(one, "100", there), () -> assertRefused(
                 () -> change(new StateChangeDraft.Line(id(one), seen, TransitionClient.actionOf(transition),
-                        BigDecimal.TEN, "g", null, null, null, false)), ErrorCodes.CONCURRENT_MODIFICATION));
+                        BigDecimal.TEN, "g", null, EnteredDates.ofDueDate(null), null, false)),
+                ErrorCodes.CONCURRENT_MODIFICATION));
         assertThat(amount(one)).isEqualTo("400");
     }
 

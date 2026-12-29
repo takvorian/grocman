@@ -1,6 +1,7 @@
 package de.tiktak.grocman.stock.api;
 
 import de.tiktak.grocman.common.validation.Amount;
+import de.tiktak.grocman.stock.domain.EmptyField;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
@@ -8,6 +9,7 @@ import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.List;
 import org.jspecify.annotations.Nullable;
 
 /** A stock entry or a part of it that gets another state (FM-BK-15). */
@@ -28,6 +30,10 @@ public record StateChangeLineRequest(
                 + "dueDays, EARLIEST the earlier of the two. The days of the product for freezing and thawing count "
                 + "with KEEP, and for freezing also when locationId is a freezer the transition does not name.")
         @Nullable LocalDate dueDate,
+        @Schema(description = StockApi.CHILL_FROM) @Nullable LocalDate chillFrom,
+        @Schema(description = StockApi.LEAVE_EMPTY + "Only CHILL_FROM, and not beside chillFrom "
+                + StockApi.NOT_TO_LEAVE_EMPTY)
+        @Nullable List<@NotNull EmptyField> leaveEmpty,
         @Schema(description = "Proposal: the target location of the transition if it is active, else unchanged.")
         @Nullable Long locationId,
         @Schema(description = StockApi.FREEZER_RULE) @Nullable Boolean confirmNotFreezable) {

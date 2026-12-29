@@ -13,6 +13,11 @@ public final class FieldPaths {
 
     /** Likewise for another list of a request. */
     static String element(String list, int index) {
-        return list + "[" + index + "].";
+        return item(list, index) + ".";
+    }
+
+    /** An element that has no fields of its own, e.g. {@code leaveEmpty[0]}. */
+    static String item(String list, int index) {
+        return list + "[" + index + "]";
     }
 }
