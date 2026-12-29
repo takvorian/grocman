@@ -18,15 +18,20 @@ const FIRST_ARGUMENT = new Set([
   'heading', 'expectPicture', 'row', 'chooseRowAction', // of support/app.ts
   'expectChoices', 'book', // of support/booking.ts
   'expectSums', // of support/journalPage.ts
+  'cell', 'edit', // of support/editableTable.ts: the row
 ]);
 /** The helpers of support/ that take a key, and the place of the arguments (`args`) of its text. */
 const KEY_ARGUMENTS = { field: 2, button: 2, dialog: 1, region: 1, input: 1, effects: 1 };
+/** The helpers of support/ that take texts of the page, or a list of them, in another place than the first. */
+const TEXTS_AT = { expectPlanned: 2 }; // of support/entryTable.ts
 /** Options whose value is a text of the page, by the methods that take them. */
 const OPTIONS = {
   getByRole: ['name', 'description'],
   filter: ['hasText', 'hasNotText'],
   locator: ['hasText', 'hasNotText'],
   selectOption: ['label'],
+  expectRow: ['key'], // of support/journalPage.ts: the key of the booking
+  expectRows: ['key'],
 };
 const TEXT_ATTRIBUTES = new Set(['aria-label', 'aria-description', 'aria-roledescription', 'aria-valuetext',
   'aria-placeholder', 'title', 'placeholder', 'alt']);
@@ -161,6 +166,10 @@ export default {
         }
         if (FIRST_ARGUMENT.has(method)) {
           check(first);
+        }
+        const texts = Object.hasOwn(TEXTS_AT, method) ? node.arguments[TEXTS_AT[method]] : undefined;
+        if (texts !== undefined) {
+          check(texts);
         }
         if (Object.hasOwn(OPTIONS, method)) {
           node.arguments.forEach((argument) => checkOptions(argument, OPTIONS[method]));

@@ -12,11 +12,23 @@ export interface Purchase {
   store?: NamedRecord;
   dueDate?: string;
   purchasedOn?: string;
+  opened?: boolean;
+  /** Its tare is proposed unless one is given or left empty on purpose (FM-CT-2). */
+  containerType?: NamedRecord;
+  tareWeight?: number;
+  leaveEmpty?: readonly 'TARE_WEIGHT'[];
 }
 
 interface StockEntry {
   id: number;
   version: number;
+}
+
+/** What the server keeps of an entry besides what the pages show of it. */
+export interface StoredEntry extends StockEntry {
+  note?: string;
+  dueDate?: string;
+  location: NamedRecord;
 }
 
 /** What the server says about a booking it has made. */
@@ -40,16 +52,22 @@ export class Stock {
   constructor(private readonly api: Api) {}
 
   /** The booking, with the entry it makes. */
-  async purchase(product: NamedRecord, { unit, location, store, ...line }: Purchase):
+  async purchase(product: NamedRecord, { unit, location, store, containerType, ...line }: Purchase):
     Promise<Booked & { entry: StockEntry }> {
     const booked = await this.send('purchases', { lines: [{ ...line,
       productId: product.id, unit: String(unit.id), locationId: location.id,
-      ...(store === undefined ? {} : { storeId: store.id }) }] });
+      ...(store === undefined ? {} : { storeId: store.id }),
+      ...(containerType === undefined ? {} : { containerTypeId: containerType.id }) }] });
     const [entry] = booked.entries;
     if (entry === undefined) {
       throw new Error(`The purchase of "${product.name}" made no stock entry`);
     }
     return { ...booked, entry };
+  }
+
+  /** An entry as it is now. */
+  async stored({ id }: StockEntry): Promise<StoredEntry> {
+    return await this.api.get(`/stock-entries/${id}`);
   }
 
   /** Taken in the order "use first" (FM-S-4). */

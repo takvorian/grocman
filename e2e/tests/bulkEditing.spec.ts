@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import type { Locator, Page } from '@playwright/test';
 import { Api } from '../support/api';
 import type { App } from '../support/app';
+import { EditableTable } from '../support/editableTable';
 import { numberIn } from '../support/formats';
 import type { MasterData, NamedRecord } from '../support/masterData';
 import { expect, test } from '../support/test';
@@ -23,22 +24,13 @@ async function threeProducts(masterData: MasterData, mark: string): Promise<Thre
 }
 
 /** W06.1: the table with the products of this test alone. */
-async function openTable(page: Page, app: App, mark: string): Promise<Locator> {
+async function openTable(page: Page, app: App, mark: string): Promise<EditableTable> {
   await page.goto('/products/bulk');
   await app.field('web.products.search').fill(mark);
-  const grid = page.getByRole('grid', { name: app.t('web.products.bulk.title'), exact: true });
+  const table = new EditableTable(app, 'web.products.bulk.title');
   // The head and the three products that were searched for.
-  await expect(grid.getByRole('row')).toHaveCount(4);
-  return grid;
-}
-
-/** The cell of a product under the head of a column; a cell carries no name of its own. */
-async function cellOf(app: App, grid: Locator, product: NamedRecord, column: string): Promise<Locator> {
-  const heads = (await grid.getByRole('columnheader').allTextContents()).map((head) => head.trim());
-  const index = heads.indexOf(app.t(column));
-  expect(index, `column "${app.t(column)}" of ${heads.join(', ')}`).toBeGreaterThan(-1);
-  return app.row(product.name, grid).getByRole('gridcell')
-    .or(grid.getByRole('rowheader', { name: product.name, exact: true })).nth(index);
+  await expect(table.grid.getByRole('row')).toHaveCount(4);
+  return table;
 }
 
 /** W06.2: types into a cell and goes on with Enter. */
@@ -58,7 +50,7 @@ test('Q-QA-5 W06.2 W06.3 W06.4 FM-P-7: products are changed by typing, pasting a
   const group = await masterData.productGroup('Baking');
   const products = await threeProducts(masterData, mark);
   const [flour, sugar, yeast] = products;
-  const grid = await openTable(page, german, mark);
+  const table = await openTable(page, german, mark);
   const pasted = [[`Fine ${mark}`, `F${mark}`], [`Brown ${mark}`, `B${mark}`]] as const;
   const [minStock, tare] = [2.5, 14];
 
@@ -66,8 +58,8 @@ test('Q-QA-5 W06.2 W06.3 W06.4 FM-P-7: products are changed by typing, pasting a
 
   await test.step('type into cells of the amounts (W06.1, W06.2)', async () => {
     await showColumns('web.products.amounts.title');
-    await type(page, await cellOf(german, grid, flour, 'web.products.minStock'), numberIn('de', minStock));
-    await type(page, await cellOf(german, grid, yeast, 'web.products.amounts.tareWeight'), numberIn('de', tare));
+    await type(page, await table.cell(flour.name, 'web.products.minStock'), numberIn('de', minStock));
+    await type(page, await table.cell(yeast.name, 'web.products.amounts.tareWeight'), numberIn('de', tare));
     await expect(page.getByText(t('web.products.bulk.count', [2, 2]), { exact: true })).toBeVisible();
     await showColumns('web.products.general.title');
   });
@@ -75,25 +67,25 @@ test('Q-QA-5 W06.2 W06.3 W06.4 FM-P-7: products are changed by typing, pasting a
   await test.step('paste a block of two rows and two columns (W06.2)', async () => {
     await context.grantPermissions(['clipboard-read', 'clipboard-write']);
     await page.evaluate((text) => navigator.clipboard.writeText(text), pasted.map((row) => row.join('\t')).join('\n'));
-    await (await cellOf(german, grid, flour, 'web.products.description')).click();
+    await (await table.cell(flour.name, 'web.products.description')).click();
     await page.keyboard.press('Control+V');
     for (const [index, product] of [flour, sugar].entries()) {
-      await expect(await cellOf(german, grid, product, 'web.products.description'))
+      await expect(await table.cell(product.name, 'web.products.description'))
         .toHaveText(pasted[index]?.[0] ?? '');
-      await expect(await cellOf(german, grid, product, 'web.products.labelText')).toHaveText(pasted[index]?.[1] ?? '');
+      await expect(await table.cell(product.name, 'web.products.labelText')).toHaveText(pasted[index]?.[1] ?? '');
     }
   });
 
   await test.step('set the product group of a selection (W06.3)', async () => {
     for (const product of [sugar, yeast]) {
-      await german.field('web.grid.selectRow', grid, [product.name]).check();
+      await german.field('web.grid.selectRow', table.grid, [product.name]).check();
     }
     const form = page.getByRole('form', { name: t('web.grid.set.title'), exact: true });
     await german.field('web.grid.set.field', form).selectOption({ label: t('web.products.group') });
     await german.field('web.grid.set.value', form).selectOption({ label: group.name });
     await german.button('web.grid.set.apply', form).click();
-    await expect(await cellOf(german, grid, sugar, 'web.products.group')).toHaveText(group.name);
-    await expect(await cellOf(german, grid, yeast, 'web.products.group')).toHaveText(group.name);
+    await expect(await table.cell(sugar.name, 'web.products.group')).toHaveText(group.name);
+    await expect(await table.cell(yeast.name, 'web.products.group')).toHaveText(group.name);
     await expect(page.getByText(t('web.products.bulk.count', [8, 3]), { exact: true })).toBeVisible();
   });
 
@@ -121,14 +113,14 @@ test('Q-QA-5 W06.4 FM-P-7: a value another user has saved meanwhile is not overw
   await users.signedIn(WRITER);
   const mark = uniqueMark();
   const [flour, sugar] = await threeProducts(masterData, mark);
-  const grid = await openTable(page, app, mark);
+  const table = await openTable(page, app, mark);
   const labelText = 'web.products.labelText';
   const [mine, theirs, ofSugar] = [uniqueName('Mine'), uniqueName('Theirs'), uniqueName('Sugar')];
-  const cell = await cellOf(app, grid, flour, labelText);
+  const cell = await table.cell(flour.name, labelText);
 
   await test.step('two users change the same field', async () => {
     await type(page, cell, mine);
-    await type(page, await cellOf(app, grid, sugar, labelText), ofSugar);
+    await type(page, await table.cell(sugar.name, labelText), ofSugar);
     const { version } = await administrator.get<Product>(`/products/${flour.id}`);
     await administrator.patch('/products', { products: [{ id: flour.id, version, labelText: theirs }] });
   });
@@ -171,7 +163,7 @@ test('Q-QA-5 W06.5 FM-P-7: the table is exported, changed as a file and imported
   const flour = await masterData.product(`A flour ${mark}`, pack, { labelText: before });
   const sugar = await masterData.product(`B sugar ${mark}`, pack, { labelText: ofSugar });
   const yeast = await masterData.product(`C yeast ${mark}`, pack);
-  const grid = await openTable(page, app, mark);
+  const table = await openTable(page, app, mark);
 
   const exported = await test.step('export the three products', async () => {
     await app.button('web.products.bulk.export.open').click();
@@ -205,8 +197,8 @@ test('Q-QA-5 W06.5 FM-P-7: the table is exported, changed as a file and imported
     await expect(dialog.getByText(t('web.products.bulk.import.done'), { exact: true })).toBeVisible();
     await dialog.getByRole('button', { name: t('web.dialog.close'), exact: true }).last().click();
     await expect(dialog).toBeHidden();
-    await expect(await cellOf(app, grid, flour, 'web.products.labelText')).toHaveText(after);
-    await expect(await cellOf(app, grid, sugar, 'web.products.labelText')).toHaveText(ofSugar);
+    await expect(await table.cell(flour.name, 'web.products.labelText')).toHaveText(after);
+    await expect(await table.cell(sugar.name, 'web.products.labelText')).toHaveText(ofSugar);
     expect(await new Api(page.request).get(`/products/${flour.id}`)).toMatchObject({ labelText: after });
   });
 });

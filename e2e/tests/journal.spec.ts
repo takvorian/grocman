@@ -7,8 +7,8 @@ import type { Booked } from '../support/stock';
 import { expect, test } from '../support/test';
 import { uniqueName } from '../support/unique';
 
-test('Q-QA-5 W21.1 W21.2 W21.4 FM-BK-18: the journal of one product, reached by its address, adds up what went in and '
-  + 'out, its export holds the same bookings, and a click on the product leads to it', async ({
+test('Q-QA-5 W04.6 W21.1 W21.2 W21.4 FM-BK-18: the journal of one product, reached from its page, adds up what went '
+  + 'in and out, its export holds the same bookings, and a click on the product leads to it', async ({
   administrator, app, clock, masterData, page, stock, texts, users,
 }) => {
   await users.signedIn({ permissions: ['STOCK_READ', 'JOURNAL_READ', 'MASTERDATA_READ'], language: 'de' });
@@ -36,9 +36,10 @@ test('Q-QA-5 W21.1 W21.2 W21.4 FM-BK-18: the journal of one product, reached by 
     amount, before, unit: cup, location: shelf, value: amount * each,
     time: dateTimeIn('de', clock.at(new Date(transaction.occurredAt))) });
 
-  await test.step('the address names the product: its bookings with their sums (W21.1, W21.2, FM-BK-18)', async () => {
-    // W04.6 is not built yet (the journal of a product, opened from its page): follow that link once there is one.
-    await page.goto(`/journal?productId=${product.id}`);
+  await test.step('its page leads to its bookings with their sums (W21.1, W21.2, FM-BK-18)', async () => {
+    await page.goto(`/products/${product.id}?tab=journal`);
+    await page.getByRole('link', { name: t('web.products.journal.open'), exact: true }).click();
+    await expect(page).toHaveURL(`/journal?productId=${product.id}`);
     await journal.expectRow('PURCHASE', product, lineOf(purchase, bought));
     await journal.expectRow('CONSUME', product, lineOf(consumption, -consumed, bought));
     await journal.expectRow('SPOIL', product, lineOf(spoilage, -spoiled, bought - consumed));

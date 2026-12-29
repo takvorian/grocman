@@ -21,6 +21,8 @@ export interface ShownEntry {
 export interface ShownProduct {
   /** What one stock unit costs; without a price nothing has a value. */
   priceOfOne?: number;
+  /** In the tab of its own page (W04.1) no line names the product. */
+  isInTab?: boolean;
   /** The amount in the second unit (FM-U-8), if it has one. */
   secondOf?: (amount: number) => string;
 }
@@ -30,7 +32,7 @@ export class StockPage {
   private readonly list: Locator;
 
   constructor(private readonly app: App, private readonly language: Language,
-    private readonly product: NamedRecord, private readonly unit: Unit, private readonly shown: ShownProduct = {}) {
+    readonly product: NamedRecord, private readonly unit: Unit, private readonly shown: ShownProduct = {}) {
     this.list = app.region('web.stock.title');
   }
 
@@ -38,7 +40,18 @@ export class StockPage {
   async open(): Promise<void> {
     await this.app.navigationLink('web.nav.stock').click();
     await this.search();
-    await this.app.page.getByRole('radio', { name: this.app.t('web.stock.byEntry'), exact: true }).check();
+    await this.showEntries();
+  }
+
+  /** By an address that narrows the page to the product (W02): the filters of the user wait meanwhile. */
+  async openByAddress(): Promise<void> {
+    await this.app.page.goto(`/stock?search=${encodeURIComponent(this.product.name)}`);
+    await this.showEntries();
+  }
+
+  /** W03.1: what is in this place alone. */
+  async filterByLocation({ name }: NamedRecord): Promise<void> {
+    await this.app.field('web.stock.location', this.app.page.getByRole('search')).selectOption({ label: name });
   }
 
   async search(): Promise<void> {
@@ -104,8 +117,14 @@ export class StockPage {
     return await this.opened(kind);
   }
 
+  private async showEntries(): Promise<void> {
+    await this.app.page.getByRole('radio', { name: this.app.t('web.stock.byEntry'), exact: true }).check();
+  }
+
   private get rows(): Locator {
-    return this.list.getByRole('row').filter({ hasText: this.product.name });
+    const rows = this.list.getByRole('row');
+    return this.shown.isInTab === true ? rows.filter({ has: this.app.page.getByRole('rowheader') })
+      : rows.filter({ hasText: this.product.name });
   }
 
   /** Amount, place, due date and value (W03.2). */
