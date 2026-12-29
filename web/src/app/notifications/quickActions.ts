@@ -44,8 +44,6 @@ export type ActionState = { readonly place: Place; readonly subject: string } & 
 const DIALOGS: Readonly<Partial<Record<Notification['type'], QuickAction['kind']>>> = {
   TO_CHILL: 'transfer', EXPIRED: 'spoilage', EXPIRING: 'consumption',
 };
-/** The most entries the server gives at once; those of one product and status are far fewer. */
-const ENTRIES_READ = 500;
 /** FM-BK-4: the key a booking takes by itself, as the booking types are set up now: the default one, if any. */
 async function defaultKeyOf(type: BookingTypeResponse['bookingType']): Promise<{ keyId?: number; isMissing: boolean }> {
   const setup = (await call(api.listBookingTypes())).content.find(({ bookingType }) => bookingType === type);
@@ -54,16 +52,16 @@ async function defaultKeyOf(type: BookingTypeResponse['bookingType']): Promise<{
 }
 
 /**
- * The entry as the dialogs of the bookings take it. A notification names only its number, and there is no way to ask for one
- * entry of the stock by it: it is looked for among those of its product with the status the notification is about.
+ * The entry as the dialogs of the bookings take it, by the number the notification names; `undefined` when it is no longer in
+ * stock or no longer has the status the notification is about.
  */
-async function stockedEntry({ type, product, stockEntry }: Notification): Promise<StockedEntryResponse | undefined> {
-  if (product === undefined || stockEntry === undefined || type === 'UNMAPPED_INGREDIENTS') {
+async function stockedEntry({ type, stockEntry }: Notification): Promise<StockedEntryResponse | undefined> {
+  if (stockEntry === undefined || type === 'UNMAPPED_INGREDIENTS') {
     return undefined;
   }
   const { content } = await call(api.getStockOverview({
-    query: { q: product.name, status: [type], grouped: false, size: ENTRIES_READ } }));
-  return content.flatMap(({ entries }) => entries).find(({ entry }) => entry.id === stockEntry.id);
+    query: { stockEntryId: stockEntry.id, status: [type], grouped: false } }));
+  return content[0]?.entries[0];
 }
 
 /**

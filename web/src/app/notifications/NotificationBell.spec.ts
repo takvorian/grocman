@@ -73,8 +73,8 @@ describe('bell (W00.5, FM-N-1, FM-N-2)', () => {
     const texts = itemsOf(list);
     expect(texts).toHaveLength(OPEN);
     expect(texts).toEqual(expect.arrayContaining([
-      expect.stringContaining('Milk Expired new 1,000 ml, Fridge Expired, due date 12/20/2026 Reported 12/26/2026'),
-      expect.stringContaining('Milk Expiring soon new 500 ml, Fridge Expires soon, due date 12/29/2026'),
+      expect.stringContaining('Milk Expired new 1,000 ml, Fridge Expired, use by 12/20/2026 Reported 12/26/2026'),
+      expect.stringContaining('Milk Expiring soon new 500 ml, Fridge Expires soon, use by 12/29/2026'),
       expect.stringContaining('Milk Below minimum stock new 1,500 ml missing: 500 ml in stock, minimum 2,000 ml'),
       expect.stringContaining('Cheese To chill new 200 g, Pantry To be chilled since 12/26/2026'),
     ]));
@@ -83,13 +83,14 @@ describe('bell (W00.5, FM-N-1, FM-N-2)', () => {
     expect(cheese.getByRole('link', { name: 'Show in stock: Cheese' })).toHaveAttribute('href', '/stock?status=TO_CHILL&search=Cheese');
   });
 
-  it('FM-N-1: tells them in German', async () => {
+  it('FM-N-1: tells them in German; a best-before date is not called a use-by date', async () => {
     const { list } = await openedBell({ german: true, stock: ({ booking }) => {
+      booking.stock.products[0]?.entries.forEach((entry) => Object.assign(entry, { dueType: 'BEST_BEFORE' }));
       Object.assign(booking.stock.products[0]?.minimumStock ?? {}, { incomplete: true });
     } });
     expect(itemsOf(list)).toEqual(expect.arrayContaining([
-      expect.stringContaining('Milk Abgelaufen neu 1.000 ml, Fridge Abgelaufen, fällig am 20.12.2026 Gemeldet 26.12.2026'),
-      expect.stringContaining('500 ml, Fridge Läuft bald ab, fällig am 29.12.2026'),
+      expect.stringContaining('Milk Abgelaufen neu 1.000 ml, Fridge Abgelaufen, mindestens haltbar bis 20.12.2026 Gemeldet 26.12.2026'),
+      expect.stringContaining('500 ml, Fridge Läuft bald ab, mindestens haltbar bis 29.12.2026'),
       expect.stringContaining('Es fehlen 1.500 ml, vielleicht weniger: 500 ml vorrätig, Mindestbestand 2.000 ml.'),
       expect.stringContaining('Zu kühlen neu 200 g, Pantry Zu kühlen seit 26.12.2026'),
     ]));

@@ -34,15 +34,21 @@ export function useNotificationWords(): NotificationWords {
     return incomplete ? t('web.notifications.belowMinimumIncomplete', args) : t('web.notifications.belowMinimum', args);
   }
 
+  /** The date in the words of its kind: past a use-by date nothing is to be eaten any more, past a best-before date it may be. */
   function dated({ type, stockEntry }: Notification): string | undefined {
-    const { dueDate, chillFrom } = stockEntry ?? {};
+    const { dueDate, dueType, chillFrom } = stockEntry ?? {};
+    const isUseBy = dueType === 'USE_BY';
     switch (type) {
       case 'TO_CHILL':
         return chillFrom === undefined ? undefined : t('web.notifications.toChill', [format.date(chillFrom)]);
       case 'EXPIRED':
-        return dueDate === undefined ? undefined : t('web.notifications.expired', [format.date(dueDate)]);
+        return dueDate === undefined ? undefined
+          : isUseBy ? t('web.notifications.expired.useBy', [format.date(dueDate)])
+          : t('web.notifications.expired.bestBefore', [format.date(dueDate)]);
       case 'EXPIRING':
-        return dueDate === undefined ? undefined : t('web.notifications.expiring', [format.date(dueDate)]);
+        return dueDate === undefined ? undefined
+          : isUseBy ? t('web.notifications.expiring.useBy', [format.date(dueDate)])
+          : t('web.notifications.expiring.bestBefore', [format.date(dueDate)]);
       default:
         return undefined;
     }
