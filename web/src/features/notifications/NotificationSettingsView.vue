@@ -1,23 +1,27 @@
 <script setup lang="ts">
 import { computed, onMounted } from 'vue';
 import { usePreferencesStore } from '@/app/stores/preferences';
+import { useSessionStore } from '@/app/stores/session';
 import { installationTimeZone } from '@/shared/format';
 import { useText } from '@/shared/i18n';
 import { ReferenceFailure } from '@/shared/record';
 import { settingFieldId, SettingEntriesForm, useSettingEntries, type SettingEntry, type SettingGroup } from '@/shared/settings';
 import { UiPageHeader } from '@/shared/ui';
+import DailyMailPreview from './DailyMailPreview.vue';
 import { MAIL_SETTINGS, NOTIFICATION_GROUPS, RECIPIENTS_SETTING } from './notificationGroups';
 import { useRecipientChoices } from './recipients';
 import { SETTING_TEXTS } from './settingTexts';
 import TestMail from './TestMail.vue';
 
 /**
- * W23.2, FM-N-2: how users are told about events: the mail server with a test mail, the sender, the channels of each event,
+ * W23.2, FM-N-2: how users are told about events: the mail server with a test mail and a preview
+ * of the daily mail, the sender, the channels of each event,
  * when mails are sent and who gets them. How many days ahead an event is reported belongs to the stock (FM-SET).
  */
 const GROUP = 'notifications.';
 const { t } = useText();
 const preferences = usePreferencesStore();
+const session = useSessionStore();
 const { users, options: recipientOptions } = useRecipientChoices();
 const settings = useSettingEntries({
   include: ({ key }) => key.startsWith(GROUP),
@@ -44,6 +48,8 @@ const isMailUnsaved = computed(() => mailEntries.value.some(settings.changed));
 const versionsOf = (entries: readonly SettingEntry[]): string => entries
   .map(({ setting }) => `${setting.key}:${setting.version ?? ''}`).join();
 const savedMailState = computed(() => versionsOf(mailEntries.value));
+/** What the preview depends on, as far as this browser knows; the mail is in the user's language. */
+const previewState = computed(() => `${versionsOf(settings.entries.value)}|${session.user?.language ?? ''}`);
 </script>
 
 <template>
@@ -52,6 +58,7 @@ const savedMailState = computed(() => versionsOf(mailEntries.value));
     :waiting="isWaiting">
     <template #after-sender>
       <TestMail :unsaved="isMailUnsaved" :saved-state="savedMailState" />
+      <DailyMailPreview :key="previewState" :unsaved="settings.dirty.value" />
     </template>
     <template #after-events>
       <RouterLink :to="{ name: 'settingsStock' }">{{ t('web.notificationSettings.leadDays') }}</RouterLink>
