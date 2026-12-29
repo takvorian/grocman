@@ -46,7 +46,7 @@ function stock({ stock: { stockAmount, amountsByState } }: Figures): Figure {
 
 /** W04.2, FM-S-5: with how far the value is known, in the words of the stock page. A dish has no prices (FM-PR-8). */
 function worth({ stockFigures }: Figures): Figure {
-  return { name: t('web.stock.totals.value'), 
+  return { name: t('web.stock.totals.value'),
     value: stockFigures.value === undefined ? t('web.products.figures.average.none') : format.price(stockFigures.value),
     details: valueKnown(stockFigures) };
 }
@@ -57,7 +57,7 @@ function worth({ stockFigures }: Figures): Figure {
 function averagePrice(average: NonNullable<Figures['averagePrice']>): Figure {
   const { from, to } = average;
   const { price, unit, count } = average.readable ?? average;
-  const notComparable = average.count + average.notComparable - count; // the larger unit can show prices the stock unit cannot
+  const notComparable = unit.id === average.unit.id ? average.notComparable : 0; // the server says it of the stock unit only
   const period = from === undefined ? t('web.products.figures.average.until', [format.date(to)])
     : t('web.products.figures.average.period', [format.date(from), format.date(to)]);
   return {

@@ -132,8 +132,7 @@ describe('the key figures of a product (W04.2, D73)', () => {
     const averagePrice = { unit: MILLILITRE, price: 0.0123, count: 1, notComparable: 4, to: '2026-12-28' };
     const { server } = await open(1, 'Milk', answering({
       averagePrice: { ...averagePrice, readable: { price: 12.3456, unit: { ...MILLILITRE, id: 5, name: 'Litre' }, count: 4 } } }));
-    expect(figures()['Average price']).toBe('€12.3456 per Litre | Prices: 4, until 12/28/2026'
-      + ' | Prices in another unit that are not counted: 1');
+    expect(figures()['Average price']).toBe('€12.3456 per Litre | Prices: 4, until 12/28/2026'); // how many it does not count in the larger unit the server does not say
     expect(server.requests.filter(({ url }) => /prices|unit-conversions\/resolve/.test(url))).toEqual([]);
   });
 
