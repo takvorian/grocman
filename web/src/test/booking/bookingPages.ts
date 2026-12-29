@@ -120,6 +120,9 @@ export const confirmation = (text: string | RegExp): Promise<HTMLElement> => onP
   return found ?? null;
 });
 
+/** Everything the confirmation says was booked, to the letter: a row too many is seen. */
+export const confirmed = (): string => plain(document.querySelector('.booked-notice__content > span')?.textContent).trim();
+
 /** A sentence of the form or the page, wherever it stands; an effect also stands in the region that announces it. */
 export const said = (text: string): Promise<HTMLElement> => onPage(() => screen.queryAllByText((_, element) => element !== null
   && element.children.length === 0 && plain(element.textContent).includes(text))[0] ?? null);

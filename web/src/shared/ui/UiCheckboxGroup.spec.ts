@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/vue';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { defineComponent, h, nextTick, ref } from 'vue';
 import UiCheckboxGroup from './UiCheckboxGroup.vue';
 
@@ -49,5 +49,16 @@ describe('several of a few records (W20.3, Q-UX-1)', () => {
     options.value = options.value.filter(({ value }) => value !== 'a');
     await nextTick();
     expect(screen.getByRole('button', { name: 'Next' })).toHaveFocus();
+  });
+
+  it('Q-UX-1: the whole group goes with the choice made in it: the focus goes to the element that keeps it for the group', async () => {
+    const user = userEvent.setup();
+    const chosen = ref(['b']);
+    render(defineComponent({ setup: () => () => h('section', { 'aria-label': 'Home', tabindex: -1, 'data-focus-home': '' }, chosen.value.length === 0 ? [] : [
+      h(UiCheckboxGroup<(typeof OPTIONS)[number]>, { id: 'group', label: 'Letters', options: OPTIONS, modelValue: chosen.value,
+        'onUpdate:modelValue': (value: string[]) => { chosen.value = value; } }, { option: ({ option }: { option: { label: string } }) => option.label })]) }));
+    await user.click(screen.getByRole('checkbox', { name: 'Second' }));
+    expect(screen.queryByRole('group')).toBeNull();
+    await vi.waitFor(() => expect(screen.getByRole('region', { name: 'Home' })).toHaveFocus());
   });
 });

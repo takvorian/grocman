@@ -3,9 +3,10 @@ import { api, call, type MergePreviewResponse, type MergeRequest, type StockEntr
 import type { BookingRequest, BookingResult } from '@/shared/booking';
 import {
   conflictOfEntries, dateOf, EMPTY_HEAD, fieldOfEntries, FREEZER_RULE, headRequest, idOf, isEntered, loadLocations, present, seenEntries, useBookingPreview,
-  useDueDateChoice, useEntrySelection, useFreezerConfirmations, useProductBooking, useProposals, useRecordField, withdrawInput, type BookingPreview,
+  useDueDateChoice, useEntrySelection, useFreezerConfirmations, useProductBooking, useProposals, useRecordField, whileOpen, withdrawInput, type BookingPreview,
   type DueDateChoiceValues, type EntrySelection, type EntrySelectionValues, type ProductBooking, type ProductBookingValues, type Proposals,
 } from '@/shared/booking/form';
+import { rememberFocus } from '@/shared/composables/focusReturn';
 import { isRefusal } from '@/shared/composables/lostAnswer';
 import { calendarDate, required } from '@/shared/form';
 import { isLocalDateTime } from '@/shared/format';
@@ -69,9 +70,9 @@ export function useMerge(start: Pick<BookingRequest<'merge'>, 'entries'>, events
   const selection: EntrySelection = useEntrySelection(booking, () => known.value);
   const target = computed(() => selection.chosen.value.find(({ id }) => String(id) === form.values.targetEntryId));
 
-  const neverExpires = computed(() => product.details.value.value?.neverExpires === true);
-  /** D35: what never expires has a due date to choose only if one of its entries has one. The entries say so, not the preview, which is unknown at every input. */
-  const hasDueDate = computed(() => !neverExpires.value || selection.chosen.value.some(({ dueDate }) => dueDate !== undefined));
+  const neverExpires = whileOpen(booking, () => product.details.value.value?.neverExpires === true);
+  /** D35: what never expires has a due date to choose only if one of its entries has one. The entries say so, not the preview, which is unknown after a refusal or a failure. */
+  const hasDueDate = whileOpen(booking, () => !neverExpires.value || selection.chosen.value.some(({ dueDate }) => dueDate !== undefined));
 
   /** What the preview is asked: only what the user has entered; under a rule the date is the server's to say. */
   function asked(): MergeRequest | undefined {
@@ -91,11 +92,12 @@ export function useMerge(start: Pick<BookingRequest<'merge'>, 'entries'>, events
     subject: () => (asked() === undefined ? undefined : form.values.productId),
     input: () => JSON.stringify(asked()),
     async read(signal) {
+      const body = asked() as MergeRequest;
       try {
-        return (await call(api.bookMerge({ query: { preview: true }, body: asked() as MergeRequest, signal }))).preview;
+        return (await call(api.bookMerge({ query: { preview: true }, body, signal }))).preview;
       } catch (error) {
         if (isRefusal(error) && error.status !== BAD_REQUEST) { // the entries are not as they are shown: as after a refused booking
-          selection.refused(error);
+          selection.refused(error, body.entries.map(({ stockEntryId }) => String(stockEntryId))); // others may be chosen by now
           void entries.load();
         }
         throw error;
@@ -108,18 +110,21 @@ export function useMerge(start: Pick<BookingRequest<'merge'>, 'entries'>, events
       { path: 'targetEntryId', value: String(answer.targetEntryId) }, { path: 'locationId', value: String(answer.result.location.id) },
       ...(isDateProposed() ? [{ path: 'dueDate', value: answer.result.dueDate ?? '' }] : []),
     ]),
+    // the date decides nothing here, for target and location are always unchecked with it; it is named because `fields` are all a proposal can go into
     fields: () => ['targetEntryId', 'locationId', ...(isDateProposed() ? ['dueDate'] : [])],
     demanded: () => freezer.unconfirmed(),
     // what becomes of the entries is said by the effect alone: the price that is lost (D61 e), opened, store and barcode emptied
     mustBeSeen: (answer) => answer !== undefined,
   });
   useDueDateChoice(booking);
-  // what is not on the page is not sent
+  // what is not on the page is not sent; the date first, or the values could be those of a request without an answer for a moment
   watch(hasDueDate, (has) => {
     if (!has) {
-      withdrawInput(form, 'dueDateRule');
-      withdrawInput(form, 'dueDate');
+      const returnFocus = rememberFocus();
       booking.propose('dueDate', '');
+      withdrawInput(form, 'dueDate');
+      withdrawInput(form, 'dueDateRule');
+      void returnFocus();
     }
   });
   // an entry taken out again can no longer be the one that takes up the others

@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { StockEntryResponse } from '@/api';
 import { stockChanged } from '@/shared/booking';
 import {
-  chooseWithKeys, confirmation, deactivate, discardInput, effectOf, findProduct, openedDialog, pressButton, renderBooking, renderEntries, said, tabTo, type BookingPageOptions,
+  chooseWithKeys, confirmation, confirmed, deactivate, discardInput, effectOf, findProduct, openedDialog, pressButton, renderBooking, renderEntries, said, tabTo, type BookingPageOptions,
 } from '@/test/booking/bookingPages';
 import { bookingsTo, ENTRIES, entriesOf, loseAnswers, reversalOf, useUp, type BookingState } from '@/test/booking/bookingServer';
 import { holdBookings, type HeldRequests } from '@/test/booking/heldBookings';
@@ -83,6 +83,7 @@ describe('the merge (W20.3, FM-BK-14)', () => {
       expect.stringMatching(/^Used up by this, no longer in stock: Fridge · opened · bought 12\/15\/2026 \(500\sml/)]);
     await book(user);
     await confirmation(DONE);
+    expect(confirmed()).toBe(DONE);
     const body = await booked(server) as { entries: { stockEntryId: number }[] };
     expect({ ...body, entries: [...body.entries].sort(byId) }).toEqual({ useDefaults: false, targetEntryId: 101, locationId: 1, dueDate: '2026-12-20', entries: seen() });
     expect(state.stock.products[0]?.entries.map((one) => one.entry.stockAmount.amount)).toEqual([1500]);
@@ -360,6 +361,26 @@ describe('entries somebody else changes (D59, D61, D66)', () => {
     expect(bookingsTo(server, MERGES)).toHaveLength(1);
   });
 
+  it('D61: another entry chosen while a preview is refused: the mark is at the entry the server named', async () => {
+    let previews: HeldRequests | undefined;
+    const { user, state } = await renderMilk((state, fake) => {
+      pantry(state, { value: 0.2 });
+      previews = holdBookings(fake, MERGES, 'preview');
+    });
+    await proposed();
+    await user.click(box(/ALDI/));
+    previews?.arm();
+    Object.assign(entry(state, 108), { version: 4 });
+    await user.click(box(/Pantry/));
+    await pageBecomes(() => expect(previews?.waiting).toHaveLength(1));
+    await user.click(box(/ALDI/)); // above the two that were asked about
+    previews?.waiting[0]?.();
+    await pageBecomes(() => expect(box(/Pantry.*Has changed in the meantime/)).toBeChecked());
+    expect(box(/opened/i)).toHaveAccessibleName(expect.not.stringContaining('Has changed'));
+    await pageBecomes(() => expect(previews?.waiting.length).toBeGreaterThan(1));
+    previews?.waiting.forEach((answer) => answer());
+  });
+
   it('FM-L-1: the inactive location the target is in already can stay', async () => {
     const { user, server } = await renderMilk((_state, fake) => { deactivate(fake, LOCATIONS_PATH, 1); });
     await proposed();
@@ -497,6 +518,31 @@ describe('proposals and lost answers (FM-BK-6, D54, D66)', () => {
     await book(user);
     await said('Nobody knows whether this was booked.');
     await pageBecomes(() => expect(box(/No longer in stock/)).toBeChecked());
+    await book(user);
+    await confirmation(DONE);
+    const [first, second] = bookingsTo(server, MERGES);
+    expect(second?.headers.get('Idempotency-Key')).toBe(first?.headers.get('Idempotency-Key'));
+    expect(await sent(second)).toEqual(await sent(first));
+    expect(state.transactions).toHaveLength(1);
+  });
+
+  it('FM-BK-6, D54, D35: a lost answer, then somebody takes the due date away: the choice stays, and the same press again books nothing twice', async () => {
+    const { user, server, state } = await renderMilk((state, fake) => {
+      state.details[1] = { ...state.details[1], neverExpires: true, chillMode: 'NONE' };
+      delete entry(state, 101).dueDate;
+      loseAnswers(fake, MERGES);
+    });
+    await user.click(await onPage(() => screen.queryByRole('radio', { name: /latest: 12\/29\/2026/ })));
+    await user.click(target(/opened/));
+    await said('The stock entries become one: 1,500 ml');
+    await book(user);
+    await said('Nobody knows whether this was booked.');
+    await pageBecomes(() => expect(box(/1,500\sml/)).toBeChecked());
+    delete entry(state, 102).dueDate;
+    Object.assign(entry(state, 102), { version: 9, stockAmount: { ...entry(state, 102).stockAmount, amount: 1400 } });
+    stockChanged();
+    await pageBecomes(() => expect(box(/1,400\sml/)).toBeChecked());
+    expect(rule(/latest/)).toBeChecked();
     await book(user);
     await confirmation(DONE);
     const [first, second] = bookingsTo(server, MERGES);

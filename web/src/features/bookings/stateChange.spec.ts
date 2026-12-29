@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { StockEntryResponse } from '@/api';
 import { stockChanged } from '@/shared/booking';
 import {
-  chooseProduct, chooseWithKeys, confirmation, deactivate, discardInput, effectOf, entryRadios, openFromMenu, pressButton, renderBooking, renderEntries, said, tabTo, UNDOER,
+  chooseProduct, chooseWithKeys, confirmation, confirmed, deactivate, discardInput, effectOf, entryRadios, openFromMenu, pressButton, renderBooking, renderEntries, said, tabTo, UNDOER,
 } from '@/test/booking/bookingPages';
 import { bookingsTo, ENTRIES, entriesOf, loseAnswers, reversalOf, useUp, type BookingState } from '@/test/booking/bookingServer';
 import { holdBookings, type HeldRequests } from '@/test/booking/heldBookings';
@@ -75,6 +75,7 @@ describe('the state change (W20.4, FM-BK-15, FM-ST-4)', () => {
       'It is frozen by this', 'Due date: 12/20/2026 before, 12/29/2026 afterwards', 'Chill from: none before, 12/27/2026 afterwards']);
     await book(user);
     await confirmation(DONE);
+    expect(confirmed()).toBe(DONE);
     expect(await booked(server)).toEqual({ useDefaults: false, lines: [{ stockEntryId: 101, actionId: 1, locationId: 2, dueDate: '2026-12-29', resultAmount: { amount: 950, unit: '3' } }] });
     expect(milk(state)).toMatchObject({ state: { name: 'cooked' }, stockAmount: { amount: 950 }, value: 1.19 });
     expect(screen.getByRole('searchbox')).toHaveFocus();
@@ -97,6 +98,7 @@ describe('the state change (W20.4, FM-BK-15, FM-ST-4)', () => {
     await user.type(screen.getByLabelText('Time'), '2026-12-25T18:30');
     await book(user);
     await confirmation('State changed: 400 ml Milk');
+    expect(confirmed()).toMatch(/^State changed: 400 ml Milk/);
     expect(await booked(server)).toEqual({ useDefaults: false, keyId: 83, note: 'soup', occurredAt: '2026-12-25T17:30:00.000Z', lines: [{ stockEntryId: 101, actionId: 1, amount: 400,
       unit: '3', locationId: 3, dueDate: '2026-12-31', resultAmount: { amount: 300, unit: '3' } }] });
     expect(state.stock.products[0]?.entries.map(({ entry }) => [entry.stockAmount.amount, entry.state?.name])).toEqual([[600, undefined], [300, 'cooked']]);
@@ -188,6 +190,42 @@ describe('the state change (W20.4, FM-BK-15, FM-ST-4)', () => {
     await press;
     await confirmation(DONE);
     expect(await booked(server)).toMatchObject({ lines: [{ dueDate: '2026-12-31' }] });
+  });
+
+  it('D35, Q-UX-1: the due date is typed through also when neither the state changes maintained nor what would be booked can be read', async () => {
+    let isDown = false;
+    let previews: HeldRequests | undefined;
+    const { user } = await renderEntries({ arrange: (state, fake) => {
+      state.details[1] = { ...state.details[1], neverExpires: true };
+      delete milk(state).dueDate;
+      fake.on('GET', TRANSITIONS_PATH, () => problem(503, 'UNAVAILABLE'));
+      const answer = fake.handlerFor('POST', STATE_CHANGES);
+      fake.on('POST', STATE_CHANGES, (request) => (isDown ? problem(503, 'UNAVAILABLE') : answer(request)));
+      previews = holdBookings(fake, STATE_CHANGES, 'preview');
+    } });
+    await openFromMenu(user, 'Milk, 1,000 ml, Fridge, purchased 12/14/2026, ALDI', 'Cook', 'Change state');
+    await said('The possible state changes could not be loaded.');
+    await pageBecomes(() => expect(due()).toHaveValue('2026-12-29'));
+    const field = due();
+    previews?.arm();
+    isDown = true;
+    await user.clear(field);
+    await pageBecomes(() => expect(previews?.waiting).toHaveLength(1));
+    expect(due()).toBe(field);
+    previews?.waiting[0]?.();
+    await said('What would be booked could not be determined.'); // nobody says any more what the action does with the date
+    expect(due()).toBe(field);
+    expect(field).toHaveFocus();
+  });
+
+  it('D35: without any preview the state change itself says that there is a due date', async () => {
+    await renderMilk((state, fake) => {
+      state.details[1] = { ...state.details[1], neverExpires: true };
+      delete milk(state).dueDate;
+      fake.on('POST', STATE_CHANGES, () => problem(503, 'UNAVAILABLE'));
+    });
+    await said('What would be booked could not be determined.');
+    expect(due()).toHaveValue('');
   });
 
   it('D35: a date entered for one action goes with its field when another action keeps the due date', async () => {
@@ -460,6 +498,58 @@ describe('proposals and lost answers (FM-BK-6, D54, D66)', () => {
     expect(second?.headers.get('Idempotency-Key')).toBe(first?.headers.get('Idempotency-Key'));
     expect(await sent(second)).toEqual(await sent(first));
     expect(state.transactions).toHaveLength(1);
+  });
+});
+
+describe('a lost answer, and the entry has its new state by then (FM-BK-6, D54, D35)', () => {
+  /** What never expires; "Cook" gives a date to fresh Milk and keeps that of cooked Milk. */
+  async function renderLost(typed?: string) {
+    const app = await renderMilk((state, fake, { transitions }) => {
+      state.details[1] = { ...state.details[1], neverExpires: true };
+      delete milk(state).dueDate;
+      transitions.push(transition(44, 1, 1, 2, { fromStateId: 1 }));
+      loseAnswers(fake, STATE_CHANGES);
+    });
+    await pageBecomes(() => expect(due()).toHaveValue('2026-12-29'));
+    if (typed !== undefined) {
+      await replace(app.user, due(), typed);
+      await said(`none before, ${typed.slice(5, 7)}/${typed.slice(8)}/${typed.slice(0, 4)} afterwards`);
+    }
+    await book(app.user);
+    await said('Nobody knows whether this was booked.');
+    await pageBecomes(() => expect(entryRadios()[0]?.closest('label')).toHaveTextContent('cooked'));
+    // the preview is about the new state by now, in which the action keeps the due date
+    await said('become 950 ml, thawed');
+    return app;
+  }
+
+  it.each([['typed', '2026-12-31'], ['proposed', undefined]])('D54: the due date, %s, stays on the page, and the same press again books nothing twice', async (_case, typed) => {
+    const { user, server, state } = await renderLost(typed);
+    expect(due()).toHaveValue(typed ?? '2026-12-29');
+    expect(actions().map((radio) => radio.closest('label')?.textContent.trim())).toEqual(['Cook → cooked']);
+    await book(user);
+    await confirmation(DONE);
+    const requests = bookingsTo(server, STATE_CHANGES);
+    expect(requests).toHaveLength(2);
+    expect(requests[1]?.headers.get('Idempotency-Key')).toBe(requests[0]?.headers.get('Idempotency-Key'));
+    expect(await sent(requests[1])).toEqual(await sent(requests[0]));
+    expect(await sent(requests[1])).toMatchObject({ lines: [{ dueDate: typed ?? '2026-12-29' }] });
+    expect(state.transactions).toHaveLength(1);
+  });
+
+  it('D54, Q-UX-1: once the user changes something the form follows the entry: the field goes with its date, the focus stays in the form, and it is another booking', async () => {
+    const { user, server } = await renderLost();
+    await user.clear(due());
+    await pageBecomes(() => expect(screen.queryByLabelText('Due date')).toBeNull());
+    await pageBecomes(() => expect(screen.getByRole('button', { name: 'Change state' }).closest('form')).toHaveFocus());
+    expect(actions().map((radio) => radio.closest('label')?.textContent.trim())).toEqual(['Cook → thawed']);
+    await said('Before you book anything else, please look in the stock.');
+    await said('become 950 ml, thawed');
+    await book(user);
+    await confirmation('State changed: 950 ml Milk');
+    const [first, second] = bookingsTo(server, STATE_CHANGES);
+    expect(second?.headers.get('Idempotency-Key')).not.toBe(first?.headers.get('Idempotency-Key'));
+    expect((await sent(second) as { lines: object[] }).lines[0]).not.toHaveProperty('dueDate');
   });
 });
 

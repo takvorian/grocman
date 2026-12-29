@@ -3,10 +3,10 @@ import { api, call, type StateChangeLineRequest, type StateChangePreviewLineResp
 import type { BookingRequest, BookingResult } from '@/shared/booking';
 import {
   AMOUNT_RULES, amountRequest, dateOf, EMPTY_HEAD, FREEZER_RULE, headRequest, idOf, isEmptied, isEntered, loadLocations, present, useBookingPreview,
-  useFreezerConfirmations, useProductBooking, useProposals, useRecordField, useSeenEntry, withdrawInput, type AmountInput, type BookingPreview, type EntryOption,
+  useFreezerConfirmations, useProductBooking, useProposals, useRecordField, useSeenEntry, whileOpen, withdrawInput, type AmountInput, type BookingPreview, type EntryOption,
   type ProductBooking, type ProductBookingValues, type Proposals,
 } from '@/shared/booking/form';
-import { keepingFocus } from '@/shared/composables/focusReturn';
+import { keepingFocus, rememberFocus } from '@/shared/composables/focusReturn';
 import { calendarDate, required } from '@/shared/form';
 import { fromApiNumber, isLocalDateTime } from '@/shared/format';
 import { textKey } from '@/shared/i18n';
@@ -87,7 +87,7 @@ export function useStateChange(start: Omit<BookingRequest<'stateChange'>, 'kind'
 
   const actions = useStateActions(() => product.chosen.value?.id, start.entry);
   /** FM-ST-3: those for the chosen entry; `undefined`: none is chosen, or they are not known. */
-  const offered = computed<readonly StateAction[] | undefined>(() => (entry.value === undefined ? undefined : actions.of(entry.value)));
+  const offered = whileOpen(booking, (): readonly StateAction[] | undefined => (entry.value === undefined ? undefined : actions.of(entry.value)));
 
   function lineIn({ lines }: StateChangeValues): StateChangeLine {
     return lines[0] ?? NO_LINE;
@@ -135,7 +135,7 @@ export function useStateChange(start: Omit<BookingRequest<'stateChange'>, 'kind'
   const about = computed(() => `${line.value.stockEntryId}/${line.value.actionId}`);
   /** How the action treats the due date; `undefined`: not known (now). */
   const dueMode = computed(() => effect.value.value?.dueMode ?? offered.value?.find(({ id }) => String(id) === line.value.actionId)?.dueMode);
-  /** As known last: an answer goes with every input, and the actions with an entry that is booked but not answered. */
+  /** As known last: an answer goes when the next one is a refusal or fails, and the actions the page has handed over do not say it. */
   const lastDueMode = shallowRef<{ about: string; mode: StateChangePreviewLineResponse['dueMode'] }>();
   watch([about, dueMode], ([of, mode]) => {
     if (mode !== undefined) {
@@ -143,15 +143,17 @@ export function useStateChange(start: Omit<BookingRequest<'stateChange'>, 'kind'
     }
   }, { immediate: true, flush: 'sync' });
   /** D35, D61 (m): what never expires can still get a date by a state change that has days of its own. */
-  const hasDueDate = computed(() => {
+  const hasDueDate = whileOpen(booking, () => {
     const mode = lastDueMode.value?.about === about.value ? lastDueMode.value.mode : 'KEEP';
     return product.details.value.value?.neverExpires !== true || mode !== 'KEEP';
   });
-  // what is not on the page is not sent
+  // what is not on the page is not sent; proposed first, or the values could be those of a request without an answer for a moment
   watch(hasDueDate, (has) => {
     if (!has) {
-      withdrawInput(form, DUE_DATE);
+      const returnFocus = rememberFocus();
       booking.propose(DUE_DATE, '');
+      withdrawInput(form, DUE_DATE);
+      void returnFocus();
     }
   });
 
@@ -186,7 +188,7 @@ export function useStateChange(start: Omit<BookingRequest<'stateChange'>, 'kind'
     }
   });
   // nor does an entry with one action; an action that is none for the entry (any more) is not kept
-  watch(() => (booking.isOpen() ? offered.value : undefined), (now) => {
+  watch(offered, (now) => {
     const [only] = now ?? [];
     if (now !== undefined && !now.some(({ id }) => String(id) === line.value.actionId)) {
       withdrawInput(form, ACTION);

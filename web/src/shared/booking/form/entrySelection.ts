@@ -1,6 +1,5 @@
 import { computed, shallowReactive, watch, type ComputedRef } from 'vue';
 import type { ApiError, StockEntryResponse } from '@/api';
-import { valueAt } from '@/shared/form/paths';
 import { sameValues } from '@/shared/form/equality';
 import type { ValidationMessage } from '@/shared/form';
 import { textKey, type TextKey } from '@/shared/i18n';
@@ -47,8 +46,12 @@ export interface EntrySelection {
   readonly isPossible: ComputedRef<boolean>;
   /** Rule of `entryIds`: at least two, all in stock, all in the same state. */
   check(ids: unknown): ValidationMessage | undefined;
-  /** The booking was refused (`refused` of `useBookingForm`): marks the entries whose version was not the present one. */
-  refused(error: ApiError): void;
+  /**
+   * The booking was refused (`refused` of `useBookingForm`), or its preview: marks the entries whose version was not the present one.
+   *
+   * @param sent the ids in the order of the request; by default those chosen, which nobody can change while a booking is sent
+   */
+  refused(error: ApiError, sent?: readonly string[]): void;
 }
 
 const AT_LEAST = 2;
@@ -125,11 +128,11 @@ export function useEntrySelection(booking: BookingForm<EntrySelectionValues>, kn
       }
       return new Set(entriesOf(named).map(stateOf)).size > 1 ? refusal('NOT_USABLE', textKey('web.booking.entries.notTogether')) : undefined;
     },
-    refused(error) {
+    refused(error, sent = form.values.entryIds) {
       for (const { field } of error.fieldErrors) {
         const [, index] = STALE_ENTRY.exec(field) ?? [];
-        const id = index === undefined ? undefined : valueAt(form.values, `entryIds[${index}]`);
-        if (typeof id === 'string') {
+        const id = sent[Number(index)];
+        if (id !== undefined) {
           stale.add(id);
         }
       }
