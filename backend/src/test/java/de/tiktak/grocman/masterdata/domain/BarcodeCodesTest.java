@@ -104,4 +104,12 @@ class BarcodeCodesTest {
                 .isInstanceOfSatisfying(ValidationException.class, invalid -> assertThat(invalid.getViolations())
                         .containsExactly(new FieldViolation("code", ErrorCodes.FIELD_BARCODE_IS_LABEL)));
     }
+
+    @Test // FM-P-4, W05.4: what a preview saves can never have the code of a barcode
+    void unclaimedKey_isTheKeyOfNoCode() {
+        String key = BarcodeCodes.unclaimedKey();
+
+        assertThat(BarcodeCodes.isValid(key)).isFalse();
+        assertThat(key).hasSizeLessThanOrEqualTo(BarcodeCodes.MAX_LENGTH).isNotEqualTo(BarcodeCodes.unclaimedKey());
+    }
 }

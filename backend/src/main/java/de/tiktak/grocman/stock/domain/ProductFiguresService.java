@@ -11,6 +11,7 @@ import de.tiktak.grocman.masterdata.domain.Product;
 import de.tiktak.grocman.masterdata.domain.RecordRef;
 import de.tiktak.grocman.masterdata.domain.RecordReferences;
 import java.util.List;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -48,7 +49,7 @@ public class ProductFiguresService {
      */
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public ProductFigures of(long productId, boolean withAveragePrice) {
-        ProductStock stock = stocks.find(productId)
+        ProductStockDetails stock = stocks.findDetails(productId)
                 .orElseThrow(() -> new NotFoundException(ErrorCodes.NOT_FOUND));
         Product product = references.findProducts(List.of(productId)).get(productId);
         return new ProductFigures(RecordRef.of(product), stock, withAveragePrice ? averagePrice(productId) : null,
@@ -62,6 +63,12 @@ public class ProductFiguresService {
                 .filter(entry -> entry.price() == null && !entry.recorded().excluded()).count());
         return new ProductFigures.AveragePrice(history.from(), calendar.today(), history.unit(),
                 statistics == null ? null : statistics.mean(), statistics == null ? 0 : statistics.count(),
-                notComparable);
+                notComparable, readable(prices.readable(productId, USUAL_HISTORY, history)));
+    }
+
+    private static ProductFigures.@Nullable ReadablePrice readable(PriceHistory history) {
+        PriceStatistics statistics = history.statistics();
+        return statistics == null ? null
+                : new ProductFigures.ReadablePrice(history.unit(), statistics.mean(), statistics.count());
     }
 }

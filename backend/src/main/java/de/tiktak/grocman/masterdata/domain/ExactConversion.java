@@ -38,6 +38,12 @@ record ExactConversion(BigDecimal amount, List<ConversionStep> steps) {
         return UnitConverter.followExactly(steps, amount, BigDecimal.ONE).rounded(scale);
     }
 
+    /** Whether it is {@code other}, without any rounding. */
+    boolean isExactly(BigDecimal other) {
+        Quotient converted = UnitConverter.followExactly(steps, amount, BigDecimal.ONE);
+        return converted.dividend().compareTo(other.multiply(converted.divisor())) == 0;
+    }
+
     /** The same amount given in the unit that {@code first} converts from: it takes that step before the others. */
     ExactConversion startingWith(ConversionStep first) {
         return new ExactConversion(amount, Stream.concat(Stream.of(first), steps.stream()).toList());

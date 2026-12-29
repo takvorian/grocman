@@ -17,7 +17,8 @@ public record InitialStockLineRequest(
         @Schema(description = "The code of one of barcodes: its package counts for the conversion of the "
                 + "amount. Any other code is BARCODE_NOT_LISTED; empty: none.")
         @Nullable @Size(max = InitialStockLineRequest.CODE_MAX_LENGTH) @StorableText String barcode,
-        @NotNull @Positive @Amount BigDecimal amount,
+        @Schema(description = "createProduct needs it (NOT_NULL); previewProduct shows the other proposals without it.")
+        @Nullable @NotNull(groups = Creation.class) @Positive @Amount BigDecimal amount,
         @Schema(description = "Id (digits only) or abbreviation. Proposal: the purchase unit of the product, else its "
                 + "stock unit.")
         @Nullable @Size(max = InitialStockLineRequest.UNIT_MAX_LENGTH) String unit,

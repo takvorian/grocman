@@ -26,11 +26,13 @@ public record InitialStock(InitialStockType type, @Nullable Long keyId, @Nullabl
      * One stock entry.
      *
      * @param barcode the code of a barcode created with the product, whose package counts for the conversion
+     * @param amount {@code null} only in a preview
      * @param unit id or abbreviation (API-C-9)
      * @param price of {@code amount}
      */
-    public record Line(@Nullable String barcode, BigDecimal amount, @Nullable String unit, @Nullable Long locationId,
-            @Nullable LocalDate dueDate, @Nullable LocalDate chillFrom, @Nullable BigDecimal price,
+    public record Line(@Nullable String barcode, @Nullable BigDecimal amount, @Nullable String unit,
+            @Nullable Long locationId, @Nullable LocalDate dueDate, @Nullable LocalDate chillFrom,
+            @Nullable BigDecimal price,
             @Nullable Long storeId, @Nullable LocalDate purchasedOn, boolean opened, @Nullable Long containerTypeId,
             @Nullable BigDecimal tareWeight, @Nullable String note, boolean freezingConfirmed) {
     }

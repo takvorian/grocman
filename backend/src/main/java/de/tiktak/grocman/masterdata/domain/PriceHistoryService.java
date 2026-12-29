@@ -44,10 +44,11 @@ public class PriceHistoryService {
     private final PriceConversions conversions;
     private final SettingsService settings;
     private final InstallationCalendar calendar;
+    private final ReadablePriceUnits readableUnits;
 
     PriceHistoryService(ProductPriceRepository prices, ProductRepository products, UnitRepository units,
             UnitService unitService, PriceConversions conversions, SettingsService settings,
-            InstallationCalendar calendar) {
+            InstallationCalendar calendar, ReadablePriceUnits readableUnits) {
         this.prices = prices;
         this.products = products;
         this.units = units;
@@ -55,6 +56,7 @@ public class PriceHistoryService {
         this.conversions = conversions;
         this.settings = settings;
         this.calendar = calendar;
+        this.readableUnits = readableUnits;
     }
 
     /** The first and the last day; {@code null}: no limit. */
@@ -79,6 +81,18 @@ public class PriceHistoryService {
         List<Optional<ConvertedPrice>> converted = conversions.convert(found, price -> unit.getId());
         return new PriceHistory(period.from(), period.to(), UnitSummary.of(unit), entries(found, converted),
                 PriceStatistics.of(counted(found, converted)).orElse(null));
+    }
+
+    /**
+     * The same history with its prices in a unit they can be read in ({@link ReadablePriceUnits}), calculated anew and
+     * not from rounded prices: {@code history} itself when it is in one already.
+     *
+     * @param query what {@code history} was read with
+     */
+    @Transactional(readOnly = true)
+    public PriceHistory readable(long productId, PriceHistoryQuery query, PriceHistory history) {
+        return readableUnits.largerFor(history).map(unit -> history(productId, new PriceHistoryQuery(query.from(),
+                query.to(), query.storeId(), Long.toString(unit.getId())))).orElse(history);
     }
 
     private List<ProductPrice> find(Product product, Period period, @Nullable Long storeId) {

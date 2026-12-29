@@ -166,6 +166,36 @@ class ProductFiguresIT {
         stock.assertProblem(stock.getAs(FIGURES + Long.MAX_VALUE, reader()), 404, "NOT_FOUND");
     }
 
+    @Test // W04.1, W04.2, FM-S-7: how many entries, what is opened and what it is worth, as far as that is known
+    void stockFigures_countOpenEntriesAndTheirValue() throws Exception {
+        JsonNode product = stock.product("consumeUnitId", stock.unit(ShippedUnit.KILOGRAM));
+        JsonNode nothing = figures(product).get("stockFigures");
+        assertThat(nothing.get("entries").asInt()).isZero();
+        assertNumber(nothing.at("/openedAmount/amount"), "0");
+        assertNumber(nothing.get("value"), "0");
+
+        buy(IN_JUNE, "productId", id(product), "amount", 10, "unit", "g", "opened", true);
+        JsonNode unpriced = figures(product).get("stockFigures");
+        assertThat(unpriced.has("value")).as("no price is known of any of it").isFalse();
+        assertThat(unpriced.get("entriesWithoutPrice").asLong()).isEqualTo(1);
+
+        buy(IN_JUNE, "productId", id(product), "amount", 1000, "unit", "g", "price", 2);
+        buy(IN_JUNE, "productId", id(product), "amount", 500, "unit", "g", "price", 2, "opened", true);
+        JsonNode usedUp = buy(IN_JUNE, "productId", id(product), "amount", 7, "unit", "g", "price", 0);
+        consume(IN_JUNE, "stockEntryId", id(usedUp.at("/entries/0")));
+
+        JsonNode shown = figures(product).get("stockFigures");
+        assertThat(shown.get("entries").asInt()).as("without the one used up").isEqualTo(3);
+        assertNumber(shown.at("/openedAmount/amount"), "510");
+        assertNumber(shown.at("/openedAmount/second/amount"), "0.51");
+        JsonNode totals = stock.expect(stock.getAs("/api/v1/stock?productId=" + id(product), stock.user()), 200)
+                .get("totals");
+        for (String same : List.of("entries", "value", "entriesAtLastPrice", "entriesWithoutPrice")) {
+            assertThat(decimal(shown.get(same))).as(same).isEqualByComparingTo(decimal(totals.get(same)));
+        }
+        assertThat(shown.get("entriesAtLastPrice").asLong()).isEqualTo(1);
+    }
+
     // --- average price -------------------------------------------------------------------------------------------
 
     @Test // W04.2, FM-PR-4, FM-PR-6: the mean of the price history over its default period, calculated unrounded
@@ -190,6 +220,37 @@ class ProductFiguresIT {
         JsonNode history = stock.master(prices);
         assertThat(average.get("from")).isEqualTo(history.get("from"));
         assertThat(average.get("price")).isEqualTo(history.at("/statistics/mean"));
+    }
+
+    @Test // W04.2, D46, D73: "0.0015 per gram" cannot be read; the mean per kilogram is calculated anew, not from it
+    void smallPrices_areReadPerThousand() throws Exception {
+        JsonNode product = stock.product();
+        stock.purchase("productId", id(product), "amount", 1000, "unit", "g", "price", 1);
+        stock.purchase("productId", id(product), "amount", 1000, "unit", "g", "price", 2.01);
+        stock.purchase("productId", id(product), "amount", 100_000, "unit", "g", "price", 1); // 0.00001 per g
+
+        JsonNode average = figures(product).get("averagePrice");
+
+        JsonNode readable = average.get("readable");
+        assertThat(readable.at("/unit/abbreviation").asString()).isEqualTo("kg");
+        JsonNode history = stock.master(PRODUCTS + "/" + id(product) + "/prices?unit=kg");
+        assertThat(readable.get("price")).isEqualTo(history.at("/statistics/mean"));
+        assertThat(readable.get("count")).isEqualTo(history.at("/statistics/count"));
+    }
+
+    @Test // W04.2, D46: from 0.10 on, and for units that are no measure, the price stays in the stock unit
+    void otherPrices_stayInTheStockUnit() throws Exception {
+        JsonNode dear = stock.product();
+        stock.purchase("productId", id(dear), "amount", 10, "unit", "g", "price", 1);
+        JsonNode packs = stock.product("stockUnitId", id(stock.packageUnit()));
+        stock.purchase("productId", id(packs), "amount", 100, "price", 1);
+
+        for (JsonNode product : List.of(dear, packs)) {
+            JsonNode average = figures(product).get("averagePrice");
+            assertThat(average.at("/readable/unit")).isEqualTo(average.get("unit"));
+            assertThat(average.at("/readable/price")).isEqualTo(average.get("price"));
+        }
+        assertThat(figures(stock.product()).get("averagePrice").has("readable")).as("no price").isFalse();
     }
 
     @Test // W04.2, D63: the average follows from the price history, which a reader of the stock alone does not see

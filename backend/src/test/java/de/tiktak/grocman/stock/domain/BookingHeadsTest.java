@@ -37,7 +37,7 @@ class BookingHeadsTest {
     private void setup(@Nullable KeyTypeRef keyType, boolean required) {
         when(bookingTypes.setup(any())).thenReturn(new BookingTypeSetup(BookingType.SPOIL, keyType, required,
                 keyType == null ? List.of() : List.of(new BookingTypeSetup.KeyChoice(ACTIVE, "Mould", "#000000",
-                        true))));
+                        null, true))));
         when(keys.findTags(any())).thenReturn(List.of());
         when(keys.findTags(List.of(INACTIVE))).thenReturn(List.of(tag(INACTIVE, REASONS)));
         when(keys.findTags(List.of(OF_ANOTHER_TYPE))).thenReturn(List.of(tag(OF_ANOTHER_TYPE,
