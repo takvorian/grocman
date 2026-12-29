@@ -194,10 +194,18 @@ const NO_LOSS: ReadonlyMap<string, LostInput> = new Map<string, LostInput>();
 const NO_CONFLICTS: ReadonlySet<string> = new Set<string>();
 const NOT_BROKEN: ReadonlyMap<string, readonly string[]> = new Map<string, readonly string[]>();
 
+/** Of a column that can only be read. */
+const READ_ONLY: CellBlock = { reason: textKey('web.grid.readOnly'), clears: false };
+/** The example in the "no date" message: shows how the language writes a date. */
+const EXAMPLE_DATE = '2026-12-31';
+
 /** What is wrong with a text that is no value of its column; a decimal is explained by its own rules. */
 function unreadable<Row>(column: GridColumn<Row>, text: string): StoredFieldMessage | undefined {
   if (column.type === 'boolean') {
     return { code: 'NOT_A_BOOLEAN', key: textKey('web.grid.notYesOrNo'), args: [text] };
+  }
+  if (column.type === 'date') {
+    return { code: 'NOT_A_DATE', key: textKey('web.grid.notADate'), args: [text, { date: EXAMPLE_DATE }] };
   }
   return column.type === 'choice' || column.type === 'choices'
     ? { code: 'UNKNOWN_CHOICE', key: textKey('web.grid.unknownChoice'), args: [text] } : undefined;
@@ -220,8 +228,8 @@ export function useGridEdits<Row>(options: GridEditsOptions<Row>): GridEdits<Row
   const sent = new Map<number, { version: number; values: SentValues }>();
 
   function blocksOf(read: ReadCell, row: Row): Map<string, CellBlock> {
-    return new Map(columns.flatMap(({ key, blocked }) => {
-      const block = blocked?.(read, row);
+    return new Map(columns.flatMap(({ key, blocked, readonly = false }) => {
+      const block = readonly ? READ_ONLY : blocked?.(read, row);
       return block === undefined ? [] : [[key, block] as const];
     }));
   }

@@ -8,8 +8,8 @@ export interface InvalidInput {
 }
 
 /**
- * The value of an editable cell: text, a canonical decimal (`'1234.5'`) or the id of a choice (all `''` when empty), a
- * boolean, or the ids of several choices.
+ * The value of an editable cell: text, a canonical decimal (`'1234.5'`), a date (`'2026-12-31'`) or the id of a choice (all
+ * `''` when empty), a boolean, or the ids of several choices.
  */
 export type GridValue = string | boolean | readonly string[] | InvalidInput;
 
@@ -49,6 +49,11 @@ interface ColumnBase<Row, S extends string> {
   blocked?: (read: ReadCell, row: Row) => CellBlock | undefined;
   /** The same value makes no sense in several rows (a unique name): not offered for a selection. */
   unique?: boolean;
+  /**
+   * Its cells only tell the rows apart: no input, paste or value for a selection reaches them, and they are no change. `read` may
+   * then give any text, also one made for reading (an amount with its unit).
+   */
+  readonly?: boolean;
 }
 
 interface OptionSource<Row> {
@@ -61,6 +66,8 @@ interface OptionSource<Row> {
 export type GridColumn<Row, S extends string = string> = ColumnBase<Row, S> & (
   | { type: 'text'; multiline?: boolean }
   | { type: 'decimal'; fractionDigits: number }
+  /** `YYYY-MM-DD`, shown, typed and pasted as the user's language writes it. */
+  | { type: 'date' }
   | { type: 'boolean' }
   /** `none`: what "nothing chosen" means; without it the cell must have a choice. */
   | ({ type: 'choice'; none?: TextKey } & OptionSource<Row>)

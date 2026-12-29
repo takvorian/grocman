@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { serverFieldMessage } from '@/shared/form';
+import { textKey } from '@/shared/i18n';
 import { DEMO_COLUMNS, DEMO_RULES, demoRow, type DemoRow } from '@/test/demo/demoGrid';
 import type { GridValue } from './columns';
 import { useGridEdits } from './edits';
@@ -633,5 +634,35 @@ describe('the open changes of an editable table (W06.2, W06.4)', () => {
     set('quantity', '5');
     edits.discard();
     expect([edits.changeCount.value, edits.canUndo.value]).toEqual([0, false]);
+  });
+
+  it('W06.6: a column that can only be read takes no input; what others change in it is no conflict', () => {
+    const columns = DEMO_COLUMNS.map((column) => (column.key === 'quantity' ? { ...column, readonly: true } : column));
+    const edits = useGridEdits<DemoRow>({ columns, rowKey: ({ id }) => id, versionOf: ({ version }) => version,
+      rules: () => DEMO_RULES, valuesOf: () => undefined });
+    expect(edits.set([{ row: ROW, column: 'quantity', value: '9' }, { row: ROW, column: 'note', value: 'New' }])).toEqual({ blocked: 1 });
+    expect(Object.fromEntries(edits.stateOf(ROW).changes)).toEqual({ note: 'New' });
+    expect(edits.rebase([{ ...ROW, version: 1, quantity: '7' }])).toEqual([{ row: 1, column: 'quantity' }]);
+    expect([edits.conflictCount.value, edits.lostCount.value, edits.changeCount.value]).toEqual([0, 0, 1]);
+  });
+
+  it('W06.4, W06.6: a lost save is told from the work of others also by the columns that can only be read', () => {
+    const columns = DEMO_COLUMNS.map((column) => (column.key === 'quantity' ? { ...column, readonly: true } : column));
+    const edits = useGridEdits<DemoRow>({ columns, rowKey: ({ id }) => id, versionOf: ({ version }) => version,
+      rules: () => DEMO_RULES, valuesOf: () => undefined });
+    edits.set([{ row: ROW, column: 'note', value: 'New' }]);
+    edits.unanswered(edits.changed.value);
+    expect(edits.mayBeOwnSave({ ...ROW, version: 1, note: 'New' })).toBe(true);
+    expect(edits.mayBeOwnSave({ ...ROW, version: 1, note: 'New', quantity: '3' }), 'somebody took some').toBe(false);
+  });
+
+  it('W06.6: what is no date is marked with an example in the language, and never a change to send', () => {
+    const due = { key: 'due', label: textKey('web.demo.name'), type: 'date' as const, width: 8, read: () => '' };
+    const edits = useGridEdits<DemoRow>({ columns: [due], rowKey: ({ id }) => id, versionOf: ({ version }) => version,
+      rules: () => ({}), valuesOf: () => undefined });
+    edits.set([{ row: ROW, column: 'due', value: { invalid: 'soon' } }]);
+    expect(edits.stateOf(ROW).invalid).toBe(true);
+    expect(edits.stateOf(ROW).errors.get('due')).toEqual([{ code: 'NOT_A_DATE', key: 'web.grid.notADate',
+      args: ['soon', { date: '2026-12-31' }] }]);
   });
 });

@@ -2,7 +2,7 @@
 import { computed, nextTick, ref, shallowRef, useId, watch } from 'vue';
 import { returnFocusWhenDisabled } from '@/shared/composables/focusReturn';
 import { useStoredMessages, type StoredFieldMessage } from '@/shared/form';
-import { NOT_A_DECIMAL, useFormat } from '@/shared/format';
+import { NOT_A_DECIMAL, parseDateInput, useFormat } from '@/shared/format';
 import { useText } from '@/shared/i18n';
 import {
   UiButton, UiDecimalField, UiMultiSelect, UiSelectField, UiTextArea, UiTextField, type ChoiceOption,
@@ -34,7 +34,8 @@ const mode = ref<Mode>('add');
 const refused = shallowRef<readonly StoredFieldMessage[]>([]);
 const errors = computed(() => messages.fieldMessages(refused.value));
 
-const settable = computed(() => props.grid.allColumns.filter(({ unique }) => unique !== true));
+const settable = computed(() => props.grid.allColumns
+  .filter(({ unique, readonly }) => unique !== true && readonly !== true));
 const fields = computed(() => settable.value.map(({ key, label }) => ({ value: key, label: t(label) })));
 const column = computed(() => settable.value.find(({ key }) => key === field.value));
 const count = computed(() => props.grid.selection.ids.value.size);
@@ -84,6 +85,8 @@ const value = computed<GridValue | undefined>(() => {
       return usable.value.length === 0 && mode.value !== 'replace' ? undefined : usable.value;
     case 'decimal':
       return text.value === NOT_A_DECIMAL ? { invalid: text.value } : text.value;
+    case 'date': // typed as into a cell: a date picker does not tell one filled in halfway from an empty one
+      return text.value.trim() === '' ? '' : parseDateInput(props.grid.language.value.locale, text.value) ?? { invalid: text.value.trim() };
     default:
       return text.value === '' ? emptyValue(now as GridColumn<Row, S>) : text.value;
   }
@@ -147,7 +150,7 @@ async function apply(): Promise<void> {
         :placeholder="emptyLabel ?? t('web.grid.set.chooseValue')" :errors="errors" />
       <UiDecimalField v-else-if="column.type === 'decimal'" :id="valueId" v-model="text"
         :label="t('web.grid.set.value')" :fraction-digits="column.fractionDigits" :errors="errors" />
-      <UiTextArea v-else-if="column.multiline" :id="valueId" v-model="text" :label="t('web.grid.set.value')"
+      <UiTextArea v-else-if="column.type === 'text' && column.multiline" :id="valueId" v-model="text" :label="t('web.grid.set.value')"
         :rows="1" :errors="errors" />
       <UiTextField v-else :id="valueId" v-model="text" :label="t('web.grid.set.value')" :errors="errors" />
     </template>

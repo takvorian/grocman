@@ -1,7 +1,7 @@
 import { computed, nextTick, ref, shallowRef, watch, type ComputedRef, type Ref, type ShallowRef } from 'vue';
 import { isFocusLost } from '@/shared/composables/focusReturn';
 import type { StoredFieldMessage, StoredText } from '@/shared/form';
-import { textKey, useText } from '@/shared/i18n';
+import { textKey, useText, type TextKey } from '@/shared/i18n';
 import type { FilterDefinitions } from '../filters';
 import type { ListView } from '../useListView';
 import { HEADER_ROW, SELECT_COLUMN, useActiveCell, type CellPosition } from './activeCell';
@@ -33,6 +33,15 @@ export interface EditableTableOptions<Row, F extends FilterDefinitions, S extend
   rowName(state: RowState<Row>): string;
   /** A save runs: nothing can be changed. */
   locked: () => boolean;
+  /** What is said of a row with changes that is there no longer; default: someone else has deleted it. */
+  goneTexts?: GoneTexts;
+}
+
+export interface GoneTexts {
+  /** At its cells. */
+  readonly cell: TextKey;
+  /** Among the problems; `{0}` is the name of the row. */
+  readonly problem: TextKey;
 }
 
 export interface EditableTable<Row, F extends FilterDefinitions = FilterDefinitions, S extends string = string> {
@@ -44,6 +53,7 @@ export interface EditableTable<Row, F extends FilterDefinitions = FilterDefiniti
   readonly rows: ComputedRef<readonly Row[]>;
   readonly columns: ComputedRef<readonly GridColumn<Row, S>[]>;
   readonly locked: ComputedRef<boolean>;
+  readonly goneTexts: GoneTexts;
   readonly language: ComputedRef<CellLanguage>;
   /** The rows can be shown: the list has answered, or only those with open changes are. */
   readonly ready: ComputedRef<boolean>;
@@ -309,6 +319,7 @@ export function useEditableTable<Row, F extends FilterDefinitions, S extends str
   return {
     list, edits, selection, rows, columns, ready, language, active: tabStop, chosen, editing, note, element,
     allColumns: options.columns,
+    goneTexts: options.goneTexts ?? { cell: textKey('web.grid.gone'), problem: textKey('web.grid.problem.gone') },
     locked: computed(options.locked),
     changedOnly: computed(() => fixedRows.value !== undefined),
     keyOf: rowKey,

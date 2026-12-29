@@ -45,7 +45,7 @@ function shown(column: GridColumn<Row>, value: GridValue, invalid: boolean): str
     : inputText(column, value, props.grid.language.value, state.value.row);
 }
 
-const cells = computed(() => props.columns.map((column) => {
+const cells = computed(() => props.columns.map((column, index) => {
   const value = state.value.valueOf(column.key);
   const { changes, errors, blocks, conflicts, lost } = state.value;
   const invalid = errors.has(column.key);
@@ -60,13 +60,14 @@ const cells = computed(() => props.columns.map((column) => {
       'grid__cell--changed': changes.has(column.key),
       'grid__cell--error': invalid,
       'grid__cell--conflict': conflicts.has(column.key) || lost.has(column.key),
-      'grid__cell--blocked': blocks.has(column.key),
+      'grid__cell--blocked': blocks.has(column.key) && column.readonly !== true,
+      'grid__cell--readonly': column.readonly === true && index > 0,
     }],
     readonly: blocks.has(column.key) || state.value.gone || props.locked,
   };
 }));
 
-const EDITORS = { text: TextEditor, decimal: TextEditor, boolean: TextEditor, choice: ChoiceEditor, choices: ChoicesEditor };
+const EDITORS = { text: TextEditor, decimal: TextEditor, date: TextEditor, boolean: TextEditor, choice: ChoiceEditor, choices: ChoicesEditor };
 
 function editorProps(column: GridColumn<Row>): CellEditorProps<Row> {
   return { id: `${props.describedBy}-editor`, label: t('web.grid.cell', [t(column.label), name.value]), column,

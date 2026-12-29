@@ -400,6 +400,11 @@ function headTabindex(column: number): 0 | -1 {
   background: repeating-linear-gradient(135deg, var(--app-surface) 0 6px, var(--app-background) 6px 12px);
 }
 
+/* The columns that only tell the rows apart; the one that names them looks as in every list. */
+.grid__table .grid__cell--readonly .grid__text {
+  color: var(--app-text-muted);
+}
+
 /* The marks differ in shape, not only in colour: a bar at the start for a change, a frame for an error. */
 .grid__table .grid__cell--changed {
   font-weight: 650;

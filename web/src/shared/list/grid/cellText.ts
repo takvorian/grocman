@@ -1,4 +1,4 @@
-import { decimalToInput, isCanonicalDecimal, parseDecimalInput } from '@/shared/format';
+import { decimalToInput, formatDate, isCalendarDate, isCanonicalDecimal, parseDateInput, parseDecimalInput } from '@/shared/format';
 import { comparisonKey } from '../comparisonKey';
 import { isInvalidInput, type ColumnOf, type GridColumn, type GridOption, type GridValue, type ReadCell } from './columns';
 
@@ -21,7 +21,7 @@ const CHOICE = /\s*(?:"((?:[^"]|"")+)"\s*(?=[,;]|$)|[^,;]*)([,;]|$)/gy;
 const CHOICE_NEEDS_QUOTES = /[,;"]/;
 const LINE_BREAKS = /\s*[\r\n\t]+\s*/g;
 
-/** The text of a cell as it is edited: decimals in the language without groups, choices by their names. */
+/** The text of a cell as it is edited: decimals in the language without groups, dates as it writes them, choices by their names. */
 export function inputText<Row>(column: GridColumn<Row>, value: GridValue, language: CellLanguage, row?: Row): string {
   if (isInvalidInput(value)) {
     return value.invalid;
@@ -34,6 +34,9 @@ export function inputText<Row>(column: GridColumn<Row>, value: GridValue, langua
   }
   if (column.type === 'choice') {
     return value === '' ? '' : column.labelOf(value, row);
+  }
+  if (column.type === 'date') {
+    return isCalendarDate(value) ? formatDate(language.locale, value) : value;
   }
   return column.type === 'decimal' && isCanonicalDecimal(value) ? decimalToInput(language.locale, value) : value;
 }
@@ -155,6 +158,8 @@ export function parseCell<Row>(column: GridColumn<Row>, text: string, language: 
       return column.multiline === true ? trimmed.replaceAll('\r\n', '\n') : trimmed.replace(LINE_BREAKS, ' ');
     case 'decimal':
       return trimmed === '' ? '' : parseDecimalInput(language.locale, trimmed) ?? invalid;
+    case 'date':
+      return trimmed === '' ? '' : parseDateInput(language.locale, trimmed) ?? invalid;
     case 'boolean':
       return readBoolean(trimmed, language, keyOf) ?? invalid;
     case 'choice':
