@@ -86,6 +86,7 @@ export function useStateChange(start: Omit<BookingRequest<'stateChange'>, 'kind'
       }
     },
     request(values) {
+      rememberSent();
       const { version, locationId, confirmNotFreezable, dueDate, chillFrom, resultAmount } = lineIn(values);
       return { ...headRequest(values), useDefaults: false, lines: [present<StateChangeLineRequest>({ ...changedPart(values), version: idOf(version), locationId: idOf(locationId),
         dueDate: dateOf(dueDate), chillFrom: dateOf(chillFrom), ...leftEmpty(['chillFrom'], () => proposals.isLeftEmpty(CHILL_FROM)),
@@ -120,6 +121,12 @@ export function useStateChange(start: Omit<BookingRequest<'stateChange'>, 'kind'
     }
     return entry.value === undefined ? undefined : actions.of(entry.value);
   });
+
+  /** At the press of a new booking, once nothing objects to it: what is sent first stays. */
+  function rememberSent(): void {
+    const now: Sent = { offered: offered.value, actionId: line.value.actionId, hasDueDate: hasDueDate.value };
+    sentEntries.value = new Map([[line.value.stockEntryId, now], ...(booking.hasUnanswered.value ? sentEntries.value : [])]);
+  }
 
   const isUsable = ({ inactive }: StateAction): boolean => inactive === undefined;
 
@@ -189,12 +196,6 @@ export function useStateChange(start: Omit<BookingRequest<'stateChange'>, 'kind'
     const mode = lastDueMode.value?.about === about.value ? lastDueMode.value.mode : 'KEEP';
     return product.details.value.value?.neverExpires !== true || mode !== 'KEEP';
   });
-  watch(form.busy, (isSending) => {
-    if (isSending) { // what was sent first stays
-      const now: Sent = { offered: offered.value, actionId: line.value.actionId, hasDueDate: hasDueDate.value };
-      sentEntries.value = new Map([[line.value.stockEntryId, now], ...(booking.hasUnanswered.value ? sentEntries.value : [])]);
-    }
-  }, { flush: 'sync' });
   // what is not on the page is not sent; proposed first, or the values could be those of a request without an answer for a moment
   watch(hasDueDate, (has) => {
     if (!has) {
@@ -209,6 +210,15 @@ export function useStateChange(start: Omit<BookingRequest<'stateChange'>, 'kind'
   function resultProposal({ result: { stockAmount: { amount, unit } } }: StateChangePreviewLineResponse): string {
     return String(unit.id) === line.value.resultAmount.unit ? fromApiNumber(amount) : '';
   }
+  // D66: what the form kept of an entry that was sent says nothing about its state now ("cooked" may be "thawed"): only the server knows what
+  // another input would do, so without its answer on the page nothing is booked, however often the button is pressed. Not asked for a repetition
+  booking.beforeSending(async () => {
+    if (sentEntry() === undefined || (!effect.pending.value && effect.value.value !== undefined)) {
+      return undefined;
+    }
+    const { state } = await effect.answer();
+    return { reason: state === 'answered' ? 'shownNow' : 'undetermined', fields: [] };
+  });
   // no `mustBeSeen`, as for a transfer and a split: amount, location and due date of the result are fields with proposals, which are checked at the press
   const proposals: Proposals = useProposals<StateChangeValues, StateChangePreviewLineResponse | undefined>(booking, effect, {
     proposed: (answer) => (answer === undefined ? [] : [{ path: RESULT, value: resultProposal(answer) },
