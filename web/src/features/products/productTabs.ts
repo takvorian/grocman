@@ -35,7 +35,7 @@ export const PRODUCT_TABS: readonly [ProductTab, ...ProductTab[]] = [
     count: (_product, { transitions }) => transitions.value },
   { name: ProductTabName.STOCK, label: textKey('web.products.tab.stock'), permissions: ['STOCK_READ'],
     component: defineAsyncComponent(() => import('./ProductStock.vue')),
-    count: ({ usage }, { openEntries }) => (usage.stockEntries === 0 ? 0 : openEntries.value) },
+    count: (_product, { openEntries }) => openEntries.value },
   // no number: only the whole history would tell it, too much to read for every view of a product
   { name: ProductTabName.PRICES, label: textKey('web.products.tab.prices'),
     component: defineAsyncComponent(() => import('./ProductPrices.vue')) },

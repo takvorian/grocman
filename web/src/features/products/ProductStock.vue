@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { computed, onMounted, useId, useTemplateRef, watch } from 'vue';
+import { computed, onMounted, ref, useId, useTemplateRef, watch } from 'vue';
 import { usePageAccess } from '@/app/navigation/pageAccess';
 import { BOOKING_KINDS, useStockRevision, type BookingKind, type BookingProduct } from '@/shared/booking';
 import { useText } from '@/shared/i18n';
-import { SectionHead } from '@/shared/record';
+import { PageNote, SectionHead } from '@/shared/record';
 import StockList from '@/shared/stock/StockList.vue';
 import { UiButton } from '@/shared/ui';
 import type { ProductPage } from './productPage';
@@ -27,17 +27,28 @@ const booked = computed<BookingProduct>(() => {
   return { id, name, kind, stockUnit };
 });
 
-/** The stock has changed since all entries were counted: a list with filters says nothing about how many there are now. */
+/**
+ * Why the server would book nothing in (FM-P-3); what is still there of an inactive product can be used up all the same. A dish is no
+ * reason: it gets its stock from cooking (FM-CK-9), but the server takes a purchase of it as of any product, only without a price entry.
+ */
+const obstacle = computed(() => (!props.product.active ? t('web.products.stock.inactive')
+  : props.product.stockTracked ? undefined : t('web.products.stock.notTracked')));
+
+/** W03.4: there is something to take from, as far as the list has read; `usage` counts what is used up as well. */
+const hasStock = ref(false);
+/** The stock has changed since all entries were read. */
 let isOutdated = false;
 watch(useStockRevision(), () => {
   isOutdated = true;
 }, { flush: 'sync' });
+/** Only an answer without filters tells how many there are; none that match says nothing about the others. */
 function counted(entries: number, isFiltered: boolean): void {
   if (!isFiltered) {
     isOutdated = false;
     props.page.stockCounted(entries);
-  } else if (isOutdated) {
-    props.page.stockCounted(undefined);
+  }
+  if (entries > 0 || !isFiltered || isOutdated) {
+    hasStock.value = entries > 0;
   }
 }
 </script>
@@ -47,11 +58,12 @@ function counted(entries: number, isFiltered: boolean): void {
     <StockList :access="access" :product="booked" @counted="counted">
       <template #head="{ actions }">
         <SectionHead :id="headingId" ref="head" :title="t('web.products.tab.stock')">
-          <UiButton v-if="actions.offers(PURCHASE)" :icon="BOOKING_KINDS.purchase.icon" :label="t('web.stock.book')"
+          <UiButton v-if="obstacle === undefined && actions.offers(PURCHASE)" :icon="BOOKING_KINDS.purchase.icon" :label="t('web.stock.book')"
             @click="actions.purchase(booked)" />
-          <UiButton v-for="action in actions.ofProduct(booked, product.usage.stockEntries > 0)" :key="action.id" variant="secondary"
-            :icon="action.icon" :label="action.label" @click="action.select()" />
+          <UiButton v-for="action in actions.ofProduct(booked, hasStock && product.stockTracked)" :key="action.id"
+            variant="secondary" :icon="action.icon" :label="action.label" @click="action.select()" />
         </SectionHead>
+        <PageNote v-if="obstacle !== undefined && actions.offers(PURCHASE)">{{ obstacle }}</PageNote>
         <RelatedStock :product="product" :next-field="headingId" />
       </template>
     </StockList>

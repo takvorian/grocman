@@ -13,7 +13,7 @@ import { enumKey, textKey, useText } from '@/shared/i18n';
 import { RecordMessage, useRecordActions, useRecordChanges, useRecordPanel } from '@/shared/record';
 import { UiBadge, UiButton, UiMessage, UiPageHeader, UiTabs, type MenuAction } from '@/shared/ui';
 import { useProductChoices, type ProductChoices } from './productChoices';
-import { useProductEntries } from './productEntries';
+import { useOpenEntries, useProductEntries } from './productEntries';
 import {
   NEW_PRODUCT, PRODUCT_LABELS, productBody, productRules, productValues, type ProductForm,
 } from './productForm';
@@ -58,8 +58,11 @@ const changes = useRecordChanges({
  * other: an older answer that comes later changes nothing.
  */
 const newest = shallowRef<Product>();
+const openEntries = useOpenEntries();
 async function read(id: number, signal?: AbortSignal): Promise<Product> {
+  const take = openEntries.reading();
   const loaded = await loadProduct(id, signal);
+  take(loaded);
   if (newest.value === undefined || loaded.version >= newest.value.version) {
     newest.value = loaded;
   }
@@ -110,14 +113,9 @@ watch(() => current.value?.version, (version) => {
 
 /**
  * A booking, wherever it was made: `usage` tells how many there are, and whether the product can still be deleted. The form keeps
- * its input. The open entries are counted anew by the tab that shows them, if it is there.
+ * its input. The open entries are counted anew by the tab that shows them, if it is there (`useOpenEntries`).
  */
-watch(useStockRevision(), () => {
-  if (tab.value.name !== ProductTabName.STOCK) {
-    entries.openEntries.value = undefined;
-  }
-  void refresh();
-});
+watch(useStockRevision(), () => void refresh());
 
 /** The product was changed beside the form, which keeps its input. */
 function takeOwnChange(before: Product, saved: Product): void {
@@ -172,7 +170,7 @@ const retire = computed<MenuAction | undefined>(() => {
 const offeredTabs = computed(() => PRODUCT_TABS.filter(({ permissions }) => permissions === undefined || session.holdsAny(permissions)));
 const tab = computed(() => offeredTabs.value.find(({ name }) => name === route.query.tab) ?? PRODUCT_TABS[0]);
 const tabs = computed(() => offeredTabs.value.map(({ name, label, count }) => {
-  const number = newest.value === undefined ? undefined : count?.(newest.value, entries);
+  const number = newest.value === undefined ? undefined : count?.(newest.value, { ...entries, openEntries: openEntries.number });
   return { value: name, label: t(label), count: number === undefined ? undefined : format.number(number) };
 }));
 
@@ -188,9 +186,7 @@ watch(tab, (now) => {
 const page: ProductPage = {
   panel, canWrite, choices, stockUnitChange, labelText, refresh,
   entriesChanged: () => void entries.load(),
-  stockCounted(openEntries) {
-    entries.openEntries.value = openEntries;
-  },
+  stockCounted: openEntries.counted,
   productChanged: () => void refresh(),
   arrived(target) {
     if (changedTab && isFocusLost()) {

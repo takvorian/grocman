@@ -1,5 +1,6 @@
 import { screen, within } from '@testing-library/vue';
 import { describe, expect, it } from 'vitest';
+import { flushViewSaves } from '@/shared/list';
 import { discardInput, openedDialog } from '@/test/booking/bookingPages';
 import { appeared, onPage, pageBecomes, routeIs } from '@/test/events';
 import { cellOf, lineOf, lines, sums, table } from '@/test/journal/journalPages';
@@ -25,6 +26,26 @@ describe('the tab "journal" of a product (W04.6, W21)', () => {
     expect(cellOf(1, 'Booking type')).toContain('Purchase');
     expect(Object.keys(sums()).length).toBeGreaterThan(0);
     expect(screen.queryByRole('combobox', { name: 'Product' })).toBeNull();
+  });
+
+  it('W04.6: a filter is gone after another tab; that of the journal page stays what it was', async () => {
+    const ofPage = { version: 4, content: { filters: { type: ['PURCHASE'] } } };
+    const { user, server } = await openJournal(1, 'Milk', { arrange: (_state, fake) => {
+      fake.views.set('journal.list', structuredClone(ofPage));
+      fake.views.set('products.journal', { version: 1, content: { sort: 'amount,asc' } });
+    } });
+    expect(lines()).toHaveLength(3);
+    await user.type(screen.getByLabelText('From'), '2026-12-27');
+    await pageBecomes(() => expect(lines()).not.toHaveLength(3));
+    await flushViewSaves();
+    expect(server.views.get('products.journal')?.content).toEqual({ sort: 'amount,asc' });
+    await user.click(screen.getByRole('tab', { name: 'Master data' }));
+    await pageBecomes(() => expect(document.querySelector('[id^="journal-line-"]')).toBeNull());
+    await user.click(screen.getByRole('tab', { name: /^Journal/ }));
+    await appeared('[id^="journal-line-"]');
+    await pageBecomes(() => expect(lines()).toHaveLength(3));
+    expect(screen.getByLabelText('From')).toHaveValue('');
+    expect(server.views.get('journal.list')).toEqual(ofPage);
   });
 
   it('W04.6: the tab leads to the journal with the product as its filter', async () => {
