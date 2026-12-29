@@ -32,8 +32,6 @@ export interface ProductFields {
   /** FM-BK-12: `false` asks before it goes into a freezer. */
   freezable?: boolean;
   dueDaysAfterFreezing?: number;
-  /** FM-P-3: `false` books nothing in or out. */
-  stockTracked?: boolean;
 }
 
 /** FM-CT-1. */
@@ -100,10 +98,10 @@ export class MasterData {
     return this.api.post('/products', { ...fields, name, stockUnitId: stockUnit.id });
   }
 
-  /** FM-P-8: an inactive product is kept, but no longer offered. */
-  async setActive({ id }: NamedRecord, active: boolean): Promise<void> {
+  /** Changes nothing but these properties of the product. */
+  async change({ id }: NamedRecord, fields: { active?: boolean; stockTracked?: boolean }): Promise<void> {
     const { version } = await this.api.get<{ version: number }>(`/products/${id}`);
-    await this.api.patch('/products', { products: [{ id, version, active }] });
+    await this.api.patch('/products', { products: [{ id, version, ...fields }] });
   }
 
   async barcode(product: NamedRecord, barcode: string, content?: Content): Promise<void> {

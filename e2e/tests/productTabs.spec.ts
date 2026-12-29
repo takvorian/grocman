@@ -48,7 +48,8 @@ test('Q-QA-5 W04.1 W04.2 W04.6 W19.2 W21.2 FM-U-5 FM-BK-8 D73 D79: the page of a
     await productPage.expectNumber('stock', 2);
   });
 
-  const consumed = 2;
+  /** All there is of the opened entry, which is used first (FM-S-4). */
+  const consumed = opened.amount;
 
   await test.step('consume from the tab: the dialog knows the product and offers the units of the server', async () => {
     await german.button('web.booking.consumption').click();
@@ -65,8 +66,8 @@ test('Q-QA-5 W04.1 W04.2 W04.6 W19.2 W21.2 FM-U-5 FM-BK-8 D73 D79: the page of a
   });
 
   await test.step('list, numbers and key figures follow without a reload', async () => {
-    await stockTab.expectEntries([{ ...opened, amount: opened.amount - consumed }, closed]);
-    await productPage.expectNumber('stock', 2);
+    await stockTab.expectEntries([closed]);
+    await productPage.expectNumber('stock', 1);
     await productPage.expectNumber('journal', 3);
     await productPage.show('data');
     const now = await figures();
@@ -105,21 +106,27 @@ test('Q-QA-5 W04.1 D63: without the right to read master data the page of a prod
   expect(answered).not.toHaveProperty('averagePrice');
 });
 
-for (const { reason, title, stockTracked, active } of [
-  { reason: 'inactive', title: 'an inactive product', stockTracked: true, active: false },
-  { reason: 'notTracked', title: 'a product whose stock is not tracked', stockTracked: false, active: true },
+for (const { reason, change, consumption, title } of [
+  { reason: 'inactive', change: { active: false }, consumption: 1, title: 'takes no new stock, and what is left of an '
+    + 'inactive product can still be consumed' },
+  { reason: 'notTracked', change: { stockTracked: false }, consumption: 0, title: 'offers no booking of a product '
+    + 'whose stock is not tracked any more, although there is some' },
 ]) {
-  test(`Q-QA-5 W04.1 FM-P-3 FM-P-8 D79: the stock tab of ${title} says why nothing can be booked`, async ({
-    app, masterData, page, users,
+  test(`Q-QA-5 W04.1 FM-P-3 FM-P-8 D79: the stock tab ${title}, and says why`, async ({
+    app, masterData, page, stock, users,
   }) => {
     await users.signedIn({ permissions: ['MASTERDATA_READ', 'MASTERDATA_WRITE', 'STOCK_READ', 'STOCK_BOOK'] });
-    const product = await masterData.product(uniqueName('Salt'), await masterData.unit('Bag', 'COUNT'),
-      { stockTracked });
-    await masterData.setActive(product, active);
+    const bag = await masterData.unit('Bag', 'COUNT');
+    const product = await masterData.product(uniqueName('Salt'), bag);
+    const left = { amount: 3, location: await masterData.location('Pantry'), purchasedOn: daysAgo(10) };
+    await stock.purchase(product, { ...left, unit: bag });
+    await masterData.change(product, change);
     await page.goto(`/products/${product.id}?tab=stock`);
+    await new StockPage(app, 'en', product, bag, { isInTab: true }).expectEntries([left]);
+    await new ProductPage(app, 'en').expectNumber('stock', 1);
     const why = `web.products.stock.${reason}`;
     await expect(page.getByText(`${app.t(why)} ${app.t(`${why}.remedy`)}`, { exact: true })).toBeVisible();
     await expect(app.button('web.stock.book')).toHaveCount(0);
-    await expect(app.button('web.booking.consumption')).toHaveCount(0);
+    await expect(app.button('web.booking.consumption')).toHaveCount(consumption);
   });
 }
