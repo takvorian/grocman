@@ -282,6 +282,23 @@ class NotificationLocksIT {
                 .containsExactly(old.get(1));
     }
 
+    @Test // W00.5, D70: three requests of one user: the other two end one after the other, each in the way once
+    void mark_whileTwoOthersMarkTheSame() throws Exception {
+        assumeSeesForeignKeysOfOthers(); // nor does H2 share the lock of the user
+        List<Long> old = resolvedLongAgo(2);
+        AuthenticatedUser user = users.existing(Permission.STOCK_READ);
+        List<Integer> answers = new ArrayList<>();
+        HeldTransactions held = HeldTransactions.readCommitted(transactionManager);
+
+        held.race(() -> reads.saveAndFlush(NotificationFixture.read(old.getLast(), user.id())),
+                () -> perform(() -> held.race(
+                        () -> reads.saveAndFlush(NotificationFixture.read(old.getFirst(), user.id())),
+                        () -> perform(() -> answers.add(status(readAll(user, old)))))));
+
+        assertThat(answers).containsExactly(204);
+        assertThat(reads.findReadIds(user.id(), old)).containsExactlyInAnyOrderElementsOf(old);
+    }
+
     @Test // W00.5, FM-BK-6, D70: another transaction refers to the user, as a running booking does: no mark waits for it
     void mark_besideATransactionThatRefersToTheUser() throws Exception {
         List<Long> old = resolvedLongAgo(3);

@@ -27,7 +27,10 @@ public interface UserAccountRepository extends JpaRepository<UserAccount, Long>,
     @Query("select u from UserAccount u where u.id = :id")
     Optional<UserAccount> findForUpdateById(@Param("id") long id);
 
-    /** The user, kept from being changed or deleted until the end of the transaction; others may do the same at once. */
+    /**
+     * The user, kept from being changed or deleted until the end of the transaction; others may do the same at once.
+     * H2 has no such lock: there it is the one of {@link #findForUpdateById}, and only one at a time gets it.
+     */
     @Lock(LockModeType.PESSIMISTIC_READ)
     @Query("select u from UserAccount u where u.id = :id")
     Optional<UserAccount> findForShareById(@Param("id") long id);

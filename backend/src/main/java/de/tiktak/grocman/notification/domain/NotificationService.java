@@ -33,6 +33,11 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Service
 public class NotificationService {
 
+    /**
+     * Attempts to mark: one is lost only when another transaction has just marked or removed one of the notifications,
+     * and the next one sees that. More tabs than this do not mark the same at the same moment.
+     */
+    static final int MAX_ATTEMPTS = 5;
     private static final String READ_ONCE = "uk_notification_read_notification_user";
     private static final String NOTIFICATION_KEY = "fk_notification_read_notification";
 
@@ -103,18 +108,28 @@ public class NotificationService {
         }
     }
 
-    /** @return those of them that exist */
+    /**
+     * @return those of them that exist
+     * @throws ConflictException 409 {@code CONCURRENT_MODIFICATION} when every attempt was lost
+     */
     private List<Long> mark(Collection<Long> ids) {
         long userId = currentUser.require().id();
-        try {
-            return transactions.execute(_ -> mark(ids, userId));
-        } catch (DataIntegrityViolationException rejected) {
-            if (!UniqueViolations.isViolated(rejected, READ_ONCE)
-                    && !UniqueViolations.isViolated(rejected, NOTIFICATION_KEY)) {
-                throw rejected;
-            } // else one was marked, or removed by the clean-up, meanwhile: the second attempt sees it
-            return transactions.execute(_ -> mark(ids, userId));
+        for (int attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
+            try {
+                return transactions.execute(_ -> mark(ids, userId));
+            } catch (DataIntegrityViolationException rejected) {
+                if (!isLost(rejected)) {
+                    throw rejected;
+                }
+            }
         }
+        throw new ConflictException(ErrorCodes.CONCURRENT_MODIFICATION);
+    }
+
+    /** One of them was marked by another request, or removed by the clean-up, since this attempt read them. */
+    private static boolean isLost(DataIntegrityViolationException rejected) {
+        return UniqueViolations.isViolated(rejected, READ_ONCE)
+                || UniqueViolations.isViolated(rejected, NOTIFICATION_KEY);
     }
 
     /**

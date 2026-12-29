@@ -65,7 +65,8 @@ public class UserDirectory {
     /**
      * Keeps the user from being deleted until the end of the caller's transaction, for a user's own request that adds
      * records which go with them. It waits for whoever holds {@link #lock}, but not for others that only refer to the
-     * user, such as a running booking, nor they for it. Take it before any other lock.
+     * user, such as a running booking, nor they for it. Take it before any other lock. On H2 (tests, development) it is
+     * exclusive among its holders, so H2 shows nothing that depends on sharing it.
      *
      * @return whether the user still exists
      */
