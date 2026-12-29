@@ -75,12 +75,18 @@ function used(name: string, { amount, notConverted }: Usage): Figure {
     : { name, value: texts.single(amount), details: apart };
 }
 
+/**
+ * What a product cannot have is left out, what it could have and has not is said. A dish has no prices (FM-PR-8), and it is cooked, not
+ * bought (FM-CK-9): that it was "never bought" would be as little news as that its price is not known. One that was bought all the
+ * same, which the server allows, says so.
+ */
+const isDish = computed(() => props.product.kind === 'DISH');
 const figures = computed<Figure[]>(() => {
   const read = reading.value.value;
   return read === undefined ? [] : [
     stock(read),
-    ...(read.averagePrice === undefined || props.product.kind === 'DISH' ? [] : [averagePrice(read.averagePrice)]),
-    lastPurchase(read.lastPurchase),
+    ...(read.averagePrice === undefined || isDish.value ? [] : [averagePrice(read.averagePrice)]),
+    ...(read.lastPurchase === undefined && isDish.value ? [] : [lastPurchase(read.lastPurchase)]),
     used(t('web.products.figures.usage.consumption'), read.usage.consumption),
     used(t('web.products.figures.usage.spoilage'), read.usage.spoilage),
   ];

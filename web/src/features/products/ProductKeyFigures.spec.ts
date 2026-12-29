@@ -1,7 +1,9 @@
 import { screen, within } from '@testing-library/vue';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ProductFiguresResponse } from '@/api';
+import { stockChanged } from '@/shared/booking';
 import { confirmation, openedDialog } from '@/test/booking/bookingPages';
+import { useUp } from '@/test/booking/bookingServer';
 import { onPage, pageBecomes, routeIs } from '@/test/events';
 import { jsonResponse } from '@/test/fakeServer';
 import { problem } from '@/test/masterData/masterDataServer';
@@ -9,6 +11,7 @@ import { plain } from '@/test/pageActions';
 import { text } from '@/test/products/productPages';
 import { renderStocked, type StockedPageOptions } from '@/test/products/stockedProductPages';
 import { figuresPath } from '@/test/stock/figuresServer';
+import { STOCK_READER } from '@/test/products/stockedProductPages';
 import { GRAM, MILLILITRE, PIECE } from '@/test/stock/stockServer';
 
 /** W04.2, D73: the key figures beside the master data. */
@@ -64,6 +67,28 @@ describe('the key figures of a product (W04.2, D73)', () => {
     await routeIs(router, (route) => expect(route.fullPath).toBe('/journal?transactionId=501'));
   });
 
+  it('W21.4, Q-SEC-7: there is no link to that booking for who may not open the journal', async () => {
+    await open(1, 'Milk', { permissions: STOCK_READER });
+    expect(figures()['Last purchase']).toContain('12/14/2026');
+    expect(within(region()).getAllByRole('link').map(({ textContent }) => plain(textContent)))
+      .toEqual(['Single entries, opened stock and value']);
+  });
+
+  it.each<[string, Partial<ProductFiguresResponse>, string[]]>([
+    ['neither is said to be missing', {}, ['Stock', 'Consumption', 'Spoilage']],
+    ['a purchase all the same is shown', { lastPurchase: { transactionId: 501, date: '2026-12-01', amount: { amount: 3, unit: PIECE } } },
+      ['Stock', 'Last purchase', 'Consumption', 'Spoilage']],
+  ])('FM-PR-8, FM-CK-9: a dish has no prices and is cooked, not bought: %s', async (_name, more, expected) => {
+    const averagePrice = { unit: PIECE, count: 0, notComparable: 0, to: '2026-12-28' };
+    await open(2, 'Flour', { arrange: ({ details }, server) => {
+      details[2] = { ...details[2], kind: 'DISH' };
+      const answer = server.handlerFor('GET', figuresPath(2));
+      server.on('GET', figuresPath(2), async (request) => jsonResponse(
+        { ...await (await answer(request)).json() as ProductFiguresResponse, averagePrice, ...more }));
+    } });
+    expect(Object.keys(figures())).toEqual(expected);
+  });
+
   it('D73: what cannot be computed is said, never as 0 or as a dash', async () => {
     await open(1, 'Milk', answering({
       averagePrice: { unit: MILLILITRE, count: 0, notComparable: 2, to: '2026-12-28' },
@@ -102,6 +127,15 @@ describe('the key figures of a product (W04.2, D73)', () => {
     await user.click(screen.getByRole('tab', { name: 'Master data' }));
     await pageBecomes(() => expect(figures()).toMatchObject({ Stock: expect.stringContaining('1,400 ml'), Consumption: '400 ml' }));
     expect(text('Description')).toHaveValue('Whole milk!');
+  });
+
+  it('D73: they are read again when the stock changes while they are shown, whoever changed it', async () => {
+    const { server, booking } = await open(1, 'Milk');
+    useUp(booking, 102);
+    expect(figures().Stock).toContain('1,500 ml');
+    stockChanged();
+    await pageBecomes(() => expect(figures().Stock).toContain('1,000 ml'));
+    expect(server.requestsTo('GET', figuresPath(1))).toHaveLength(2);
   });
 
   it('D73: a failure takes nothing else from the page and can be tried again', async () => {
