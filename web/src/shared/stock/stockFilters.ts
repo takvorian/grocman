@@ -1,5 +1,5 @@
 import { watch } from 'vue';
-import { useSessionStore } from '@/app/stores/session';
+import type { PageAccess } from '@/shared/composables/pageAccess';
 import { useFormat } from '@/shared/format';
 import { enumKey, textKey, useText } from '@/shared/i18n';
 import { LOCATION_TYPES, STOCK_STATUSES } from '@/shared/i18n/dynamicKeys';
@@ -26,11 +26,10 @@ const LABELS = {
  *
  * @param counts what the server last counted for each status (D60 g)
  */
-export function useStockFilters(counts: () => StockOverview['statusCounts'] | undefined) {
+export function useStockFilters(access: PageAccess, counts: () => StockOverview['statusCounts'] | undefined) {
   const { t } = useText();
   const format = useFormat();
-  const session = useSessionStore();
-  const mayReadRecords = (): boolean => session.holdsAny(['MASTERDATA_READ']);
+  const mayReadRecords = (): boolean => access.holdsAny(['MASTERDATA_READ']);
   /** Follows the permission: read again when it comes or goes while the page is open. */
   function records(load: (signal: AbortSignal) => Promise<Named[]>): ReferenceList<Named> {
     const list = useReferenceList<Named>((signal) => (mayReadRecords() ? load(signal) : Promise.resolve([])));

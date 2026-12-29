@@ -8,7 +8,7 @@ import { heads, renderStock, rowOf, table } from '@/test/stock/stockPages';
 import { GRAM, STOCK_PATH, stockedEntry } from '@/test/stock/stockServer';
 import { downloadText } from '@/shared/list/csv';
 import { flushViewSaves } from '@/shared/list/viewMemory';
-import type { StockOverview } from './stockApi';
+import type { StockOverview } from '@/shared/stock/stockApi';
 
 vi.mock('@/shared/list/csv', async (original) => ({ ...await original<object>(), downloadText: vi.fn() }));
 beforeEach(() => void vi.mocked(downloadText).mockClear());
