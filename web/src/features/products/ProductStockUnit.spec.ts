@@ -167,6 +167,20 @@ describe('another stock unit in the master data of a product (W04.2, FM-U-6, D68
     expect(stored().stockUnitId).toBe(PACKAGE);
   });
 
+  it('FM-U-3, D68: another purchase unit alone is refused at its field while stock is recorded in packages; the input stays', async () => {
+    const { save, stored, user } = await open(1, 'Milk', { arrange: ({ recordedPackages }) => {
+      recordedPackages.push({ barcodeId: 11, unitId: PACKAGE });
+    } });
+    await user.selectOptions(choice('Purchase unit'), 'Piece');
+    await save();
+    expect(describedBy(choice('Purchase unit'))).toContain('are recorded in Package, and only the barcodes say how much one Package holds.');
+    expect(choice('Purchase unit')).toHaveFocus();
+    expect(choice('Purchase unit')).toHaveDisplayValue('Piece');
+    expect(stored().purchaseUnitId).toBe(PACKAGE);
+    await user.selectOptions(choice('Purchase unit'), 'Package');
+    expect(choice('Purchase unit')).toBeValid();
+  });
+
   it('FM-U-6, D68: stock without a way into the unit refuses the change at the stock unit; the input stays', async () => {
     const { chooseUnit, save, stored, user } = await open(1, 'Milk');
     await chooseUnit('Piece');

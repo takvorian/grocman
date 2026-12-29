@@ -513,6 +513,17 @@ describe('bulk editing of products (W06, FM-P-7)', () => {
     expect(stored('Milk')).toMatchObject({ stockUnitId: 3, purchaseUnitId: 4 });
   });
 
+  it('FM-U-3, W06.4, D68: another purchase unit of a product recorded in packages is refused at its cell, in the words of the server', async () => {
+    const { enter, save, stored } = await renderBulk({ arrange: ({ recordedPackages }) => {
+      recordedPackages.push({ barcodeId: 11, unitId: 4 });
+    } });
+    await enter('Milk', 'Purchase unit', 'Piece');
+    await save();
+    expect(within(problems()).getAllByRole('button').map((entry) => plain(entry.textContent))).toEqual([
+      expect.stringMatching(/^Milk, Purchase unit: Stock, bookings or prices of "Milk" are recorded in Package/)]);
+    expect(stored('Milk').purchaseUnitId).toBe(4);
+  });
+
   it('FM-U-6, D68: stock without a way into the unit, and an amount too small to be stored, refuse it at the stock unit', async () => {
     const { enter, save, stored } = await renderBulk({ arrange: ({ products, stock }) => {
       Object.assign(products[1]!, { stockEntries: 1 });
