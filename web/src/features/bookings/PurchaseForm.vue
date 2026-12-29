@@ -7,7 +7,7 @@ import { useFormat } from '@/shared/format';
 import { useText } from '@/shared/i18n';
 import { ReferenceFailure } from '@/shared/record';
 import { anyCode, CameraScan } from '@/shared/scan';
-import { PREFILLED_FIELD_CLASS, UiButton, UiDateField, UiMessage, UiSelectField } from '@/shared/ui';
+import { PREFILLED_FIELD_CLASS, UiButton, UiDateField, UiSelectField } from '@/shared/ui';
 import { usePurchase } from './purchase';
 import PurchaseLineFields from './PurchaseLineFields.vue';
 
@@ -31,8 +31,6 @@ async function chooseProduct(next: ChosenProduct | undefined): Promise<void> {
   }
 }
 const isDayProposed = computed(() => proposals.isProposed('purchasedOn'));
-/** The press waits for the units: it books nothing before the unit is on the page. */
-const isPressWaiting = computed(() => form.busy.value && purchase.isUnitAwaited.value);
 const isChosen = computed(() => product.chosen.value !== undefined);
 
 defineExpose({ confirmDiscard: () => booking.confirmDiscard(), startAnew: () => choose(undefined) });
@@ -57,7 +55,6 @@ defineExpose({ confirmDiscard: () => booking.confirmDiscard(), startAnew: () => 
           @click="purchase.addLine()" />
         <CameraScan :check="anyCode" :blocked="form.busy.value" @read="fields?.takeScan($event)" />
       </div>
-      <UiMessage v-if="isPressWaiting" politeness="polite">{{ t('web.booking.amount.unitsAwaited') }}</UiMessage>
       <PreviewStatus :preview="effect" :next-field="form.idOf('lines[0].amount')" />
       <ReferenceFailure :list="stores.list" :text="t('web.booking.record.storesFailed')" :next-field="form.idOf('storeId')" />
       <div class="purchase-form__shared">

@@ -10,6 +10,7 @@ export interface PurchaseUnits {
   readonly units: EnterableUnits;
   /** An entry has no unit yet because the units of the product are still being read. */
   readonly isAwaited: ComputedRef<boolean>;
+  isAwaitedAt: (index: number) => boolean;
   /** Resolves once no unit is awaited any more, whether they could be read or not. */
   settled(): Promise<void>;
   /** The lines as the preview is asked: see `isAskedInStockUnit`. */
@@ -32,8 +33,9 @@ export function usePurchaseUnits(booking: BookingForm<PurchaseValues>, product: 
     named,
   });
   const isReadingDetails = (): boolean => product.details.value.value === undefined && !product.details.failed.value;
-  const isAwaited = computed(() => product.chosen.value !== undefined && lines().some((_line, index) =>
-    !isEntered(form, unitAt(index)) && (isReadingDetails() || units.isLoading(unitAt(index)))));
+  const isAwaitedAt = (index: number): boolean => product.chosen.value !== undefined && !isEntered(form, unitAt(index))
+    && (isReadingDetails() || units.isLoading(unitAt(index)));
+  const isAwaited = computed(() => lines().some((_line, index) => isAwaitedAt(index)));
 
   /**
    * STANDS IN FOR THE SERVER, TO BE REMOVED: the preview proposes the purchase unit also where it does not convert, as
@@ -49,17 +51,18 @@ export function usePurchaseUnits(booking: BookingForm<PurchaseValues>, product: 
     const details = product.details.value.value;
     const usual = details?.purchaseUnit?.id;
     const line = lines()[index];
-    if (line === undefined || (details !== undefined && (usual === undefined || usual === stockUnit))) {
-      return false; // the server proposes the stock unit itself
+    if (line === undefined || isAwaitedAt(index)
+      || (details !== undefined && (usual === undefined || usual === stockUnit))) {
+      return false; // not asked yet, or the server proposes the stock unit itself
     }
     if (line.amount !== '' && line.unit !== '') {
       return line.unit === String(stockUnit);
     }
-    return details === undefined || units.hasFailed(unitAt(index)) || units.refuses(unitAt(index), String(usual));
+    return usual === undefined || !units.offers(unitAt(index), String(usual));
   }
 
   return {
-    units, isAwaited,
+    units, isAwaited, isAwaitedAt,
     settled: () => new Promise((resolve) => {
       if (isAwaited.value) {
         watch(isAwaited, () => resolve(), { once: true, flush: 'sync' });

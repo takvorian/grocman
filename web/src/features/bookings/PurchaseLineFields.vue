@@ -68,7 +68,7 @@ const converted = computed(() => {
       :blocked="form.busy.value" @remove="purchase.removePackage(index)" />
     <AmountFields :amount="form.bind(at.amount)" :unit="{ ...form.bind(at.unit), ...mark(at.unit) }"
       :units="units.choices(at.unit)"
-      :units-loading="units.isLoading(at.unit)" />
+      :units-loading="units.isLoading(at.unit) || purchase.isUnitAwaited(index)" />
     <p v-if="converted !== undefined" class="purchase-line__converted">{{ converted }}</p>
     <div class="purchase-line__fields">
       <UiDecimalField v-bind="{ ...form.bind(at.price), ...mark(at.price) }" :fraction-digits="PRICE.fractionDigits" :min="0"

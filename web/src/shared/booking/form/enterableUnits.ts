@@ -49,8 +49,6 @@ export interface EnterableUnits {
    * (`<AmountFields>`).
    */
   isLoading(field: string): boolean;
-  /** They could not be read; also while they are read once more. */
-  hasFailed(field: string): boolean;
   /**
    * Rule of the field: refuses a unit the server does not name; nothing while its list is not known. A repetition after
    * a lost answer is excepted by `useBookingForm`, as from every rule.
@@ -186,7 +184,6 @@ export function useEnterableUnits({ product, booking, fields, packageOf,
       const of = packageOf(field);
       return productId() !== undefined && of !== undefined && listOf(field) === undefined && !failures.has(of);
     },
-    hasFailed: (field) => failures.has(packageOf(field) ?? '') && listOf(field) === undefined,
     available(value, { path = '' }) {
       return value === '' || !refuses(path, String(value)) ? undefined
         : { code: 'CONVERSION_NOT_FOUND', key: textKey('web.booking.amount.unitNotOffered') };

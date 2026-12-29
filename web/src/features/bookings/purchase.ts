@@ -83,7 +83,7 @@ export function usePurchase(start: Pick<BookingRequest<'purchase'>, 'product'>, 
   const previewed = shallowRef<(UnitRef | undefined)[]>([]);
   const purchaseUnits: PurchaseUnits = usePurchaseUnits(booking, product,
     () => [...[...packages.values()].map(({ unit }) => unit), ...previewed.value]);
-  const { units, isAwaited: isUnitAwaited } = purchaseUnits;
+  const { units } = purchaseUnits;
   function asked(): PurchaseRequest {
     const request = previewRequest(form.values, (path) => isEntered(form, path));
     return { ...request, lines: purchaseUnits.enterable(request.lines) };
@@ -99,11 +99,10 @@ export function usePurchase(start: Pick<BookingRequest<'purchase'>, 'product'>, 
       return { keys, lines: preview?.lines ?? [] };
     },
   });
-  // first of all, so that the check of the proposals below asks with the units that are there then
-  booking.beforeSending(async () => {
-    await purchaseUnits.settled();
-    return undefined;
-  });
+  // Before the check of the proposals, which would wait for the units: that is no save, and must not hold the form
+  // (W00.7).
+  booking.beforeSending(() => Promise.resolve(
+    purchaseUnits.isAwaited.value ? { reason: 'unitsAwaited', fields: [] } : undefined));
   const proposals: Proposals = useProposals<PurchaseValues, PurchasePreview>(booking, effect, {
     // an answer counts only while the entries are those it was asked about: their keys are part of `input`
     proposed: ({ lines }) => [
@@ -304,8 +303,8 @@ export function usePurchase(start: Pick<BookingRequest<'purchase'>, 'product'>, 
     return isAbout(about, isUnsent) ? takePackage(found.scanned, one) : { key: textKey('web.booking.form.scanNotUsed'), args: [code] };
   }
 
-  return { ...subject, choose, effect, proposals, rows, units, isUnitAwaited, locations, stores, containerTypes,
-    freezer, addLine, removeLine, removePackage, furtherScan,
+  return { ...subject, choose, effect, proposals, rows, units, isUnitAwaited: purchaseUnits.isAwaitedAt,
+    locations, stores, containerTypes, freezer, addLine, removeLine, removePackage, furtherScan,
     /** The package an entry belongs to, by the id of its barcode. */
     packageOf: (barcodeId: string) => packages.get(barcodeId),
     /** What the preview says of a line as it is now. */
