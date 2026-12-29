@@ -1,9 +1,10 @@
-import { screen, within } from '@testing-library/vue';
+import { fireEvent, screen, within } from '@testing-library/vue';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { StockEntryResponse } from '@/api';
 import { stockChanged } from '@/shared/booking';
 import {
-  chooseWithKeys, confirmation, discardInput, effectOf, openedDialog, openFromMenu, renderEntries, renderStockForBooking, said, tabTo,
+  changeAndChangeBack, chooseWithKeys, confirmation, discardInput, effectOf, expectRepetition, openedDialog,
+  openFromMenu, renderEntries, renderStockForBooking, said, tabTo,
 } from '@/test/booking/bookingPages';
 import { bookingsTo, entriesOf, isBooking, loseAnswers, reversalOf, useUp, type BookingState } from '@/test/booking/bookingServer';
 import { CORRECTIONS } from '@/test/booking/entryServer';
@@ -242,6 +243,32 @@ describe('correcting dates (W03.7, FM-BK-16)', () => {
     await user.clear(due());
     await user.type(due(), '2027-06-01');
     await pageBecomes(() => expect(statuses('Status afterwards')).toEqual(['None']));
+  });
+
+  it('Q-UX-1, FM-S-3: only a status the correction changes is announced, and only when it is another one than said last', async () => {
+    const { user } = await renderEntries();
+    const box = await openFromMenu(user, MILK, 'Change due date');
+    const announced: string[] = [];
+    const observer = new MutationObserver(() => {
+      const now = [...box.querySelectorAll('[aria-live]')].map(({ textContent }) => textContent).find((text) => text.startsWith('Status before:')) ?? '';
+      if (now !== (announced.at(-1) ?? '')) {
+        announced.push(now);
+      }
+    });
+    observer.observe(box, { childList: true, characterData: true, subtree: true });
+    onTestFinished(() => observer.disconnect());
+    const dated = async (date: string, text: string) => {
+      await fireEvent.update(due(), date);
+      await said(`Due date: 12/20/2026 before, ${text} afterwards`);
+    };
+    await dated('2026-12-21', '12/21/2026');
+    expect(within(box).getAllByText('Expired')).toHaveLength(2); // before and after: nothing to announce
+    await dated('2026-12-28', '12/28/2026');
+    await said('Status before: Expired. Status afterwards: Expiring soon.');
+    await dated('2026-12-29', '12/29/2026');
+    await dated('2027-06-01', '06/01/2027');
+    await said('Status before: Expired. Status afterwards: None.');
+    expect(announced).toEqual(['Status before: Expired. Status afterwards: Expiring soon.', '', 'Status before: Expired. Status afterwards: None.']);
   });
 
   it('FM-BK-16: an emptied due date is none', async () => {
@@ -513,6 +540,54 @@ describe('sending a correction (FM-BK-6, D54, D66)', () => {
     const [first, second] = bookingsTo(server, CORRECTIONS);
     expect(second?.headers.get('Idempotency-Key')).toBe(first?.headers.get('Idempotency-Key'));
     expect(await sent(second)).toEqual(await sent(first));
+    expect(state.transactions).toHaveLength(1);
+  });
+
+  it.each([
+    ['Correct amount', MILK, counted, '800', '700'], ['Change due date', MILK, due, '2027-01-10', '2027-01-11'],
+    ['Change "chill from"', CHEESE, chill, '2027-01-10', '2027-01-11'],
+  ] as const)('FM-BK-6, D54, D59: "%s", a lost answer, the input changed and changed back: the same request again; an input that differs is refused, for its version is old', async (item, of, field, value, other) => {
+    const { user, server, booking: state } = await renderEntries();
+    loseAnswers(server, CORRECTIONS);
+    await openFromMenu(user, of, item);
+    await user.clear(field());
+    await user.type(field(), value);
+    await pageBecomes(() => expect(effect()).not.toEqual([]));
+    await because(user);
+    await correct(user);
+    await said('Nobody knows whether this was booked.');
+    await user.clear(field());
+    await user.type(field(), other);
+    await correct(user);
+    await said('The stock has changed in the meantime.');
+    expect(state.transactions).toHaveLength(1); // D59: counted or read off the entry as it was before
+    await user.clear(field());
+    await user.type(field(), value);
+    await changeAndChangeBack(user);
+    await correct(user);
+    await confirmation(/corrected|changed/);
+    expect(bookingsTo(server, CORRECTIONS)).toHaveLength(2); // the other input was refused by its preview already
+    await expectRepetition(server, CORRECTIONS);
+    expect(state.transactions).toHaveLength(1);
+  });
+
+  it('FM-BK-6, D54, FM-CH-1: a lost due date that has moved "chill from" along, then the old date again: the form takes what is there now, and that is still the booking that was sent', async () => {
+    const { user, server, booking: state } = await renderEntries();
+    loseAnswers(server, CORRECTIONS);
+    await openFromMenu(user, MILK, 'Change due date');
+    await fireEvent.update(due(), '2027-01-10');
+    await pageBecomes(() => expect(effect().join()).toContain('Chill from'));
+    await because(user);
+    await correct(user);
+    await said('Nobody knows whether this was booked.');
+    expect(entry(state, 101).chillFrom).toBe('2027-01-08');
+    await user.selectOptions(reason(), 'Please choose');
+    await fireEvent.update(due(), '2026-12-20');
+    await pageBecomes(() => expect(due()).toHaveValue('2027-01-10'));
+    await because(user);
+    await correct(user);
+    await confirmation(/^Due date changed: /);
+    await expectRepetition(server, CORRECTIONS);
     expect(state.transactions).toHaveLength(1);
   });
 
