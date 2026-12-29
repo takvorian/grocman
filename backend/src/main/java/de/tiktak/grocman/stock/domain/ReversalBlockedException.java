@@ -15,7 +15,7 @@ class ReversalBlockedException extends BusinessRuleException {
     ReversalBlockedException(List<StockTransaction> later) {
         super(ErrorCodes.REVERSAL_BLOCKED);
         blockedBy = later.stream().map(transaction -> new BlockingRecord(transaction.getId(),
-                transaction.getBookingType().name(), transaction.getOccurredAt())).toList();
+                transaction.getBookingType(), transaction.getOccurredAt())).toList();
     }
 
     @Override

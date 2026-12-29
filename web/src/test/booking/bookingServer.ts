@@ -19,7 +19,7 @@ export const ENTRIES = '/api/v1/stock-entries';
 export const BOOKING_TYPES = '/api/v1/booking-types';
 export const reversalOf = (id: number): string => `/api/v1/stock-transactions/${id}/reversal`;
 
-export const PACK: UnitRef = { id: 4, name: 'Package', namePlural: 'Packages', abbreviation: 'pack', decimals: 2 };
+export const PACK: UnitRef = { id: 4, name: 'Package', namePlural: 'Packages', abbreviation: 'pack', decimals: 2, kind: 'PACKAGE' };
 /** How much of the stock unit one of a unit is, by stock unit and unit. */
 const FACTORS: Record<string, number> = { [`${MILLILITRE.id}/${PACK.id}`]: 1000 };
 export const UNITS = [MILLILITRE, GRAM, PACK, PIECE];
@@ -59,6 +59,9 @@ export function bookingHousehold(stock: StockState): BookingState {
       { bookingType: 'SPOIL', keyType: { id: 2, name: 'Reason' }, required: true, keys: [key(95, 'Mould'), key(96, 'Expired')] },
       { bookingType: 'PURCHASE', keyType: { id: 3, name: 'Kind' }, required: false, keys: [key(98, 'Weekly shopping', true), key(99, 'Gift')] },
       { bookingType: 'OPEN', required: false, keys: [] },
+      { bookingType: 'TRANSFER', keyType: { id: 4, name: 'Transfer reason' }, required: false, keys: [key(88, 'Tidying up')] },
+      { bookingType: 'SPLIT', keyType: { id: 4, name: 'Transfer reason' }, required: false, keys: [key(88, 'Tidying up')] },
+      { bookingType: 'INVENTORY', keyType: { id: 5, name: 'Stocktaking reason' }, required: true, keys: [key(85, 'Counted'), key(86, 'Shrinkage')] },
       { bookingType: 'REVERSAL', required: false, keys: [] },
     ],
   };
@@ -186,9 +189,9 @@ function book(state: BookingState, type: 'CONSUME' | 'SPOIL', body: ConsumptionR
   const short = planned.filter(({ preview }) => preview.missing !== undefined);
   const [first] = short;
   if (first !== undefined) {
-    const shortages: Shortage[] = short.map(({ field, preview: { available, availableAsEntered, inOtherStates, requested } }) => ({ field,
-      available, requested: requested ?? available, ...(availableAsEntered === undefined ? {} : { availableAsEntered }),
-      ...(inOtherStates === undefined ? {} : { inOtherStates }) }));
+    const shortages: Shortage[] = short.map(({ field, preview: { available, availableAsEntered, inOtherStates, missing, requested } }) => ({ field,
+      available, requested: requested ?? available, missing: missing ?? available,
+      ...(availableAsEntered === undefined ? {} : { availableAsEntered }), ...(inOtherStates === undefined ? {} : { inOtherStates }) }));
     // the problem speaks of the kind of the first line, each field of its own
     const code = first.shortage.code === 'STOCK_AMOUNT_EXCEEDED' ? 'STOCK_AMOUNT_EXCEEDED' : 'INSUFFICIENT_STOCK';
     return refusal(422, code, [], { shortages, errors: short.map(({ shortage }) => shortage) });
@@ -221,7 +224,7 @@ function portionsOf(planned: readonly Planned[]): Portion[] {
   return [...portions.values()];
 }
 
-function setAmount(state: BookingState, entry: StockEntryResponse, amount: number): void {
+export function setAmount(state: BookingState, entry: StockEntryResponse, amount: number): void {
   const of = state.stock.products.find(({ entries }) => entries.some((stocked) => stocked.entry.id === entry.id));
   const stocked = of?.entries.find((one) => one.entry.id === entry.id);
   entry.stockAmount = { amount, unit: entry.stockAmount.unit };
@@ -388,6 +391,16 @@ export function loseAnswers(server: FakeServer, path: string, count = 1, only: (
     }
     return response;
   });
+}
+
+/** Someone uses the entry up while a form is open. */
+export function useUp(state: BookingState, id: number): void {
+  for (const of of state.stock.products) {
+    of.entries.filter(({ entry }) => entry.id === id).forEach((one) => {
+      of.entries.splice(of.entries.indexOf(one), 1);
+      state.closed.set(id, { of, entry: one });
+    });
+  }
 }
 
 export const isBooking = (request: Request): boolean => new URL(request.url).searchParams.get('preview') !== 'true';

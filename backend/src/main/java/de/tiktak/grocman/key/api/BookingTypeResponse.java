@@ -1,7 +1,7 @@
 package de.tiktak.grocman.key.api;
 
 import de.tiktak.grocman.common.api.Ref;
-import de.tiktak.grocman.key.domain.BookingType;
+import de.tiktak.grocman.common.domain.BookingType;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
 

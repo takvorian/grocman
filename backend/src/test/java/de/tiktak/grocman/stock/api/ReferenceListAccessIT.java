@@ -103,6 +103,7 @@ class ReferenceListAccessIT {
                 + "&productId=" + id(product));
         opened.put("/products", "/products?q=" + product.get("name").asString());
         opened.put("/products/{id}", ofProduct);
+        opened.put("/products/{productId}/units", ofProduct + "/units");
         opened.put("/products/{productId}/barcodes", ofProduct + "/barcodes");
         opened.put("/products/{productId}/barcodes/{id}", ofProduct + "/barcodes/" + id(barcode));
         opened.put("/barcodes/{code}", "/barcodes/" + code);

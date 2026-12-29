@@ -318,15 +318,16 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   transaction, with growing random pauses, at most `common.domain.StartupAttempts.MAX_ATTEMPTS` times, then the start
   fails with an ERROR (`key.domain.KeysBootstrap`, `security.domain.SecurityBootstrap`). Shipped names are texts
   `common.<…>` in `i18n/<module>_*.properties`.
-- Keys (`key`): booking types are the enum `key.domain.BookingType`; a booking dialog reads
-  `BookingTypeService.setup(type)` (key type, required, active keys, default). A module that uses keys (products,
-  bookings) declares a bean implementing `key.domain.KeyUsageCounter`: the key module then refuses to delete used
-  keys (FM-K-3, 409 `KEY_IN_USE`) and shows the counts; reference `booking_key(id)` with a foreign key as well and
-  name that foreign key in `KeyUsageCounter.foreignKeys()`: a deletion it refuses because of a concurrent use is
-  then `KEY_IN_USE` / `KEY_TYPE_IN_USE` too, not the generic `CONSTRAINT_VIOLATION`.
-  A shipped key is found again, whatever it is called now, through the enum `key.domain.ShippedKey` (the bootstrap's
-  source too): `BookingKeyService.findShipped(ShippedKey.INVENTORY_REASON_INITIAL_STOCK)` (or `PURCHASE_KIND_…`,
-  FM-P-6); it may be inactive, and it is empty once the user deleted it. A required key type always has an active key (422 otherwise).
+- Keys (`key`): booking types are the enum `common.domain.BookingType` (it lives in `common` so that shared answers can
+  name it, like `common.domain.UnitKind`); a booking dialog reads `BookingTypeService.setup(type)` (key type, required,
+  active keys, default). A module that uses keys (products, bookings) declares a bean implementing
+  `key.domain.KeyUsageCounter`: the key module then refuses to delete used keys (FM-K-3, 409 `KEY_IN_USE`) and shows the
+  counts; reference `booking_key(id)` with a foreign key as well and name that foreign key in
+  `KeyUsageCounter.foreignKeys()`: a deletion it refuses because of a concurrent use is then `KEY_IN_USE` /
+  `KEY_TYPE_IN_USE` too, not the generic `CONSTRAINT_VIOLATION`. A shipped key is found again, whatever it is called
+  now, through the enum `key.domain.ShippedKey` (the bootstrap's source too):
+  `BookingKeyService.findShipped(ShippedKey.INVENTORY_REASON_INITIAL_STOCK)` (or `PURCHASE_KIND_…`, FM-P-6); it may be
+  inactive, and it is empty once the user deleted it. A required key type always has an active key (422 otherwise).
 - Units (`masterdata`, FM-U): amounts are converted only through `masterdata.domain.UnitConversionResolver`: `resolve`
   (422 `CONVERSION_NOT_FOUND` without a path, 422 `CONVERSION_OUT_OF_RANGE` beyond `DECIMAL(15,4)` or when an amount
   would round to 0), `tryResolve` and `tryResolveAll` for display (no exception, one load of the conversions per call
@@ -338,7 +339,10 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   connect its two units (D32). Scope, product and barcode of a `UnitConversion` are set by its factory methods and never
   change. A request names a unit by id or abbreviation (API-C-9): `UnitService.requireReferenced(UnitReference)`;
   abbreviations are therefore unique by comparison key and never digits only. Responses show a unit as `UnitRef` (name,
-  plural, abbreviation, decimals). A shipped unit is found again through the enum `ShippedUnit`
+  plural, abbreviation, decimals, kind). Which units an amount of a product can be entered in is decided only by
+  `EnterableUnits` (`GET /products/{id}/units?productBarcodeId=`); `EnteredUnits` accepts by the same rule. A dialog
+  asks once per product and package and never offers another unit; the order of that list proposes nothing: the unit a
+  dialog proposes comes from its preview. A shipped unit is found again through the enum `ShippedUnit`
   (`UnitService.findShipped`); it is empty once the user deleted it. Shipped units can be deleted, so their first
   installation is recorded in table `shipped_data`.
 - Master data with a name (`masterdata`, FM-L, FM-ST-1: locations, stores, product groups, states, actions): the
@@ -521,6 +525,17 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   is saved; it needs `STOCK_BOOK` besides `MASTERDATA_WRITE`, and `initialStockBooking` without lines is 400
   `NOT_APPLICABLE`. There is no `Idempotency-Key`: the unique name prevents a double booking only while a product has
   that name. The client of a booking is read through `common.api.ClientHeader` and `BookingSource.of`.
+- Key figures of a product (W04.2, D73) come only from `ProductFiguresService` (`GET /stock/products/{id}`,
+  `STOCK_READ`): stock from `ProductStockService`, the average from `PriceHistoryService` (the mean of the price history
+  over its default period, absent without `MASTERDATA_READ`, D63), the last purchase from the journal (`LastPurchases`:
+  latest effective day, a missing one being that of the booking, then the one recorded last), usage from `JournalPart`
+  sums (`ProductUsages`, today and the 29 days before, of the installation). What cannot be computed is absent or in
+  `notConverted`, also what all of a unit together would round to 0; an amount of 0 means that nothing was booked. Child
+  products are not added. Entries of a product are added up only by `EntrySums`. The first moment of a day comes from
+  `InstallationCalendar.startOf`. Other modules show stock in their answers through `masterdata.domain.StockOfProducts`
+  (`product.stock` at `GET /barcodes/{code}` and `GET /scan`), which is empty without `STOCK_READ`: the property is then
+  absent, never a 403. A refusal for missing stock always carries `missing`; `BlockingRecord.type` is a `BookingType`;
+  the journal can be asked for one transaction (`transactionId`), `GET /stock` for one product or entry.
 - Dividing stock (`stock`, FM-BK-10 to FM-BK-13, D57): a part of an entry becomes an entry of its own only through
   `EntryDivision` (the whole amount changes the entry itself; a part inherits content, product, barcode, store, state
   and note, never `externalRef`; a content amount of 0 is an `IllegalArgumentException`, so a booking type whose result
@@ -1049,8 +1064,7 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   and gives a field back what it had (`contentOf`, `putBack`); no key of a scan presses anything: the page prevents
   every key for which `wouldPress(kind, event)` says so (Enter anywhere, a space on a button, link, check box or date).
   Right after the Enter of a whole scan the next one may follow at once. A page or dialog that takes no scans but has
-  controls a scan could press wraps them in `features/labels/ScanGuard.vue` (it moves to `@/shared` with its second
-  feature), which says that the scan was not used.
+  controls a scan could press wraps them in `<ScanGuard>` from `@/shared/scan`, which says that the scan was not used.
 - Buttons while an action runs (Q-UX-1): a button whose own action runs is `:busy` (`aria-busy`, `aria-disabled`; it
   takes no press, stays in the Tab order and keeps the focus), never `:disabled`: a disabled button loses the focus to
   the page. A button beside it that may have the focus when the other action starts (a shortcut such as Ctrl+Enter) is
@@ -1148,6 +1162,46 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   became of a scan that arrived another way is said with `say` of `<BookingFields>`. The purchase and opening dialogs
   (`features/bookings`) are the examples; tests hold requests with `holdBookings` (`test/booking/heldBookings.ts`), and
   the fake of the stock-in endpoints is `installStockInServer` (`stockInServer.spec.ts` pins it against the backend).
+- Bookings about one entry (W20.1, W20.2, W03.7, D72): `useEntryBooking` reads the entry by id with its version, and
+  `<EntrySummary>` shows it with everything that tells it apart (a form that can repeat a booking passes
+  `:unanswered="booking.hasUnanswered.value"`, so that nothing is claimed about an entry whose booking has no answer
+  yet); what a booking does beyond the input is listed with `<EffectList>` in the words of `useChangeTexts`. A form
+  whose booking can do more than was entered (a correction that closes the entry or takes "chill from" along) passes
+  `mustBeSeen` to `useProposals`: the press stops once until the page has shown it, also after a preview that failed. A
+  request that names no version of its entry (transfer, split) calls `useSeenEntry(booking, { seen, refresh, changed })`
+  after `useProposals`: one `GET` per press; an entry that has changed, is used up, deleted or cannot be read books
+  nothing, says so and shows the present state, the input stays; `seen` names the chosen entry also while the form
+  cannot show it (`version: undefined`), and nothing is booked then. `booking.hasUnanswered` (a repetition is still
+  possible) is not `booking.unanswered` (the warning). A change of an entry that is no booking (container, note:
+  `useEntryDetails`) is a record dialog registered as a booking kind: no confirmation with "undo", afterwards the stock
+  page is told. Tests: `entryServer.ts`, `renderEntries`, `openFromButton`, `openFromMenu`, `tabTo`, `chooseWithKeys`,
+  `deactivate`, `useUp` (`test/booking`).
+- Notifications, start page and journal (W02, W00.5, W21, D70, D71): open notifications come only from
+  `app/notifications/source.ts` (`useNotifications()` for bell and start page, one source; never read `/notifications`
+  elsewhere), their words from `words.ts`, their quick actions from `quickActions.ts`; a new `NotificationType` is added
+  to both. "New" is judged by the report time of the server; what the user's own change of the stock causes is not
+  announced, until the reading of its last follow-up ends; at most 100 are read, and one that is missing counts as
+  settled only if the list is complete (`isKnownSettled`). A quick action is a booking through `createBookingSender` and
+  belongs to its session: a move without an answer keeps its notification (`source.keep`) until it is answered or given
+  up. A request outside a form that leaving must wait for registers a `settle` with `trackUnsavedChanges`. Regular
+  readings use `useRegularRefresh` / `startRegularRefresh` (`@/shared/composables/regularRefresh`), never a timer of
+  their own, never in a hidden tab; a `useReading` read this way calls `load({ background: true })`: a failure keeps
+  what is shown, and the page says politely that it is `outdated`. A tile of the start page is one entry in
+  `features/home/homeTiles.ts`, its number comes from the server; `useReachable()` (`app/navigation/reachable.ts`) says
+  whether a route exists and the user may open it. A list opened from a link reads its filters with `useListView({
+  preset: () => route.query, presetNames })` (`presetOf`: text, choice, multi-choice and record filters by their keys or
+  by the names in `presetNames`, and `search`); never read filters from the address in a feature. While `presetActive`,
+  the user's own filters wait unchanged and nothing about filters is remembered; `'unfiltered'` in place of the query:
+  the address shows something that is no filter (one booking of the journal, `?transactionId=`). `recordFilter` is a
+  filter by one record of many; a filter whose value is a record id says with `choosable` whether the user may read the
+  records: without it nothing is requested, but a value from the address or the remembered view applies, is shown as
+  "No. n" and can be removed (`offered` is for a filter that is not there at all). `exportFile` is for an endpoint that
+  writes the file itself, `subRowsOnDemand` for rows read when a row unfolds. The reversal is a booking form (`kind:
+  'reversal'`) inside `<BookingFields>`; the bookings that block one are shown with `<BlockingBookings>` and lead to the
+  journal through `journalOf(id)`. A dialog on a page that stays for another query asks before leaving with
+  `onBeforeRouteUpdate` and `confirmLeave()`; what it reports after the user has gone elsewhere is said only to the same
+  user, still signed in (`useLeftNotice`), and not once the user chose to stay (`stayCount()` from `@/shared/form`).
+  Tests: `renderNotified`, `signOut`, `endSession`, `nextUser` (`test/notifications/notificationPages.ts`).
 - Texts only screen readers hear go through `useAnnouncer()` and `<UiLiveRegion :announcer politeness>`; never add
   marks to repeat a text. A visible message that reports a state, not a failure, is
   `<UiMessage politeness="polite">`.

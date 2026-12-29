@@ -1,6 +1,6 @@
 package de.tiktak.grocman.stock.domain;
 
-import de.tiktak.grocman.key.domain.BookingType;
+import de.tiktak.grocman.common.domain.BookingType;
 import java.time.Instant;
 import org.jspecify.annotations.Nullable;
 

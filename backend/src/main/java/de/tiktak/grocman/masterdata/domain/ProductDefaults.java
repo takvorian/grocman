@@ -1,5 +1,6 @@
 package de.tiktak.grocman.masterdata.domain;
 
+import de.tiktak.grocman.common.domain.UnitKind;
 import de.tiktak.grocman.masterdata.persistence.LocationRepository;
 import de.tiktak.grocman.masterdata.persistence.UnitRepository;
 import de.tiktak.grocman.setting.domain.SettingsService;

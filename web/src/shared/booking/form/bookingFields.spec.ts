@@ -22,7 +22,7 @@ import { useProductBooking, type ProductBooking, type ProductBookingValues } fro
 interface Values extends ProductBookingValues {
   lines: { amount: string; unit: string }[];
 }
-const GRAM = { id: 1, name: 'Gram', namePlural: 'Grams', abbreviation: 'g', decimals: 0 };
+const GRAM = { id: 1, name: 'Gram', namePlural: 'Grams', abbreviation: 'g', decimals: 0, kind: 'WEIGHT' as const };
 const JAM = { id: 2, name: 'Jam', stockUnit: GRAM };
 const QUICK = { id: 'quick', label: '200 g', amount: '200', unitId: '1' };
 

@@ -22,30 +22,32 @@ export const OPENINGS = '/api/v1/stock/openings';
 
 const ZONE = 'Europe/Berlin';
 const today = (): string => dateIn(ZONE, new Date());
-const dayOf = (occurredAt: string | undefined): string => (occurredAt === undefined ? today() : dateIn(ZONE, new Date(occurredAt)));
+export const dayOf = (occurredAt: string | undefined): string => (occurredAt === undefined ? today() : dateIn(ZONE, new Date(occurredAt)));
 const plusDays = (day: string, days: number): string => new Date(Date.parse(`${day}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
 const earlier = (left: string | undefined, right: string): string => (left !== undefined && left < right ? left : right);
-const round = (value: number): number => Number(value.toFixed(4));
-const refOf = ({ id, name }: { id: number; name: string }) => ({ id, name });
+export const round = (value: number): number => Number(value.toFixed(4));
+export const refOf = ({ id, name }: { id: number; name: string }) => ({ id, name });
 
 type Product = ProductResponse;
+/** The bookings that go through the helpers of this file, also those of `entryServer.ts`. */
+type BookingEntryType = StockTransactionResponse['type'];
 type Passage = 'NONE' | 'FREEZING' | 'FROZEN' | 'THAWING';
 
 /** What the lines and their products refer to, read from the servers of the master data. */
-interface Records {
+export interface Records {
   products: Map<number, Product>;
   locations: LocationResponse[];
   stores: StoreResponse[];
   containerTypes: ContainerTypeResponse[];
 }
 
-function passageOf(from: LocationResponse | undefined, to: LocationResponse | undefined): Passage {
+export function passageOf(from: LocationResponse | undefined, to: LocationResponse | undefined): Passage {
   const [before, after] = [from?.type === 'FREEZER', to?.type === 'FREEZER'];
   return before ? (after ? 'FROZEN' : 'THAWING') : (after ? 'FREEZING' : 'NONE');
 }
 
 /** DueDates.proposal */
-function dueProposal(product: Product, usual: string | undefined, passage: Passage, open: boolean, openedNow: string | undefined, day: string):
+export function dueProposal(product: Product, usual: string | undefined, passage: Passage, open: boolean, openedNow: string | undefined, day: string):
   string | undefined {
   const { neverExpires, dueDaysAfterFreezing, dueDaysAfterOpen, dueDaysAfterThawing } = product;
   if (neverExpires) {
@@ -63,13 +65,13 @@ function dueProposal(product: Product, usual: string | undefined, passage: Passa
 }
 
 /** ChillDates.chillFrom */
-function chillDay({ chillMode, chillDays = 0 }: Product, dueDate: string | undefined, purchasedOn: string | undefined): string | undefined {
+export function chillDay({ chillMode, chillDays = 0 }: Product, dueDate: string | undefined, purchasedOn: string | undefined): string | undefined {
   const from = chillMode === 'DAYS_BEFORE_DUE' ? dueDate : chillMode === 'DAYS_AFTER_PURCHASE' ? purchasedOn : undefined;
   return from === undefined ? undefined : plusDays(from, chillMode === 'DAYS_BEFORE_DUE' ? -chillDays : chillDays);
 }
 
 /** A record named by its id, which must exist and be active. */
-function find<T extends { id: number; active: boolean }>(records: readonly T[], id: number | undefined, field: string, violations: Violation[]): T | undefined {
+export function find<T extends { id: number; active: boolean }>(records: readonly T[], id: number | undefined, field: string, violations: Violation[]): T | undefined {
   const found = records.find((record) => record.id === id);
   if (id !== undefined && found?.active !== true) {
     violations.push({ field, code: found === undefined ? 'UNKNOWN_ID' : 'REFERENCE_INACTIVE' });
@@ -77,7 +79,7 @@ function find<T extends { id: number; active: boolean }>(records: readonly T[], 
   return found;
 }
 
-function unitNamed(name: string | undefined, product: Product, field: string, violations: Violation[]): UnitRef | undefined {
+export function unitNamed(name: string | undefined, product: Product, field: string, violations: Violation[]): UnitRef | undefined {
   const unit = name === undefined ? undefined : [...UNITS, product.stockUnit].find(({ id, abbreviation }) => [String(id), abbreviation].includes(name));
   if (name !== undefined && unit === undefined) {
     violations.push({ field, code: 'UNIT_UNKNOWN' });
@@ -88,7 +90,7 @@ function unitNamed(name: string | undefined, product: Product, field: string, vi
 type Barcode = BookingState['barcodes'][number];
 
 /** The barcode's own conversion of the purchase unit goes before the one of the product (UnitConverter.chooseConversions). */
-function converted(amount: number, unit: UnitRef, product: Product, field: string, violations: Violation[], barcode?: Barcode): number | undefined {
+export function converted(amount: number, unit: UnitRef, product: Product, field: string, violations: Violation[], barcode?: Barcode): number | undefined {
   const factor = barcode !== undefined && unit.id === product.purchaseUnit?.id && unit.id !== product.stockUnit.id ? barcode.content
     : factorOf(product.stockUnit, unit);
   if (factor === undefined) {
@@ -186,28 +188,28 @@ function planLine(state: BookingState, records: Records, body: PurchaseRequest, 
   };
 }
 
-function withoutUndefined<T extends object>(values: T): { [Field in keyof T]?: Exclude<T[Field], undefined> } {
+export function withoutUndefined<T extends object>(values: T): { [Field in keyof T]?: Exclude<T[Field], undefined> } {
   return Object.fromEntries(Object.entries(values).filter(([, value]) => value !== undefined)) as { [Field in keyof T]?: Exclude<T[Field], undefined> };
 }
 
-const without = <T extends object, Field extends keyof T & string>(values: T, ...fields: Field[]): Omit<T, Field> =>
+export const without = <T extends object, Field extends keyof T & string>(values: T, ...fields: Field[]): Omit<T, Field> =>
   Object.fromEntries(Object.entries(values).filter(([field]) => !(fields as string[]).includes(field))) as Omit<T, Field>;
 
-const isKeyRequired = (state: BookingState, type: 'PURCHASE' | 'OPEN'): boolean =>
+export const isKeyRequired = (state: BookingState, type: BookingEntryType): boolean =>
   state.types.find(({ bookingType }) => bookingType === type)?.required ?? false;
 
-const nextEntryId = (state: BookingState): number => Math.max(200, ...entriesOf(state).map(({ id }) => id), ...state.closed.keys()) + 1;
+export const nextEntryId = (state: BookingState): number => Math.max(200, ...entriesOf(state).map(({ id }) => id), ...state.closed.keys()) + 1;
 const stockOf = (state: BookingState, productId: number): StockedProduct =>
   state.stock.products.find(({ product }) => product.id === productId) as StockedProduct;
 
 /** Puts a new entry into the stock, as `GET /stock` shows it. */
-function putEntry(state: BookingState, entry: StockEntryResponse, records: Records): void {
+export function putEntry(state: BookingState, entry: StockEntryResponse, records: Records): void {
   const of = stockOf(state, entry.product.id);
   of.entries.push({ kind: of.kind, dueType: 'BEST_BEFORE', discard: false, statuses: [], stateActions: [], stockValue: entry.value ?? 0,
     locationType: records.locations.find(({ id }) => id === entry.location.id)?.type ?? 'NORMAL', entry });
 }
 
-function transactionOf(state: BookingState, type: 'PURCHASE' | 'OPEN', body: { keyId?: number; note?: string; occurredAt?: string }):
+export function transactionOf(state: BookingState, type: BookingEntryType, body: { keyId?: number; note?: string; occurredAt?: string }):
   Omit<StockTransactionResponse, 'rows'> {
   const chosen = state.types.flatMap(({ keys }) => keys).find((one) => one.id === body.keyId);
   const occurredAt = body.occurredAt ?? new Date().toISOString();
@@ -351,23 +353,33 @@ function open(state: BookingState, records: Records, body: OpeningRequest, isPre
   return jsonResponse({ entries, transaction: { ...transaction, rows } } satisfies DivisionResponse);
 }
 
-export function installStockInServer(server: FakeServer, state: BookingState): void {
+/** Reads what bookings of these products refer to. */
+export function recordsReader(server: FakeServer): (productIds: readonly number[]) => Promise<Records> {
   const read = async <T>(path: string): Promise<T> => (await server.handlerFor('GET', path.split('?')[0] ?? path)(new Request(`http://localhost${path}`))).json() as T;
   const all = async <T>(path: string): Promise<T[]> => (await read<{ content: T[] }>(`${path}?size=200`)).content;
 
-  async function recordsOf(productIds: readonly number[]): Promise<Records> {
+  return async (productIds) => {
     const [locations, stores, containerTypes, products] = await Promise.all([all<LocationResponse>(LOCATIONS_PATH), all<StoreResponse>(STORES_PATH),
       all<ContainerTypeResponse>(CONTAINER_TYPES_PATH), Promise.all([...new Set(productIds)].map((id) => read<Product>(`${PRODUCTS_PATH}/${id}`)))]);
     return { locations, stores, containerTypes, products: new Map(products.map((product) => [product.id, product])) };
-  }
+  };
+}
 
-  function install<Body>(path: string, productsOf: (body: Body) => number[], book: (records: Records, body: Body, isPreview: boolean) => Response): void {
+/** Installs a booking: what it refers to is read first, then it is previewed, or carried out once for its key. */
+export function bookingInstaller(server: FakeServer, state: BookingState) {
+  const recordsOf = recordsReader(server);
+
+  return <Body>(path: string, productsOf: (body: Body) => number[], book: (records: Records, body: Body, isPreview: boolean) => Response): void => {
     server.on('POST', path, async (request) => {
       const body = await request.clone().json() as Body;
       const records = await recordsOf(productsOf(body));
       return isBooking(request) ? once(state, request, () => book(records, body, false)) : book(records, body, true);
     });
-  }
+  };
+}
+
+export function installStockInServer(server: FakeServer, state: BookingState): void {
+  const install = bookingInstaller(server, state);
   install<PurchaseRequest>(PURCHASES, ({ lines }) => lines.map(({ productId = 0 }) => productId), (...of) => purchase(state, ...of));
   install<OpeningRequest>(OPENINGS, ({ stockEntryId }) => entriesOf(state).filter(({ id }) => id === stockEntryId).map(({ product }) => product.id),
     (...of) => open(state, ...of));

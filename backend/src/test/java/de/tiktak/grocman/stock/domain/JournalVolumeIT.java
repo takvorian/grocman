@@ -5,7 +5,7 @@ import static de.tiktak.grocman.stock.api.StockClient.decimal;
 import static de.tiktak.grocman.stock.api.StockClient.id;
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tiktak.grocman.key.domain.BookingType;
+import de.tiktak.grocman.common.domain.BookingType;
 import de.tiktak.grocman.masterdata.domain.ShippedUnit;
 import de.tiktak.grocman.masterdata.domain.UnitService;
 import de.tiktak.grocman.stock.api.StockClient;

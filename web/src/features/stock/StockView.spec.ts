@@ -373,3 +373,36 @@ describe('the export (W00.6, W03)', () => {
     expect(sums()[0]).toBe('Products 100');
   });
 });
+
+describe('opened with filters of a link (W02.1, Q-UX-2)', () => {
+  const NOTE = /^A link has opened this list with filters of its own/;
+
+  it('W02.1, Q-UX-2: says so, remembers no filter, and leads back to the own ones, with the focus kept', async () => {
+    const { server, user, router } = await renderStock({ arrange: (_state, server) => {
+      server.views.set(VIEW, { version: 1, content: { filters: { locationType: 'NORMAL' } } });
+    } });
+    expect(screen.queryByText(NOTE)).toBeNull();
+    await router.push({ name: 'stock', query: { status: 'EXPIRED', search: 'Milk' } });
+    expect(await onPage(() => screen.queryByText(NOTE))).toBeInTheDocument();
+    await pageBecomes(() => expect(lastQuery(server, STOCK_PATH)).toMatchObject({ status: 'EXPIRED', q: 'Milk' }));
+    expect(lastQuery(server, STOCK_PATH)).not.toHaveProperty('locationType');
+    await user.click(statusFilter().getByRole('checkbox', { name: /^Expired/ }));
+    await flushViewSaves();
+    expect(server.views.get(VIEW)?.content).toMatchObject({ filters: { locationType: 'NORMAL' } });
+    await user.click(screen.getByRole('button', { name: 'Show with my filters' }));
+    await routeIs(router, (route) => expect(route.fullPath).toBe('/stock'));
+    await pageBecomes(() => expect(lastQuery(server, STOCK_PATH)).toMatchObject({ locationType: 'NORMAL' }));
+    expect(screen.queryByText(NOTE)).toBeNull();
+    expect(document.activeElement).not.toBe(document.body);
+  });
+
+  it('W02.1: another page with an address of its own is no filter of the list that is being left', async () => {
+    const { server, router } = await renderStock();
+    await router.push({ name: 'stock', query: { status: 'EXPIRED' } });
+    await pageBecomes(() => expect(lastQuery(server, STOCK_PATH)).toMatchObject({ status: 'EXPIRED' }));
+    const before = server.requestsTo('GET', STOCK_PATH).length;
+    await router.push({ name: 'products', query: { status: 'TO_CHILL' } });
+    await routeIs(router, (route) => expect(route.name).toBe('products'));
+    expect(server.requestsTo('GET', STOCK_PATH)).toHaveLength(before);
+  });
+});

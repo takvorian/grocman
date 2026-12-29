@@ -1,5 +1,6 @@
 package de.tiktak.grocman.key.domain;
 
+import de.tiktak.grocman.common.domain.BookingType;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tiktak.grocman.common.text.MessageResolver;

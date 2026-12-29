@@ -64,7 +64,7 @@ public class StockOverviewService {
     }
 
     private Predicate<StockedProduct> productFilter(StockOverviewFilter filter) {
-        Predicate<StockedProduct> wanted = filter::matchesGroup;
+        Predicate<StockedProduct> wanted = filter::matches;
         if (filter.text() != null && !filter.text().isBlank()) {
             Set<Long> found = lookup.findIds(filter.text());
             wanted = wanted.and(product -> found.contains(product.id()));

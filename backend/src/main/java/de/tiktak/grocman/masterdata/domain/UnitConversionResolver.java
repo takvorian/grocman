@@ -214,6 +214,14 @@ public class UnitConversionResolver {
     }
 
     /**
+     * Every unit whose amounts convert into {@code unitId} in this context, the unit itself included, active or not, in
+     * no particular order. One query per scope and one for the units.
+     */
+    List<Unit> findConvertible(long unitId, ConversionContext context) {
+        return units.findAllById(converters(List.of(context)).get(context).unitsConvertibleTo(unitId));
+    }
+
+    /**
      * What a package with one of these barcodes holds, as its own conversion "1 package = content" says (FM-P-4).
      *
      * @return by barcode id; barcodes without such a conversion are missing

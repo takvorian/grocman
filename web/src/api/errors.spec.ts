@@ -27,8 +27,8 @@ describe('ApiError (API-C-5: problem details as one typed error)', () => {
   });
 
   it('FM-BK-8, FM-BK-3: keeps what is missing and what stands in the way; else both are empty', () => {
-    const unit = { id: 1, name: 'Gram', namePlural: 'Grams', abbreviation: 'g', decimals: 0 };
-    const shortages = [{ field: 'lines[0].amount', available: { amount: 1, unit }, requested: { amount: 2, unit } }];
+    const unit = { id: 1, name: 'Gram', namePlural: 'Grams', abbreviation: 'g', decimals: 0, kind: 'WEIGHT' as const };
+    const shortages = [{ field: 'lines[0].amount', available: { amount: 1, unit }, requested: { amount: 2, unit }, missing: { amount: 1, unit } }];
     const blockedBy = [{ id: 7, type: 'CONSUME', occurredAt: '2026-12-26T12:00:00Z' }];
     expect(ApiError.fromResponse(response(422), { code: 'INSUFFICIENT_STOCK', detail: 'x', shortages }))
       .toMatchObject({ shortages, blockedBy: [] });

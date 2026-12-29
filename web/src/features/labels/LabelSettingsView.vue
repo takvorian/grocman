@@ -4,12 +4,12 @@ import { usePreferencesStore } from '@/app/stores/preferences';
 import { useSessionStore } from '@/app/stores/session';
 import { enumKey, textKey, useText } from '@/shared/i18n';
 import { ReferenceFailure, useReferenceList } from '@/shared/record';
+import { ScanGuard } from '@/shared/scan';
 import { recordOptions, settingFieldId, SettingEntriesForm, useSettingEntries } from '@/shared/settings';
 import { UiMessage, UiPageHeader, type ChoiceOption } from '@/shared/ui';
 import LabelFormatsSection from './LabelFormatsSection.vue';
 import { DEFAULT_FORMAT_SETTING, loadAllFormats } from './labelsApi';
 import { LabelsRoute } from './routeNames';
-import ScanGuard from './ScanGuard.vue';
 import { SETTING_TEXTS } from './settingTexts';
 
 /**

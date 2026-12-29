@@ -1,10 +1,9 @@
-package de.tiktak.grocman.masterdata.domain;
+package de.tiktak.grocman.common.domain;
 
 /**
  * What a unit measures (FM-U, W07.1); label {@code common.enum.UnitKind.<VALUE>}. It decides the default reference
- * unit of nutrition values ({@link ProductDefaults}) and whether a purchase or stock unit stands for a package
- * ({@link BarcodeConversions}), and which global conversions tell that two units measure the same
- * ({@link UnitConverter}).
+ * unit of nutrition values, whether a purchase or stock unit stands for a package, and which global conversions tell
+ * that two units measure the same (all in the module {@code masterdata}). It is part of every reference to a unit.
  */
 public enum UnitKind {
 
@@ -17,7 +16,7 @@ public enum UnitKind {
     KITCHEN;
 
     /** Whether a unit of this kind has a size of its own, unlike a package or a piece. */
-    boolean isMeasure() {
+    public boolean isMeasure() {
         return this == WEIGHT || this == VOLUME || this == KITCHEN;
     }
 }

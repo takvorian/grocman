@@ -140,6 +140,7 @@ class ConsumptionsIT {
 
         JsonNode problem = refused("INSUFFICIENT_STOCK", request(of(product, 100.5001, "g")));
         assertThat(decimal(problem.at("/shortages/0/available/amount"))).isEqualByComparingTo("100.5");
+        assertThat(decimal(problem.at("/shortages/0/missing/amount"))).as("exact").isEqualByComparingTo("0.0001");
         withdrawals.assertAmount(first, "100");
 
         withdrawals.consume(of(product, 100.5, "g"));
@@ -167,6 +168,9 @@ class ConsumptionsIT {
         assertThat(decimal(shortage.at("/requested/amount"))).isEqualByComparingTo("1500");
         assertThat(decimal(shortage.at("/available/amount"))).isEqualByComparingTo("1250");
         assertThat(shortage.at("/available/unit")).isEqualTo(product.get("stockUnit"));
+        assertThat(decimal(shortage.at("/missing/amount"))).isEqualByComparingTo("250");
+        assertThat(shortage.at("/missing/unit")).isEqualTo(product.get("stockUnit"));
+        assertThat(shortage.at("/missing/unit/kind").asString()).isEqualTo("WEIGHT"); // FM-U
         assertThat(decimal(shortage.at("/availableAsEntered/amount"))).isEqualByComparingTo("1.25");
         assertThat(shortage.at("/availableAsEntered/unit/abbreviation").asString()).isEqualTo("kg");
         assertThat(shortage.has("inOtherStates")).isFalse();
@@ -194,6 +198,7 @@ class ConsumptionsIT {
         JsonNode exceeded = refused("STOCK_AMOUNT_EXCEEDED", request(from(entry, 100.0001, "g")));
         assertThat(errors(exceeded)).containsExactly("lines[0].amount:STOCK_AMOUNT_EXCEEDED");
         assertThat(decimal(exceeded.at("/shortages/0/available/amount"))).isEqualByComparingTo("100");
+        assertThat(decimal(exceeded.at("/shortages/0/missing/amount"))).isEqualByComparingTo("0.0001");
 
         withdrawals.consume(body("stockEntryId", entry));
         assertThat(errors(refused("STOCK_ENTRY_CLOSED", request(of(product, 1, "nonsense"), from(entry, 1, "g")))))

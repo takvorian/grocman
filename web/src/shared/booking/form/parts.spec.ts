@@ -15,8 +15,8 @@ import EntryChoice from './EntryChoice.vue';
 import { dateOf, idOf, numberOf, present, textOf } from './requestValues';
 import ShortageNote from './ShortageNote.vue';
 
-const GRAM = { id: 1, name: 'Gram', namePlural: 'Grams', abbreviation: 'g', decimals: 0 };
-const JAR = { id: 9, name: 'Jar', namePlural: 'Jars', abbreviation: 'jar', decimals: 2 };
+const GRAM = { id: 1, name: 'Gram', namePlural: 'Grams', abbreviation: 'g', decimals: 0, kind: 'WEIGHT' as const };
+const JAR = { id: 9, name: 'Jar', namePlural: 'Jars', abbreviation: 'jar', decimals: 2, kind: 'PACKAGE' as const };
 const entry = (id: number, more: Partial<StockEntryResponse> = {}): StockEntryResponse => ({ id, version: 1, product: { id: 2, name: 'Jam' },
   stockAmount: { amount: 300, unit: GRAM }, location: { id: 1, name: 'Pantry' }, opened: false, createdAt: '2026-12-01T08:00:00Z', ...more });
 

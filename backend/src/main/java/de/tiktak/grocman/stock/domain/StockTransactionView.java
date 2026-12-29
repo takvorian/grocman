@@ -1,6 +1,6 @@
 package de.tiktak.grocman.stock.domain;
 
-import de.tiktak.grocman.key.domain.BookingType;
+import de.tiktak.grocman.common.domain.BookingType;
 import de.tiktak.grocman.key.domain.KeyTag;
 import de.tiktak.grocman.masterdata.domain.RecordRef;
 import de.tiktak.grocman.masterdata.domain.UnitSummary;

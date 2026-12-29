@@ -119,8 +119,8 @@ export function installUnitsServer(server: FakeServer, state: UnitsState, owners
     + state.conversions.filter((entry) => entry.fromUnitId === id || entry.toUnitId === id).length;
   const unitResponse = (entry: StoredUnit): UnitResponse => ({ ...entry, usageCount: usesOf(entry.id) });
   const unitRef = (id: number): UnitRef => {
-    const { name, namePlural, abbreviation, decimals } = unitOf(id) as StoredUnit;
-    return { id, name, namePlural, abbreviation, decimals };
+    const { name, namePlural, abbreviation, decimals, kind } = unitOf(id) as StoredUnit;
+    return { id, name, namePlural, abbreviation, decimals, kind };
   };
   const productIdOf = ({ productId, barcodeId }: StoredConversion) => (barcodeId === undefined ? productId
     : owners.barcode(barcodeId)?.productId);

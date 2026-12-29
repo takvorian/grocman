@@ -1,7 +1,7 @@
 package de.tiktak.grocman.stock.domain;
 
+import de.tiktak.grocman.common.domain.BookingType;
 import de.tiktak.grocman.common.error.FieldViolation;
-import de.tiktak.grocman.key.domain.BookingType;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;

@@ -1,5 +1,6 @@
 package de.tiktak.grocman.stock.domain;
 
+import de.tiktak.grocman.common.domain.BookingType;
 import de.tiktak.grocman.common.domain.UniqueViolations;
 import de.tiktak.grocman.common.error.BusinessRuleException;
 import de.tiktak.grocman.common.error.ConflictException;
@@ -7,7 +8,6 @@ import de.tiktak.grocman.common.error.ErrorCodes;
 import de.tiktak.grocman.common.error.FieldViolation;
 import de.tiktak.grocman.common.error.NotFoundException;
 import de.tiktak.grocman.common.error.ValidationException;
-import de.tiktak.grocman.key.domain.BookingType;
 import de.tiktak.grocman.masterdata.domain.PurchasePrices;
 import de.tiktak.grocman.stock.persistence.StockBookingRepository;
 import de.tiktak.grocman.stock.persistence.StockTransactionRepository;

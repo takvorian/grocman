@@ -5,7 +5,7 @@ import type { ChoiceOption } from '@/shared/ui';
 /**
  * W00.6, Q-UX-2: the filters a list declares. Each kind has its value type, an empty value ("no filter"), its control
  * (rendered by the list) and the rules for restoring a remembered value. A new kind is added here and in
- * ListFilterControl.vue.
+ * ListFilters.vue.
  */
 
 /** A date range of `YYYY-MM-DD` dates; `''` leaves that end open. */
@@ -26,6 +26,21 @@ interface FilterBase<Kind extends string, Value> {
   offered?: () => boolean;
 }
 
+/** For the filters whose value is the id of a record. */
+interface RecordChoice {
+  /**
+   * A choice filter that has it takes nothing but the id of a record from an address or the remembered view.
+   *
+   * Whether the user may read the records to choose from (default: yes). Without it nothing is offered or read, but a record the
+   * address names or that is remembered still narrows the list: it is shown by its number and can be removed.
+   */
+  choosable?: () => boolean;
+}
+
+export function isChoosable(filter: ListFilter): boolean {
+  return (filter.kind !== 'choice' && filter.kind !== 'record') || (filter.choosable?.() ?? true);
+}
+
 export function isOffered(filter: ListFilter): boolean {
   return filter.offered?.() ?? true;
 }
@@ -36,7 +51,7 @@ export interface TextFilter extends FilterBase<'text', string> {
 }
 
 /** One of several values; `''` = all. Options are read when shown, so they may load later or follow the language. */
-export interface ChoiceFilter extends FilterBase<'choice', string> {
+export interface ChoiceFilter extends FilterBase<'choice', string>, RecordChoice {
   options: () => readonly ChoiceOption[];
   /** Whether `options` are all there are (default: yes); until then a chosen value that is not among them is kept. */
   complete?: () => boolean;
@@ -69,8 +84,24 @@ export interface NumberRangeFilter extends FilterBase<'numberRange', NumberRange
   fractionDigits: number;
 }
 
+/** The records found by a search and how many there are in all. */
+export interface FoundRecords {
+  records: readonly ChoiceOption[];
+  total: number;
+}
+
+/**
+ * One record of a kind too numerous for a list of all (a product): found by typing a part of its name; the value is its id,
+ * `''` = all. Pass `signal` to the API calls.
+ */
+export interface RecordFilter extends FilterBase<'record', string>, RecordChoice {
+  search(text: string, signal: AbortSignal): Promise<FoundRecords>;
+  /** The name of a record known only by its id: a remembered or preset one. */
+  nameOf(id: string, signal: AbortSignal): Promise<string>;
+}
+
 export type ListFilter = TextFilter | ChoiceFilter | BooleanFilter | DateRangeFilter | MultiChoiceFilter
-  | NumberRangeFilter;
+  | NumberRangeFilter | RecordFilter;
 export type FilterDefinitions = Record<string, ListFilter>;
 export type FilterValue<F extends ListFilter> = F['empty'];
 export type FilterValues<F extends FilterDefinitions> = { [K in keyof F]: FilterValue<F[K]> };
@@ -103,6 +134,17 @@ export function multiChoiceFilter(label: TextKey, options: () => readonly Choice
 /** `fractionDigits`: the most decimals the ends take (0 for whole numbers). */
 export function numberRangeFilter(label: TextKey, fractionDigits: number): NumberRangeFilter {
   return { kind: 'numberRange', label, empty: { min: '', max: '' }, fractionDigits };
+}
+
+export function recordFilter(label: TextKey, reading: Pick<RecordFilter, 'search' | 'nameOf'>): RecordFilter {
+  return { kind: 'record', label, empty: '', ...reading };
+}
+
+const RECORD_ID = /^[1-9]\d*$/;
+
+/** The id of a record as a text: canonical, and a number JavaScript holds exactly. */
+export function isRecordId(value: unknown): value is string {
+  return typeof value === 'string' && RECORD_ID.test(value) && Number.isSafeInteger(Number(value));
 }
 
 export function isEmptyFilterValue(filter: ListFilter, value: unknown): boolean {
@@ -205,12 +247,20 @@ export function restoreFilterValue(filter: ListFilter, stored: unknown): unknown
     case 'text':
       return typeof stored === 'string' && stored.length <= filter.maxLength ? stored : undefined;
     case 'choice': {
+      if (filter.choosable !== undefined && !isRecordId(stored)) {
+        return undefined;
+      }
+      if (!isChoosable(filter)) {
+        return stored;
+      }
       const options = settledOptions(filter);
       const known = options.length === 0 || options.some((option) => option.value === stored);
       return typeof stored === 'string' && known ? stored : undefined;
     }
     case 'boolean':
       return typeof stored === 'boolean' ? stored : undefined;
+    case 'record':
+      return isRecordId(stored) ? stored : undefined;
     case 'dateRange': {
       const range = stored as Partial<DateRange> | null;
       return typeof range === 'object' && range !== null && isDateRange(range.from, range.to)

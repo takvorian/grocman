@@ -1,13 +1,14 @@
 <script setup lang="ts" generic="V extends BookingHeadValues">
-import { computed, onBeforeUnmount, onMounted, shallowRef, useTemplateRef, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, shallowRef, useTemplateRef, watch } from 'vue';
 import { showPageNotice } from '@/shared/composables/pageNotices';
 import { contentOf, putBack, scannerInput, wouldPress, type InputContent } from '@/shared/composables/scannerInput';
 import { FormActions, FormStatus, TRY_AGAIN, useStoredMessages, type StoredText } from '@/shared/form';
-import { textKey, useText } from '@/shared/i18n';
+import { textKey, useText, type TextKey } from '@/shared/i18n';
 import { takesKeys } from '@/shared/scan';
 import { UiMessage } from '@/shared/ui';
-import type { BookingForm } from './bookingForm';
+import type { BookingForm, BookingNotice } from './bookingForm';
 import type { BookingHeadValues } from './bookingHead';
+import { keepInView } from './keepInView';
 
 /**
  * W19, W04.4, FM-QR-2: the frame of the fields of a booking, in a dialog as on a page: the fields (default slot), the message of
@@ -178,15 +179,34 @@ onMounted(() => {
   }
 });
 
+const NOTICES: Readonly<Record<Exclude<BookingNotice['reason'], 'changed'>, TextKey>> = {
+  unchecked: textKey('web.booking.form.unchecked'), effect: textKey('web.booking.form.effect'), unforeseen: textKey('web.booking.form.unforeseen'),
+  entryChanged: textKey('web.booking.form.entryChanged'), entryGone: textKey('web.booking.form.entryGone'),
+  entryUnread: textKey('web.booking.form.entryUnread'), entryNotShown: textKey('web.booking.form.entryNotShown'),
+};
 /** Why the last press booked nothing although nothing is wrong. */
 const bookingNotice = computed(() => {
   const why = props.booking.notice.value;
   if (why === undefined) {
     return undefined;
   }
-  return why.reason === 'unchecked' ? t('web.booking.form.unchecked')
-    : t('web.booking.form.changed', [props.booking.namesOf(why).map((name) => messages.text(name)).join(', ')]);
+  return why.reason === 'changed' ? t('web.booking.form.changed', [props.booking.namesOf(why).map((name) => messages.text(name)).join(', ')])
+    : t(NOTICES[why.reason]);
 });
+
+const nothingBooked = useTemplateRef<{ $el: HTMLElement }>('nothingBooked');
+/** Why nothing was booked stands at the end of a form that can be longer than the dialog, below its buttons: it is brought into view. */
+let stopShowing = (): void => undefined;
+onBeforeUnmount(() => stopShowing());
+watch(() => props.booking.form.busy.value, async (isSending) => {
+  stopShowing();
+  await nextTick();
+  const said = nothingBooked.value?.$el
+    ?? (props.booking.form.message.value === undefined ? null : document.getElementById(props.booking.form.statusId));
+  if (!isSending && said !== null && root.value !== null && document.activeElement?.matches('input, select, textarea') !== true) { // a refused field leads the user itself
+    stopShowing = keepInView(said, root.value);
+  }
+}, { flush: 'post' });
 
 /** FM-BK-6: whatever else is said of a press, an earlier booking may have been made; this stays until that is settled. */
 const warning = computed(() => {
@@ -206,7 +226,7 @@ const warning = computed(() => {
     </div>
     <template v-if="!incomplete">
       <UiMessage v-if="warning !== undefined" politeness="polite">{{ warning }}</UiMessage>
-      <UiMessage v-if="bookingNotice !== undefined" tone="info" politeness="polite">{{ bookingNotice }}</UiMessage>
+      <UiMessage v-if="bookingNotice !== undefined" ref="nothingBooked" tone="info" politeness="polite">{{ bookingNotice }}</UiMessage>
       <FormStatus :form="booking.form" />
       <FormActions :form="booking.form" :save-label="bookLabel" :cancel-label="cancelLabel" @cancel="emit('cancel')" />
     </template>

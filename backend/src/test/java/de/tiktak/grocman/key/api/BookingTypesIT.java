@@ -9,7 +9,7 @@ import static de.tiktak.grocman.key.api.KeyApi.keysOf;
 import static de.tiktak.grocman.key.api.KeyApi.unique;
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tiktak.grocman.key.domain.BookingType;
+import de.tiktak.grocman.common.domain.BookingType;
 import de.tiktak.grocman.key.domain.BookingTypeService;
 import de.tiktak.grocman.key.domain.BookingTypeSetup;
 import de.tiktak.grocman.key.domain.TestKeyUsageCounter;

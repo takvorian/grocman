@@ -1,6 +1,8 @@
 package de.tiktak.grocman.stock.api;
 
 import de.tiktak.grocman.common.api.Ref;
+import de.tiktak.grocman.common.api.StateAmountResponse;
+import de.tiktak.grocman.common.api.StockAmountResponse;
 import de.tiktak.grocman.masterdata.domain.ProductKind;
 import de.tiktak.grocman.stock.domain.StockStatus;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -34,9 +36,4 @@ public record StockOverviewRowResponse(Ref product, ProductKind kind, @Nullable 
         BigDecimal value,
         @Schema(description = "By due date. With grouped=false exactly one; empty: there is nothing of the product.")
         List<StockedEntryResponse> entries) {
-
-    /** An amount in one state. */
-    public record StateAmountResponse(@Schema(description = "Absent: fresh.") @Nullable StockStateRef state,
-            StockAmountResponse stockAmount) {
-    }
 }

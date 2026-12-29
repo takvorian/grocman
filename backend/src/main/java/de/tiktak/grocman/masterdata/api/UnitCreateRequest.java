@@ -1,9 +1,9 @@
 package de.tiktak.grocman.masterdata.api;
 
 import de.tiktak.grocman.common.api.NameLength;
+import de.tiktak.grocman.common.domain.UnitKind;
 import de.tiktak.grocman.common.validation.StorableText;
 import de.tiktak.grocman.masterdata.domain.Unit;
-import de.tiktak.grocman.masterdata.domain.UnitKind;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;

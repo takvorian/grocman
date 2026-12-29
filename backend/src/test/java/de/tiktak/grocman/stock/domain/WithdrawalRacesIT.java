@@ -5,9 +5,9 @@ import static de.tiktak.grocman.stock.api.StockClient.id;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tiktak.grocman.common.domain.BookingType;
 import de.tiktak.grocman.common.error.ErrorCodes;
 import de.tiktak.grocman.common.error.GrocmanException;
-import de.tiktak.grocman.key.domain.BookingType;
 import de.tiktak.grocman.masterdata.domain.UnitService;
 import de.tiktak.grocman.stock.api.StockClient;
 import de.tiktak.grocman.stock.api.WithdrawalClient;

@@ -57,8 +57,8 @@ export function installPricesServer(server: FakeServer, state: ProductsState, pr
     barcodeWithCode: (code) => state.barcodes.find(({ barcode }) => barcodeKey(barcode) === barcodeKey(code)),
   };
   const unitRef = (id: number): UnitRef => {
-    const { name, namePlural, abbreviation, decimals } = units().find((unit) => unit.id === id) as UnitRef;
-    return { id, name, namePlural, abbreviation, decimals };
+    const { name, namePlural, abbreviation, decimals, kind } = units().find((unit) => unit.id === id) as UnitRef;
+    return { id, name, namePlural, abbreviation, decimals, kind };
   };
   const productOf = (match: RegExpExecArray) => state.products.find(({ id }) => id === Number(match[1]));
   const find = (match: RegExpExecArray) => prices.find(({ id, productId }) => id === Number(match[2])

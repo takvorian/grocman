@@ -15,6 +15,10 @@ public record StockOverviewParameters(
         @Schema(description = "Part of the product's name, ignoring case and accents, taken literally; or one of its "
                 + "barcodes, complete.")
         @Size(max = StockOverviewParameters.TEXT_MAX_LENGTH) @Nullable String q,
+        @Schema(description = "Only this product. A product without stock is found only with a status it has.")
+        @Nullable Long productId,
+        @Schema(description = "Only this entry; one that is used up is not found (GET /stock-entries/{id} has it).")
+        @Nullable Long stockEntryId,
         @Schema(description = "Only entries at this location.") @Nullable Long locationId,
         @Schema(description = "Only entries at locations of this type.") @Nullable LocationType locationType,
         @Schema(description = "Only products of this product group.") @Nullable Long productGroupId,
@@ -29,7 +33,7 @@ public record StockOverviewParameters(
         @Schema(description = "Only what has at least one of these; repeatable. A status of a product (BELOW_MIN, "
                 + "OUT_OF_STOCK) keeps all its entries. Products without stock are shown only when they have a status "
                 + "named here (a dish never has "
-                + "one), and never together with a filter on entries (location, type, state, store).")
+                + "one), and never together with a filter on entries (entry, location, type, state, store).")
         @Size(max = StockOverviewParameters.STATUS_MAX_SIZE) @Nullable List<@NotNull StockStatus> status) {
 
     static final int TEXT_MAX_LENGTH = 100;
@@ -37,8 +41,8 @@ public record StockOverviewParameters(
     static final int STATUS_MAX_SIZE = 20;
 
     StockOverviewFilter toFilter() {
-        return new StockOverviewFilter(q, locationId, locationType, productGroupId, setOf(stateId),
-                Boolean.TRUE.equals(withoutState), storeId, setOf(keyId), setOf(status));
+        return new StockOverviewFilter(q, productId, stockEntryId, locationId, locationType, productGroupId,
+                setOf(stateId), Boolean.TRUE.equals(withoutState), storeId, setOf(keyId), setOf(status));
     }
 
     private static <T> Set<T> setOf(@Nullable List<T> values) {

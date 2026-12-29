@@ -38,8 +38,9 @@ const withReversalKeys = ({ isDefault = false, id = 97 } = {}) => ({ types }: Bo
   Object.assign(types.find(({ bookingType }) => bookingType === 'REVERSAL') ?? {}, { keyType: { id: 9, name: 'Why' }, required: true,
     keys: [{ id, name: 'Typing error', color: '#112233', isDefault }] });
 };
-/** The page of the journal comes with a later package. */
-const JOURNAL = [...FEATURES, defineFeature({ name: 'journal',
+const WITHOUT_JOURNAL = FEATURES.filter(({ name }) => name !== 'journal');
+/** A page in place of the journal, which has tests of its own (`features/journal`). */
+const JOURNAL = [...WITHOUT_JOURNAL, defineFeature({ name: 'journal',
   routes: [{ path: 'journal', name: 'journal', component: () => Promise.resolve({ render: () => h('h1', 'Journal') }) }] })];
 const undo = () => screen.getByRole('button', { name: 'Undo' });
 const TEN_SECONDS = 10_000;
@@ -165,13 +166,12 @@ describe('confirmation of a booking (W00.8, Q-UX-5)', () => {
     expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
     await pageBecomes(() => expect(document.body).not.toHaveFocus());
     await user.click(within(notice).getByRole('link', { name: 'Open the journal' }));
-    await routeIs(router, (route) => expect(route.name).toBe('journal'));
+    await routeIs(router, ({ name, query }) => expect([name, query]).toEqual(['journal', { transactionId: '501' }]));
   });
 
-  it.each([['without the page', { features: undefined, permissions: [...UNDOER, 'JOURNAL_READ'] }], ['without the permission', { features: JOURNAL, permissions: UNDOER }]] as const)(
+  it.each([['without the page', { features: WITHOUT_JOURNAL, permissions: [...UNDOER, 'JOURNAL_READ'] }], ['without the permission', { features: JOURNAL, permissions: UNDOER }]] as const)(
     'FM-BK-4, Q-SEC-7: %s of the journal there is no link to it, and nothing is said of it', async (_name, { features, permissions }) => {
-      const { user, notice } = await afterBooking({ permissions: [...permissions], arrange: withReversalKeys(),
-        ...(features === undefined ? {} : { features }) });
+      const { user, notice } = await afterBooking({ permissions: [...permissions], arrange: withReversalKeys(), features });
       await user.click(undo());
       await confirmation('a reversal needs a reason');
       expect(within(notice).queryByRole('link')).toBeNull();
@@ -354,7 +354,7 @@ describe('what the confirmation names (W00.8)', () => {
 
   it('W00.8, FM-BK-10: the amount entered, a moved entry with what it holds, new parts not twice, and at most three rows', async () => {
     await renderStockForBooking();
-    const pack = { id: 4, name: 'Package', namePlural: 'Packages', abbreviation: 'pack', decimals: 2 };
+    const pack = { id: 4, name: 'Package', namePlural: 'Packages', abbreviation: 'pack', decimals: 2, kind: 'PACKAGE' as const };
     bookingDone('transfer', { transaction: transaction(601, [row({ enteredAmount: 0.5, enteredUnit: pack, amount: -500 }),
       row({ id: 2, entryCreated: true, amount: 500 })], 'TRANSFER') });
     await pageBecomes(() => expect(plain(document.querySelector('.booked-notice')?.textContent)).toMatch(/^Moved: 0\.5 pack Milk(?!,)/));

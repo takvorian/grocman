@@ -14,6 +14,8 @@ const checks = shallowReactive(new Set<() => boolean>());
 const settles = new Set<() => Promise<unknown> | undefined>();
 /** Every request to leave so far ({@link confirmLeave}); the latest one decides, earlier ones waiting give way. */
 let leaveRequests = 0;
+/** How often the user was asked and stayed. */
+let stays = 0;
 let waitingRequests = 0;
 const waiting = ref(false);
 /**
@@ -98,7 +100,17 @@ export async function confirmLeave(): Promise<boolean> {
     waitingRequests -= 1;
     waiting.value = waitingRequests > 0;
   }
-  return request === leaveRequests && (!hasUnsavedChanges() || confirmDiscard());
+  if (request !== leaveRequests) {
+    return false;
+  }
+  const goes = !hasUnsavedChanges() || await confirmDiscard();
+  stays += goes ? 0 : 1;
+  return goes;
+}
+
+/** The number of times the user stayed to keep editing: what the page then shows need not be said elsewhere. */
+export function stayCount(): number {
+  return stays;
 }
 
 /**

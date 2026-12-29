@@ -35,14 +35,15 @@ const NETWORK = new ApiError(0, ErrorCode.NETWORK, '', []);
 type Send = (body: object, headers: object) => Promise<BookingResult>;
 
 /** A form whose due date the "server" proposes for the location: `day` is what it says now. */
-async function proposing(send?: Send, demanded?: () => readonly string[], rules?: FormRules) {
+async function proposing(send?: Send, demanded?: () => readonly string[], rules?: FormRules,
+  mustBeSeen?: (answer: { due: string | undefined }) => boolean) {
   const booking = bookingOf(send, rules);
   const { form } = booking;
   const day = ref<string | undefined>('2026-12-31');
   const read = vi.fn(() => Promise.resolve({ due: day.value }));
   const preview = withSetup(() => useBookingPreview({ subject: () => 'jam', input: () => JSON.stringify([form.values.lines[0]?.locationId]), read }));
   const proposals = withSetup(() => useProposals(booking, preview, { proposed: ({ due }) => [{ path: DUE, value: due ?? '' }], fields: () => [DUE],
-    ...(demanded === undefined ? {} : { demanded }) }));
+    ...(demanded === undefined ? {} : { demanded }), ...(mustBeSeen === undefined ? {} : { mustBeSeen }) }));
   await flushPromises();
   const answer = async (next: string | undefined) => {
     day.value = next;
@@ -195,6 +196,25 @@ describe('from the press to the answer (FM-BK-6, D62)', () => {
     expect([send.mock.calls.length, booking.notice.value?.reason]).toEqual([0, 'unchecked']);
     await booking.submit();
     expect(send.mock.calls[0]?.[0]).toEqual({ lines: [{ ...LINE, locationId: '3', dueDate: '2026-12-31' }] });
+  });
+
+  it.each([
+    ['another proposal', '2027-03-03', false, { reason: 'changed', fields: [DUE] }],
+    ['something beyond the input', '2026-12-31', true, { reason: 'effect', fields: [] }],
+    ['nothing the page does not show', '2026-12-31', false, undefined],
+  ] as const)('D66: a preview that failed has shown nothing; asked again at the press the server says %s', async (_what, due, more, notice) => {
+    const send = vi.fn<Send>().mockResolvedValue({});
+    const { booking, form, day, read, preview } = await proposing(send, undefined, undefined, () => more);
+    read.mockRejectedValueOnce(NETWORK);
+    form.set('lines[0].locationId', '2');
+    await preview.load();
+    expect([preview.failed.value, preview.pending.value]).toEqual([true, false]);
+    day.value = due;
+    await booking.submit();
+    expect(booking.notice.value).toEqual(notice);
+    expect(send).toHaveBeenCalledTimes(notice === undefined ? 1 : 0);
+    await booking.submit();
+    expect(send.mock.calls[0]?.[0]).toEqual({ lines: [{ ...LINE, locationId: '2', dueDate: due }] });
   });
 
   it('W19.5: where everything was entered or emptied, a preview that fails blocks nothing', async () => {

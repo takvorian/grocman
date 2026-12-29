@@ -26,13 +26,15 @@ const props = withDefaults(defineProps<{
   required?: boolean;
   disabled?: boolean;
   readonly?: boolean;
+  /** What the field is when it unfolds choices (`aria-expanded`, `aria-controls`). */
+  role?: 'combobox';
   /** `date`: the earliest and latest date (`YYYY-MM-DD`). */
   min?: string;
   max?: string;
 }>(), {
   type: 'text', errors: () => [], hint: undefined, autocomplete: undefined, autocapitalize: undefined,
   spellcheck: undefined, inputmode: undefined, maxlength: undefined, required: false, disabled: false, readonly: false,
-  min: undefined, max: undefined,
+  role: undefined, min: undefined, max: undefined,
 });
 const emit = defineEmits<{ blur: [] }>();
 const value = defineModel<string>({ required: true });
@@ -52,6 +54,7 @@ const passed = usePassedAttributes();
       :id="props.id"
       v-model="value"
       :type="props.type"
+      :role="props.role"
       :autocomplete="props.autocomplete"
       :autocapitalize="props.autocapitalize"
       :spellcheck="props.spellcheck"
