@@ -43,6 +43,8 @@ export interface BookingHead {
   /** FM-BK-4: the booking is refused without a key. */
   readonly keyRequired: ComputedRef<boolean>;
   readonly keys: ComputedRef<readonly ChoiceOption[]>;
+  /** FM-P-6: the key the first stock of a new product gets when none is chosen, and whether it still can; only for the types it is booked as. */
+  readonly initialStockKey: ComputedRef<BookingTypeResponse['initialStockKey']>;
 }
 
 const loadBookingTypes = async (signal: AbortSignal): Promise<BookingTypeResponse[]> =>
@@ -65,5 +67,6 @@ export function useBookingHead(type: MaybeRefOrGetter<BookingType>, propose: (ke
     hasKeys: computed(() => setup.value?.keyType !== undefined),
     keyRequired: computed(() => setup.value?.required === true),
     keys: computed(() => (setup.value?.keys ?? []).map(({ id, name }) => ({ value: String(id), label: name }))),
+    initialStockKey: computed(() => setup.value?.initialStockKey),
   };
 }

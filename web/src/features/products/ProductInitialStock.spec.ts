@@ -2,7 +2,7 @@ import { screen, waitFor, within } from '@testing-library/vue';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Permission, ProductCreateRequest } from '@/api';
 import { FEATURES } from '@/app/features/registry';
-import { useStockRevision } from '@/shared/booking';
+import { stockChanged, useStockRevision } from '@/shared/booking';
 import { openProductCreation } from '@/shared/composables/productCreation';
 import { settle } from '@/test/app';
 import { callerFeature } from '@/test/creation/callerFeature';
@@ -28,9 +28,20 @@ const entry = (number: number) => within(screen.getByRole('group', { name: `Stoc
 const amount = (number: number) => entry(number).getByRole('textbox', { name: 'Amount' });
 const inEntry = (number: number, label: string, role = 'textbox') => entry(number).getByRole(role, { name: label });
 const dateOf = (number: number, label: string) => entry(number).getByLabelText(label);
-/** The id of the unit; no conversion leads to it. */
-const PACKAGE = '4';
 const ADD = 'Add a stock entry';
+/** W00.8: the confirmation, which names what the server has booked. */
+const BOOKED = 'Initial stock booked: ';
+const PREVIEW_PATH = `${PRODUCTS_PATH}/preview`;
+/** The server has proposed a unit for the entry. */
+const proposed = (number = 1) => pageHas(() => (inEntry(number, 'Unit', 'combobox') as HTMLSelectElement).value !== '' || undefined);
+
+/** The server has answered to what is entered now, so that a press saves at once. */
+const answered = () => pageHas(() => (screen.queryAllByRole('group', { name: /^Stock entry \d+$/ })
+  .every((group) => group.textContent.includes('Goes into the stock as')) || undefined));
+async function save(user: User, label = 'Save & next'): Promise<void> {
+  await answered();
+  await user.click(button(label));
+}
 
 async function add(user: User, number: number, entered?: string): Promise<void> {
   await user.click(button(ADD));
@@ -70,20 +81,21 @@ describe('the first stock of a new product (W05.4, FM-P-6)', () => {
     await user.type(name(), 'Barley');
     await add(user, 1, '500');
     await add(user, 2, '1.5');
+    await proposed(2);
     await user.selectOptions(inEntry(2, 'Unit', 'combobox'), 'Kilogram (kg)');
     await user.selectOptions(inEntry(2, 'Location', 'combobox'), 'Pantry');
     await user.type(inEntry(2, 'Note on this stock entry'), 'Open bag');
     await user.click(inEntry(2, 'Already opened', 'checkbox'));
     await pageHas(() => optionsOf('Key').includes('Initial stock') || undefined);
-    expect(choice('Key')).toHaveValue('');
-    expect(optionsOf('Key')[0]).toBe('The key provided for the initial stock');
-    await user.click(button('Save & next'));
-    await pageShows('The initial stock of “Barley” has been booked.');
+    await pageBecomes(() => expect(choice('Key')).toHaveDisplayValue('Initial stock'));
+    expect(choice('Key')).toHaveAccessibleDescription('Proposed');
+    expect(optionsOf('Key')[0]).toBe('“Initial stock” (by itself)');
+    await save(user);
+    await pageShows(`${BOOKED}500 g Barley, 1.5 kg Barley`);
     expect(await bodyOf(server)).toMatchObject({
       initialStock: [{ amount: 500, unit: '1', locationId: 1 }, { amount: 1.5, locationId: 3, opened: true, note: 'Open bag' }],
-      initialStockBooking: { type: 'INVENTORY', useDefaults: true },
+      initialStockBooking: { type: 'INVENTORY', keyId: 44, useDefaults: false },
     });
-    expect((await bodyOf(server)).initialStockBooking).not.toHaveProperty('keyId');
     expect(state.stock.slice(-2).map((stored) => stored.amount)).toEqual([500, 1500]);
     expect(state.initialBookings).toMatchObject([{ type: 'INVENTORY', key: 'Initial stock' }]);
     await focused(code);
@@ -98,44 +110,56 @@ describe('the first stock of a new product (W05.4, FM-P-6)', () => {
     await user.selectOptions(choice('Key'), 'Count correction');
     expect(inEntry(1, 'Price of the whole amount (EUR)')).toHaveAccessibleDescription(/only when it is booked as a purchase/);
     await user.selectOptions(choice('Book as'), 'Purchase (just bought)');
-    await pageHas(() => optionsOf('Key').includes('Initial purchase') || undefined);
-    expect(choice('Key')).toHaveValue('');
+    await pageBecomes(() => expect(choice('Key')).toHaveDisplayValue('Initial purchase'));
     expect(optionsOf('Key')).not.toContain('Count correction');
-    await user.selectOptions(choice('Key'), 'Initial purchase');
+    await user.selectOptions(choice('Key'), 'Gift');
     await user.type(inEntry(1, 'Price of the whole amount (EUR)'), '2.49');
-    await user.click(button('Save & next'));
-    await pageShows('The initial stock of “Barley” has been booked.');
+    await save(user);
+    await pageShows(BOOKED);
     expect(await bodyOf(server)).toMatchObject({ initialStock: [{ price: 2.49 }],
-      initialStockBooking: { type: 'PURCHASE', keyId: 13 } });
-    expect(state.initialBookings).toMatchObject([{ type: 'PURCHASE', key: 'Initial purchase' }]);
+      initialStockBooking: { type: 'PURCHASE', keyId: 12 } });
+    expect(state.initialBookings).toMatchObject([{ type: 'PURCHASE', key: 'Gift' }]);
   });
 
   it('W05.4: unit and location follow the product until they are changed', async () => {
-    const { user } = await open(booker());
+    const { user, server } = await open(booker());
+    await user.type(name(), 'Barley');
     await add(user, 1);
+    await proposed();
     expect(inEntry(1, 'Unit', 'combobox')).toHaveDisplayValue('Gram (g)');
+    expect(inEntry(1, 'Unit', 'combobox')).toHaveAccessibleDescription('Proposed');
     expect(inEntry(1, 'Location', 'combobox')).toHaveDisplayValue('Fridge');
     await user.selectOptions(choice('Default location'), 'Pantry');
     await user.selectOptions(choice('Purchase unit'), 'Kilogram');
     await waitFor(() => expect(inEntry(1, 'Unit', 'combobox')).toHaveDisplayValue('Kilogram (kg)'));
     expect(inEntry(1, 'Location', 'combobox')).toHaveDisplayValue('Pantry');
     await user.selectOptions(inEntry(1, 'Location', 'combobox'), 'Freezer');
+    const asked = server.requestsTo('POST', PREVIEW_PATH).length;
     await user.selectOptions(choice('Default location'), 'Fridge');
+    await waitFor(() => expect(server.requestsTo('POST', PREVIEW_PATH).length).toBeGreaterThan(asked));
+    await settle();
     expect(inEntry(1, 'Location', 'combobox')).toHaveDisplayValue('Freezer');
   });
 
-  it('W05.4, FM-BK-7: what the server works out is left empty and said; it can be switched off', async () => {
+  it('W05.4, FM-BK-7, D66: every proposal is shown before it is booked, and one that is emptied is booked empty', async () => {
     const { user, server } = await open(booker());
     await user.type(name(), 'Barley');
+    await user.click(button('Show all fields'));
+    await user.type(text('Days after the purchase'), '10');
     await add(user, 1, '1');
-    expect(dateOf(1, 'Due date')).toHaveAccessibleDescription(/worked out from the entries of the product/);
-    await user.click(check('Work out empty fields from the product'));
-    expect(dateOf(1, 'Due date')).not.toHaveAccessibleDescription(/worked out/);
-    await user.click(button('Save & next'));
-    await pageShows('The initial stock of “Barley” has been booked.');
+    await pageBecomes(() => expect(dateOf(1, 'Due date')).not.toHaveValue(''));
+    expect(dateOf(1, 'Due date')).toHaveAccessibleDescription('Proposed');
+    const dueDate = (dateOf(1, 'Due date') as HTMLInputElement).value;
+    const purchasedOn = (dateOf(1, 'Purchase date') as HTMLInputElement).value;
+    expect(Date.parse(dueDate) - Date.parse(purchasedOn)).toBe(10 * 86_400_000);
+    await user.clear(dateOf(1, 'Purchase date'));
+    await user.clear(dateOf(1, 'Due date'));
+    await user.type(dateOf(1, 'Due date'), '2027-05-01');
+    await save(user);
+    await pageShows(BOOKED);
     const body = await bodyOf(server);
     expect(body.initialStockBooking).toMatchObject({ useDefaults: false });
-    expect(Object.keys(body.initialStock?.[0] ?? {}).sort()).toEqual(['amount', 'locationId', 'unit']);
+    expect(body.initialStock).toEqual([{ amount: 1, unit: '1', locationId: 1, dueDate: '2027-05-01' }]);
   });
 
   it('W05.4, FM-P-4: the entry names the barcode of its package, unless it is of no package', async () => {
@@ -143,11 +167,145 @@ describe('the first stock of a new product (W05.4, FM-P-6)', () => {
     await add(user, 1, '2');
     await add(user, 2, '3');
     await user.click(inEntry(2, `Of the package with the barcode ${CHOCOLATE}`, 'checkbox'));
-    await user.click(button('Save & next'));
-    await pageShows('The initial stock of “Milk chocolate” has been booked.');
+    await save(user);
+    await pageShows(BOOKED);
     const { initialStock } = await bodyOf(server);
     expect(initialStock?.map(({ barcode }) => barcode)).toEqual([CHOCOLATE, undefined]);
     expect(state.stock.slice(-2).map(({ barcodeId }) => barcodeId !== undefined)).toEqual([true, false]);
+  });
+});
+
+describe('what the page shows is what is booked (W05.4, D66)', () => {
+  const NOTHING = 'This time nothing was saved';
+
+  it('D66: a press before the proposals are there saves nothing, names what they changed, and the next one books it', async () => {
+    const { user, server } = await open(booker());
+    await user.type(name(), 'Barley');
+    await add(user, 1, '500');
+    await user.click(button('Save & next'));
+    await pageShows(`${NOTHING}: the proposals for the initial stock have been adapted to your input.`);
+    await pageShows('Changed: Unit, Location, Purchase date.');
+    expect(created(server)).toEqual([]);
+    await save(user);
+    await pageShows(BOOKED);
+    expect(plain(document.body.textContent)).not.toContain(NOTHING);
+    expect((await bodyOf(server)).initialStock).toMatchObject([{ amount: 500, unit: '1', locationId: 1 }]);
+  });
+
+  it('D66: that an entry counts as opened today must have been on the page', async () => {
+    const { user, server } = await open(booker());
+    await user.type(name(), 'Barley');
+    await add(user, 1, '500');
+    await answered();
+    await user.click(inEntry(1, 'Already opened', 'checkbox'));
+    await user.click(button('Save & next'));
+    await pageShows(`${NOTHING}: the initial stock would be booked with more than what you have entered.`);
+    expect(entry(1).getByText(/^Opened on /)).toBeInTheDocument();
+    expect(created(server)).toEqual([]);
+    await save(user);
+    await pageShows(BOOKED);
+  });
+
+  it('D66: a preview that cannot be asked is said once; then what is shown is booked, and nothing that is not', async () => {
+    let isDown = true;
+    const { user, server } = await open(booker({ arrange: (_state, fake) => {
+      const answer = fake.handlerFor('POST', PREVIEW_PATH);
+      fake.on('POST', PREVIEW_PATH, (request) => (isDown ? problem(503, 'INTERNAL_ERROR') : answer(request)));
+    } }));
+    await user.type(name(), 'Barley');
+    await add(user, 1, '500');
+    await user.click(button('Save & next'));
+    await pageShows(`${NOTHING}: whether the proposals for the initial stock fit your input could not be checked.`);
+    await user.click(button('Save & next'));
+    await waitFor(() => expect(inEntry(1, 'Unit', 'combobox')).toBeInvalid());
+    expect(inEntry(1, 'Location', 'combobox')).toBeInvalid();
+    expect(created(server)).toEqual([]);
+    await user.selectOptions(inEntry(1, 'Unit', 'combobox'), 'Gram (g)');
+    await user.selectOptions(inEntry(1, 'Location', 'combobox'), 'Pantry');
+    await user.click(button('Save & next'));
+    await pageShows(NOTHING);
+    await user.click(button('Save & next'));
+    await pageShows(BOOKED);
+    expect((await bodyOf(server)).initialStock).toEqual([{ amount: 500, unit: '1', locationId: 3 }]);
+    isDown = false;
+  });
+
+  it('W05.4: until the product is complete the section says what is missing, and asks nothing', async () => {
+    const { user, server } = await open(booker());
+    await add(user, 1, '500');
+    await pageShows('are proposed as soon as these entries of the product are complete: Name.');
+    expect(optionsOf('Unit')).toEqual(expect.arrayContaining(['Gram (g)']));
+    expect(server.requestsTo('POST', PREVIEW_PATH)).toEqual([]);
+    await user.type(name(), 'Barley');
+    await answered();
+    expect(plain(document.body.textContent)).not.toContain('are proposed as soon as');
+  });
+
+  it('W05.4, FM-U-4, FM-U-5: only units that convert are offered; those of a package belong to its barcode', async () => {
+    const { user } = await openWithChocolate(booker());
+    await user.selectOptions(choice('Purchase unit'), 'Package');
+    await add(user, 1, '2');
+    await answered();
+    const units = (number: number) => [...(inEntry(number, 'Unit', 'combobox') as HTMLSelectElement).options].map(({ text: label }) => plain(label));
+    expect(units(1)).toContain('Package (pkg)');
+    await user.click(inEntry(1, `Of the package with the barcode ${CHOCOLATE}`, 'checkbox'));
+    await pageShows('There is no conversion from Package'); // 2 packages do not silently turn into 2 g
+    expect(inEntry(1, 'Unit', 'combobox')).toHaveDisplayValue('Package (pkg)');
+    await user.selectOptions(inEntry(1, 'Unit', 'combobox'), 'Gram (g)');
+    await answered();
+    expect(units(1)).toEqual(['Gram (g)', 'Kilogram (kg)']);
+  });
+});
+
+describe('the key of the first stock (FM-K, FM-P-6)', () => {
+  const inventoryKey = (state: ProductsState) => state.keys.keys.find(({ id }) => id === 44)!;
+  it.each<[string, (state: ProductsState) => void, string]>([
+    ['deactivated', (state) => void (inventoryKey(state).active = false),
+      'The key “Initial stock” meant for the initial stock is deactivated.'],
+    ['deleted', (state) => void state.keys.keys.splice(state.keys.keys.indexOf(inventoryKey(state)), 1),
+      'The key meant for the initial stock was deleted.'],
+    ['of another kind of booking', ({ keys }) => {
+      Object.assign(keys.types.find(({ bookingTypes }) => bookingTypes.includes('INVENTORY')) ?? {}, { bookingTypes: [] });
+      const spoilage = keys.types.find(({ bookingTypes }) => bookingTypes.includes('SPOIL'))!;
+      spoilage.bookingTypes = [...spoilage.bookingTypes, 'INVENTORY'];
+      keys.keys.forEach((key) => Object.assign(key, { isDefault: false }));
+    }, 'The key “Initial stock” meant for the initial stock does not belong to this kind of booking any more.'],
+  ])('FM-K: %s: the page says why there is none by itself, and demands one', async (_what, arrange, reason) => {
+    const { user, server } = await open(booker({ arrange }));
+    await user.type(name(), 'Barley');
+    await add(user, 1, '1');
+    await pageBecomes(() => expect(choice('Key')).toHaveAccessibleDescription(
+      `${reason} Please choose another key; this booking needs one.`));
+    expect(choice('Key')).toHaveValue('');
+    await save(user);
+    await waitFor(() => expect(choice('Key')).toBeInvalid());
+    expect(created(server)).toEqual([]);
+    await user.selectOptions(choice('Key'), optionsOf('Key').at(-1)!);
+    await save(user);
+    await pageShows(BOOKED);
+  });
+});
+
+describe('the confirmation of the first stock (W00.8, W05.5)', () => {
+  it('W00.8: names what the server booked and can undo it', async () => {
+    const { user, state } = await open(booker({ permissions: [...BOOKER, 'STOCK_REVERSE'] }));
+    await user.type(name(), 'Barley');
+    await add(user, 1, '500');
+    await save(user);
+    await pageShows(`${BOOKED}500 g Barley`);
+    await user.click(await pageHas(() => screen.queryByRole('button', { name: /^Undo/ }) ?? undefined));
+    await pageBecomes(() => expect(state.initialBookings.map(({ type }) => type)).toEqual(['INVENTORY', 'REVERSAL']));
+    expect(state.products.some((product) => product.name === 'Barley')).toBe(true);
+  });
+
+  it('Q-SEC-7: who may read neither stock nor journal gets the name of the product, without "undo"', async () => {
+    const { user, server } = await open({ permissions: [...WRITER, 'STOCK_BOOK', 'STOCK_REVERSE'] });
+    await user.type(name(), 'Barley');
+    await add(user, 1, '500');
+    await save(user);
+    await pageShows(`${BOOKED}Barley`);
+    expect(screen.queryByRole('button', { name: /^Undo/ })).toBeNull();
+    expect(server.requests.filter(({ url }) => url.includes(STOCK_TRANSACTIONS_PATH))).toEqual([]);
   });
 });
 
@@ -168,13 +326,17 @@ describe('refusals of the first stock (W05.4, FM-P-6)', () => {
     await user.type(name(), 'Rice');
     await add(user, 1, '1');
     await add(user, 2, '1');
-    await user.selectOptions(inEntry(2, 'Unit', 'combobox'), PACKAGE);
+    await proposed(2);
+    await user.selectOptions(inEntry(2, 'Unit', 'combobox'), 'Kilogram (kg)');
+    await user.clear(dateOf(1, 'Purchase date'));
     await user.type(dateOf(1, 'Purchase date'), '2999-12-31');
     await user.click(button('Save & next'));
     await waitFor(() => expect(dateOf(1, 'Purchase date')).toBeInvalid());
     expect(inEntry(2, 'Unit', 'combobox')).toBeValid();
     await user.clear(dateOf(1, 'Purchase date'));
+    await user.type(dateOf(1, 'Purchase date'), '2026-12-01');
     await replace(user, name(), 'Barley');
+    state.locations.units.conversions.splice(0); // nothing leads from kilograms any more
     await user.click(button('Save & next'));
     await waitFor(() => expect(inEntry(2, 'Unit', 'combobox')).toBeInvalid());
     await focused(() => inEntry(2, 'Unit', 'combobox'));
@@ -195,12 +357,12 @@ describe('refusals of the first stock (W05.4, FM-P-6)', () => {
     expect(entry(1).queryByRole('checkbox', { name: 'Freeze it anyway' })).toBeNull();
     await user.selectOptions(inEntry(1, 'Location', 'combobox'), 'Freezer');
     const confirmation = await entry(1).findByRole('checkbox', { name: 'Freeze it anyway' });
-    await user.click(button('Save & next'));
+    await save(user);
     await focused(() => confirmation);
     expect(created(server)).toEqual([]);
     await user.click(confirmation);
-    await user.click(button('Save & next'));
-    await pageShows('The initial stock of “Barley” has been booked.');
+    await save(user);
+    await pageShows(BOOKED);
     expect(await bodyOf(server)).toMatchObject({ initialStock: [{ confirmNotFreezable: true }] });
   });
 
@@ -214,8 +376,8 @@ describe('refusals of the first stock (W05.4, FM-P-6)', () => {
     await user.click(check('Never expires'));
     expect(dateOf(1, 'Due date')).toHaveValue('2027-05-01');
     await user.click(check('Never expires'));
-    await user.click(button('Save & next'));
-    await pageShows('The initial stock of “Barley” has been booked.');
+    await save(user);
+    await pageShows(BOOKED);
     expect((await bodyOf(server)).initialStock?.[0]).not.toHaveProperty('dueDate');
   });
 
@@ -224,18 +386,19 @@ describe('refusals of the first stock (W05.4, FM-P-6)', () => {
     await user.type(name(), 'Barley');
     await add(user, 1, '1');
     await user.selectOptions(inEntry(1, 'Location', 'combobox'), 'Pantry');
+    await answered();
     const reads = server.requestsTo('GET', LOCATIONS_PATH).length;
     Object.assign(state.locations.locations[2]!, { active: false });
-    await user.click(button('Save & next'));
+    await save(user);
     await waitFor(() => expect(inEntry(1, 'Location', 'combobox')).toBeInvalid());
     await waitFor(() => expect(inEntry(1, 'Location', 'combobox')).toHaveDisplayValue('Pantry (inactive)'));
     expect(server.requestsTo('GET', LOCATIONS_PATH)).toHaveLength(reads + 1);
-    await user.click(button('Save & next'));
+    await save(user);
     await settle();
     expect(created(server)).toHaveLength(1);
     await user.selectOptions(inEntry(1, 'Location', 'combobox'), 'Fridge');
-    await user.click(button('Save & next'));
-    await pageShows('The initial stock of “Barley” has been booked.');
+    await save(user);
+    await pageShows(BOOKED);
   });
 
   it('FM-P-6: a key type without a usable key is refused at the key', async () => {
@@ -245,12 +408,12 @@ describe('refusals of the first stock (W05.4, FM-P-6)', () => {
     await user.type(name(), 'Barley');
     await add(user, 1, '1');
     await pageHas(() => optionsOf('Key').includes('Count correction') || undefined);
-    await user.click(button('Save & next'));
+    await save(user);
     await waitFor(() => expect(choice('Key')).toBeInvalid());
     await focused(() => choice('Key'));
     await user.selectOptions(choice('Key'), 'Count correction');
-    await user.click(button('Save & next'));
-    await pageShows('The initial stock of “Barley” has been booked.');
+    await save(user);
+    await pageShows(BOOKED);
   });
 
   it('FM-P-6: a product without stock takes none: said at once, entries can be removed only', async () => {
@@ -283,8 +446,8 @@ describe('a product that cannot take stock (W05.4, FM-P-6)', () => {
     await user.keyboard(' ');
     await pageHas(() => screen.queryByRole('button', { name: ADD }) ?? undefined);
     expect(screen.queryByText(/An inactive product takes no stock/)).toBeNull();
-    await user.click(button('Save & next'));
-    await pageShows('The initial stock of “Barley” has been booked.');
+    await save(user);
+    await pageShows(BOOKED);
     expect(await bodyOf(server)).toMatchObject({ active: true, initialStock: [{ amount: 1 }] });
   });
 });
@@ -303,13 +466,13 @@ describe('a creation with stock whose answer is lost (W05.5, FM-P-6)', () => {
     const app = await open(booker(options));
     await app.user.type(name(), 'Barley');
     await add(app.user, 1, '500');
-    await app.user.click(button('Save & next'));
+    await save(app.user);
     return app;
   }
 
   it('W05.5: it was booked with the product: said so, and nothing is sent twice', async () => {
     const { server, state } = await saveBarley({ before: (fake) => losing(fake) });
-    await pageShows('The initial stock of “Barley” has been booked.');
+    await pageShows(BOOKED);
     expect(created(server)).toHaveLength(1);
     expect(state.initialBookings).toHaveLength(1);
   });
@@ -317,7 +480,7 @@ describe('a creation with stock whose answer is lost (W05.5, FM-P-6)', () => {
   it('W05.5, FM-P-6: stock used up, moved or changed before the page looked was booked all the same', async () => {
     await saveBarley({ arrange: (state, server) => losing(server, () =>
       Object.assign(state.stock.at(-1) ?? {}, { amount: 0, locationId: 2, closed: true })) });
-    await pageShows('The initial stock of “Barley” has been booked.');
+    await pageShows(BOOKED);
   });
 
   it('W05.5: a product without any booking certainly has none', async () => {
@@ -326,13 +489,13 @@ describe('a creation with stock whose answer is lost (W05.5, FM-P-6)', () => {
       state.initialBookings.splice(0);
     }) });
     await pageShows('“Barley” has been created, but no initial stock was booked with it.');
-    expect(plain(document.body.textContent)).not.toContain('has been booked');
+    expect(plain(document.body.textContent)).not.toContain(BOOKED);
   });
 
   const NOT_KNOWN = 'it is not known whether the initial stock you entered was booked';
   async function nobodyKnows(): Promise<void> {
     await pageShows(NOT_KNOWN);
-    expect(plain(document.body.textContent)).not.toContain('has been booked');
+    expect(plain(document.body.textContent)).not.toContain(BOOKED);
   }
   /** A product of the same name and values, with stock of its own, is there when the creation arrives: refused, and the refusal gets lost. */
   function takenBefore(server: FakeServer, state: ProductsState, stock: object, booking: Partial<InitialBooking>): void {
@@ -362,7 +525,7 @@ describe('a creation with stock whose answer is lost (W05.5, FM-P-6)', () => {
   it('W05.5, D52: the clocks of browser and server may differ as much as bookings allow', async () => {
     await saveBarley({ arrange: (state, server) => losing(server, () =>
       Object.assign(state.initialBookings.at(-1) ?? {}, { createdAt: minutesAgo(4) })) });
-    await pageShows('The initial stock of “Barley” has been booked.');
+    await pageShows(BOOKED);
   });
 
   it('W05.5, FM-P-6: somebody else\'s product, and no right to see stock or journal: not known, and somebody else has to look', async () => {
@@ -378,6 +541,22 @@ describe('a creation with stock whose answer is lost (W05.5, FM-P-6)', () => {
     await pageShows('Please have the stock checked by someone who may see it');
   });
 
+  it('W05.5, D74: an equal product that is older than the press is not the one created', async () => {
+    await saveBarley({ arrange: (state, server) => {
+      takenBefore(server, state, {}, {});
+      const post = server.handlerFor('POST', PRODUCTS_PATH);
+      server.on('POST', PRODUCTS_PATH, async (request) => {
+        try {
+          return await post(request);
+        } finally {
+          state.createdAt[state.products.at(-1)!.id] = minutesAgo(6);
+        }
+      });
+    } });
+    await pageBecomes(() => expect(document.getElementById('product-status')).toHaveTextContent('The server cannot be reached.'));
+    expect(plain(document.body.textContent)).not.toMatch(/“Barley” has been created|Initial stock booked/);
+  });
+
   it('W05.5: a journal that cannot be read now proves nothing', async () => {
     await saveBarley({ arrange: (state, server) => {
       takenBefore(server, state, { amount: 3 }, {});
@@ -389,7 +568,7 @@ describe('a creation with stock whose answer is lost (W05.5, FM-P-6)', () => {
 
   it('W05.5: who may read the journal but not the stock is told by it, too', async () => {
     await saveBarley({ permissions: [...WRITER, 'STOCK_BOOK', 'JOURNAL_READ'], before: (fake) => losing(fake) });
-    await pageShows('The initial stock of “Barley” has been booked.');
+    await pageShows(BOOKED);
   });
 
   it('W05.5, FM-BK-18: a later booking of the product does not hide the one it began with', async () => {
@@ -397,7 +576,7 @@ describe('a creation with stock whose answer is lost (W05.5, FM-P-6)', () => {
       const [first] = state.initialBookings.slice(-1) as [InitialBooking];
       state.initialBookings.push({ ...first, type: 'CONSUME', createdAt: new Date(Date.parse(first.createdAt) + 1000).toISOString() });
     }) });
-    await pageShows('The initial stock of “Barley” has been booked.');
+    await pageShows(BOOKED);
   });
 
   /** Two entries with everything a row of the journal holds. */
@@ -409,6 +588,7 @@ describe('a creation with stock whose answer is lost (W05.5, FM-P-6)', () => {
     await user.selectOptions(choice('Book as'), 'Purchase (just bought)');
     await pageHas(() => optionsOf('Key').includes('Initial purchase') || undefined);
     await user.selectOptions(choice('Key'), 'Initial purchase');
+    await proposed(2);
     await user.selectOptions(inEntry(2, 'Unit', 'combobox'), 'Kilogram (kg)');
     await user.selectOptions(inEntry(2, 'Location', 'combobox'), 'Pantry');
     await user.type(inEntry(2, 'Price of the whole amount (EUR)'), '2.5');
@@ -416,12 +596,12 @@ describe('a creation with stock whose answer is lost (W05.5, FM-P-6)', () => {
     await user.type(dateOf(2, 'Chill from'), '2027-02-01');
     await user.click(inEntry(2, 'Already opened', 'checkbox'));
     await user.type(text('Note'), 'Counted');
-    await user.click(button('Save & next'));
+    await save(user);
   }
 
   it('W05.5, FM-P-6: the journal shows every entry as it was sent: booked', async () => {
     await saveTwoEntries(() => undefined);
-    await pageShows('The initial stock of “Barley” has been booked.');
+    await pageShows(BOOKED);
   });
 
   const second = (row: Partial<InitialRow>) => ({ rows }: InitialBooking): void => void Object.assign(rows[1] ?? {}, row);
@@ -461,7 +641,7 @@ describe('a creation with stock whose answer is lost (W05.5, FM-P-6)', () => {
     } });
     await pageBecomes(() => expect(document.getElementById('product-status')).toHaveTextContent('The server cannot be reached.'));
     await change(user);
-    await user.click(button('Save & next'));
+    await save(user);
     await nobodyKnows();
   });
 
@@ -486,7 +666,7 @@ describe('a creation with stock whose answer is lost (W05.5, FM-P-6)', () => {
     await pageBecomes(() => expect(document.getElementById('product-status')).toHaveTextContent('The server cannot be reached.'));
     isDown = false;
     await user.type(text('Description'), 'Pearled');
-    await user.click(button('Save & next'));
+    await save(user);
     await pageShows('“Barley” has already been created by your earlier attempt to save.');
     await pageShows('The initial stock sent with it has been booked.');
     expect(state.initialBookings).toHaveLength(1);
@@ -507,9 +687,10 @@ describe('keyboard, scanner and dialog in the first stock (W05.4, W05.6, Q-UX-1)
     expect(amount(1)).toHaveValue('5');
     await user.tab();
     expect(inEntry(1, 'Unit', 'combobox')).toHaveFocus();
+    await answered();
     button('Save & next').focus();
     await user.keyboard('{Enter}');
-    await pageShows('The initial stock of “Barley” has been booked.');
+    await pageShows(BOOKED);
   });
 
   it('W05.1, W05.4: a scan in an amount waits, gives the amount back and presses nothing', async () => {
@@ -531,14 +712,14 @@ describe('keyboard, scanner and dialog in the first stock (W05.4, W05.6, Q-UX-1)
     const { user } = await open(booker({ before: held.before }));
     await user.type(name(), 'Barley');
     await add(user, 1, '1');
-    await user.click(button('Save & next'));
+    await save(user);
     await waitFor(() => expectBusyWithFocus(button('Save & next')));
     await user.click(button('Remove stock entry 1'));
     await user.click(button(ADD));
     expect(screen.queryByRole('group', { name: 'Stock entry 2' })).toBeNull();
     expect(amount(1)).toHaveValue('1');
     held.open();
-    await pageShows('The initial stock of “Barley” has been booked.');
+    await pageShows(BOOKED);
   });
 
   it('W05.6: also in the dialog above another page', async () => {
@@ -554,21 +735,90 @@ describe('keyboard, scanner and dialog in the first stock (W05.4, W05.6, Q-UX-1)
     await user.selectOptions(choice('Stock unit'), 'Gram');
     await add(user, 1, '500');
     await user.selectOptions(inEntry(1, 'Location', 'combobox'), 'Pantry');
-    await user.click(button('Save'));
+    await save(user, 'Save');
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(router.currentRoute.value.path).toBe('/caller');
-    await pageShows('The initial stock of “Barley” has been booked.');
+    await pageShows(BOOKED);
     expect(state.initialBookings).toHaveLength(1);
     expect(revision.value, 'pages that show stock read it again').toBe(before + 1);
     expect(button('New product')).toHaveFocus();
   });
 
   it('W05.4, W05.5: "Save" opens the product and says there that the stock is booked', async () => {
-    const { user, router } = await open(booker());
+    const { user, router, server } = await open(booker());
     await user.type(name(), 'Barley');
     await add(user, 1, '500');
-    await user.click(button('Save'));
+    await answered();
+    const asked = server.requestsTo('POST', PREVIEW_PATH).length;
+    await save(user, 'Save');
     await routeIs(router, ({ path }) => expect(path).toBe('/products/100'));
-    await pageShows('The initial stock of “Barley” has been booked.');
+    await pageShows(BOOKED);
+    expect(server.requestsTo('POST', PREVIEW_PATH), 'the booking changed the stock, but Barley is no new product now').toHaveLength(asked);
+  });
+
+  it('W05.4, FM-P-6: a preview answered after the product was created says nothing about it, whatever the server refuses then', async () => {
+    let isCreated = false;
+    let isHeld = false;
+    const refused: number[] = [];
+    let openPreview: () => void = () => undefined;
+    let openCreation: () => void = () => undefined;
+    const [preview, creation] = [new Promise<void>((done) => (openPreview = done)), new Promise<void>((done) => (openCreation = done))];
+    const { user, server } = await open(booker({ before: (fake) => {
+      const [previewed, create] = [fake.handlerFor('POST', PREVIEW_PATH), fake.handlerFor('POST', PRODUCTS_PATH)];
+      fake.on('POST', PREVIEW_PATH, async (request) => {
+        if (isHeld) {
+          await preview;
+        }
+        const answer = await previewed(request);
+        refused.push(...(answer.status === 409 ? [answer.status] : []));
+        return answer;
+      });
+      fake.on('POST', PRODUCTS_PATH, async (request) => {
+        const answer = await create(request);
+        isCreated = true;
+        await creation;
+        return answer;
+      });
+    } }));
+    await user.type(name(), 'Barley');
+    await add(user, 1, '500');
+    await answered();
+    isHeld = true;
+    const asked = server.requestsTo('POST', PREVIEW_PATH).length;
+    stockChanged(); // the server is asked again about what the page already shows
+    await pageBecomes(() => expect(server.requestsTo('POST', PREVIEW_PATH)).toHaveLength(asked + 1));
+    await user.click(button('Save & next'));
+    await pageBecomes(() => expect(isCreated, 'the creation waits for no preview').toBe(true));
+    openPreview();
+    await pageBecomes(() => expect(refused).toEqual([409]));
+    await settle();
+    expect(name()).not.toHaveAttribute('aria-invalid', 'true');
+    expect(screen.queryByText(/is already used/)).toBeNull();
+    stockChanged();
+    await settle();
+    expect(server.requestsTo('POST', PREVIEW_PATH), 'nothing more is asked about a product being created').toHaveLength(asked + 1);
+    openCreation();
+    await pageShows(`${BOOKED}500 g Barley`);
+    expect(screen.queryByText(/is already used/)).toBeNull();
+    expect(created(server)).toHaveLength(1);
+  });
+
+  it('W05.5, FM-P-6: after a refusal the server is asked again', async () => {
+    const { user, server } = await open(booker({ before: (fake) => {
+      const create = fake.handlerFor('POST', PRODUCTS_PATH);
+      let count = 0;
+      fake.on('POST', PRODUCTS_PATH, (request) => ((count += 1) === 1
+        ? problem(409, 'CONCURRENT_MODIFICATION') : create(request)));
+    } }));
+    await user.type(name(), 'Barley');
+    await add(user, 1, '500');
+    await save(user);
+    await pageBecomes(() => expect(created(server)).toHaveLength(1));
+    await settle();
+    const asked = server.requestsTo('POST', PREVIEW_PATH).length;
+    stockChanged();
+    await pageBecomes(() => expect(server.requestsTo('POST', PREVIEW_PATH)).toHaveLength(asked + 1));
+    await save(user);
+    await pageShows(`${BOOKED}500 g Barley`);
   });
 });

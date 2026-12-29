@@ -42,6 +42,11 @@ export interface ProposalOptions<T> {
   mustBeSeen?: (answer: T) => boolean;
 }
 
+/** What proposals need of a form: a `BookingForm`, or a booking that is a part of another form (the first stock of a product, W05.4). */
+export interface ProposalTarget<V extends object> extends Pick<BookingForm<BookingHeadValues>, 'isOpen' | 'propose' | 'beforeSending'> {
+  readonly form: Pick<Form<V, unknown>, 'values' | 'holdsInput'>;
+}
+
 export interface Proposals {
   /** What stands in the field is a proposal: it is shown as one (`PREFILLED_FIELD_CLASS`, a hint). */
   isProposed(path: string): boolean;
@@ -62,7 +67,7 @@ export interface Proposals {
  * else is said to be unchecked, and a further press with the same input books what is shown. A booking that proposes nothing but does
  * more than its input says names that with `mustBeSeen`: the same check then makes sure that it was on the page.
  */
-export function useProposals<V extends BookingHeadValues, T>(booking: BookingForm<V>,
+export function useProposals<V extends object, T>(booking: ProposalTarget<V>,
   preview: Pick<BookingPreview<T>, 'pending' | 'value' | 'answer'>, { proposed, fields, demanded = () => [], mustBeSeen }: ProposalOptions<T>): Proposals {
   const { form } = booking;
   /** What an answer would change about the form as it is shown. */

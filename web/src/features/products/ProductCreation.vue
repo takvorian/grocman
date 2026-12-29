@@ -2,7 +2,8 @@
 import { computed, nextTick, onMounted, ref, shallowRef, useTemplateRef } from 'vue';
 import { ApiError, isApiError, type Ref as RecordRef } from '@/api';
 import { isFocusLost } from '@/shared/composables/focusReturn';
-import { stockChanged } from '@/shared/booking';
+import { useSessionStore } from '@/app/stores/session';
+import { bookingDone, stockChanged } from '@/shared/booking';
 import { showPageNotice } from '@/shared/composables/pageNotices';
 import type { ProductCreationStart } from '@/shared/composables/productCreation';
 import { confirmDiscard, FormStatus, useForm, type Form, type LeaveRequests, type Validator } from '@/shared/form';
@@ -37,7 +38,8 @@ import ProductFields from './ProductFields.vue';
 import type { Product } from './productsApi';
 import ProductSection from './ProductSection.vue';
 import { useRecordChoice } from './recordChoice';
-import { EARLIER_STOCK_TEXTS, STOCK_OUTCOME_TEXTS } from './stockOfCreation';
+import { EARLIER_STOCK_TEXTS, findTransaction, STOCK_OUTCOME_TEXTS } from './stockOfCreation';
+import StockNotice from './StockNotice.vue';
 import { useInitialStock } from './useInitialStock';
 
 /**
@@ -50,6 +52,7 @@ const props = defineProps<{ called?: boolean; start?: ProductCreationStart }>();
 const emit = defineEmits<{ created: [product: RecordRef, form: LeaveRequests]; cancel: [] }>();
 const { t } = useText();
 const announcer = useAnnouncer();
+const session = useSessionStore();
 const request = useCreationRequest();
 const lookup = useBarcodeLookup((found) => suggested.prepare(found));
 const followUps = useFollowUps({ handsOver: () => props.called });
@@ -75,11 +78,13 @@ const unknownOwner: Validator = (value) => (lookup.answer.value?.product !== und
   && isSameBarcode(lookup.answer.value.code, String(value))
   ? { code: BARCODE_NOT_UNIQUE, key: textKey('web.lookup.taken'), args: [lookup.answer.value.product.name] } : undefined);
 
+const rules = creationRules(() => choices, unknownOwner, (...value) => unitChoice.available(...value), [
+  (field) => (...value) => stock.rules[0](field)(...value), (...value) => stock.rules[1](...value), (...value) => stock.rules[2](...value),
+]);
 const plainForm: Form<CreationForm, Product> = useForm<CreationForm, Product>({
   id: 'product',
   initial: NEW_CREATION,
-  rules: creationRules(() => choices, unknownOwner, (...value) => unitChoice.available(...value),
-    (field) => (...value) => stock.available(field)(...value)),
+  rules,
   labels: CREATION_LABELS,
   unordered: ['keyIds'],
   save,
@@ -90,7 +95,8 @@ const suggested = useOfferedSuggestion(choices);
 const given = useGivenValues(plainForm, emptyValues);
 const { form } = given;
 const unitChoice = useRecordChoice(form, PACKAGE.unitId, choices.lists.units, () => undefined);
-const stock = useInitialStock(form, choices);
+const stock = useInitialStock(form, choices, rules, { isRepeat: () => request.isRepeat(() => creationBody(form.values)),
+  isUndecided: () => request.isUndecided() });
 useContentPair(form, PACKAGE.amount, PACKAGE.unitId);
 const group = useGroupDefaults(given, choices);
 
@@ -271,23 +277,51 @@ async function save(values: CreationForm): Promise<Product> {
 }
 
 /**
- * FM-P-6: the stock sent with the product: pages that show stock read it again. The user is told what became of it, also where
- * nobody knows; that of an earlier attempt is said with the product.
+ * FM-P-6: the stock sent with the product: pages that show stock read it again. A booking has the confirmation of every booking, with
+ * "undo" (W00.8), else the user is told what became of it, also where nobody knows; that of an earlier attempt is said with the product.
  */
 function noticeStock({ product, stock: outcome, isEarlier }: Created): void {
   if (outcome === undefined) {
     return;
   }
+  if (outcome.is === 'booked' && !isEarlier) {
+    void confirmStock(product.name, outcome.transactionId);
+    return;
+  }
   stockChanged();
-  if (!isEarlier) {
-    showPageNotice({ key: STOCK_OUTCOME_TEXTS[outcome], args: [product.name] }, outcome === 'booked' ? 'information' : 'failure');
+  if (outcome.is !== 'booked' && !isEarlier) {
+    showPageNotice({ key: STOCK_OUTCOME_TEXTS[outcome.is], args: [product.name] });
   }
 }
 
+/** W00.8: what was booked is said as the server has booked it, never as it was entered; the user goes on meanwhile. */
+async function confirmStock(product: string, transactionId: number): Promise<void> {
+  const userId = session.user?.id;
+  const transaction = session.holdsAny(['STOCK_READ', 'JOURNAL_READ']) ? await findTransaction(transactionId) : undefined;
+  if (session.user?.id === userId) { // else it is nobody's business any more
+    bookingDone('initialStock', transaction === undefined ? {} : { transaction }, product);
+  }
+}
+
+/** W05.5: first what became of an attempt before, then whether the page shows what would be booked (D66), then the request. */
 async function sendRequest(values: CreationForm): Promise<Created> {
+  const body = creationBody(values);
   try {
-    return await request.send(creationBody(values), takeover);
+    const before = await request.settle(body, takeover);
+    if (before !== undefined) {
+      stock.proposed.hold(); // its name is taken by the product of the earlier attempt
+      return before;
+    }
+    stock.proposed.release();
+    if (!await stock.proposed.isSeen()) {
+      throw ApiError.aborted(); // the notice says it, not the form
+    }
+    stock.proposed.hold();
+    return await request.send(body, takeover);
   } catch (error) {
+    if (!request.isUndecided()) {
+      stock.proposed.release(); // refused: there is no such product
+    }
     if (isApiError(error)) {
       unitChoice.refused(error);
     }
@@ -423,9 +457,9 @@ defineExpose({
 
 <template>
   <form ref="root" class="product-creation" novalidate @submit.prevent="submit(false)"
-    @beforeinput.capture="refuseWhileSaving">
+    @beforeinput.capture="refuseWhileSaving" @input="stock.proposed.dismissNotice()" @change="stock.proposed.dismissNotice()">
     <CreationNotices :done="done" :earlier="earlier?.product"
-      :earlier-stock="earlier?.stock === undefined ? undefined : EARLIER_STOCK_TEXTS[earlier.stock]"
+      :earlier-stock="earlier?.stock === undefined ? undefined : EARLIER_STOCK_TEXTS[earlier.stock.is]"
       :follow-ups="followUps" :scans="scans" :called="called" :busy="isSaving"
       @dismiss="done = undefined" @discard="goOn" @use="use" />
     <ReferenceFailure :list="settings" :text="t('web.products.defaultsFailed')" :next-field="form.idOf('name')" />
@@ -457,6 +491,7 @@ defineExpose({
     <PackageFields v-model:take-picture="takePicture" :form="form" :choices="choices" :unit-choice="unitChoice"
       :code="code" :suggestion="suggestion" />
     <InitialStockSection v-if="stock.isOffered" :stock="stock" :code="code" @lead="showAllFields" />
+    <StockNotice :notice="stock.proposed.notice.value" />
     <FormStatus :form="form" />
     <p v-if="followUps.running.value && form.busy.value" class="product-creation__note" role="status">
       {{ t('web.lookup.takingOver') }}

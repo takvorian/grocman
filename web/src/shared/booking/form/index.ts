@@ -52,7 +52,8 @@ export { PREVIEW_DELAY_MS, useBookingPreview, type BookingPreview, type BookingP
 export { default as PreviewStatus } from './PreviewStatus.vue';
 export { default as ProductChoice } from './ProductChoice.vue';
 export { resolveCode, type ResolvedCode } from './productSearch';
-export { isEmptied, isEntered, useProposals, withdrawInput, type FieldProposal, type ProposalOptions, type Proposals } from './proposals';
+export { isEmptied, isEntered, useProposals, withdrawInput, type FieldProposal, type ProposalOptions, type Proposals,
+  type ProposalTarget } from './proposals';
 export {
   loadContainerTypes, loadLocations, loadStores, useRecordField, type RecordField, type RecordFieldOptions,
 } from './recordField';
@@ -61,3 +62,4 @@ export { useSeenEntry, type SeenEntryOptions } from './seenEntry';
 export { default as ShortageNote } from './ShortageNote.vue';
 export { useStockTexts, type DueType } from './stockTexts';
 export { whileOpen } from './whileOpen';
+export { keepInView } from './keepInView';

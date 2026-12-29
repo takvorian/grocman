@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue';
+import { PreviewStatus } from '@/shared/booking/form';
 import { useText } from '@/shared/i18n';
 import { ReferenceFailure } from '@/shared/record';
 import { UiButton, UiMessage } from '@/shared/ui';
@@ -35,13 +36,17 @@ const firstField = props.stock.form.idOf(stockLineAt(0, 'amount'));
     </template>
     <ReferenceFailure v-if="stock.rows.items.length > 0" :list="stock.lists.containerTypes"
       :text="t('web.booking.record.containerTypesFailed')" :next-field="firstField" />
+    <UiMessage v-if="stock.missing.value.length > 0" tone="info" politeness="polite">
+      {{ t('web.lookup.stock.incomplete', [stock.missing.value.map((label) => t(label)).join(', ')]) }}
+    </UiMessage>
+    <PreviewStatus v-if="stock.rows.items.length > 0" :preview="stock.proposed.preview" :next-field="firstField" />
     <InitialStockLineFields v-for="(_line, index) in stock.rows.items" :key="stock.rows.key(index)" :stock="stock" :index="index"
       :code="code" />
     <div v-if="stock.canAdd.value">
       <UiButton :id="stock.addButtonId" variant="secondary" icon="add" :label="t('web.lookup.stock.add')"
         :blocked="stock.form.busy.value" @click="stock.add()" />
     </div>
-    <InitialStockHead v-if="stock.rows.items.length > 0" :form="stock.form" />
+    <InitialStockHead v-if="stock.rows.items.length > 0" :stock="stock" />
   </ProductSection>
 </template>
 

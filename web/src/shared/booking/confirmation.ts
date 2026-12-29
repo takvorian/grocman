@@ -2,8 +2,8 @@ import { readonly, shallowRef, type ShallowRef } from 'vue';
 import type { BookingKind, BookingResult } from './requests';
 import { stockChanged } from './stockRevision';
 
-/** What is confirmed: the booking of a dialog, or stock entries saved together in their table (W06.6). */
-export type BookedKind = BookingKind | 'entries';
+/** What is confirmed: the booking of a dialog, stock entries saved together in their table (W06.6), or the first stock of a new product (W05.4). */
+export type BookedKind = BookingKind | 'entries' | 'initialStock';
 
 /** W00.8: what the confirmation of a booking says; without a transaction there is nothing to undo. */
 export interface BookedNotice {

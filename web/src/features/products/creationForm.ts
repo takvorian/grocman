@@ -1,12 +1,12 @@
 import type { ProductCreateRequest } from '@/api';
 import type { FormRules, Validator } from '@/shared/form';
+import { valueAt } from '@/shared/form/paths';
 import { fromApiNumber, toApiNumber } from '@/shared/format';
 import { textKey, type TextKey } from '@/shared/i18n';
 import { barcodeOf, validBarcode } from './barcodeCodes';
 import { amountRules, contentComplete } from './barcodeContent';
-import {
-  INITIAL_STOCK_LABELS, initialStockBody, initialStockRules, NO_INITIAL_STOCK, type InitialStockForm, type StockReference,
-} from './initialStock';
+import { enteredStock, INITIAL_STOCK_LABELS, initialStockBody, initialStockRules, NO_INITIAL_STOCK, type InitialStockForm,
+  type InitialStockRules } from './initialStock';
 import type { Suggestion } from './lookupApi';
 import {
   NEW_PRODUCT, NUTRIENTS, PRODUCT_LABELS, productBody, productRules, type Availability, type ProductForm,
@@ -35,14 +35,14 @@ export const NEW_CREATION: CreationForm = { ...NEW_PRODUCT, ...NO_INITIAL_STOCK,
   barcodes: [{ barcode: '', amount: '', unitId: '' }] };
 
 /**
- * `free`: the barcode is not known to belong to another product; `unitAvailable`: the unit can still be chosen;
- * `stockAvailable`: the same of the records the first stock names.
+ * `free`: the barcode is not known to belong to another product; `unitAvailable`: the unit can still be chosen; `stock`: the rules
+ * of the first stock.
  */
 export function creationRules(availability: () => Availability | undefined, free: Validator, unitAvailable: Validator,
-  stockAvailable: (field: StockReference) => Validator): FormRules {
+  stock: InitialStockRules): FormRules {
   return {
     ...productRules(availability),
-    ...initialStockRules(stockAvailable),
+    ...initialStockRules(...stock),
     'barcodes[].barcode': [validBarcode, free],
     'barcodes[].amount': amountRules(PACKAGE.unitId),
     'barcodes[].unitId': [contentComplete(PACKAGE.amount), unitAvailable],
@@ -68,6 +68,45 @@ export function creationBody({ barcodes: [entered], initialStock, initialStockBo
     barcodes: barcode === '' ? undefined : [{ barcode, ...contentBody(entered) }],
     ...initialStockBody({ initialStock, initialStockBooking }, { barcode, neverExpires: product.neverExpires }),
   };
+}
+
+/**
+ * W05.4: the product as it is entered now, as the preview is asked about its first stock: without what the user has not entered there, and
+ * without what says nothing about stock (texts, tags, nutrition).
+ */
+export function previewBody(values: CreationForm, isSent: (path: string) => boolean): ProductCreateRequest {
+  const { description, labelText, keyIds, nutrition } = NEW_PRODUCT;
+  const { initialStockBooking, ...body } = creationBody({ ...values, description, labelText, keyIds, nutrition,
+    ...enteredStock(values, isSent) });
+  return { ...body, ...(initialStockBooking === undefined ? {} : { initialStockBooking: { ...initialStockBooking, useDefaults: true } }) };
+}
+
+/** The fields that always stand on the page, as they are called there. */
+const VISIBLE_LABELS: Readonly<Record<string, TextKey>> = {
+  name: textKey('web.products.name'),
+  stockUnitId: textKey('web.products.amounts.stockUnit'),
+  purchaseUnitId: textKey('web.products.amounts.purchaseUnit'),
+  consumeUnitId: textKey('web.products.amounts.consumeUnit'),
+  quickConsumeAmount: textKey('web.products.amounts.quickConsume'),
+  tareWeight: textKey('web.products.amounts.tareWeight'),
+  defaultStoreId: textKey('web.products.store'),
+  defaultContainerTypeId: textKey('web.products.amounts.containerType'),
+  defaultLocationId: textKey('web.products.storage.defaultLocation'),
+  consumeLocationId: textKey('web.products.storage.consumeLocation'),
+  productGroupId: textKey('web.products.group'),
+  parentProductId: textKey('web.products.parent'),
+  chillMode: textKey('web.products.shelfLife.chillMode'),
+};
+
+/** What a product needs before the server can be asked about its first stock; the days for chilling only while something is chilled. */
+export function missingForPreview(values: CreationForm, rules: FormRules): TextKey[] {
+  const isNeeded = (path: string): boolean => !/^(initialStock|nutrition\.|description$|labelText$|keyIds$)/.test(path)
+    && (path !== 'chillDays' || values.chillMode !== 'NONE');
+  const isRight = (path: string): boolean => {
+    const field = path.replace('[]', '[0]');
+    return (rules[path] ?? []).every((rule) => rule(valueAt(values, field), { values, path: field }) === undefined);
+  };
+  return Object.keys(rules).filter((path) => isNeeded(path) && !isRight(path)).flatMap((path) => CREATION_LABELS[path] ?? VISIBLE_LABELS[path] ?? []);
 }
 
 export function contentBody({ amount, unitId }: Pick<PackageForm, 'amount' | 'unitId'>):

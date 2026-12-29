@@ -16,6 +16,8 @@ const props = defineProps<{
   booking: { head: BookingHead; form: Pick<Form<object, unknown>, 'bind' | 'idOf'> };
   keyLabel?: string;
   automaticKey?: string;
+  /** What is to be said about the key: that it is a proposal, or why there is none. */
+  keyHint?: { class?: string; hint?: string };
   withoutTime?: boolean;
 }>();
 const { t } = useText();
@@ -28,7 +30,7 @@ const timeHint = computed(() => (browserTimeZone() === installationTimeZone.valu
 <template>
   <ReferenceFailure :list="booking.head.types" :text="t('web.booking.form.keysFailed')"
     :next-field="booking.form.idOf('keyId')" />
-  <UiSelectField v-if="booking.head.hasKeys.value" v-bind="booking.form.bind('keyId')"
+  <UiSelectField v-if="booking.head.hasKeys.value" v-bind="{ ...booking.form.bind('keyId'), ...keyHint }"
     :label="keyLabel ?? t('web.booking.form.key')" :options="booking.head.keys.value"
     :placeholder="automaticKey ?? (isKeyDemanded ? t('web.booking.form.chooseKey') : t('web.booking.form.noKey'))"
     :required="isKeyDemanded" />
