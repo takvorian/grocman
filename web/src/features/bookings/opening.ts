@@ -3,7 +3,7 @@ import { api, call, type DivisionPreviewLineResponse, type DivisionPreviewPartRe
 import type { BookingResult, BookingStart } from '@/shared/booking';
 import {
   AMOUNT_RULES, amountRequest, dateOf, EMPTY_HEAD, FREEZER_RULE, headRequest, idOf, isEmptied, isEntered, loadLocations, present, useBookingPreview,
-  useFreezerConfirmations, useProductBooking, useProposals, useRecordField, type AmountInput, type BookingPreview, type EntryOption,
+  useFreezerConfirmations, useProductBooking, useProposals, useRecordField, useUnitsOfEntry, type AmountInput, type BookingPreview, type EnterableUnits, type EntryOption,
   type ProductBooking, type ProductBookingValues, type Proposals, type UsableEntries,
 } from '@/shared/booking/form';
 import { calendarDate, required, type Validator } from '@/shared/form';
@@ -44,7 +44,7 @@ export function useOpening(start: BookingStart, events: { booked: (result: Booki
       unit: String(stockUnit.id), stockEntryId: entry === undefined || !UNOPENED.is(entry) ? '' : String(entry.id),
     }),
     rules: {
-      stockEntryId: [required()], amount: AMOUNT_RULES, unit: [required()], dueDate: [calendarDate()],
+      stockEntryId: [required()], amount: AMOUNT_RULES, unit: [required(), (value, context) => units.available(value, context)], dueDate: [calendarDate()],
       locationId: [locationChosen, (value, context) => locations.available(value, context)],
       confirmNotFreezable: [FREEZER_RULE],
     },
@@ -55,13 +55,15 @@ export function useOpening(start: BookingStart, events: { booked: (result: Booki
       dueDate: textKey('web.booking.date.due'), locationId: textKey('web.booking.record.location'),
       move: textKey('web.bookings.opening.move'), confirmNotFreezable: textKey('web.booking.freezer.confirm'),
     },
-    refused: (error) => locations.refused(error),
+    refused: (error) => [locations, units].forEach((field) => field.refused(error)),
     request: (values) => present<OpeningRequest>({ ...headRequest(values), ...openedPart(values), useDefaults: false, dueDate: dateOf(values.dueDate),
       ...targetOf(values.move, values.locationId), confirmNotFreezable: values.confirmNotFreezable ? true : undefined }),
     send: (body, headers) => call(api.bookOpening({ body, headers })),
   });
   const { booking, product, entries, known } = subject;
   const { form } = booking;
+
+  const units: EnterableUnits = useUnitsOfEntry({ product: () => product.chosen.value, booking, fields: () => (form.values.whole ? [] : ['unit']), entry: () => known.value?.find(({ id }) => String(id) === form.values.stockEntryId) });
 
   const openedPart = (values: OpeningValues): Pick<OpeningRequest, 'stockEntryId' | 'amount' | 'unit'> =>
     ({ stockEntryId: Number(values.stockEntryId), ...(values.whole ? {} : amountRequest(values)) });
@@ -149,7 +151,7 @@ export function useOpening(start: BookingStart, events: { booked: (result: Booki
   const options = computed<readonly EntryOption[]>(() => (known.value ?? []).map((entry) => ({ entry })));
 
   return {
-    ...subject, effect, proposals, options, locations, freezer,
+    ...subject, units, effect, proposals, options, locations, freezer,
     /** There is an entry to choose, or one was chosen that a repetition is about: else nothing can be booked. */
     isComplete: computed(() => options.value.length > 0 || form.values.stockEntryId !== ''),
     /** What the preview says, as long as it is about this input. */

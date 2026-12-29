@@ -10,7 +10,7 @@ import { invalid, serverText, type Violation } from '@/test/masterData/masterDat
 import { PRODUCTS_PATH } from '@/test/products/productsServer';
 import type { StockedProduct } from '@/test/stock/stockServer';
 import { STORES_PATH } from '@/test/stores/storesServer';
-import { entriesOf, factorOf, headViolations, isBooking, once, refusal, replaceContent, UNITS, type BookingState } from './bookingServer';
+import { entriesOf, factorIn, headViolations, isBooking, once, refusal, replaceContent, UNITS, type BookingState } from './bookingServer';
 
 /**
  * Test support only: purchases and openings as the backend answers them (PurchasePlanner, PurchaseService, PriceProposals,
@@ -93,10 +93,8 @@ export function unitNamed(name: string | undefined, product: Product, field: str
 
 type Barcode = BookingState['barcodes'][number];
 
-/** The barcode's own conversion of the purchase unit goes before the one of the product (UnitConverter.chooseConversions). */
 export function converted(amount: number, unit: UnitRef, product: Product, field: string, violations: Violation[], barcode?: Barcode): number | undefined {
-  const factor = barcode !== undefined && unit.id === product.purchaseUnit?.id && unit.id !== product.stockUnit.id ? barcode.content
-    : factorOf(product.stockUnit, unit);
+  const factor = factorIn(product, unit, barcode);
   if (factor === undefined) {
     violations.push({ field, code: 'CONVERSION_NOT_FOUND', args: [unit.name, product.stockUnit.name, product.name] });
     return undefined;
@@ -313,7 +311,7 @@ function open(state: BookingState, records: Records, body: OpeningRequest, isPre
   }
   const inStock = (of: number) => ({ amount: of, unit: product.stockUnit });
   if (amount > held) {
-    return refusal(422, 'STOCK_AMOUNT_EXCEEDED', [], { shortages: [{ field: 'amount', available: inStock(held), requested: inStock(amount) }],
+    return refusal(422, 'STOCK_AMOUNT_EXCEEDED', [], { shortages: [{ field: 'amount', available: inStock(held), requested: inStock(amount), missing: inStock(round(amount - held)) }],
       errors: [{ field: 'amount', code: 'STOCK_AMOUNT_EXCEEDED', message: serverText('server.validation.STOCK_AMOUNT_EXCEEDED', String(held), product.stockUnit.abbreviation) }] });
   }
   const dueDate = body.dueDate ?? (body.useDefaults === false ? entry.dueDate : dueProposal(product, entry.dueDate, passage, true, day, day));

@@ -13,6 +13,7 @@ import { useConsumption } from './consumption';
 /** W19.2, FM-BK-8, D58: the form of a consumption, in the dialog of the stock page and as a page of its own. */
 const props = defineProps<{ start: BookingStart }>();
 const emit = defineEmits<{ booked: [result: BookingResult]; changed: []; cancel: [] }>();
+const UNIT = 'lines[0].unit';
 const { t } = useText();
 const texts = useStockTexts();
 const session = useSessionStore();
@@ -20,7 +21,7 @@ const session = useSessionStore();
 const mayCreate = computed(() => session.holdsAny(['MASTERDATA_WRITE']));
 const choice = useTemplateRef('choice');
 const {
-  booking, product, entries, given, choose, order, effect, quickAmounts, line, options, takenEntries, shown, isOneLine, chooseAmount,
+  booking, product, entries, given, choose, units, order, effect, quickAmounts, line, options, takenEntries, shown, isOneLine, chooseAmount,
 } = useConsumption(props.start, { booked: (result) => emit('booked', result), changed: () => emit('changed') });
 const { form } = booking;
 
@@ -43,12 +44,13 @@ defineExpose({ confirmDiscard: () => booking.confirmDiscard(), startAnew: () => 
     :incomplete="product.chosen.value === undefined" @scan="choice?.takeScan($event)" @cancel="emit('cancel')">
     <ProductChoice :id="form.idOf('productId')" ref="choice" :chosen="product.chosen.value"
       :may-create="mayCreate" :blocked="form.busy.value" @choose="choose">
-      {{ inStock }}
+      <template v-if="inStock !== undefined" #default>{{ inStock }}</template>
     </ProductChoice>
     <template v-if="product.chosen.value !== undefined">
       <ReferenceFailure :list="product.details" :text="t('web.booking.product.detailsFailed')"
         :next-field="form.idOf('lines[0].amount')" />
-      <AmountFields :amount="form.bind('lines[0].amount')" :unit="form.bind('lines[0].unit')" :units="product.units.value"
+      <ReferenceFailure :list="units.list" :text="t('web.booking.amount.unitsFailed')" :next-field="form.idOf('lines[0].amount')" />
+      <AmountFields :amount="form.bind('lines[0].amount')" :unit="form.bind('lines[0].unit')" :units="units.choices(UNIT)"
         :quick-amounts="quickAmounts" @quick="chooseAmount" />
       <PreviewStatus :preview="effect" :next-field="form.idOf('lines[0].amount')" />
       <template v-if="shown.length > 0">
@@ -57,7 +59,7 @@ defineExpose({ confirmDiscard: () => booking.confirmDiscard(), startAnew: () => 
       </template>
       <template v-else>
         <ShortageNote v-for="shortage in booking.shortages.value" :key="shortage.field" :line="lineOf(shortage.field)"
-          :shortage="shortage" refused :can-take="isOneLine" @take="booking.takeAmount" />
+          :shortage="shortage" :can-take="isOneLine" @take="booking.takeAmount" />
         <ShortageNote v-if="available !== undefined" :line="lineAt(0)" :shortage="available" />
       </template>
       <ReferenceFailure :list="order" :text="t('web.booking.entry.orderFailed')"

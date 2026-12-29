@@ -91,7 +91,7 @@ describe('product and entries (W19.1, FM-S-4)', () => {
       'Pantry 300 g never expires']);
   });
 
-  it('D58: a shortage in the words of the preview, of further entries and of a refusal; nothing is offered when nothing is there', async () => {
+  it('D58: a shortage in the words of the preview, of further entries; nothing is offered when nothing is there', async () => {
     const taken = vi.fn();
     const available = { amount: 100, unit: GRAM };
     const view = shown(ShortageNote, { line: 'lines[1]', shortage: { available, missing: { amount: 50, unit: GRAM } }, canTake: true, onTake: taken });
@@ -100,12 +100,12 @@ describe('product and entries (W19.1, FM-S-4)', () => {
     expect(taken).toHaveBeenCalledExactlyOnceWith('lines[1]', available);
     await view.rerender({ further: true });
     expect(plain(screen.getByRole('status').textContent)).toContain('the other entries have 100 g');
-    await view.rerender({ further: false, refused: true, shortage: { available: { amount: 0, unit: GRAM }, requested: { amount: 50, unit: GRAM },
+    await view.rerender({ further: false, shortage: { available: { amount: 0, unit: GRAM }, missing: { amount: 50, unit: GRAM },
       inOtherStates: { amount: 7, unit: GRAM } } });
-    expect(plain(screen.getByRole('status').textContent)).toBe('Not enough in stock: 50 g requested, 0 g available.');
+    expect(plain(screen.getByRole('status').textContent)).toBe('Not enough in stock: 0 g available, 50 g missing.');
     expect(screen.getByText(/In other states/)).toBeInTheDocument();
     expect(screen.queryByRole('button')).toBeNull();
-    await view.rerender({ refused: false, shortage: { available, requested: available } });
+    await view.rerender({ shortage: { available } });
     expect(screen.queryByRole('status')).toBeNull();
   });
 });

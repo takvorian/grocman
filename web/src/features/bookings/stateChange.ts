@@ -3,7 +3,8 @@ import { api, call, type StateChangeLineRequest, type StateChangePreviewLineResp
 import type { BookingRequest, BookingResult } from '@/shared/booking';
 import {
   AMOUNT_RULES, amountRequest, dateOf, EMPTY_HEAD, FREEZER_RULE, headRequest, idOf, isEmptied, isEntered, loadLocations, present, useBookingPreview,
-  useFreezerConfirmations, useProductBooking, useProposals, useRecordField, useSeenEntry, whileOpen, withdrawInput, type AmountInput, type BookingPreview, type EntryOption,
+  useFreezerConfirmations, useProductBooking, useProposals, useRecordField, useSeenEntry, useUnitsOfEntry, whileOpen, withdrawInput, type AmountInput,
+  type BookingPreview, type EnterableUnits, type EntryOption,
   type ProductBooking, type ProductBookingValues, type Proposals,
 } from '@/shared/booking/form';
 import { keepingFocus, rememberFocus } from '@/shared/composables/focusReturn';
@@ -52,8 +53,8 @@ export function useStateChange(start: Omit<BookingRequest<'stateChange'>, 'kind'
         actionId: String(start.action?.id ?? '') }) }] };
     },
     rules: {
-      'lines[].stockEntryId': [required()], 'lines[].actionId': [required()], 'lines[].amount': AMOUNT_RULES, 'lines[].unit': [required()],
-      'lines[].resultAmount.amount': AMOUNT_RULES, 'lines[].resultAmount.unit': [required()], 'lines[].dueDate': [calendarDate()],
+      'lines[].stockEntryId': [required()], 'lines[].actionId': [required()], 'lines[].amount': AMOUNT_RULES, 'lines[].unit': [required(), (value, context) => units.available(value, context)],
+      'lines[].resultAmount.amount': AMOUNT_RULES, 'lines[].resultAmount.unit': [required(), (value, context) => units.available(value, context)], 'lines[].dueDate': [calendarDate()],
       'lines[].locationId': [required(), (value, context) => (String(entry.value?.location.id) === value ? undefined : locations.available(value, context))],
       'lines[].confirmNotFreezable': [FREEZER_RULE],
     },
@@ -69,6 +70,7 @@ export function useStateChange(start: Omit<BookingRequest<'stateChange'>, 'kind'
     fieldOf: (field) => (field.endsWith('.resultAmount') ? `${field}.amount` : field), // amount or price out of range
     refused(error) {
       locations.refused(error);
+      units.refused(error);
       if (error.errorsOf(ACTION).length > 0) {
         void keepingFocus(() => actions.list.load()); // the field may go
       }
@@ -84,6 +86,9 @@ export function useStateChange(start: Omit<BookingRequest<'stateChange'>, 'kind'
   const { form } = booking;
   const line = computed(() => lineIn(form.values));
   const entry = computed(() => known.value?.find(({ id }) => String(id) === line.value.stockEntryId));
+
+  /** What comes out keeps the package of the entry, so the same units count for it. */
+  const units: EnterableUnits = useUnitsOfEntry({ product: () => product.chosen.value, booking, fields: () => ['lines[0].unit', 'lines[0].resultAmount.unit'], entry: () => entry.value });
 
   const actions = useStateActions(() => product.chosen.value?.id, start.entry);
   /** FM-ST-3: those for the chosen entry; `undefined`: none is chosen, or they are not known. */
@@ -199,7 +204,7 @@ export function useStateChange(start: Omit<BookingRequest<'stateChange'>, 'kind'
   const options = computed<readonly EntryOption[]>(() => (known.value ?? []).map((one) => ({ entry: one })));
 
   return {
-    ...subject, entry, actions, offered, effect, proposals, options, locations, freezer, line, hasDueDate,
+    ...subject, units, entry, actions, offered, effect, proposals, options, locations, freezer, line, hasDueDate,
     /** There is an action to choose, or one was chosen that a repetition is about: else nothing can be booked. */
     isComplete: computed(() => (offered.value ?? []).length > 0 || line.value.actionId !== ''),
     /** What the preview says, as long as it is about this input. */

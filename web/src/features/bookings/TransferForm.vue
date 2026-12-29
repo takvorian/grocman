@@ -15,12 +15,13 @@ import TransferEffect from './TransferEffect.vue';
 /** W20.1, FM-BK-11: the form of a transfer, in the dialog of the stock page and as a page of its own. */
 const props = defineProps<{ start: BookingStart }>();
 const emit = defineEmits<{ booked: [result: BookingResult]; changed: []; cancel: [] }>();
+const UNIT = 'lines[0].unit';
 const { t } = useText();
 const session = useSessionStore();
 /** W05, D45: as on every other page that offers it. */
 const mayCreate = computed(() => session.holdsAny(['MASTERDATA_WRITE']));
 const choice = useTemplateRef('choice');
-const { booking, product, entries, given, choose, effect, proposals, options, locations, freezer, line, shown, isComplete } = useTransfer(props.start,
+const { booking, product, entries, given, choose, units, effect, proposals, options, locations, freezer, line, shown, isComplete } = useTransfer(props.start,
   { booked: (result) => emit('booked', result), changed: () => emit('changed') });
 const { form } = booking;
 const details = computed(() => product.details.value.value);
@@ -49,9 +50,10 @@ defineExpose({ confirmDiscard: () => booking.confirmDiscard(), startAnew: () => 
     </template>
     <template v-if="product.chosen.value !== undefined && isComplete">
       <UiCheckbox v-bind="form.bind<boolean>('whole')" :label="t('web.bookings.transfer.whole')" />
-      <AmountFields v-if="!form.values.whole" :amount="form.bind('lines[0].amount')" :unit="form.bind('lines[0].unit')" :units="product.units.value" />
+      <ReferenceFailure :list="units.list" :text="t('web.booking.amount.unitsFailed')" :next-field="form.idOf('whole')" />
+      <AmountFields v-if="!form.values.whole" :amount="form.bind('lines[0].amount')" :unit="form.bind('lines[0].unit')" :units="units.choices(UNIT)" />
       <ShortageNote v-for="shortage in booking.shortages.value" :key="shortage.field" :line="lineOf(shortage.field)"
-        :shortage="shortage" refused can-take @take="booking.takeAmount" />
+        :shortage="shortage" can-take @take="booking.takeAmount" />
       <ReferenceFailure :list="locations.list" :text="t('web.booking.record.locationsFailed')" :next-field="form.idOf('lines[0].locationId')" />
       <UiSelectField v-bind="form.bind('lines[0].locationId')" :label="t('web.bookings.transfer.target')"
         :options="locations.options(line.locationId)" :placeholder="t('web.booking.record.choose')" required />

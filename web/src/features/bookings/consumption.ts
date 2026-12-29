@@ -4,8 +4,8 @@ import {
 } from '@/api';
 import type { BookingResult, BookingStart } from '@/shared/booking';
 import {
-  AMOUNT_RULES, amountRequest, EMPTY_HEAD, exactly, headRequest, useBookingPreview, useEntryOptions, useProductBooking,
-  type AmountInput, type ProductBooking, type ProductBookingValues, type QuickAmount,
+  AMOUNT_RULES, amountRequest, EMPTY_HEAD, exactly, headRequest, packageOfEntry, useBookingPreview, useEnterableUnits, useEntryOptions, useProductBooking,
+  type AmountInput, type EnterableUnits, type ProductBooking, type ProductBookingValues, type QuickAmount,
 } from '@/shared/booking/form';
 import { required } from '@/shared/form';
 import { fromApiNumber, useFormat } from '@/shared/format';
@@ -24,6 +24,8 @@ export interface ConsumptionValues extends ProductBookingValues {
 }
 
 const NO_LINE: ConsumptionLine = { amount: '', unit: '', stockEntryId: '' };
+const UNIT = 'lines[0].unit';
+const UNITS = 'lines[].unit';
 const INITIAL: ConsumptionValues = { ...EMPTY_HEAD, productId: '', lines: [NO_LINE], takeRest: true };
 
 const askPreview = async (lines: ConsumptionLineRequest[], signal?: AbortSignal) =>
@@ -43,7 +45,7 @@ export function useConsumption(start: BookingStart, events: { booked: (result: B
     }),
     rules: {
       'lines[].amount': AMOUNT_RULES,
-      'lines[].unit': [required()],
+      [UNITS]: [required(), (value, context) => units.available(value, context)],
     },
     entryField: 'lines[].stockEntryId',
     firstField: () => 'lines[0].amount',
@@ -52,6 +54,7 @@ export function useConsumption(start: BookingStart, events: { booked: (result: B
       'lines[].stockEntryId': textKey('web.booking.entry.label'), 'lines[].productId': textKey('web.booking.product.label'),
     },
     request: async (values) => ({ ...headRequest(values), lines: (await linesOf(values)).lines }),
+    refused: (error) => units.refused(error),
     send: (body, headers) => call(api.bookConsumption({ body, headers })),
   });
   const { booking, product, entries, known } = subject;
@@ -65,6 +68,14 @@ export function useConsumption(start: BookingStart, events: { booked: (result: B
   };
 
   const entryOf = (id: string): StockEntryResponse | undefined => known.value?.find((entry) => String(entry.id) === id);
+
+  /** FM-U-5: of an entry named its package counts, else the one scanned, as in the booking. */
+  const units: EnterableUnits = useEnterableUnits({
+    product: () => product.chosen.value, booking, fields: () => [UNIT],
+    packageOf: () => (line.value.stockEntryId === '' ? String(product.chosen.value?.scanned?.barcodeId ?? '')
+      : packageOfEntry(entryOf(line.value.stockEntryId))),
+    named: () => [product.chosen.value?.scanned?.unit],
+  });
 
   /**
    * D58 (e): an entry that has too little is taken as it is, the rest, as the server names it, from stock like it. `shown`: the
@@ -112,15 +123,19 @@ export function useConsumption(start: BookingStart, events: { booked: (result: B
   const taken = computed(() => takenByEntry(effect.value.value));
 
   // the unit the product is consumed in, once it is known; an amount typed before was meant in the unit it was typed beside
-  watch(product.details.value, (details) => {
-    if (details?.consumeUnit !== undefined && line.value.amount === '') {
-      booking.propose('lines[0].unit', String(details.consumeUnit.id));
+  watch(() => {
+    const unit = product.details.value.value?.consumeUnit;
+    return unit !== undefined && units.offers(UNIT, String(unit.id)) ? String(unit.id) : undefined;
+  }, (consumeUnit) => {
+    if (consumeUnit !== undefined && line.value.amount === '') {
+      booking.propose(UNIT, consumeUnit);
     }
   });
 
-  /** W19.2: the quick amount of the product, one package, everything. */
+  /** W19.2: the quick amount of the product, one package, everything; only in units that can be entered: the stock unit always can. */
   const quickAmounts = computed<QuickAmount[]>(() => {
-    const { quickConsumeAmount, purchaseUnit, stockUnit } = product.details.value.value ?? {};
+    const { quickConsumeAmount, purchaseUnit, stockUnit = product.chosen.value?.stockUnit } = product.details.value.value ?? {};
+    const isEnterable = ({ id }: { id: number }): boolean => id === stockUnit?.id || units.offers(UNIT, String(id));
     const scanned = product.chosen.value?.scanned;
     const packageOf = scanned?.amount !== undefined && scanned.unit !== undefined
       ? { amount: scanned.amount, unit: scanned.unit }
@@ -135,7 +150,7 @@ export function useConsumption(start: BookingStart, events: { booked: (result: B
     return [
       ...(quickConsumeAmount === undefined || stockUnit === undefined ? []
         : [choice('quick', worded({ amount: quickConsumeAmount, unit: stockUnit }), { amount: quickConsumeAmount, unit: stockUnit })]),
-      ...(packageOf === undefined ? []
+      ...(packageOf === undefined || !isEnterable(packageOf.unit) ? []
         : [choice('package', t('web.bookings.consumption.onePackage', [worded(packageOf)]), packageOf)]),
       ...(everything === undefined || everything.amount === 0 ? []
         : [choice('everything', t('web.bookings.consumption.everything', [worded(everything)]), everything)]),
@@ -143,7 +158,7 @@ export function useConsumption(start: BookingStart, events: { booked: (result: B
   });
 
   return {
-    ...subject, order, effect, quickAmounts, line,
+    ...subject, units, order, effect, quickAmounts, line,
     /** Of the entries in the choice, what is taken. */
     options: computed(() => withTaken(offered.value, taken.value)),
     /** The entries taken from, for the warnings about their dates; none while that is being asked. */
@@ -154,7 +169,7 @@ export function useConsumption(start: BookingStart, events: { booked: (result: B
     isOneLine: computed(() => line.value.stockEntryId === '' || !form.values.takeRest),
     chooseAmount: ({ amount, unitId }: QuickAmount): void => {
       form.set('lines[0].amount', amount);
-      form.set('lines[0].unit', unitId);
+      form.set(UNIT, unitId);
     },
   };
 }

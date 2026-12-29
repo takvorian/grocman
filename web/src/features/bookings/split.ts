@@ -5,7 +5,7 @@ import {
 import type { BookingResult, BookingStart } from '@/shared/booking';
 import {
   AMOUNT_RULES, EMPTY_HEAD, fieldOfLine, FREEZER_RULE, headRequest, isEmptied, loadContainerTypes, loadLocations, useBookingPreview,
-  useFreezerConfirmations, useProductBooking, useProposals, useRecordField, useSeenEntry, type BookingPreview, type EntryOption, type ProductBooking,
+  useFreezerConfirmations, useProductBooking, useProposals, useRecordField, useSeenEntry, useUnitsOfEntry, type BookingPreview, type EnterableUnits, type EntryOption, type ProductBooking,
   type Proposals, type RecordField,
 } from '@/shared/booking/form';
 import { calendarDate, decimal, required, type Validator } from '@/shared/form';
@@ -33,7 +33,7 @@ export function useSplit(start: BookingStart, events: { booked: (result: Booking
     begin: ({ stockUnit }, entry) => ({ stockEntryId: entry === undefined ? '' : String(entry.id),
       parts: [{ ...NO_PART, unit: String(stockUnit.id), ...(entry === undefined ? {} : contentOf(entry)) }] }),
     rules: {
-      stockEntryId: [required()], 'parts[].amount': AMOUNT_RULES, 'parts[].unit': [required()], 'parts[].dueDate': [calendarDate()],
+      stockEntryId: [required()], 'parts[].amount': AMOUNT_RULES, 'parts[].unit': [required(), (value, context) => units.available(value, context)], 'parts[].dueDate': [calendarDate()],
       'parts[].locationId': [required(), ownOr(({ location }) => location, () => locations)],
       'parts[].containerTypeId': [ownOr(({ containerType }) => containerType, () => containerTypes)],
       'parts[].tareWeight': [decimal(TARE_RULE)], 'parts[].confirmNotFreezable': [FREEZER_RULE],
@@ -47,14 +47,16 @@ export function useSplit(start: BookingStart, events: { booked: (result: Booking
       'parts[].dueDate': textKey('web.booking.date.due'), 'parts[].confirmNotFreezable': textKey('web.booking.freezer.confirm'),
     },
     fieldOf,
-    refused: (error) => [locations, containerTypes].forEach((field) => field.refused(error)),
+    refused: (error) => [locations, containerTypes, units].forEach((field) => field.refused(error)),
     request: (values) => ({ ...headRequest(values), useDefaults: false, stockEntryId: Number(values.stockEntryId), parts: values.parts.map(bookedPart) }),
     send: (body, headers) => call(api.bookSplit({ body, headers })),
   });
-  const { booking, entries, known } = subject;
+  const { booking, entries, known, product } = subject;
   const { form } = booking;
   const rows = form.rows<SplitPart>('parts');
   const entry = computed(() => known.value?.find(({ id }) => String(id) === form.values.stockEntryId));
+
+  const units: EnterableUnits = useUnitsOfEntry({ product: () => product.chosen.value, booking, fields: () => rows.items.map((_part, index) => fieldOfLine(partAt(index), 'unit')), entry: () => entry.value });
 
   /** A part may stay where the entry is and in what it is, active or not. */
   function ownOr(own: (of: StockEntryResponse) => RecordRef | undefined, field: () => RecordField): Validator {
@@ -147,7 +149,7 @@ export function useSplit(start: BookingStart, events: { booked: (result: Booking
   const options = computed<readonly EntryOption[]>(() => (known.value ?? []).map((one) => ({ entry: one })));
 
   return {
-    ...subject, effect, proposals, options, locations, containerTypes, freezer, rows,
+    ...subject, units, effect, proposals, options, locations, containerTypes, freezer, rows,
     isComplete: computed(() => options.value.length > 0 || form.values.stockEntryId !== ''),
     /** What the preview says of the rest, as long as it is about this input. */
     rest: computed(() => (effect.outdated.value ? undefined : effect.value.value?.line?.rest)),

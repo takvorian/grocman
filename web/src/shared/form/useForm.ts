@@ -254,7 +254,7 @@ export function useForm<T extends object, R = unknown>(options: FormOptions<T, R
 
   function validate(path: string): boolean {
     const rules = options.rules?.[rulePathOf(path)] ?? [];
-    const context = { values };
+    const context = { values, path };
     const failure = rules.map((rule) => rule(valueAt(values, path), context)).find((message) => message !== undefined);
     if (failure === undefined) {
       clientErrors.delete(path);

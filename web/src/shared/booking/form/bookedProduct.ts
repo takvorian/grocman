@@ -1,5 +1,5 @@
-import { computed, shallowRef, watch, type ComputedRef, type ShallowRef } from 'vue';
-import { api, call, type ProductResponse, type Ref as RecordRef, type ScanResponse, type UnitRef } from '@/api';
+import { computed, shallowRef, watch, type ShallowRef } from 'vue';
+import { api, call, type ProductResponse, type Ref as RecordRef, type ScanProductResponse, type ScanResponse, type UnitRef } from '@/api';
 import { useReading, type Reading } from '@/shared/composables/useReading';
 import type { BookedEntry, BookingProduct } from '../requests';
 
@@ -10,6 +10,8 @@ export type ScannedPackage = NonNullable<ScanResponse['packageContent']> & { rea
 export interface ChosenProduct extends RecordRef {
   stockUnit: UnitRef;
   scanned?: ScannedPackage;
+  /** What was in stock of it when its code was read (FM-QR-2); absent when it was chosen another way, or without `STOCK_READ`. */
+  stock?: ScanProductResponse['stock'];
 }
 
 /** What a page hands over with its request: the product, or that of the entry. */
@@ -23,13 +25,8 @@ export function requestedProduct({ product, entry }: { product?: BookingProduct;
 
 export interface BookedProduct {
   readonly chosen: Readonly<ShallowRef<ChosenProduct | undefined>>;
-  /** Everything else about it (units, quick amount, kind of its due date); `<ReferenceFailure>` when it cannot be read. */
+  /** Everything else about it (its own units, quick amount, kind of its due date); `<ReferenceFailure>` when it cannot be read. */
   readonly details: Reading<ProductResponse>;
-  /**
-   * The units an amount can be entered in, the stock unit first: those the server names for the product and its package. The
-   * contract has no list of all units that convert; one that does not is refused by the server at the field of the unit.
-   */
-  readonly units: ComputedRef<readonly UnitRef[]>;
   choose(product: ChosenProduct | undefined): void;
 }
 
@@ -47,11 +44,6 @@ export function useBookedProduct(requested?: ChosenProduct): BookedProduct {
   return {
     chosen,
     details: { ...read, value },
-    units: computed(() => {
-      const known = [chosen.value?.stockUnit, value.value?.consumeUnit, value.value?.purchaseUnit, chosen.value?.scanned?.unit]
-        .filter((unit) => unit !== undefined);
-      return [...new Map(known.map((unit) => [unit.id, unit])).values()];
-    }),
     choose(product) {
       chosen.value = product;
     },

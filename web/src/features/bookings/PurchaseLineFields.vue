@@ -66,7 +66,7 @@ const converted = computed(() => {
     </div>
     <PurchasePackage v-if="line.productBarcodeId !== ''" v-bind="form.bind(at.package)" :scanned="purchase.packageOf(line.productBarcodeId)"
       :blocked="form.busy.value" @remove="purchase.removePackage(index)" />
-    <AmountFields :amount="form.bind(at.amount)" :unit="{ ...form.bind(at.unit), ...mark(at.unit) }" :units="units" />
+    <AmountFields :amount="form.bind(at.amount)" :unit="{ ...form.bind(at.unit), ...mark(at.unit) }" :units="units.choices(at.unit)" />
     <p v-if="converted !== undefined" class="purchase-line__converted">{{ converted }}</p>
     <div class="purchase-line__fields">
       <UiDecimalField v-bind="{ ...form.bind(at.price), ...mark(at.price) }" :fraction-digits="PRICE.fractionDigits" :min="0"

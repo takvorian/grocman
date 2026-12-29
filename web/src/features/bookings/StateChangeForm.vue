@@ -17,10 +17,12 @@ const props = defineProps<{ start: Omit<BookingRequest<'stateChange'>, 'kind'> }
 const emit = defineEmits<{ booked: [result: BookingResult]; changed: []; cancel: [] }>();
 /** Where state changes are maintained (W09.2). */
 const MAINTENANCE = 'actionsStates';
+const UNIT = 'lines[0].unit';
+const RESULT_UNIT = 'lines[0].resultAmount.unit';
 const { t } = useText();
 const canReach = useReachable();
 const choice = useTemplateRef('choice');
-const { booking, product, entries, entry, given, choose, actions, offered, effect, proposals, options, locations, freezer, line, hasDueDate, shown, isComplete } = useStateChange(
+const { booking, product, entries, entry, given, choose, units, actions, offered, effect, proposals, options, locations, freezer, line, hasDueDate, shown, isComplete } = useStateChange(
   props.start, { booked: (result) => emit('booked', result), changed: () => emit('changed') });
 const { form } = booking;
 const details = computed(() => product.details.value.value);
@@ -60,12 +62,13 @@ defineExpose({ confirmDiscard: () => booking.confirmDiscard(), startAnew: () => 
         </template>
       </UiRadioGroup>
       <UiCheckbox v-bind="form.bind<boolean>('whole')" :label="t('web.bookings.stateChange.whole')" />
-      <AmountFields v-if="!form.values.whole" :amount="form.bind('lines[0].amount')" :unit="form.bind('lines[0].unit')" :units="product.units.value" />
+      <ReferenceFailure :list="units.list" :text="t('web.booking.amount.unitsFailed')" :next-field="form.idOf('whole')" />
+      <AmountFields v-if="!form.values.whole" :amount="form.bind('lines[0].amount')" :unit="form.bind('lines[0].unit')" :units="units.choices(UNIT)" />
       <ShortageNote v-for="shortage in booking.shortages.value" :key="shortage.field" :line="lineOf(shortage.field)"
-        :shortage="shortage" refused can-take @take="booking.takeAmount" />
+        :shortage="shortage" can-take @take="booking.takeAmount" />
       <div role="group" :aria-label="t('web.bookings.stateChange.result')">
         <AmountFields :label="t('web.bookings.stateChange.result')" :amount="{ ...form.bind('lines[0].resultAmount.amount'), ...resultMark }"
-          :unit="form.bind('lines[0].resultAmount.unit')" :units="product.units.value" />
+          :unit="form.bind('lines[0].resultAmount.unit')" :units="units.choices(RESULT_UNIT)" />
       </div>
       <ReferenceFailure :list="locations.list" :text="t('web.booking.record.locationsFailed')" :next-field="form.idOf('lines[0].locationId')" />
       <UiSelectField v-bind="{ ...form.bind('lines[0].locationId'), ...locationMark }" :label="t('web.booking.record.location')"

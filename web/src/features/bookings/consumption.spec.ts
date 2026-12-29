@@ -309,15 +309,14 @@ describe('consumption as a page (W19.2, FM-BK-8, W00.2)', () => {
     expect(screen.queryByText(/Do not eat it/)).toBeNull();
   });
 
-  it('FM-U-5: a unit that does not convert is said at once and stands at the unit when booked', async () => {
+  it('FM-U-5: a package that does not convert is offered neither as a unit nor as a quick choice', async () => {
     const { user } = await renderBooking(PAGE, { arrange: (state) => {
-      Object.assign(state.details[2] ?? {}, { purchaseUnit: { id: 4, name: 'Package', namePlural: 'Packages', abbreviation: 'pack', decimals: 2, kind: 'PACKAGE' } });
+      Object.assign(state.details[2] ?? {}, { purchaseUnit: PACK });
     } });
     await chooseProduct(user, 'Flour');
-    await press(user, '1 package (1 pack)');
-    await said('There is no conversion');
-    await user.click(book());
-    await pageBecomes(() => expect(screen.getByRole('combobox', { name: 'Unit' })).toHaveAttribute('aria-invalid', 'true'));
+    await onPage(() => screen.queryByRole('button', { name: /^Everything/ }));
+    expect(screen.queryByRole('button', { name: /^1 package/ })).toBeNull();
+    expect(within(screen.getByRole('combobox', { name: 'Unit' })).getAllByRole('option').map(({ textContent }) => textContent.trim())).toEqual(['g']);
   });
 
   it('D52: a time in the future is refused at its field, and an unfinished one is not sent', async () => {

@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import type { UnitRef } from '@/api';
 import type { FieldBinding } from '@/shared/form';
 import { useText } from '@/shared/i18n';
 import { UiButton, UiDecimalField, UiSelectField } from '@/shared/ui';
 import { AMOUNT, type QuickAmount } from './amounts';
+import type { UnitChoice } from './enterableUnits';
 
 /**
  * W19.2, FM-U-5: an amount with its unit, and amounts to choose with one press. `amount` and `unit` are the bindings of the
@@ -15,15 +15,18 @@ import { AMOUNT, type QuickAmount } from './amounts';
 const props = withDefaults(defineProps<{
   amount: FieldBinding<string>;
   unit: FieldBinding<string>;
-  units: readonly UnitRef[];
+  /** What the unit can be (`useEnterableUnits`); one that is not offered stays named while it stands in the field. */
+  units: readonly UnitChoice[];
   quickAmounts?: readonly QuickAmount[];
   label?: string;
   disabled?: boolean;
 }>(), { quickAmounts: () => [], label: undefined, disabled: false });
 const emit = defineEmits<{ quick: [choice: QuickAmount] }>();
 const { t } = useText();
-const options = computed(() => props.units.map(({ id, name, abbreviation }) => ({ value: String(id),
-  label: name === abbreviation ? name : t('web.booking.amount.unitOption', [name, abbreviation]) })));
+const labelOf = ({ name, abbreviation }: UnitChoice): string =>
+  (name === abbreviation ? name : t('web.booking.amount.unitOption', [name, abbreviation]));
+const options = computed(() => props.units.map((unit) => ({ value: String(unit.id),
+  label: unit.notOffered === true ? t('web.booking.amount.unitGone', [labelOf(unit)]) : labelOf(unit) })));
 const isChosen = ({ amount, unitId }: QuickAmount): boolean => props.amount.modelValue === amount
   && props.unit.modelValue === unitId;
 </script>
