@@ -49,7 +49,7 @@ defineExpose({ confirmDiscard: () => booking.confirmDiscard(), startAnew: () => 
       <UiCheckbox v-bind="form.bind<boolean>('whole')" :label="t('web.bookings.spoilage.whole')" />
       <ReferenceFailure :list="units.list" :text="t('web.booking.amount.unitsFailed')" :next-field="form.idOf('whole')" />
       <AmountFields v-if="!form.values.whole" :amount="form.bind('lines[0].amount')" :unit="form.bind('lines[0].unit')"
-        :units="units.choices(UNIT)" />
+        :units="units.choices(UNIT)" :units-loading="units.isLoading(UNIT)" />
       <PreviewStatus :preview="effect" :next-field="form.idOf('whole')" />
       <ShortageNote v-if="shown !== undefined" :line="lineAt(0)" :shortage="shown" can-take @take="booking.takeAmount" />
       <template v-else>

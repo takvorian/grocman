@@ -33,7 +33,7 @@ defineExpose({ confirmDiscard: () => booking.confirmDiscard() });
     <template v-else>
       <ReferenceFailure :list="units.list" :text="t('web.booking.amount.unitsFailed')" :next-field="form.idOf('lines[0].amount')" />
       <AmountFields v-if="field === 'amount'" :amount="form.bind('lines[0].amount')" :unit="form.bind('lines[0].unit')"
-        :units="units.choices(UNIT)" :label="t('web.bookings.correction.counted')" />
+        :units="units.choices(UNIT)" :units-loading="units.isLoading(UNIT)" :label="t('web.bookings.correction.counted')" />
       <UiDateField v-else v-bind="form.bind(fieldPath)" :label="field === 'dueDate' ? t('web.booking.date.due') : t('web.booking.date.chillFrom')"
         :hint="field === 'dueDate' ? t('web.bookings.correction.noDueDate') : t('web.bookings.correction.noChillFrom')" />
       <PreviewStatus :preview="effect" :next-field="booking.frameId" />

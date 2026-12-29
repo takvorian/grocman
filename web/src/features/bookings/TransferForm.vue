@@ -51,7 +51,8 @@ defineExpose({ confirmDiscard: () => booking.confirmDiscard(), startAnew: () => 
     <template v-if="product.chosen.value !== undefined && isComplete">
       <UiCheckbox v-bind="form.bind<boolean>('whole')" :label="t('web.bookings.transfer.whole')" />
       <ReferenceFailure :list="units.list" :text="t('web.booking.amount.unitsFailed')" :next-field="form.idOf('whole')" />
-      <AmountFields v-if="!form.values.whole" :amount="form.bind('lines[0].amount')" :unit="form.bind('lines[0].unit')" :units="units.choices(UNIT)" />
+      <AmountFields v-if="!form.values.whole" :amount="form.bind('lines[0].amount')" :unit="form.bind('lines[0].unit')"
+        :units="units.choices(UNIT)" :units-loading="units.isLoading(UNIT)" />
       <ShortageNote v-for="shortage in booking.shortages.value" :key="shortage.field" :line="lineOf(shortage.field)"
         :shortage="shortage" can-take @take="booking.takeAmount" />
       <ReferenceFailure :list="locations.list" :text="t('web.booking.record.locationsFailed')" :next-field="form.idOf('lines[0].locationId')" />

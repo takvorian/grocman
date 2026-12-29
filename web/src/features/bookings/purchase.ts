@@ -3,17 +3,17 @@ import { api, call, isApiError, type PurchasePreviewLineResponse, type PurchaseR
 import type { BookingRequest, BookingResult } from '@/shared/booking';
 import {
   AMOUNT_RULES, EMPTY_HEAD, fieldOfLine, FREEZER_RULE, isEmptied, isEntered, lineAt, loadContainerTypes, loadLocations, loadStores, NOTE_MAX_LENGTH, resolveCode,
-  useBookingPreview, useEnterableUnits, useFreezerConfirmations, useProductBooking, useProposals, useRecordField, type AmountInput, type BookingPreview,
-  type ChosenProduct, type EnterableUnits, type ProductBooking, type Proposals, type ScannedPackage,
+  useBookingPreview, useFreezerConfirmations, useProductBooking, useProposals, useRecordField, type AmountInput, type BookingPreview,
+  type ChosenProduct, type ProductBooking, type Proposals, type ScannedPackage,
 } from '@/shared/booking/form';
 import { isSessionAnswer } from '@/shared/composables/lostAnswer';
 import { calendarDate, decimal, maxLength, type StoredText, type Validator } from '@/shared/form';
-import { valueAt } from '@/shared/form/paths';
 import { textKey, useText } from '@/shared/i18n';
 import { onePackage, onePackageMore } from './purchasePackages';
 import {
   bookingRequest, fieldOf, lineProposals, NO_LINE, PRICE_RULE, previewRequest, PROPOSED_FIELDS, TARE_RULE, type PurchaseLine, type PurchaseValues,
 } from './purchaseRequest';
+import { usePurchaseUnits, type PurchaseUnits } from './purchaseUnits';
 
 /** The answer of a preview with the lines it is about: these come and go while the server is asked. */
 interface PurchasePreview {
@@ -47,7 +47,7 @@ export function usePurchase(start: Pick<BookingRequest<'purchase'>, 'product'>, 
     firstField: () => 'lines[0].amount',
     rules: {
       'lines[].amount': AMOUNT_RULES,
-      'lines[].unit': [known(chosen), (value, context) => units.available(value, context)],
+      'lines[].unit': [known(chosen), (value, context) => purchaseUnits.units.available(value, context)],
       'lines[].locationId': [known(chosen), (value, context) => locations.available(value, context)],
       'lines[].dueDate': [calendarDate()],
       'lines[].chillFrom': [calendarDate()],
@@ -68,7 +68,7 @@ export function usePurchase(start: Pick<BookingRequest<'purchase'>, 'product'>, 
       storeId: textKey('web.booking.record.store'), purchasedOn: textKey('web.bookings.purchase.purchasedOn'),
     },
     fieldOf,
-    refused: (error) => [locations, stores, containerTypes, units].forEach((field) => field.refused(error)),
+    refused: (error) => [locations, stores, containerTypes, purchaseUnits.units].forEach((field) => field.refused(error)),
     request: bookingRequest,
     send: (body, headers) => call(api.bookPurchase({ body, headers })),
   });
@@ -79,34 +79,28 @@ export function usePurchase(start: Pick<BookingRequest<'purchase'>, 'product'>, 
 
   /** The units the server has named with its proposals. */
   const previewed = shallowRef<(UnitRef | undefined)[]>([]);
-  /** FM-U-5: each entry has its own package. */
-  const units: EnterableUnits = useEnterableUnits({
-    product: () => product.chosen.value, booking, fields: () => rows.items.map((_line, index) => `${lineAt(index)}.unit`),
-    packageOf: (field) => String(valueAt(form.values, field.replace(/unit$/, 'productBarcodeId'))),
-    named: () => [...[...packages.values()].map(({ unit }) => unit), ...previewed.value],
-  });
-  /**
-   * FM-U-5: the server proposes the purchase unit also where it does not convert, as without the barcode its conversion belongs to:
-   * it would refuse its own proposal. Then it is asked with the stock unit, which always can be entered.
-   */
-  function isProposalUnusable(index: number): boolean {
-    const unit = product.details.value.value?.purchaseUnit;
-    return unit !== undefined && units.refuses(`${lineAt(index)}.unit`, String(unit.id));
-  }
+  const purchaseUnits: PurchaseUnits = usePurchaseUnits(booking, product,
+    () => [...[...packages.values()].map(({ unit }) => unit), ...previewed.value]);
+  const { units, isAwaited: isUnitAwaited } = purchaseUnits;
   function asked(): PurchaseRequest {
     const request = previewRequest(form.values, (path) => isEntered(form, path));
-    return { ...request, lines: request.lines.map((line, index) => (line.unit === undefined && isProposalUnusable(index)
-      ? { ...line, unit: String(product.chosen.value?.stockUnit.id) } : line)) };
+    return { ...request, lines: purchaseUnits.enterable(request.lines) };
   }
   const effect: BookingPreview<PurchasePreview> = useBookingPreview<PurchasePreview>({
     subject: () => (form.values.productId === '' ? undefined : form.values.productId),
     input: () => JSON.stringify([keysNow(), asked()]),
     read: async (signal) => {
+      await purchaseUnits.settled(); // else the server would propose, or refuse, a unit nobody knows yet to be possible
       const keys = keysNow();
       const { preview } = await call(api.bookPurchase({ query: { preview: true }, body: asked(), signal }));
       previewed.value = (preview?.lines ?? []).map(({ unit }) => unit);
       return { keys, lines: preview?.lines ?? [] };
     },
+  });
+  // first of all, so that the check of the proposals below asks with the units that are there then
+  booking.beforeSending(async () => {
+    await purchaseUnits.settled();
+    return undefined;
   });
   const proposals: Proposals = useProposals<PurchaseValues, PurchasePreview>(booking, effect, {
     // an answer counts only while the entries are those it was asked about: their keys are part of `input`
@@ -308,7 +302,7 @@ export function usePurchase(start: Pick<BookingRequest<'purchase'>, 'product'>, 
     return isAbout(about, isUnsent) ? takePackage(found.scanned, one) : { key: textKey('web.booking.form.scanNotUsed'), args: [code] };
   }
 
-  return { ...subject, choose, effect, proposals, rows, units, locations, stores, containerTypes, freezer, addLine, removeLine, removePackage, furtherScan,
+  return { ...subject, choose, effect, proposals, rows, units, isUnitAwaited, locations, stores, containerTypes, freezer, addLine, removeLine, removePackage, furtherScan,
     /** The package an entry belongs to, by the id of its barcode. */
     packageOf: (barcodeId: string) => packages.get(barcodeId),
     /** What the preview says of a line as it is now. */

@@ -63,12 +63,14 @@ defineExpose({ confirmDiscard: () => booking.confirmDiscard(), startAnew: () => 
       </UiRadioGroup>
       <UiCheckbox v-bind="form.bind<boolean>('whole')" :label="t('web.bookings.stateChange.whole')" />
       <ReferenceFailure :list="units.list" :text="t('web.booking.amount.unitsFailed')" :next-field="form.idOf('whole')" />
-      <AmountFields v-if="!form.values.whole" :amount="form.bind('lines[0].amount')" :unit="form.bind('lines[0].unit')" :units="units.choices(UNIT)" />
+      <AmountFields v-if="!form.values.whole" :amount="form.bind('lines[0].amount')" :unit="form.bind('lines[0].unit')"
+        :units="units.choices(UNIT)" :units-loading="units.isLoading(UNIT)" />
       <ShortageNote v-for="shortage in booking.shortages.value" :key="shortage.field" :line="lineOf(shortage.field)"
         :shortage="shortage" can-take @take="booking.takeAmount" />
       <div role="group" :aria-label="t('web.bookings.stateChange.result')">
         <AmountFields :label="t('web.bookings.stateChange.result')" :amount="{ ...form.bind('lines[0].resultAmount.amount'), ...resultMark }"
-          :unit="form.bind('lines[0].resultAmount.unit')" :units="units.choices(RESULT_UNIT)" />
+          :unit="form.bind('lines[0].resultAmount.unit')" :units="units.choices(RESULT_UNIT)"
+          :units-loading="units.isLoading(RESULT_UNIT)" />
       </div>
       <ReferenceFailure :list="locations.list" :text="t('web.booking.record.locationsFailed')" :next-field="form.idOf('lines[0].locationId')" />
       <UiSelectField v-bind="{ ...form.bind('lines[0].locationId'), ...locationMark }" :label="t('web.booking.record.location')"

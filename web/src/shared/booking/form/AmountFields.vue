@@ -17,6 +17,8 @@ const props = withDefaults(defineProps<{
   unit: FieldBinding<string>;
   /** What the unit can be (`useEnterableUnits`); one that is not offered stays named while it stands in the field. */
   units: readonly UnitChoice[];
+  /** The units are still being read (`isLoading`): said beside the choice, which offers only what is known by then. */
+  unitsLoading?: boolean;
   quickAmounts?: readonly QuickAmount[];
   label?: string;
   disabled?: boolean;
@@ -27,6 +29,7 @@ const labelOf = ({ name, abbreviation }: UnitChoice): string =>
   (name === abbreviation ? name : t('web.booking.amount.unitOption', [name, abbreviation]));
 const options = computed(() => props.units.map((unit) => ({ value: String(unit.id),
   label: unit.notOffered === true ? t('web.booking.amount.unitGone', [labelOf(unit)]) : labelOf(unit) })));
+const unitField = computed(() => (props.unitsLoading ? { ...props.unit, hint: t('web.booking.amount.unitsLoading') } : props.unit));
 const isChosen = ({ amount, unitId }: QuickAmount): boolean => props.amount.modelValue === amount
   && props.unit.modelValue === unitId;
 </script>
@@ -36,7 +39,7 @@ const isChosen = ({ amount, unitId }: QuickAmount): boolean => props.amount.mode
     <div class="amount-fields__pair">
       <UiDecimalField v-bind="props.amount" :label="label ?? t('web.booking.amount.amount')"
         :fraction-digits="AMOUNT.fractionDigits" :min="0" :required="!disabled" :disabled="disabled" />
-      <UiSelectField v-bind="props.unit" :label="t('web.booking.amount.unit')" :options="options" :required="!disabled"
+      <UiSelectField v-bind="unitField" :label="t('web.booking.amount.unit')" :options="options" :required="!disabled"
         :disabled="disabled" />
     </div>
     <div v-if="quickAmounts.length > 0 && !disabled" role="group" :aria-label="t('web.booking.amount.quick')"

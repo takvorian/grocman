@@ -4,15 +4,16 @@ import type { UnitRef } from '@/api';
 import {
   chooseAnother, chooseProduct, confirmation, entryRadios, findProduct, openFromMenu, pressButton, renderBooking, renderEntries, said, UNDOER,
 } from '@/test/booking/bookingPages';
+import { stockChanged } from '@/shared/booking';
 import { bookingsTo, CONSUMPTIONS, PACK, SPOILAGES, UNITS, type BookingState } from '@/test/booking/bookingServer';
 import { CORRECTIONS } from '@/test/booking/entryServer';
 import { PURCHASES } from '@/test/booking/stockInServer';
 import { pageBecomes, pageHas } from '@/test/events';
 import { jsonResponse, type FakeServer } from '@/test/fakeServer';
 import { invalid, problem } from '@/test/masterData/masterDataServer';
-import { holdAnswers, sent, type User } from '@/test/pageActions';
+import { holdAnswers, replace, sent, type User } from '@/test/pageActions';
 import { simulateKeys } from '@/test/products/scannerKeys';
-import { MILLILITRE, removeEntry } from '@/test/stock/stockServer';
+import { GRAM, MILLILITRE, removeEntry } from '@/test/stock/stockServer';
 
 /** FM-U-4, FM-U-5, D73 (c): every amount of a dialog offers the units of the server, no others. */
 const UNITS_OF_MILK = '/api/v1/products/1/units';
@@ -108,6 +109,120 @@ describe('the units an amount can be entered in (FM-U-4, FM-U-5)', () => {
     await pageBecomes(() => expect(unitFields()[0]).toHaveDisplayValue('Package (pack)'));
   });
 
+  describe('W19.5: a purchase whose units are not there', () => {
+    const UNITS_OF_FLOUR = '/api/v1/products/2/units';
+    const [PROPOSED, LOADING] = ['Proposed', 'The units of the product are being loaded.'];
+    const NO_CONVERSION = /There is no conversion/;
+    /** Flour is bought in packages, which convert by their barcode only. */
+    const boughtInPackages = ({ barcodes, details }: BookingState): void => {
+      details[2] = { ...details[2], purchaseUnit: PACK };
+      barcodes.push({ id: 12, productId: 2, code: 'FLOUR-500', content: 500 });
+    };
+
+    it('FM-U-5: a failure is said with "try again"; the stock unit is proposed and can be booked', async () => {
+      const { user, server } = await renderBooking('/bookings/purchase', { arrange: (state, fake) => {
+        boughtInPackages(state);
+        fake.on('GET', UNITS_OF_FLOUR, () => problem(500, 'INTERNAL_ERROR'));
+      } });
+      await findProduct(user, 'Flour');
+      await said('The units of the product could not be loaded.');
+      await pageBecomes(() => expect(unitFields()[0]).toHaveDisplayValue('g'));
+      expect(unitFields()[0]).toHaveAccessibleDescription(PROPOSED);
+      await user.type(amount(), '3');
+      await said('Goes into the stock as 3 g');
+      expect(document.body).not.toHaveTextContent(NO_CONVERSION);
+      await pressButton(user, 'Book purchase');
+      await confirmation('Purchased: 3 g Flour');
+      expect(await sent(bookingsTo(server, PURCHASES)[0])).toMatchObject({ lines: [{ productId: 2, amount: 3, unit: '1' }] });
+    });
+
+    it('D62: after "try again" the purchase unit is proposed, but never in place of the one an amount was typed beside', async () => {
+      let isDown = true;
+      const { user, server } = await renderBooking('/bookings/purchase', { arrange: (_state, fake) => {
+        const answer = fake.handlerFor('GET', UNITS_OF_MILK);
+        fake.on('GET', UNITS_OF_MILK, (request) => (isDown ? problem(500, 'INTERNAL_ERROR') : answer(request)));
+      } });
+      await findProduct(user, 'Milk');
+      await pageBecomes(() => expect(unitFields()[0]).toHaveDisplayValue('ml'));
+      await user.type(amount(), '3');
+      isDown = false;
+      await pressButton(user, 'Try again');
+      await pageBecomes(() => expect(optionsOf(unitFields()[0] as HTMLElement)).toContain('Package (pack)'));
+      await said('Goes into the stock as 3 ml');
+      expect(unitFields()[0]).toHaveDisplayValue('ml');
+      await user.clear(amount());
+      await pageBecomes(() => expect(unitFields()[0]).toHaveDisplayValue('Package (pack)'));
+      expect(bookingsTo(server, PURCHASES)).toEqual([]);
+    });
+
+    it('FM-U-5: while they are loading that is said, no unit is proposed and none refused; a press says what it waits for', async () => {
+      const held = holdAnswers('GET', UNITS_OF_FLOUR);
+      const { user, server } = await renderBooking('/bookings/purchase', { arrange: (state, fake) => {
+        boughtInPackages(state);
+        held.before(fake);
+      } });
+      await findProduct(user, 'Flour');
+      await user.type(amount(), '3');
+      await pageBecomes(() => expect(unitFields()[0]).toHaveAccessibleDescription(LOADING));
+      expect(unitFields()[0]).toHaveDisplayValue([]);
+      expect(optionsOf(unitFields()[0] as HTMLElement)).toContain('g');
+      await pressButton(user, 'Book purchase');
+      await said('The units of the product are still being loaded. Nothing is booked until they are there.');
+      expect(document.body).not.toHaveTextContent(NO_CONVERSION);
+      expect(server.requestsTo('POST', PURCHASES)).toEqual([]); // no preview either: it would propose the package
+      held.open();
+      await pageBecomes(() => expect(unitFields()[0]).toHaveDisplayValue('g'));
+      await said('This time nothing was booked');
+      expect(unitFields()[0]).toHaveAccessibleDescription(PROPOSED);
+      expect(bookingsTo(server, PURCHASES)).toEqual([]);
+      await pressButton(user, 'Book purchase');
+      await confirmation('Purchased: 3 g Flour');
+    });
+
+    it('D62: a proposed unit that is refused when it is booked stays beside its amount until the user chooses another', async () => {
+      const { user, server } = await renderBooking('/bookings/purchase');
+      await findProduct(user, 'Milk');
+      await pageBecomes(() => expect(unitFields()[0]).toHaveDisplayValue('Package (pack)'));
+      await user.type(amount(), '3');
+      await said('Goes into the stock as');
+      server.on('GET', UNITS_OF_MILK, () => jsonResponse([MILLILITRE]));
+      server.on('POST', PURCHASES, () => invalid({ field: 'lines[0].unit', code: 'CONVERSION_NOT_FOUND' }));
+      await pressButton(user, 'Book purchase');
+      await pageBecomes(() => expect(unitFields()[0]).toHaveDisplayValue('Package (pack) (not possible)'));
+      expect(optionsOf(unitFields()[0] as HTMLElement)).toContain('ml');
+      expect(amount()).toHaveValue('3');
+    });
+  });
+
+  it.each([
+    ['consumption', '/bookings/consumption', false], ['spoilage', '/bookings/spoilage', true], ['opening', '/bookings/opening', true],
+    ['transfer', '/bookings/transfer', true], ['split', '/bookings/split', false], ['state change', '/bookings/state-change', true],
+  ])('FM-U-5: %s says that the units are loading; the stock unit is there', async (_name, path, isWholeFirst) => {
+    const held = holdAnswers('GET', UNITS_OF_MILK);
+    const { user } = await renderBooking(path, { arrange: (state, fake) => {
+      removeEntry(state.stock, 102);
+      held.before(fake);
+    } });
+    await chooseProduct(user, 'Milk');
+    if (isWholeFirst) {
+      await user.click(await pageHas(() => screen.queryByRole('checkbox', { name: /whole entry/ }) ?? undefined));
+    }
+    const loading = 'The units of the product are being loaded.';
+    await pageBecomes(() => unitFields().forEach((field) => expect(field).toHaveAccessibleDescription(loading)));
+    unitFields().forEach((field) => expect(field).toHaveDisplayValue('ml'));
+    held.open();
+    await pageBecomes(() => unitFields().forEach((field) => expect(field).not.toHaveAccessibleDescription(loading)));
+  });
+
+  it('FM-U-5, D59: the correction of an amount says it too', async () => {
+    const held = holdAnswers('GET', UNITS_OF_MILK);
+    const { user } = await renderEntries({ arrange: (_state, fake) => held.before(fake) });
+    await openFromMenu(user, 'Milk, 1,000 ml, Fridge, purchased 12/14/2026, ALDI, due 12/20/2026', 'Correct amount');
+    await pageBecomes(() => expect(unitFields()[0]).toHaveAccessibleDescription('The units of the product are being loaded.'));
+    held.open();
+    await pageBecomes(() => expect(unitFields()[0]).not.toHaveAccessibleDescription('The units of the product are being loaded.'));
+  });
+
   it('FM-U-4: a unit that no longer converts when it is booked is read again, stays named and is refused until another is chosen', async () => {
     const { user, server } = await renderBooking('/bookings/consumption');
     await chooseProduct(user, 'Milk');
@@ -127,6 +242,43 @@ describe('the units an amount can be entered in (FM-U-4, FM-U-5)', () => {
     await user.selectOptions(unitFields()[0] as HTMLElement, 'ml');
     await pressButton(user, 'Consume');
     await confirmation('Consumed: 1 ml Milk');
+  });
+
+  it('FM-BK-6, FM-U-4: what was sent without an answer can be repeated, also when its unit is not offered any more', async () => {
+    const { user, server } = await renderBooking('/bookings/consumption');
+    await chooseProduct(user, 'Milk');
+    await pageBecomes(() => expect(optionsOf(unitFields()[0] as HTMLElement)).toContain('Package (pack)'));
+    await user.type(amount(), '1');
+    await user.selectOptions(unitFields()[0] as HTMLElement, 'Package (pack)');
+    const book = server.handlerFor('POST', CONSUMPTIONS);
+    server.on('POST', CONSUMPTIONS, async (request) => {
+      await book(request);
+      return problem(502, 'INTERNAL_ERROR');
+    });
+    await pressButton(user, 'Consume');
+    await said('Nobody knows whether this was booked.');
+    server.on('POST', CONSUMPTIONS, () => invalid({ field: 'lines[0].unit', code: 'CONVERSION_NOT_FOUND' }));
+    server.on('GET', UNITS_OF_MILK, () => jsonResponse([MILLILITRE]));
+    await replace(user, amount(), '2');
+    await pressButton(user, 'Consume');
+    await pageBecomes(() => expect(unitFields()[0]).toHaveDisplayValue('Package (pack) (not possible)'));
+    server.on('POST', CONSUMPTIONS, book);
+    await replace(user, amount(), '1');
+    await pressButton(user, 'Consume');
+    await confirmation('Milk');
+    const keysSent = bookingsTo(server, CONSUMPTIONS).map(({ headers }) => headers.get('Idempotency-Key'));
+    expect(keysSent.at(-1)).toBe(keysSent[0]);
+  });
+
+  it('FM-P-4, FM-U-5: a scanned package is entered as its content where the purchase unit cannot be entered for it', async () => {
+    const { user } = await renderBooking('/bookings/purchase', { arrange: ({ barcodes, details }, fake) => {
+      details[2] = { ...details[2], purchaseUnit: PACK };
+      barcodes.push({ id: 12, productId: 2, code: 'FLOUR-500', content: 500 });
+      fake.on('GET', '/api/v1/products/2/units', () => jsonResponse([GRAM]));
+    } });
+    await scan(user, 'FLOUR-500');
+    await pageBecomes(() => expect(amount()).toHaveValue('500'));
+    expect(unitFields()[0]).toHaveDisplayValue('g');
   });
 
   it('FM-U-5: units that cannot be read are said and read again on request; the stock unit can be booked all the same', async () => {
@@ -194,6 +346,14 @@ describe('the stock at a scanned code (FM-QR-2, W19.1)', () => {
     await chooseAnother(user);
     await user.type(screen.getByRole('searchbox'), 'SALT-1{Enter}');
     await pageBecomes(() => expect(document.body).toHaveTextContent('Salt 0 g in stock'));
+  });
+
+  it('FM-QR-2: goes as soon as the stock changes: the answer to the scan is older than that', async () => {
+    const { user } = await renderBooking('/bookings/purchase');
+    await scan(user, '4001234567893');
+    await pageBecomes(() => expect(shown()).toBe('Milk 1,500 ml (1.4 pack) in stock'));
+    stockChanged();
+    await pageBecomes(() => expect(shown()).toBe('Milk'));
   });
 
   it('FM-QR-2: is not there without STOCK_READ', async () => {

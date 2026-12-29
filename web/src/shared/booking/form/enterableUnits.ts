@@ -20,7 +20,7 @@ export const packageOfEntry = (entry: StockEntryResponse | undefined): PackageId
 
 export interface EnterableUnitsOptions {
   product: () => ChosenProduct | undefined;
-  booking: { readonly form: { readonly values: unknown }; isRepeat: () => boolean };
+  booking: { readonly form: { readonly values: unknown } };
   /** The fields of units on the page (`lines[0].unit`). */
   fields: () => readonly string[];
   /** `undefined`: it is not known what the amount beside the field is of; nothing is read then. */
@@ -32,13 +32,23 @@ export interface EnterableUnitsOptions {
 export interface EnterableUnits {
   /** For `<ReferenceFailure>`. */
   readonly list: Pick<Reading<unknown>, 'failed' | 'loading' | 'load'>;
-  /** What a field offers: the units of the server in its order, and the one in the field even if it is none of them. */
+  /**
+   * What a field offers: the units of the server in its order, and the one in the field even if it is none of them. Until the server
+   * has named them, the stock unit, which always can be entered.
+   */
   choices(field: string): UnitChoice[];
   /** The server is known to take the unit there. */
   offers(field: string, unitId: string): boolean;
   /** The server is known not to take it: nothing is said while its list is not there. */
   refuses(field: string, unitId: string): boolean;
-  /** Rule of the field: refuses a unit the server does not name; nothing while its list is not known. */
+  /** The units of the field are being read, and nothing is known of them yet: the page says so beside it (`<AmountFields>`). */
+  isLoading(field: string): boolean;
+  /** They could not be read; also while they are read once more. */
+  hasFailed(field: string): boolean;
+  /**
+   * Rule of the field: refuses a unit the server does not name; nothing while its list is not known. A repetition after a lost
+   * answer is excepted by `useBookingForm`, as from every rule.
+   */
   readonly available: Validator;
   /** The units for a package, read if need be; `undefined`: they could not be read, or the product is another one by now. */
   read(of: PackageId): Promise<readonly UnitRef[] | undefined>;
@@ -152,13 +162,20 @@ export function useEnterableUnits({ product, booking, fields, packageOf, named =
     } },
     choices(field) {
       const [units, value] = [listOf(field), String(valueAt(booking.form.values, field))];
-      const own = value === '' || (units !== undefined && has(units, value)) ? undefined : nameOf(value);
-      return [...units ?? [], ...(own === undefined ? [] : [units === undefined ? own : { ...own, notOffered: true }])];
+      const stockUnit = product()?.stockUnit;
+      const offered = units ?? (stockUnit === undefined ? [] : [stockUnit]);
+      const own = value === '' || has(offered, value) ? undefined : nameOf(value);
+      return [...offered, ...(own === undefined ? [] : [units === undefined ? own : { ...own, notOffered: true }])];
     },
     offers: (field, unitId) => has(listOf(field) ?? [], unitId),
     refuses,
+    isLoading(field) {
+      const of = packageOf(field);
+      return productId() !== undefined && of !== undefined && listOf(field) === undefined && !failures.has(of);
+    },
+    hasFailed: (field) => failures.has(packageOf(field) ?? '') && listOf(field) === undefined,
     available(value, { path = '' }) {
-      return booking.isRepeat() || value === '' || !refuses(path, String(value)) ? undefined
+      return value === '' || !refuses(path, String(value)) ? undefined
         : { code: 'CONVERSION_NOT_FOUND', key: textKey('web.booking.amount.unitNotOffered') };
     },
     read,
