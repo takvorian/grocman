@@ -97,9 +97,9 @@ export interface BookingForm<V extends BookingHeadValues> {
   beforeSending(check: () => Promise<BookingNotice | undefined>): void;
   /**
    * Asked about every refusal of a booking (`useSeenEntry`), after the pages were told of it and while the form is still `busy`: an answer is
-   * said in place of the message of the form.
+   * said in place of the message of the form. `sent`: the values the refused request was made of, for a repetition those of the first one.
    */
-  explainRefusal(explain: (error: ApiError) => Promise<BookingNotice | undefined>): void;
+  explainRefusal(explain: (error: ApiError, sent: V) => Promise<BookingNotice | undefined>): void;
   /**
    * What must be said of a booking whose answer was lost, for as long as it can still be repeated: until a booking was answered,
    * the repetition was refused, or the user has given it up. `repeat`: the input would repeat it, `another`: it would be another booking.
@@ -130,6 +130,18 @@ export interface BookingForm<V extends BookingHeadValues> {
 }
 
 const BAD_REQUEST = 400;
+/**
+ * What the values of a form say of what the page has read, by the names every form gives them: the version of an entry (`version`), those of
+ * several (`versions`), and that a preview has answered (`answered`, see `ProposalOptions`). They are values because the request is made of
+ * them, but the user has not entered them.
+ */
+const READ_BY_PAGE: readonly string[] = ['version', 'versions', 'answered'];
+/**
+ * FM-BK-6, D54, D72: what the user has entered, as one text. It alone tells whether an input was sent before: the entry is read again
+ * after a lost answer, and the same input with its newer version is still the same booking, however often it was changed and changed back.
+ */
+const inputOf = (values: object): string => JSON.stringify(values, (name, value: unknown) => (READ_BY_PAGE.includes(name) ? undefined : value));
+
 /** The array a path leads into and the place in it: `parts[1].amount`. */
 const ROW_OF_PATH = /^(\w+)\[(\d+)\]/;
 /** What the rows of an array are called: the parts of a split are no entries yet. */
@@ -152,10 +164,18 @@ export function useBookingForm<V extends BookingHeadValues, Body>(options: Booki
   const isLossSaid = shallowRef(false);
   const shortages = shallowRef<readonly Shortage[]>([]);
   const labels: NonNullable<FormOptions<V, BookingResult>['labels']> = { ...HEAD_LABELS, ...options.labels };
-  const sender = createBookingSender<Body, BookingResult>({ post: options.send, lost: (error) => {
-    lost = error;
-    options.events.changed();
-  } });
+  /** The values the last request was made of. */
+  let sentValues = options.initial;
+  const sender = createBookingSender<{ body: Body; values: V }, BookingResult>({
+    post({ body, values }, headers) {
+      sentValues = values;
+      return options.send(body, headers);
+    },
+    lost(error) {
+      lost = error;
+      options.events.changed();
+    },
+  });
 
   function failureText(error: ApiError): TextKey | null | undefined {
     if (notice.value !== undefined) {
@@ -172,7 +192,7 @@ export function useBookingForm<V extends BookingHeadValues, Body>(options: Booki
   const beginning = (): V => ({ ...options.initial, keyId: form.loaded.value.keyId });
 
   const checks: (() => Promise<BookingNotice | undefined>)[] = [];
-  const explanations: ((error: ApiError) => Promise<BookingNotice | undefined>)[] = [];
+  const explanations: ((error: ApiError, sent: V) => Promise<BookingNotice | undefined>)[] = [];
   const notice = shallowRef<BookingNotice>();
   /** How many bookings have been sent. */
   let sent = 0;
@@ -211,7 +231,7 @@ export function useBookingForm<V extends BookingHeadValues, Body>(options: Booki
           options.events.changed();
         }
         for (const explain of explanations) {
-          notice.value ??= await explain(error);
+          notice.value ??= await explain(error, sentValues);
         }
       }
       throw error;
@@ -228,11 +248,14 @@ export function useBookingForm<V extends BookingHeadValues, Body>(options: Booki
       ...options.rules,
     }),
     labels,
-    ready: () => noticingRefusal(isReady),
+    ready(values) {
+      sentValues = values; // what the preview refuses is this input
+      return noticingRefusal(isReady);
+    },
     async save(values) {
       sent += 1;
       try {
-        return await noticingRefusal(() => sender.send(JSON.stringify(values), () => options.request(values)));
+        return await noticingRefusal(() => sender.send(inputOf(values), async () => ({ values, body: await options.request(values) })));
       } finally {
         hasUnanswered.value = sender.hasUnanswered();
       }
@@ -253,7 +276,7 @@ export function useBookingForm<V extends BookingHeadValues, Body>(options: Booki
     shortages.value = [];
   });
 
-  const isRepeat = (): boolean => sender.isRepeat(JSON.stringify(form.values));
+  const isRepeat = (): boolean => sender.isRepeat(inputOf(form.values));
   const isOpen = (): boolean => !form.busy.value && !isRepeat();
 
   /** Proposals that arrived while the form may not change, by their path. */

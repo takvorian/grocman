@@ -21,7 +21,8 @@ type EmptyableField = keyof typeof LEFT_EMPTY;
 
 /**
  * D62: the fields of a request that stay empty although the server would propose something for them. A preview names those the user has
- * emptied (`isEmptied`), a booking those that stand empty on the page: a proposal nobody has seen is never booked.
+ * emptied (`isEmptied`), a booking those that stand empty on the page because the user or an answer said so (`ProposalOptions.answered`): a
+ * proposal nobody has seen is never booked, and nothing is emptied that nobody has emptied.
  *
  * @param fields those the place in the request allows
  */

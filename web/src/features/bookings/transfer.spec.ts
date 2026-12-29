@@ -3,9 +3,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { StockEntryResponse } from '@/api';
 import { stockChanged } from '@/shared/booking';
 import {
-  chooseProduct, chooseWithKeys, confirmation, deactivate, discardInput, effectOf, entryRadios, openFromButton, pressButton, renderBooking, renderEntries, renderStockForBooking, said, tabTo,
+  changeAndChangeBack, chooseProduct, chooseWithKeys, confirmation, deactivate, discardInput, effectOf, entryRadios,
+  expectRepetition, openFromButton, pressButton, renderBooking, renderEntries, renderStockForBooking, said, tabTo,
 } from '@/test/booking/bookingPages';
-import { bookingsTo, ENTRIES, entriesOf, loseAnswers, reversalOf, type BookingState } from '@/test/booking/bookingServer';
+import { bookingsTo, ENTRIES, entriesOf, isBooking, loseAnswers, reversalOf, type BookingState } from '@/test/booking/bookingServer';
 import { entryPath, TRANSFERS } from '@/test/booking/entryServer';
 import { holdBookings, type HeldRequests } from '@/test/booking/heldBookings';
 import { onPage, pageBecomes, removed } from '@/test/events';
@@ -338,6 +339,7 @@ describe('proposals and lost answers (FM-BK-6, D54, D66)', () => {
 describe('an entry somebody else changes (D59, D66)', () => {
   const flour = (state: BookingState) => state.stock.products[1]?.entries[0]?.entry as StockEntryResponse;
   const CHANGED = 'the stock entry has changed in the meantime';
+  const MOVED = 'The stock entry has changed in the meantime. This is how it is now.';
 
   it('D59: a due date set by others is not booked back: said, shown, proposed anew, and booked by the next press', async () => {
     const { user, server, state } = await renderBooking(PAGE, { arrange: oneFlour() });
@@ -381,6 +383,75 @@ describe('an entry somebody else changes (D59, D66)', () => {
     expect(state.transactions).toHaveLength(1);
   });
 
+  /** 250 g were moved, the answer is lost, and the form shows the entry as it is since. */
+  async function lostPart() {
+    const app = await renderBooking(PAGE, { arrange: (household, fake) => {
+      oneFlour()(household);
+      loseAnswers(fake, TRANSFERS);
+    } });
+    await chooseProduct(app.user, 'Flour');
+    await app.user.click(whole());
+    await app.user.type(amount(), '250');
+    await app.user.selectOptions(target(), 'Fridge');
+    await said('Moves 250 g');
+    await book(app.user);
+    await said('Nobody knows whether this was booked.');
+    await pageBecomes(() => expect(entryRadios()[0]?.closest('label')).toHaveTextContent(/1,000\sg/));
+    return app;
+  }
+
+  it('FM-BK-6, D54, D72: a lost answer, the input changed and changed back: the same request again, whatever version the form holds by then', async () => {
+    const { user, server, state } = await lostPart();
+    await changeAndChangeBack(user);
+    await user.selectOptions(target(), 'Freezer');
+    await user.selectOptions(target(), 'Fridge');
+    await book(user);
+    await confirmation('Moved: 250 g Flour');
+    await expectRepetition(server, TRANSFERS);
+    expect(await booked(server)).toMatchObject({ lines: [{ version: 3 }] });
+    expect(state.transactions).toHaveLength(1);
+  });
+
+  it('FM-BK-6, D54, D72: a lost answer, then an input that differs: a booking of its own with the present version', async () => {
+    const { user, server, state } = await lostPart();
+    await user.type(amount(), '{Backspace}{Backspace}{Backspace}300');
+    await said('Moves 300 g');
+    await book(user);
+    await confirmation('Moved: 300 g Flour');
+    const [first, second] = bookingsTo(server, TRANSFERS);
+    expect(second?.headers.get('Idempotency-Key')).not.toBe(first?.headers.get('Idempotency-Key'));
+    expect(await booked(server)).toMatchObject({ lines: [{ version: 4, amount: 300 }] });
+    expect(state.transactions).toHaveLength(2);
+  });
+
+  it('FM-BK-6, D59: a booking that never arrived, and the entry changed by others: the repetition is refused, which is said with the entry as it is; the next press books that', async () => {
+    let isLost = true;
+    const { user, server, state } = await renderBooking(PAGE, { arrange: (household, fake) => {
+      oneFlour()(household);
+      const answer = fake.handlerFor('POST', TRANSFERS);
+      fake.on('POST', TRANSFERS, (request) => (isLost && isBooking(request) ? Promise.reject(new TypeError('no connection')) : answer(request)));
+    } });
+    await chooseProduct(user, 'Flour');
+    await user.selectOptions(target(), 'Fridge');
+    await said('Moves the whole entry');
+    await book(user);
+    await said('Nobody knows whether this was booked.');
+    isLost = false;
+    Object.assign(flour(state), { dueDate: '2027-02-03', version: 4 });
+    stockChanged();
+    await pageBecomes(() => expect(entryRadios()[0]?.closest('label')).toHaveTextContent(/02\/03\/2027/));
+    await user.type(screen.getByRole('textbox', { name: 'Note' }), 'x');
+    await pageBecomes(() => expect(due()).toHaveValue('2027-02-03')); // the form follows the entry
+    await user.clear(screen.getByRole('textbox', { name: 'Note' }));
+    await user.clear(due()); // as it was sent
+    await book(user);
+    await said(`${CHANGED}. It is shown as it is now`);
+    expect(state.transactions).toHaveLength(0);
+    await book(user);
+    await confirmation('Moved: 1,250 g Flour');
+    expect(await booked(server)).toMatchObject({ lines: [{ version: 4 }] });
+  });
+
   it('D72: a preview about an entry that has changed reads it again: the form shows it before the button is pressed', async () => {
     const { user, server, state } = await renderBooking(PAGE, { arrange: oneFlour() });
     await chooseProduct(user, 'Flour');
@@ -388,9 +459,25 @@ describe('an entry somebody else changes (D59, D66)', () => {
     await user.selectOptions(target(), 'Fridge');
     await pageBecomes(() => expect(entryRadios()[0]?.closest('label')).toHaveTextContent(/02\/03\/2027/));
     await pageBecomes(() => expect(due()).toHaveValue('2027-02-03'));
+    const moved = await onPage(() => screen.queryByText(MOVED));
+    expect(moved.closest('[role="status"]')).not.toBeNull(); // politely, and once
+    await user.type(screen.getByRole('textbox', { name: 'Note' }), 'x');
+    expect(screen.getAllByText(MOVED)).toHaveLength(1);
     await book(user);
     await confirmation('Moved: 1,250 g Flour');
     expect(bookingsTo(server, TRANSFERS)).toHaveLength(1);
+    expect(screen.queryByText(MOVED)).toBeNull();
+  });
+
+  it('D72: that the entry has changed is said of the entry chosen, not of another one chosen since', async () => {
+    const { user, state } = await renderBooking(PAGE);
+    await chooseProduct(user, 'Flour');
+    await user.click(entryRadios()[0] as HTMLElement);
+    Object.assign(flour(state), { dueDate: '2027-02-03', version: 4 });
+    await user.selectOptions(target(), 'Freezer');
+    await onPage(() => screen.queryByText(MOVED));
+    await user.click(entryRadios()[1] as HTMLElement);
+    await pageBecomes(() => expect(screen.queryByText(MOVED)).toBeNull());
   });
 
   it('W03.7: the stock page behind the dialog is told of it: it is read again once', async () => {
@@ -444,6 +531,20 @@ describe('an entry somebody else changes (D59, D66)', () => {
     await said('this stock entry is no longer in stock');
     await said('Nothing of this product is in stock.');
     expect(state.transactions).toHaveLength(0);
+  });
+
+  it('W03.7, D59: an entry that no longer exists is refused with a 400: the stock page behind the dialog is told of it, too', async () => {
+    const { user, server, booking: state } = await renderEntries();
+    await openFromButton(user, `Move: ${FLOUR}`, 'Move');
+    await onPage(() => within(target()).queryByRole('option', { name: 'Fridge' }));
+    await user.selectOptions(target(), 'Fridge');
+    await said('Moves the whole entry');
+    const reads = server.requestsTo('GET', STOCK_PATH).length;
+    const entries = state.stock.products[1]?.entries ?? [];
+    entries.splice(entries.findIndex(({ entry }) => entry.id === 103), 1);
+    await book(user);
+    await said('this stock entry is no longer in stock');
+    await pageBecomes(() => expect(server.requestsTo('GET', STOCK_PATH)).toHaveLength(reads + 1));
   });
 
   it('D59: what was said of the entry as it was is outdated as soon as the choice shows another state', async () => {

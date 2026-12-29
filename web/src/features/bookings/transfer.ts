@@ -127,7 +127,7 @@ export function useTransfer(start: BookingStart, events: { booked: (result: Book
   const options = computed<readonly EntryOption[]>(() => (known.value ?? []).map((entry) => ({ entry })));
 
   return {
-    ...subject, units, effect, proposals, options, locations, freezer, line,
+    ...subject, hasMoved: seenEntry.hasMoved, units, effect, proposals, options, locations, freezer, line,
     /** There is an entry to choose, or one was chosen that a repetition is about: else nothing can be booked. */
     isComplete: computed(() => options.value.length > 0 || line.value.stockEntryId !== ''),
     /** What the preview says, as long as it is about this input. */

@@ -1,4 +1,4 @@
-import { nextTick, watch } from 'vue';
+import { computed, nextTick, shallowRef, watch, type ComputedRef } from 'vue';
 import type { ApiError, StockEntryResponse } from '@/api';
 import { isRefusal } from '@/shared/composables/lostAnswer';
 import { valueAt } from '@/shared/form/paths';
@@ -20,6 +20,11 @@ export interface SeenEntryOptions {
 export interface SeenEntryCheck {
   /** Reads a preview, which refuses what the booking would refuse: an entry that is not as it was shown is then read again at once. */
   watched<T>(read: () => Promise<T>): Promise<T>;
+  /**
+   * A preview has found the entry changed, and the form shows it as it is now, which it says once: until the next press or another choice. A press
+   * books what is shown, so nothing stops for it. Not while the user's own booking has no answer: that may be what changed it.
+   */
+  readonly hasMoved: ComputedRef<boolean>;
 }
 
 /** Used up, or deleted with the reversal of what had made it. */
@@ -28,8 +33,10 @@ const BAD_REQUEST = 400;
 
 /**
  * D59, D66, D72: for a booking about one entry chosen in the form (transfer, split, a change of state): the entry goes with the version the
- * form shows. It is a value of the form, so a repetition after a lost answer names the same one, and it follows what is shown, as long as
- * the form may change. If somebody else has changed the entry since, the server refuses the booking (409 on the version): nothing is booked,
+ * form shows. It is a value of the form, and it follows what is shown, as long as the form may change. It is no input: a repetition after a lost
+ * answer is the request that was sent, with the version it was sent with (`useBookingForm`).
+ *
+ * If somebody else has changed the entry since, the server refuses the booking (409 on the version): nothing is booked,
  * the form shows the entry as it is now, proposals are asked for again, input stays, all that is said, and the next press books. An entry
  * that is used up or gone is said to be. While the form cannot show the entry nothing is sent at all.
  *
@@ -58,11 +65,11 @@ export function useSeenEntry<V extends BookingHeadValues>(booking: BookingForm<V
     await refresh();
     return { reason: shownVersion() === '' ? 'entryUnread' : 'shownNow', fields: [] };
   });
-  booking.explainRefusal(async (error) => {
+  booking.explainRefusal(async (error, values) => {
     if (!isAboutEntry(error)) {
       return undefined;
     }
-    const sent = held(versionField); // the form does not change while it is busy
+    const sent = valueAt(values, versionField) as string; // a repetition names an older one than the form holds
     if (error.status === BAD_REQUEST) {
       changed(); // of a conflict and an entry used up the form has told already
     }
@@ -74,13 +81,27 @@ export function useSeenEntry<V extends BookingHeadValues>(booking: BookingForm<V
     return { reason: ['', sent].includes(shownVersion()) ? 'entryNotShown' : 'entryChanged', fields: [] };
   });
 
+  /** The entry a preview has found changed. */
+  const moved = shallowRef<string>();
+  watch(form.busy, () => {
+    moved.value = undefined;
+  });
+  async function showPresent(): Promise<void> {
+    const [id, before] = [held(entryField), shownVersion()];
+    await refresh();
+    if (id === held(entryField) && !['', before].includes(shownVersion())) {
+      moved.value = id;
+    }
+  }
+
   return {
+    hasMoved: computed(() => moved.value !== undefined && moved.value === held(entryField) && !booking.hasUnanswered.value),
     async watched(read) {
       try {
         return await read();
       } catch (error) {
         if (isRefusal(error) && isAboutEntry(error) && !form.busy.value) { // at a press `explainRefusal` does it
-          void refresh();
+          void showPresent();
         }
         throw error;
       }

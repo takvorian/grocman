@@ -89,11 +89,12 @@ export function useEntryBooking<V extends BookingHeadValues, Body>({ entry: hand
     },
   });
   const { form } = booking;
+  // after the page has drawn what was typed: a value put in its place before that would never reach the field, which would go on showing the typed one
   watch(() => (booking.isOpen() && !form.dirty.value ? entry.current.value : undefined), (now) => {
     if (now !== undefined) {
       take();
     }
-  }, { immediate: true });
+  }, { immediate: true, flush: 'post' });
 
   const isBookable = computed(() => (entry.state.value === 'open' && isApplicable(entry.current.value)) || form.busy.value
     || booking.hasUnanswered.value);
