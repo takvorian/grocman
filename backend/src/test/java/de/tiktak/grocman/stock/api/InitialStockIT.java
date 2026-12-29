@@ -10,6 +10,7 @@ import static de.tiktak.grocman.stock.api.StockClient.id;
 import static de.tiktak.grocman.stock.api.StockClient.unique;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tiktak.grocman.common.domain.BookingType;
 import de.tiktak.grocman.key.domain.BookingKeyService;
 import de.tiktak.grocman.key.domain.KeyDraft;
 import de.tiktak.grocman.key.domain.KeyView;
@@ -159,6 +160,24 @@ class InitialStockIT {
         assertThat(rows.at("/0/userId").asLong()).isEqualTo(stock.userId());
         assertThat(rows.at("/0/source").asString()).isEqualTo("WEB");
         assertThat(prices(created)).isEmpty();
+    }
+
+    @Test // FM-P-6, W05.5, FM-BK-3: the answer names the booking, so that it can be undone at once
+    void answer_namesTheBooking() throws Exception {
+        JsonNode created = create(with(grams(500), grams(1)));
+
+        JsonNode booking = created.get("initialStockBooking");
+        assertThat(booking.get("transactionId")).isEqualTo(journal(created).at("/0/transactionId"));
+        assertThat(booking.get("type").asString()).isEqualTo("INVENTORY");
+        assertThat(stock.master(PRODUCTS + "/" + id(created)).has("initialStockBooking"))
+                .as("only the creation knows it").isFalse();
+        stock.expect(stock.reverse(booking.get("transactionId").asLong()), 200);
+        assertThat(entries(created)).isEmpty();
+
+        product.put("name", unique("Product"));
+        assertThat(create(with()).has("initialStockBooking")).as("nothing was booked").isFalse();
+        product.put("name", unique("Product"));
+        assertThat(create(product).has("initialStockBooking")).isFalse();
     }
 
     @Test // FM-P-6, FM-PR-2: a purchase records its prices; the head is that of the request
@@ -355,6 +374,13 @@ class InitialStockIT {
             product.put("name", unique("Product"));
             change("Was there before", false);
             stock.assertViolations(send(with(grams(1))), "initialStockBooking.keyId:REQUIRED");
+            JsonNode shown = stock.expect(stock.post(PRODUCTS + "/preview", with(grams(1)), null, user), 200)
+                    .get("initialStock"); // W05.4: the page learns it beforehand, here and from the booking types
+            assertThat(shown.has("key")).isFalse();
+            assertThat(shown.get("keyRequired").asBoolean()).isTrue();
+            JsonNode offered = stock.master("/api/v1/booking-types").at("/content/" + BookingType.INVENTORY.ordinal());
+            assertThat(offered.at("/initialStockKey/state").asString()).isEqualTo("INACTIVE");
+            assertThat(offered.at("/initialStockKey/key/name").asString()).isEqualTo("Was there before");
             assertNotCreated();
         } finally {
             change(shippedName, true);

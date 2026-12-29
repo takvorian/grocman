@@ -15,8 +15,9 @@ public interface InitialStockBooker {
      * with the errors of the product. Amounts are not converted yet, and what is only missing is not reported.
      *
      * @param unsaved the product as it would be; a record it names wrongly is missing
+     * @param booking {@code false}: for a preview, which shows a missing key instead of refusing it
      */
-    void check(Product unsaved, InitialStock stock, List<FieldViolation> violations);
+    void check(Product unsaved, InitialStock stock, boolean booking, List<FieldViolation> violations);
 
     /**
      * Books one transaction, all lines or none.
@@ -25,5 +26,13 @@ public interface InitialStockBooker {
      * @param barcodes the barcode of each line, in their order
      * @throws de.tiktak.grocman.common.error.ValidationException 400 with every violated rule
      */
-    void book(Product product, List<@Nullable ProductBarcode> barcodes, InitialStock stock);
+    BookedInitialStock book(Product product, List<@Nullable ProductBarcode> barcodes, InitialStock stock);
+
+    /**
+     * What {@link #book} would book, by the same rules and with the same proposals, without booking; what is still
+     * missing is left out instead of refused, as in the preview of a purchase.
+     *
+     * @throws de.tiktak.grocman.common.error.ValidationException 400 with every violated rule
+     */
+    InitialStockPreview preview(Product product, List<@Nullable ProductBarcode> barcodes, InitialStock stock);
 }

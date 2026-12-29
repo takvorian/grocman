@@ -7,10 +7,10 @@ import de.tiktak.grocman.common.api.Paging;
 import de.tiktak.grocman.common.api.SortableFields;
 import de.tiktak.grocman.common.domain.OptimisticLocking;
 import de.tiktak.grocman.file.domain.FileService;
+import de.tiktak.grocman.masterdata.domain.CreatedProduct;
 import de.tiktak.grocman.masterdata.domain.ProductBulkService;
 import de.tiktak.grocman.masterdata.domain.ProductPictureService;
 import de.tiktak.grocman.masterdata.domain.ProductService;
-import de.tiktak.grocman.masterdata.domain.ProductView;
 import de.tiktak.grocman.security.domain.Permission;
 import de.tiktak.grocman.security.domain.RequiresPermission;
 import io.swagger.v3.oas.annotations.Operation;
@@ -25,6 +25,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -65,7 +66,11 @@ public class ProductController {
             + "422 PACKAGE_UNIT_REQUIRED on purchaseUnitId, with or without stock: the barcodes would lose their "
             + "conversion '1 package = content'. The unit of the packages has to stay as the purchase unit; without "
             + "a purchase unit that is the present stock unit, so send it as purchaseUnitId. To replace the unit of "
-            + "the packages, change the purchase unit first, then the stock unit. (400 instead of 422 when "
+            + "the packages, change the purchase unit first, then the stock unit. "
+            + "422 PACKAGE_CONTENT_IN_USE on purchaseUnitId, while the stock unit stays: stock entries, bookings or "
+            + "prices of a barcode are recorded in the unit of the packages, and with another purchase unit nothing "
+            + "would say any more how much such a package holds. Keep the unit, or first give the product a "
+            + "conversion of its own that says the same as its barcodes. (400 instead of 422 when "
             + "other rules are violated as well.) ";
     private static final String RULES = "400 names every violated rule: NOT_NULL on stockUnitId (none given and no "
             + "default), UNIT_UNKNOWN, UNKNOWN_ID, REFERENCE_INACTIVE (an inactive record chosen anew), "
@@ -101,15 +106,18 @@ public class ProductController {
     private final ProductMapper mapper;
     private final ProductPatchMapper patchMapper;
     private final BarcodeMapper barcodeMapper;
+    private final ProductPreviewMapper previewMapper;
 
     public ProductController(ProductService products, ProductPictureService pictures, ProductBulkService bulk,
-            ProductMapper mapper, ProductPatchMapper patchMapper, BarcodeMapper barcodeMapper) {
+            ProductMapper mapper, ProductPatchMapper patchMapper, BarcodeMapper barcodeMapper,
+            ProductPreviewMapper previewMapper) {
         this.products = products;
         this.pictures = pictures;
         this.bulk = bulk;
         this.mapper = mapper;
         this.patchMapper = patchMapper;
         this.barcodeMapper = barcodeMapper;
+        this.previewMapper = previewMapper;
     }
 
     @GetMapping
@@ -140,14 +148,31 @@ public class ProductController {
             + "initial stock",
             description = RULES + ". The barcodes are created in the same transaction, with the errors of "
                     + "createProductBarcode on barcodes[i].… and DUPLICATE for a code named twice. "
-                    + INITIAL_STOCK_RULE)
-    public ResponseEntity<ProductResponse> create(@Valid @RequestBody ProductCreateRequest request,
+                    + INITIAL_STOCK_RULE + " The answer names the booking in initialStockBooking.")
+    public ResponseEntity<ProductResponse> create(@Validated(Creation.class) @RequestBody ProductCreateRequest request,
             @Parameter(description = "For the booking of initialStock. " + ClientHeader.DESCRIPTION)
             @RequestHeader(name = ClientHeader.NAME, required = false) @Nullable String client) {
-        ProductView created = products.create(mapper.toDraft(request), barcodeMapper.toDrafts(request.barcodes()),
+        CreatedProduct created = products.create(mapper.toDraft(request), barcodeMapper.toDrafts(request.barcodes()),
                 mapper.toInitialStock(request, client),
                 !Boolean.FALSE.equals(request.useDefaults()));
-        return ResponseEntity.created(URI.create(PATH + "/" + created.id())).body(mapper.toResponse(created));
+        return ResponseEntity.created(URI.create(PATH + "/" + created.product().id()))
+                .body(mapper.toResponse(created));
+    }
+
+    @PostMapping("/preview")
+    @RequiresPermission(Permission.MASTERDATA_WRITE)
+    @Operation(operationId = "previewProduct", summary = "What createProduct would create now, without creating it",
+            description = "For the page that creates a product with initial stock: the proposals of each line and the "
+                    + "units an amount can be entered in, by the units, barcodes and conversions the request would "
+                    + "create. Nothing is saved and nothing is booked. The body and the permissions are those of "
+                    + "createProduct, and so are the errors, with these exceptions: a line without amount, unit or "
+                    + "location is shown without it, a missing key is keyRequired without key, and a missing "
+                    + "confirmNotFreezable is notFreezable. An accepted preview reserves nothing: the creation can "
+                    + "still be refused for what others changed meanwhile.")
+    public ProductPreviewResponse preview(@Valid @RequestBody ProductCreateRequest request) {
+        return previewMapper.toResponse(products.preview(mapper.toDraft(request),
+                barcodeMapper.toDrafts(request.barcodes()), mapper.toInitialStock(request, null),
+                !Boolean.FALSE.equals(request.useDefaults())));
     }
 
     @PutMapping("/{id}")
@@ -179,8 +204,9 @@ public class ProductController {
                     + "id, CONCURRENT_MODIFICATION on version (changed since it was read), NAME_NOT_UNIQUE on name "
                     + "(also for two products of the request), and the other codes of updateProduct. The status is 409 "
                     + "when there are only conflicts (code CONCURRENT_MODIFICATION if a version is among them, else "
-                    + "NAME_NOT_UNIQUE), 422 when only changes of stock units are refused (PACKAGE_UNIT_REQUIRED, "
-                    + "STOCK_UNIT_NOT_CONVERTIBLE, STOCK_UNIT_OUT_OF_RANGE), otherwise 400. When the stock unit of a "
+                    + "NAME_NOT_UNIQUE), 422 when only changes of units are refused (PACKAGE_UNIT_REQUIRED, "
+                    + "PACKAGE_CONTENT_IN_USE, STOCK_UNIT_NOT_CONVERTIBLE, STOCK_UNIT_OUT_OF_RANGE), otherwise "
+                    + "400. When the stock unit of a "
                     + "product changes, with or without stock, a "
                     + "minStockAmount or quickConsumeAmount that is absent is converted with it by the conversions of "
                     + "the product, not of its barcodes. On such an amount CONVERSION_NOT_FOUND (in a 422 "

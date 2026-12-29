@@ -11,13 +11,16 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.TransactionStatus;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.interceptor.TransactionAspectSupport;
 
 /**
  * Products (FM-P, W04 to W06). Uploads of pictures come through {@link ProductPictureService}. Who uses a product
@@ -59,10 +62,11 @@ public class ProductService {
     private final ProductBarcodes barcodes;
     private final ProductBelongings belongings;
     private final InitialStocks initialStocks;
+    private final EnterableUnits enterableUnits;
 
     ProductService(ProductRepository products, ProductRules rules, ProductViews views, ProductDefaults defaults,
             ProductQuery query, FileService files, RecordUses uses, ProductBarcodes barcodes,
-            ProductBelongings belongings, InitialStocks initialStocks) {
+            ProductBelongings belongings, InitialStocks initialStocks, EnterableUnits enterableUnits) {
         this.products = products;
         this.rules = rules;
         this.views = views;
@@ -73,6 +77,7 @@ public class ProductService {
         this.barcodes = barcodes;
         this.belongings = belongings;
         this.initialStocks = initialStocks;
+        this.enterableUnits = enterableUnits;
     }
 
     /** One page of products, active or not (FM-P-8: selection lists filter by active); without nutrition warnings. */
@@ -100,7 +105,7 @@ public class ProductService {
     /** Creates a product without barcodes, see {@link #create(ProductDraft, List, InitialStock, boolean)}. */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public ProductView create(ProductDraft entered, boolean useDefaults) {
-        return create(entered, List.of(), null, useDefaults);
+        return create(entered, List.of(), null, useDefaults).product();
     }
 
     /**
@@ -119,8 +124,48 @@ public class ProductService {
      * @throws org.springframework.security.access.AccessDeniedException 403 for stock without {@code STOCK_BOOK}
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public ProductView create(ProductDraft entered, List<BarcodeDraft> newBarcodes, @Nullable InitialStock stock,
+    public CreatedProduct create(ProductDraft entered, List<BarcodeDraft> newBarcodes, @Nullable InitialStock stock,
             boolean useDefaults) {
+        Stored stored = store(entered, newBarcodes, stock, useDefaults, true);
+        BookedInitialStock booked = stock == null ? null
+                : initialStocks.book(stored.product(), stored.barcodes(), stock);
+        return new CreatedProduct(views.view(stored.product()), booked);
+    }
+
+    /**
+     * What {@link #create} would create now (W05.4): the proposals of its initial stock and the units an amount could
+     * be entered in. The product is saved with its barcodes and their conversions, by the very steps of a creation, and
+     * taken back with the transaction; nothing is booked. It refuses what a creation refuses, but for what the preview
+     * of a purchase shows instead: a missing key, a missing confirmation for the freezer, and what is still missing in
+     * a line. It always has a transaction of its own, so that it takes back nothing else.
+     */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public ProductPreview preview(ProductDraft entered, List<BarcodeDraft> newBarcodes, @Nullable InitialStock stock,
+            boolean useDefaults) {
+        TransactionStatus transaction = TransactionAspectSupport.currentTransactionStatus();
+        if (!transaction.isNewTransaction()) {
+            throw new IllegalStateException("A preview of a product takes its transaction back");
+        }
+        Stored stored = store(entered, newBarcodes, stock, useDefaults, false);
+        InitialStockPreview initialStock = stock == null ? null
+                : initialStocks.preview(stored.product(), stored.barcodes(), stock);
+        List<@Nullable ProductBarcode> packages = new ArrayList<>(stored.barcodes());
+        packages.addFirst(null);
+        List<List<UnitSummary>> units = enterableUnits.ofEach(stored.product(), packages);
+        List<ProductPreview.PackageUnits> ofBarcodes = IntStream.range(0, stored.barcodes().size())
+                .mapToObj(index -> new ProductPreview.PackageUnits(stored.barcodes().get(index).getBarcode(),
+                        units.get(index + 1))).toList();
+        transaction.setRollbackOnly();
+        return new ProductPreview(units.getFirst(), ofBarcodes, initialStock);
+    }
+
+    /** A new product with its barcodes, saved. */
+    private record Stored(Product product, List<ProductBarcode> barcodes) {
+    }
+
+    /** @param booking {@code false}: for a preview */
+    private Stored store(ProductDraft entered, List<BarcodeDraft> newBarcodes, @Nullable InitialStock stock,
+            boolean useDefaults, boolean booking) {
         if (stock != null) {
             initialStocks.requirePermission(stock);
         }
@@ -131,16 +176,12 @@ public class ProductService {
         NamedRecords.requireValidUniqueName(products, draft.name(), null);
         ProductReferences found = rules.check(draft, null, violations).references();
         if (stock != null) {
-            initialStocks.check(draft, found, newBarcodes, stock, violations);
+            initialStocks.check(draft, found, newBarcodes, stock, booking, violations);
         }
         requireNone(violations);
         barcodes.requireFree(checkedBarcodes, null);
         Product product = save(new Product(draft, found));
-        List<ProductBarcode> added = barcodes.add(product, checkedBarcodes);
-        if (stock != null) {
-            initialStocks.book(product, added, stock);
-        }
-        return views.view(product);
+        return new Stored(product, barcodes.add(product, checkedBarcodes));
     }
 
     /**
@@ -152,7 +193,8 @@ public class ProductService {
      *     deleted meanwhile), {@code NAME_NOT_UNIQUE}
      * @throws de.tiktak.grocman.common.error.BusinessRuleException 422 {@code STOCK_UNIT_NOT_CONVERTIBLE},
      *     {@code STOCK_UNIT_OUT_OF_RANGE} or {@code PACKAGE_UNIT_REQUIRED} for another stock unit (FM-U-6,
-     *     {@link StockUnitChanges})
+     *     {@link StockUnitChanges}), {@code PACKAGE_CONTENT_IN_USE} for another purchase unit (FM-P-4,
+     *     {@link PackageContents})
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public ProductView update(long id, long version, ProductDraft draft) {

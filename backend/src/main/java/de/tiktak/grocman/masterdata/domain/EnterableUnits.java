@@ -6,6 +6,7 @@ import de.tiktak.grocman.common.error.ValidationException;
 import de.tiktak.grocman.common.text.UniqueNames;
 import de.tiktak.grocman.masterdata.persistence.ProductRepository;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 import java.util.stream.Stream;
@@ -55,9 +56,23 @@ public class EnterableUnits {
         if (!violations.isEmpty()) {
             throw new ValidationException(violations);
         }
+        return ofEach(product, Collections.singletonList(barcode)).getFirst();
+    }
+
+    /**
+     * Likewise for several packages of a product, in their order; the conversions are loaded once for all of them.
+     *
+     * @param packages barcodes of the product; {@code null}: no package
+     */
+    List<List<UnitSummary>> ofEach(Product product, List<@Nullable ProductBarcode> packages) {
+        return conversions.findEachConvertible(product.getStockUnit().getId(),
+                packages.stream().map(barcode -> ConversionContexts.of(product, barcode)).toList()).stream()
+                .map(units -> inOrder(units, product)).toList();
+    }
+
+    private static List<UnitSummary> inOrder(List<Unit> units, Product product) {
         List<Unit> own = unitsOf(product);
-        return conversions.findConvertible(product.getStockUnit().getId(), ConversionContexts.of(product, barcode))
-                .stream().filter(unit -> isOffered(unit, product))
+        return units.stream().filter(unit -> isOffered(unit, product))
                 .sorted(Comparator.comparingInt((Unit unit) -> own.contains(unit) ? own.indexOf(unit) : own.size())
                         .thenComparing(unit -> UniqueNames.comparisonKey(unit.getName())))
                 .map(UnitSummary::of).toList();

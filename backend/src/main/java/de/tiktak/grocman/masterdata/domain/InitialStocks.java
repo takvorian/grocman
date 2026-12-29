@@ -30,9 +30,12 @@ class InitialStocks {
         }
     }
 
-    /** @param references what the draft names; incomplete when violations were found */
+    /**
+     * @param references what the draft names; incomplete when violations were found
+     * @param booking {@code false}: for a preview
+     */
     void check(ProductDraft draft, ProductReferences references, List<BarcodeDraft> barcodes, InitialStock stock,
-            List<FieldViolation> violations) {
+            boolean booking, List<FieldViolation> violations) {
         if (stock.lines().isEmpty()) {
             violations.add(new FieldViolation(InitialStock.BOOKING_FIELD, ErrorCodes.FIELD_NOT_APPLICABLE));
             return;
@@ -48,7 +51,7 @@ class InitialStocks {
         // dates cannot be proposed by rules that contradict each other; those are reported themselves
         ProductDraft usable = draft.shelfLife().violations().isEmpty() ? draft
                 : draft.withShelfLife(ShelfLife.DEFAULT);
-        booker.check(new Product(usable, references), stock, violations);
+        booker.check(new Product(usable, references), stock, booking, violations);
     }
 
     /** An empty code names no barcode, like every empty text. */
@@ -57,13 +60,22 @@ class InitialStocks {
         return key.isEmpty() ? null : key;
     }
 
-    void book(Product product, List<ProductBarcode> barcodes, InitialStock stock) {
+    BookedInitialStock book(Product product, List<ProductBarcode> barcodes, InitialStock stock) {
+        return booker.book(product, ofLines(barcodes, stock), stock);
+    }
+
+    InitialStockPreview preview(Product product, List<ProductBarcode> barcodes, InitialStock stock) {
+        return booker.preview(product, ofLines(barcodes, stock), stock);
+    }
+
+    /** The barcode of each line, in their order. */
+    private static List<@Nullable ProductBarcode> ofLines(List<ProductBarcode> barcodes, InitialStock stock) {
         List<@Nullable ProductBarcode> ofLines = new ArrayList<>();
         for (InitialStock.Line line : stock.lines()) {
             String key = barcodeKey(line);
             ofLines.add(barcodes.stream().filter(barcode -> Objects.equals(barcode.getNormalizedBarcode(), key))
                     .findFirst().orElse(null));
         }
-        booker.book(product, ofLines, stock);
+        return ofLines;
     }
 }
