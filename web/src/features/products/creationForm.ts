@@ -83,6 +83,8 @@ export function previewBody(values: CreationForm, isSent: (path: string) => bool
 /** The fields that always stand on the page, as they are called there. */
 const VISIBLE_LABELS: Readonly<Record<string, TextKey>> = {
   name: textKey('web.products.name'),
+  description: textKey('web.products.description'),
+  keyIds: textKey('web.products.tags.label'),
   stockUnitId: textKey('web.products.amounts.stockUnit'),
   purchaseUnitId: textKey('web.products.amounts.purchaseUnit'),
   consumeUnitId: textKey('web.products.amounts.consumeUnit'),
