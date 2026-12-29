@@ -6,8 +6,8 @@ import type { ConversionOwners, StoredConversion, UnitsState } from '@/test/unit
 /**
  * Test support only: what another stock unit does to a product (backend `StockUnitChanges`, `StockUnitConversion`; FM-U-6,
  * D68), and what another purchase unit alone may not do (`PackageContents`; FM-U-3), for the single save, the bulk change and
- * the CSV import of the test server. Which packages bookings and prices were recorded in is known here only from the first stock
- * and from what a test adds (`recordedPackages`).
+ * the CSV import of the test server. What was counted in a stock unit the product had before is known here only
+ * from what a test adds (`recordedPackages`).
  */
 
 /** One stock entry of a product, in its stock unit. */
@@ -47,7 +47,6 @@ type AfterChange = Amounts & Pick<Changing, 'stockUnitId' | 'purchaseUnitId'> & 
 export interface StockRecords {
   stock: StoredStock[];
   recordedPackages: readonly { barcodeId: number; unitId: number }[];
-  initialBookings: readonly { rows: readonly { stockEntryId: number; unitId: number }[] }[];
 }
 
 const MEASURES: readonly string[] = ['WEIGHT', 'VOLUME', 'KITCHEN'];
@@ -102,11 +101,13 @@ export function stockUnitsOf(units: UnitsState, owners: ConversionOwners, record
       && owners.barcode(barcodeId)?.productId === current.id && fromUnitId !== kept);
   }
 
-  /** Whether something of the barcode was counted in this unit: an entry, used up or not, a booking or a price. */
+  /**
+   * Whether something of the barcode was counted in this unit as the stock unit of its time: an entry, used up or not, a booking or a
+   * price. The unit an amount was entered in does not matter: the row holds what it came to.
+   */
   const isCounted = (current: Changing, barcodeId: number | undefined, unitId: number): boolean =>
     records.recordedPackages.some((one) => one.barcodeId === barcodeId && one.unitId === unitId)
-    || stock.some((entry) => entry.barcodeId === barcodeId && (current.stockUnitId === unitId
-      || records.initialBookings.some(({ rows }) => rows.some((row) => row.stockEntryId === entry.id && row.unitId === unitId))));
+    || (current.stockUnitId === unitId && stock.some((entry) => entry.barcodeId === barcodeId));
 
   /** `PackageContents`: another purchase unit must not take away what the packages recorded so far hold. */
   function contentInUse(current: Changing, after: AfterChange): Violation[] {
