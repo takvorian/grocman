@@ -161,7 +161,7 @@ describe('the form of every booking (W19, W20)', () => {
       request: ({ text, versions, lines }) => JSON.stringify({ text, versions, lines }), refresh: () => Promise.resolve(undefined),
       send: (body, headers) => {
         bodies.push(body);
-        return send(body, headers as Record<string, string>);
+        return send(body, headers);
       }, events: { booked: vi.fn(), changed: vi.fn() } }));
     const explain = vi.fn<(error: ApiError, sent: typeof initial) => Promise<undefined>>().mockResolvedValue(undefined);
     explainRefusal(explain);
