@@ -4,10 +4,13 @@ import de.tiktak.grocman.common.api.UnitAmount;
 import de.tiktak.grocman.common.api.UnitRef;
 import de.tiktak.grocman.stock.api.ProductFiguresResponse.AveragePriceResponse;
 import de.tiktak.grocman.stock.api.ProductFiguresResponse.LastPurchaseResponse;
+import de.tiktak.grocman.stock.api.ProductFiguresResponse.ReadablePriceResponse;
+import de.tiktak.grocman.stock.api.ProductFiguresResponse.StockFiguresResponse;
 import de.tiktak.grocman.stock.api.ProductFiguresResponse.UsageResponse;
 import de.tiktak.grocman.stock.api.ProductFiguresResponse.UsedAmountResponse;
 import de.tiktak.grocman.stock.domain.LastPurchase;
 import de.tiktak.grocman.stock.domain.ProductFigures;
+import de.tiktak.grocman.stock.domain.ProductStockDetails;
 import de.tiktak.grocman.stock.domain.ProductUsage;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
@@ -18,13 +21,21 @@ public class ProductFiguresMapper {
 
     public ProductFiguresResponse toResponse(ProductFigures figures) {
         return new ProductFiguresResponse(StockMapper.toRef(figures.product()),
-                StockMapper.toResponse(figures.stock()), toResponse(figures.averagePrice()),
+                StockMapper.toResponse(figures.stock().stock()), toFigures(figures.stock()),
+                toResponse(figures.averagePrice()),
                 toResponse(figures.lastPurchase()), toResponse(figures.usage()));
     }
 
     private static @Nullable AveragePriceResponse toResponse(ProductFigures.@Nullable AveragePrice average) {
         return average == null ? null : new AveragePriceResponse(average.from(), average.to(),
-                StockMapper.toRef(average.unit()), average.price(), average.count(), average.notComparable());
+                StockMapper.toRef(average.unit()), average.price(), average.count(), average.notComparable(),
+                average.readable() == null ? null : new ReadablePriceResponse(average.readable().price(),
+                        StockMapper.toRef(average.readable().unit()), average.readable().count()));
+    }
+
+    private static StockFiguresResponse toFigures(ProductStockDetails stock) {
+        return new StockFiguresResponse(stock.entries(), StockMapper.toResponse(stock.opened()), stock.value(),
+                stock.entriesAtLastPrice(), stock.entriesWithoutPrice());
     }
 
     private static @Nullable LastPurchaseResponse toResponse(@Nullable LastPurchase last) {

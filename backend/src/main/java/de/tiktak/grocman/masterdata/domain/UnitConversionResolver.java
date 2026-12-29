@@ -10,6 +10,7 @@ import de.tiktak.grocman.masterdata.persistence.UnitRepository;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -214,11 +215,17 @@ public class UnitConversionResolver {
     }
 
     /**
-     * Every unit whose amounts convert into {@code unitId} in this context, the unit itself included, active or not, in
-     * no particular order. One query per scope and one for the units.
+     * Every unit whose amounts convert into {@code unitId}, for each of these contexts: the unit itself included,
+     * active or not, in no particular order. One query per scope and one for the units, however many contexts.
      */
-    List<Unit> findConvertible(long unitId, ConversionContext context) {
-        return units.findAllById(converters(List.of(context)).get(context).unitsConvertibleTo(unitId));
+    List<List<Unit>> findEachConvertible(long unitId, List<ConversionContext> contexts) {
+        Map<ConversionContext, Set<Long>> convertible = new HashMap<>();
+        converters(contexts).forEach((context, converter) ->
+                convertible.put(context, converter.unitsConvertibleTo(unitId)));
+        List<Unit> found = units.findAllById(convertible.values().stream().flatMap(Set::stream)
+                .collect(Collectors.toSet()));
+        return contexts.stream().map(context -> found.stream()
+                .filter(unit -> convertible.get(context).contains(unit.getId())).toList()).toList();
     }
 
     /**

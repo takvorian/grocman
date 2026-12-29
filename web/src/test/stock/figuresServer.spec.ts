@@ -37,8 +37,23 @@ describe('the test server of the key figures (D73)', () => {
       amountsByState: [] });
     expect(averagePrice).toMatchObject({ count: 0, notComparable: 0 });
     expect(averagePrice).not.toHaveProperty('price');
-    expect(rest).toEqual({ product: { id: 5, name: 'Salt' } });
+    expect(rest).toEqual({ product: { id: 5, name: 'Salt' },
+      stockFigures: { entries: 0, entriesAtLastPrice: 0, entriesWithoutPrice: 0, value: 0,
+        openedAmount: { amount: 0, unit: expect.objectContaining({ id: GRAM.id }) as unknown } } });
     expect(usage.consumption).toMatchObject({ amount: { amount: 0 }, notConverted: [] });
+  });
+
+  it('W04.2: entries, opened amount and value; without any known price there is no value', async () => {
+    expect((await read(1)).stockFigures).toMatchObject({ entries: 2, entriesAtLastPrice: 0, entriesWithoutPrice: 0,
+      value: 1.79, openedAmount: { amount: 500 } });
+    expect((await read(2)).stockFigures).toMatchObject({ entries: 2, entriesAtLastPrice: 1, value: 1.35 });
+    state.stock.products.forEach((product) => {
+      delete product.lastPrice;
+      product.entries.forEach(({ entry }) => delete entry.value);
+    });
+    const { stockFigures } = await read(2);
+    expect(stockFigures).toMatchObject({ entries: 2, entriesAtLastPrice: 0, entriesWithoutPrice: 2 });
+    expect(stockFigures).not.toHaveProperty('value');
   });
 
   it('D63: no average without MASTERDATA_READ, nothing at all without STOCK_READ, 404 for an unknown product',

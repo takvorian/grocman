@@ -38,6 +38,8 @@ async function open(id: number, name: string, options: StockedPageOptions = {}) 
 const answering = (more: Partial<ProductFiguresResponse>): StockedPageOptions => ({ arrange: (_state, server) => {
   server.on('GET', figuresPath(1), () => jsonResponse({ product: { id: 1, name: 'Milk' },
     stock: { stockAmount: { amount: 0, unit: MILLILITRE }, amountsByState: [] },
+    stockFigures: { entries: 0, entriesAtLastPrice: 0, entriesWithoutPrice: 0, value: 0,
+      openedAmount: { amount: 0, unit: MILLILITRE } },
     usage: { from: '2026-11-29', to: '2026-12-28',
       consumption: { amount: { amount: 0, unit: MILLILITRE }, notConverted: [] },
       spoilage: { amount: { amount: 0, unit: MILLILITRE }, notConverted: [] } },

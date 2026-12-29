@@ -36,6 +36,23 @@ export function stockOf({ entries, unit, second }: StockedProduct): ProductFigur
   };
 }
 
+/**
+ * ProductStockService: what is there, opened and worth. An entry without a price counts with the last one known, else
+ * with 0; there is no value while no price is known for anything there.
+ */
+function stockFiguresOf(stocked: StockedProduct | undefined, unit: UnitRef): ProductFiguresResponse['stockFigures'] {
+  const entries = stocked?.entries ?? [];
+  const unpriced = entries.filter(({ entry }) => entry.value === undefined).length;
+  const [entriesAtLastPrice, entriesWithoutPrice] = stocked?.lastPrice === undefined ? [0, unpriced] : [unpriced, 0];
+  return {
+    entries: entries.length, entriesAtLastPrice, entriesWithoutPrice,
+    openedAmount: { amount: sum(entries.filter(({ entry }) => entry.opened)
+      .map(({ entry }) => entry.stockAmount.amount)), unit },
+    ...(entries.length > 0 && entriesWithoutPrice === entries.length ? {}
+      : { value: sum(entries.map(({ stockValue }) => stockValue)) }),
+  };
+}
+
 const counts = ({ reversedByTransactionId, type }: StockTransactionResponse): boolean =>
   reversedByTransactionId === undefined && type !== 'REVERSAL';
 
@@ -108,6 +125,7 @@ export function installFiguresServer(server: FakeServer, state: BookingState): v
       product: { id, name },
         stock: stocked === undefined ? { stockAmount: { amount: 0, unit: stockUnit }, amountsByState: [] }
         : stockOf(stocked),
+      stockFigures: stockFiguresOf(stocked, stockUnit),
       ...(holds('MASTERDATA_READ')
         ? { averagePrice: { from: daysAgo(PRICE_DAYS), to: daysAgo(0), unit: stockUnit, count: prices.length,
         notComparable: 0, ...(prices.length === 0 ? {}

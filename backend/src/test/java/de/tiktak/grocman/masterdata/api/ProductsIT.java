@@ -33,6 +33,8 @@ import de.tiktak.grocman.setting.domain.SettingsService;
 import de.tiktak.grocman.testsupport.IntegrationTest;
 import jakarta.persistence.EntityManagerFactory;
 import java.math.BigDecimal;
+import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
@@ -117,7 +119,20 @@ class ProductsIT {
                 .andExpect(jsonPath("$.chillMode").value("NONE"))
                 .andExpect(jsonPath("$.keys").isEmpty())
                 .andExpect(jsonPath("$.usage.total").value(0))
-                .andExpect(jsonPath("$.length()").value(16)); // nothing else: absent, never null
+                .andExpect(jsonPath("$.length()").value(17)); // nothing else: absent, never null
+    }
+
+    @Test // W05.5, D74: when a product was created is shown and never changes; the server says it
+    void createdAt_isShown() throws Exception {
+        JsonNode created = fixtures.createProduct();
+        Instant shown = Instant.parse(created.get("createdAt").asString());
+        assertThat(shown).isBetween(Instant.now().minus(Duration.ofMinutes(5)), Instant.now().plusSeconds(1));
+
+        JsonNode saved = api.expect(api.putJson(PRODUCTS + "/" + id(created), fixtures.update(created), WRITER), 200);
+
+        assertThat(saved.get("createdAt")).isEqualTo(created.get("createdAt"));
+        assertThat(api.list(PRODUCTS + "?q=" + created.get("name").asString()))
+                .extracting(product -> product.get("createdAt")).containsExactly(created.get("createdAt"));
     }
 
     @Test // FM-P-1: both are required; every missing or wrong value is reported
@@ -189,7 +204,7 @@ class ProductsIT {
         api.putJson(PRODUCTS + "/" + id(created), fixtures.update(created), WRITER)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.version").value(1))
-                .andExpect(jsonPath("$.length()").value(16)); // everything optional is gone
+                .andExpect(jsonPath("$.length()").value(17)); // everything optional is gone
     }
 
     @Test // FM-P-1: the update names every switch; amounts and days have their limits
@@ -720,6 +735,8 @@ class ProductsIT {
         assertFound(base + "minStockAmount", second, first, none);
         assertFound(base + "minStockAmount,desc", first, second, none);
         assertFound(base + "name,desc", first, second, none);
+        assertFound(base + "createdAt", none, second, first);
+        assertFound(base + "createdAt,desc", first, second, none);
         for (String field : List.of("kind", "defaultLocation", "defaultStore", "stockTracked", "active", "id")) {
             assertThat(api.list(base + field)).as(field).hasSize(3);
         }

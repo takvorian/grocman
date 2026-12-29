@@ -206,6 +206,8 @@ class StockUnitChangeIT {
         stock.purchase("productId", id(product), "amount", new BigDecimal("0.04"), "unit", "g");
 
         assertRefused(put(product, kilogram), OUT_OF_RANGE, "stockUnitId");
+        assertThat(stock.expect(put(product, kilogram), 422).at("/errors/0/message").asString())
+                .as("names a way out").contains("Choose a stock unit closer in size to", "correct the amount");
         assertEntry(large, "500", "0.004", "2");
         assertUnit(product, gram);
 
@@ -510,7 +512,7 @@ class StockUnitChangeIT {
         assertUnit(product, id(pack));
     }
 
-    @Test // FM-U-6, FM-P-4: a package unit chosen wrongly is replaced as the message says, purchase unit first
+    @Test // FM-U-6, FM-P-4, D68: a package unit chosen wrongly is replaced as the messages say, purchase unit first
     void wrongPackageUnit_isReplacedInTwoSteps() throws Exception {
         stockInPacks();
         JsonNode jar = stock.packageUnit();
@@ -518,10 +520,12 @@ class StockUnitChangeIT {
         assertRefused(put(product, id(jar)), PACKAGE_REQUIRED, "purchaseUnitId");
         assertThat(stock.expect(put(product, id(jar)), 422).at("/errors/0/message").asString())
                 .contains("change the purchase unit first, then the stock unit");
+        assertRefused(put(product, id(pack), "purchaseUnitId", id(jar)), "PACKAGE_CONTENT_IN_USE",
+                "purchaseUnitId"); // D68: the packs in stock would lose their 400 g
+        createConversion(product, pack, 400);
         stock.expect(put(product, id(pack), "purchaseUnitId", id(jar)), 200);
-        assertRefused(put(product, id(jar), "purchaseUnitId", id(jar)), NOT_CONVERTIBLE, "stockUnitId");
         stock.createMaster(CONVERSIONS, "productId", id(product), "fromUnitId", id(pack), "toUnitId", id(jar),
-                "factor", 1);
+                "factor", 1); // else the last price, per pack, could not be read per jar (FM-PR-6)
         stock.expect(put(product, id(jar), "purchaseUnitId", id(jar)), 200);
         assertUnit(product, id(jar));
         assertWorth("6");

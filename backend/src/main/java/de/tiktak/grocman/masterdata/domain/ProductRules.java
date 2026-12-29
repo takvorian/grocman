@@ -8,6 +8,7 @@ import de.tiktak.grocman.masterdata.persistence.ProductRepository;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
@@ -22,8 +23,11 @@ class ProductRules {
     private final ProductReferenceFinder references;
     private final ProductHierarchy stored;
     private final StockUnitChanges stockUnits;
+    private final PackageContents packages;
 
-    ProductRules(ProductRepository products, ProductReferenceFinder references, StockUnitChanges stockUnits) {
+    ProductRules(ProductRepository products, ProductReferenceFinder references, StockUnitChanges stockUnits,
+            PackageContents packages) {
+        this.packages = packages;
         this.stockUnits = stockUnits;
         this.products = products;
         this.references = references;
@@ -67,6 +71,9 @@ class ProductRules {
         if (current != null && shared.stockUnits().containsKey(current.getId())) { // FM-U-6
             violations.addAll(shared.stockUnits().get(current.getId()).violations());
         }
+        if (current != null && shared.lostContents().containsKey(current.getId())) { // FM-P-4
+            violations.add(shared.lostContents().get(current.getId()));
+        }
         SingleLineText.violation(ProductService.LABEL_TEXT_FIELD, draft.labelText(), Product.LABEL_TEXT_MAX_LENGTH)
                 .ifPresent(violations::add);
         if (!draft.behaviour().stockTracked() && isPositive(draft)) { // FM-P-3
@@ -86,14 +93,22 @@ class ProductRules {
             return current != null && draft.links().stockUnitId() != null
                     && !draft.links().stockUnitId().equals(current.getStockUnit().getId());
         }
+
+        /** Another purchase unit, or none any more, while the stock unit stays. */
+        boolean changesPurchaseUnitOnly() {
+            return current != null && !changesStockUnit() && !Objects.equals(draft.links().purchaseUnitId(),
+                    current.getPurchaseUnit() == null ? null : current.getPurchaseUnit().getId());
+        }
     }
 
     /**
      * What the rules of several products need, read once for all of them.
      *
      * @param stockUnits what becomes of the products that get another stock unit, by their ids
+     * @param lostContents what refuses those that would lose the contents of their packages, likewise
      */
-    record Shared(ProductReferenceFinder.Shared references, Map<Long, StockUnitChanges.Outcome> stockUnits) {
+    record Shared(ProductReferenceFinder.Shared references, Map<Long, StockUnitChanges.Outcome> stockUnits,
+            Map<Long, FieldViolation> lostContents) {
 
         /** Stores the stock of a product in its new unit; nothing for one that keeps its unit or has no stock. */
         Runnable stockOf(@Nullable Product product) {
@@ -105,10 +120,10 @@ class ProductRules {
     /** Reads it; the products are locked, so no booking comes between this and the change. */
     Shared shared(List<Subject> subjects) {
         return new Shared(references.shared(subjects.stream().map(Subject::draft).toList()),
-                stockUnits.outcomes(subjects));
+                stockUnits.outcomes(subjects), packages.losses(subjects));
     }
 
-    /** The answer to products that are not saved: 422 when only a change of the stock unit is refused, else 400. */
+    /** The answer to products that are not saved: 422 when only changes of units are refused, else 400. */
     static RuntimeException refusal(List<FieldViolation> violations) {
         return StockUnitChanges.refusal(violations).orElseGet(() -> new ValidationException(violations));
     }

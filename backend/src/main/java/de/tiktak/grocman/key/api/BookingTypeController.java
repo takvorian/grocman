@@ -30,10 +30,13 @@ public class BookingTypeController {
     @GetMapping
     @AuthenticatedEndpoint
     @Operation(operationId = "listBookingTypes", summary = "All booking types in one page",
-            description = "Per booking type its key type (null: free for a key type, W22.3), whether a key is "
+            description = "Per booking type its key type (absent: free for a key type, W22.3), whether a key is "
                     + "required, and the active keys in order with the default marked: everything a booking dialog "
-                    + "needs. The list is fixed and short, so it is not paged.")
+                    + "needs. shippedKey tells a key shipped with the application from one the user made, "
+                    + "whatever it is called now; initialStockKey says which key createProduct takes for initial stock "
+                    + "when the request names none, and whether it still can (FM-P-6). "
+                    + "The list is fixed and short, so it is not paged.")
     public PageResponse<BookingTypeResponse> list() {
-        return PageResponse.of(new PageImpl<>(bookingTypes.setups()), mapper::toResponse);
+        return PageResponse.of(new PageImpl<>(bookingTypes.listed()), mapper::toResponse);
     }
 }

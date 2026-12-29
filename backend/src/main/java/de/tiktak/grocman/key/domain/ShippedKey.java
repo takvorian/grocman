@@ -1,5 +1,9 @@
 package de.tiktak.grocman.key.domain;
 
+import de.tiktak.grocman.common.domain.BookingType;
+import java.util.Arrays;
+import java.util.Optional;
+
 /**
  * The keys shipped with the application (FM-K-2, FM-K-4), each with the shipped key type it belongs to. The single
  * source for the bootstrap (which creates them in this order, Q-I18N-7) and for {@link BookingKeyService#findShipped}
@@ -63,6 +67,25 @@ public enum ShippedKey {
     /** The shipped colour, {@code #RRGGBB}. */
     public String color() {
         return color;
+    }
+
+    /** The shipped key that {@code key} was created as; empty for a key the user made. */
+    static Optional<ShippedKey> of(BookingKey key) {
+        return key.getShippedKey().flatMap(code -> key.getKeyType().getShippedKey().flatMap(type ->
+                Arrays.stream(values()).filter(shipped -> shipped.keyType == type && shipped.code.equals(code))
+                        .findFirst()));
+    }
+
+    /**
+     * FM-P-6: what the journal says of initial stock booked as {@code type}, unless the request names another key;
+     * empty for a booking type that initial stock is never booked as.
+     */
+    public static Optional<ShippedKey> ofInitialStock(BookingType type) {
+        return Optional.ofNullable(switch (type) {
+            case INVENTORY -> INVENTORY_REASON_INITIAL_STOCK;
+            case PURCHASE -> PURCHASE_KIND_INITIAL_STOCK;
+            default -> null;
+        });
     }
 
     /** Text key of the shipped name, e.g. {@code common.key.SPOILAGE_REASON_EXPIRED}. */
