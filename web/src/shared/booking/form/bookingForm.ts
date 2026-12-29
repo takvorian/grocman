@@ -30,10 +30,16 @@ export interface BookingFormOptions<V extends BookingHeadValues, Body> {
   conflictText?: (error: ApiError) => TextKey | undefined;
   /**
    * Makes the request of `values`: what the form held when the button was pressed. It reads nothing of the form itself, least of
-   * all after an `await`. For a repetition after a lost answer it is not asked again.
+   * all after an `await`, but which fields are left empty (`Proposals.isLeftEmpty`), at once: the form does not change while it sends. For
+   * a repetition after a lost answer it is not asked again.
    */
   request: (values: V) => Body | Promise<Body>;
   send: (body: Body, headers: IdempotencyHeaders) => Promise<BookingResult>;
+  /**
+   * D59: what is entered was read off the entry in the state the form holds (an amount counted), so the version is part of the input: against
+   * another state the same number is another booking.
+   */
+  isAgainstVersion?: boolean;
   /**
    * Reads again what the form shows of the stock ("reload" after a conflict), never touching the input. What it shows also
    * follows the revision of the stock (`useStockRevision`), which every refusal and lost answer raises. A booking against a
@@ -131,16 +137,11 @@ export interface BookingForm<V extends BookingHeadValues> {
 
 const BAD_REQUEST = 400;
 /**
- * What the values of a form say of what the page has read, by the names every form gives them: the version of an entry (`version`), those of
- * several (`versions`), and that a preview has answered (`answered`, see `ProposalOptions`). They are values because the request is made of
- * them, but the user has not entered them.
+ * What the values of a form say of what the page has read, by the names every form gives them: the version of an entry (`version`) and those of
+ * several (`versions`). They are values because the request is made of them, but the user has not entered them.
  */
-const READ_BY_PAGE: readonly string[] = ['version', 'versions', 'answered'];
-/**
- * FM-BK-6, D54, D72: what the user has entered, as one text. It alone tells whether an input was sent before: the entry is read again
- * after a lost answer, and the same input with its newer version is still the same booking, however often it was changed and changed back.
- */
-const inputOf = (values: object): string => JSON.stringify(values, (name, value: unknown) => (READ_BY_PAGE.includes(name) ? undefined : value));
+const READ_BY_PAGE: readonly string[] = ['version', 'versions'];
+const withoutRead = (name: string, value: unknown): unknown => (READ_BY_PAGE.includes(name) ? undefined : value);
 
 /** The array a path leads into and the place in it: `parts[1].amount`. */
 const ROW_OF_PATH = /^(\w+)\[(\d+)\]/;
@@ -164,6 +165,12 @@ export function useBookingForm<V extends BookingHeadValues, Body>(options: Booki
   const isLossSaid = shallowRef(false);
   const shortages = shallowRef<readonly Shortage[]>([]);
   const labels: NonNullable<FormOptions<V, BookingResult>['labels']> = { ...HEAD_LABELS, ...options.labels };
+  /**
+   * FM-BK-6, D54, D72: what the user has entered, as one text. It alone tells whether an input was sent before: the entry is read again
+   * after a lost answer, and the same input with its newer version is still the same booking, however often it was changed and changed back.
+   * Unless the input is about a version (`isAgainstVersion`): once the form has taken a newer state, it is another one.
+   */
+  const inputOf = (values: V): string => JSON.stringify(values, options.isAgainstVersion === true ? undefined : withoutRead);
   /** The values the last request was made of. */
   let sentValues = options.initial;
   const sender = createBookingSender<{ body: Body; values: V }, BookingResult>({
@@ -238,7 +245,7 @@ export function useBookingForm<V extends BookingHeadValues, Body>(options: Booki
     }
   }
 
-  const form: Form<V, BookingResult> = useForm<V, BookingResult>({
+  const ownForm: Form<V, BookingResult> = useForm<V, BookingResult>({
     id: `booking-${options.kind}`,
     initial: options.initial,
     rules: guarded({
@@ -271,6 +278,9 @@ export function useBookingForm<V extends BookingHeadValues, Body>(options: Booki
     failureText,
     ...(options.fieldOf === undefined ? {} : { fieldOf: options.fieldOf }),
   });
+  /** What was said of the lost answer ("if you book again without changing anything …") holds only for the input that was sent. */
+  const form: Form<V, BookingResult> = { ...ownForm,
+    message: computed(() => (isLossSaid.value && hasUnanswered.value && !isRepeat() ? undefined : ownForm.message.value)) };
 
   watch(() => JSON.stringify(form.values), () => {
     shortages.value = [];

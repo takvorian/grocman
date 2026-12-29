@@ -637,6 +637,29 @@ describe('the day to chill from nobody knows about (D62, D66)', () => {
     expect(((await booked(server)) as { lines: object[] }).lines[0]).not.toHaveProperty('leaveEmpty');
   });
 
+  it('D62: a day the user has emptied stays so with another entry, also when the preview fails', async () => {
+    let isDown = false;
+    const { user, server } = await renderBooking(PAGE, { arrange: (household, fake) => {
+      milk(household).chillFrom = '2026-12-19';
+      household.details[1] = { ...household.details[1], chillMode: 'NONE' };
+      const answer = fake.handlerFor('POST', STATE_CHANGES);
+      fake.on('POST', STATE_CHANGES, (request) => (isDown && !isBooking(request) ? problem(503, 'UNAVAILABLE') : answer(request)));
+    } });
+    await chooseProduct(user, 'Milk');
+    await user.click(entryRadios()[0] as HTMLElement);
+    await pageBecomes(() => expect(chill()).toHaveValue('2026-12-19'));
+    isDown = true;
+    await user.clear(chill());
+    await user.click(entryRadios()[1] as HTMLElement);
+    await said('What would be booked could not be determined.');
+    expect(chill()).toHaveAccessibleDescription('Empty: no day to chill from');
+    await book(user);
+    await said('whether the proposals fit your input could not be checked');
+    await book(user);
+    await pageBecomes(() => expect(bookingsTo(server, STATE_CHANGES)).toHaveLength(1));
+    expect(await booked(server)).toMatchObject({ lines: [{ leaveEmpty: ['CHILL_FROM'] }] });
+  });
+
   it('D62: a day the user has emptied is booked empty, also when the preview fails afterwards', async () => {
     let isDown = false;
     const { user, server } = await renderMilk((household, fake) => {
@@ -659,6 +682,46 @@ describe('the day to chill from nobody knows about (D62, D66)', () => {
 });
 
 describe('a lost answer, and the entry has its new state by then (FM-BK-6, D54, D35)', () => {
+  it('FM-BK-6, D54, Q-UX-1: no action is maintained for the new state: the fields, the message and the focus stay with another input, too, and the repetition works', async () => {
+    const { user, server, state } = await renderMilk((_state, fake) => { loseAnswers(fake, STATE_CHANGES); });
+    await proposed();
+    await book(user);
+    await said('Nobody knows whether this was booked.');
+    await pageBecomes(() => expect(entryRadios()[0]?.closest('label')).toHaveTextContent(/cooked/));
+    const note = screen.getByRole('textbox', { name: 'Note' });
+    await user.type(note, 'x');
+    await said('What you have entered now would be booked in addition.');
+    expect(note).toBeInTheDocument();
+    expect(note).toHaveFocus();
+    expect(actions()[0]).toBeChecked();
+    expect(result()).toHaveValue('950');
+    expect(screen.queryByText(/No state change is maintained/)).toBeNull();
+    await user.clear(note);
+    await said('If you book again without changing anything, it is not booked twice.');
+    await book(user);
+    await confirmation(DONE);
+    await expectRepetition(server, STATE_CHANGES);
+    expect(state.transactions).toHaveLength(1);
+  });
+
+  it('FM-BK-6, W20.4: the action that was offered stays only for the entry that was sent', async () => {
+    const { user } = await renderBooking(PAGE, { arrange: (_state, fake) => { loseAnswers(fake, STATE_CHANGES); } }).then(async (app) => {
+      await chooseProduct(app.user, 'Milk');
+      return app;
+    });
+    await user.click(entryRadios()[0] as HTMLElement);
+    await proposed();
+    await book(user);
+    await said('Nobody knows whether this was booked.');
+    await pageBecomes(() => expect(entryRadios().filter((radio) => /cooked/.test(radio.closest('label')?.textContent ?? ''))).toHaveLength(1));
+    const sentEntry = entryRadios().find((radio) => (radio as HTMLInputElement).checked) as HTMLElement;
+    await user.click(entryRadios().find((radio) => radio !== sentEntry) as HTMLElement);
+    await said('What you have entered now would be booked in addition.');
+    expect(actions()[0]).toBeEnabled();
+    await user.click(sentEntry);
+    await pageBecomes(() => expect(actions()[0]).toBeEnabled()); // it can still be repeated
+  });
+
   /** What never expires; "Cook" gives a date to fresh Milk and keeps that of cooked Milk. */
   async function renderLost(typed?: string) {
     const app = await renderMilk((state, fake, { transitions }) => {
@@ -694,14 +757,17 @@ describe('a lost answer, and the entry has its new state by then (FM-BK-6, D54, 
     expect(state.transactions).toHaveLength(1);
   });
 
-  it('D54, Q-UX-1: once the user changes something the form follows the entry: the field goes with its date, the focus stays in the form, and it is another booking', async () => {
+  it('FM-BK-6, D54, D35: another input leaves the fields as they were sent, also where another action is maintained for the new state: what was sent can be entered again; else it is another booking', async () => {
     const { user, server } = await renderLost();
     await user.clear(due());
-    await pageBecomes(() => expect(screen.queryByLabelText('Due date')).toBeNull());
-    await pageBecomes(() => expect(screen.getByRole('button', { name: 'Change state' }).closest('form')).toHaveFocus());
-    expect(actions().map((radio) => radio.closest('label')?.textContent.trim())).toEqual(['Cook → thawed']);
-    await said('Before you book anything else, please look in the stock.');
+    await said('What you have entered now would be booked in addition.');
     await said('become 950 ml, thawed');
+    expect(due()).toBeInTheDocument();
+    expect(actions().map((radio) => radio.closest('label')?.textContent.trim())).toEqual(['Cook → cooked']);
+    await user.type(due(), '2026-12-29');
+    await said('If you book again without changing anything, it is not booked twice.');
+    await user.clear(due());
+    await said('What you have entered now would be booked in addition.');
     await book(user);
     await confirmation('State changed: 950 ml Milk');
     const [first, second] = bookingsTo(server, STATE_CHANGES);

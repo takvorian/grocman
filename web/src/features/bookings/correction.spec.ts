@@ -265,10 +265,15 @@ describe('correcting dates (W03.7, FM-BK-16)', () => {
     expect(within(box).getAllByText('Expired')).toHaveLength(2); // before and after: nothing to announce
     await dated('2026-12-28', '12/28/2026');
     await said('Status before: Expired. Status afterwards: Expiring soon.');
-    await dated('2026-12-29', '12/29/2026');
+    await dated('2026-12-27', '12/27/2026');
+    await dated('2026-12-21', '12/21/2026'); // as before again
+    await said('Status before: Expired. Status afterwards: Expired.');
+    await dated('2026-12-22', '12/22/2026');
     await dated('2027-06-01', '06/01/2027');
     await said('Status before: Expired. Status afterwards: None.');
-    expect(announced).toEqual(['Status before: Expired. Status afterwards: Expiring soon.', '', 'Status before: Expired. Status afterwards: None.']);
+    await fireEvent.update(due(), '2026-12-20'); // nothing is corrected any more
+    await said('Status before: Expired. Status afterwards: Expired.');
+    expect(announced.filter((text) => text !== '')).toEqual(['Expiring soon', 'Expired', 'None', 'Expired'].map((after) => `Status before: Expired. Status afterwards: ${after}.`));
   });
 
   it('FM-BK-16: an emptied due date is none', async () => {
@@ -571,7 +576,64 @@ describe('sending a correction (FM-BK-6, D54, D66)', () => {
     expect(state.transactions).toHaveLength(1);
   });
 
-  it('FM-BK-6, D54, FM-CH-1: a lost due date that has moved "chill from" along, then the old date again: the form takes what is there now, and that is still the booking that was sent', async () => {
+  /** The menu entry, the entry of the stock, the field with the value sent, another one and that of before; what others do to the entry. */
+  type Again = [item: string, of: string, field: () => HTMLElement, value: string, other: string, before: string, change: (of: StockEntryResponse) => void];
+  const AGAIN: Again[] = [
+    ['Correct amount', MILK, counted, '800', '700', '', (one) => { one.stockAmount.amount = 400; }],
+    ['Change due date', MILK, due, '2027-01-10', '2027-01-11', '2026-12-20', (one) => { one.dueDate = '2027-03-01'; }],
+    ['Change "chill from"', CHEESE, chill, '2027-01-10', '2027-01-11', '2026-12-26', (one) => { one.chillFrom = '2027-01-20'; }],
+  ];
+  /** A correction whose answer was lost, and the entry changed by somebody else since. */
+  async function lostAndChanged([item, of, field, value, , , change]: Again) {
+    const app = await renderEntries();
+    loseAnswers(app.server, CORRECTIONS);
+    await openFromMenu(app.user, of, item);
+    await fireEvent.update(field(), value);
+    await pageBecomes(() => expect(effect()).not.toEqual([]));
+    await because(app.user);
+    await correct(app.user);
+    await said('Nobody knows whether this was booked.');
+    const one = entry(app.booking, of === MILK ? 101 : 105);
+    change(one);
+    one.version = 9;
+    stockChanged();
+    return app;
+  }
+  /** The same number once more: a correction of its own against the present state. */
+  async function correctAgain({ user, server, booking: state }: Awaited<ReturnType<typeof lostAndChanged>>, [, , field, value]: Again) {
+    await fireEvent.update(field(), value);
+    await pageBecomes(() => expect(effect()).not.toEqual([]));
+    await said('What you have entered now would be booked in addition.');
+    await because(user);
+    await correct(user);
+    await confirmation(/corrected|changed/);
+    const [first, last] = [bookingsTo(server, CORRECTIONS)[0], bookingsTo(server, CORRECTIONS).at(-1)];
+    expect(last?.headers.get('Idempotency-Key')).not.toBe(first?.headers.get('Idempotency-Key'));
+    expect(await sent(last)).toMatchObject({ lines: [{ version: 9 }] });
+    expect(state.transactions).toHaveLength(2);
+  }
+
+  it.each(AGAIN)('D59, D66: "%s" after a lost answer and a change by others, "reload", then the same value: a correction of its own against the state shown', async (...one) => {
+    const app = await lostAndChanged(one);
+    const [, , field, , other] = one;
+    await fireEvent.update(field(), other);
+    await correct(app.user);
+    await said('The stock has changed in the meantime.');
+    await app.user.click(dialog().getByRole('button', { name: 'Reload' }));
+    await pageBecomes(() => expect(dialog().queryByText(/The stock has changed in the meantime/)).toBeNull());
+    await correctAgain(app, one);
+  });
+
+  it.each(AGAIN)('D59, D66: "%s" after a lost answer and a change by others, everything taken back: the form takes the present state by itself, the same value is a correction of its own', async (...one) => {
+    const app = await lostAndChanged(one);
+    const [, , field, , , before] = one;
+    await app.user.selectOptions(reason(), 'Please choose');
+    await fireEvent.update(field(), before);
+    await said('What you have entered now would be booked in addition.');
+    await correctAgain(app, one);
+  });
+
+  it('D54, D59, FM-CH-1: a lost due date that has moved "chill from" along, then the old date again: the form takes what is there now, and a press is a booking of its own against that', async () => {
     const { user, server, booking: state } = await renderEntries();
     loseAnswers(server, CORRECTIONS);
     await openFromMenu(user, MILK, 'Change due date');
@@ -584,11 +646,13 @@ describe('sending a correction (FM-BK-6, D54, D66)', () => {
     await user.selectOptions(reason(), 'Please choose');
     await fireEvent.update(due(), '2026-12-20');
     await pageBecomes(() => expect(due()).toHaveValue('2027-01-10'));
+    await said('What you have entered now would be booked in addition.');
     await because(user);
     await correct(user);
-    await confirmation(/^Due date changed: /);
-    await expectRepetition(server, CORRECTIONS);
-    expect(state.transactions).toHaveLength(1);
+    await pageBecomes(() => expect(bookingsTo(server, CORRECTIONS)).toHaveLength(2));
+    const [first, second] = bookingsTo(server, CORRECTIONS);
+    expect(second?.headers.get('Idempotency-Key')).not.toBe(first?.headers.get('Idempotency-Key'));
+    expect(await sent(second)).toMatchObject({ lines: [{ version: 4, dueDate: '2027-01-10' }] });
   });
 
   it('D59: what was said of an input before is not shown while the server is asked; a failure can be tried again', async () => {

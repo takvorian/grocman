@@ -665,6 +665,33 @@ describe('proposals and lost answers (FM-BK-6, D54, D66)', () => {
     expect(state.transactions).toHaveLength(1);
   });
 
+  it.each([
+    ['other entries', (user: User) => user.click(box(/Pantry/)), '1,700 ml', { entries: [101, 102, 108], opened: false }],
+    ['"opened"', (user: User) => user.click(openedBox()), 'It counts as opened', { entries: [101, 102], opened: true }],
+  ] as const)('FM-BK-6, D54, FM-BK-14: %s after a lost answer make another booking', async (_name, change, shown, expected) => {
+    let isLost = true;
+    const { user, server } = await renderMilk((household, fake) => {
+      entry(household, 102).opened = false;
+      delete entry(household, 102).openedOn;
+      pantry(household, { value: 0.2 });
+      const answer = fake.handlerFor('POST', MERGES);
+      fake.on('POST', MERGES, (request) => (isLost && isBooking(request) ? Promise.reject(new TypeError('no connection')) : answer(request)));
+    });
+    await proposed();
+    await book(user);
+    await said('Nobody knows whether this was booked.');
+    isLost = false;
+    await change(user);
+    await said('What you have entered now would be booked in addition.');
+    await said(shown);
+    await book(user);
+    await confirmation(/^Merged: /);
+    const [first, second] = bookingsTo(server, MERGES);
+    expect(second?.headers.get('Idempotency-Key')).not.toBe(first?.headers.get('Idempotency-Key'));
+    const body = await sent(second) as { entries: { stockEntryId: number }[]; opened: boolean };
+    expect({ entries: body.entries.map(({ stockEntryId }) => stockEntryId).sort(), opened: body.opened }).toEqual(expected);
+  });
+
   it('FM-BK-6, D54, D72: a lost answer, then an input that differs: a booking of its own with the present versions', async () => {
     let isLost = true;
     const { user, server, state } = await renderMilk((_state, fake) => {
@@ -702,6 +729,27 @@ describe('proposals and lost answers (FM-BK-6, D54, D66)', () => {
     await confirmation(DONE);
     expect(await booked(server)).not.toHaveProperty('leaveEmpty');
     expect(entry(state, 101).chillFrom).toBe('2026-12-18');
+  });
+
+  it('D62: a day the user has emptied stays so with other entries, also when the preview fails', async () => {
+    let isDown = false;
+    const { user, server } = await renderMilk((household, fake) => {
+      Object.assign(entry(household, 101), { chillFrom: '2026-12-19' });
+      pantry(household, { value: 0.2, chillFrom: '2026-12-18' });
+      const answer = fake.handlerFor('POST', MERGES);
+      fake.on('POST', MERGES, (request) => (isDown && !isBooking(request) ? problem(503, 'UNAVAILABLE') : answer(request)));
+    });
+    await pageBecomes(() => expect(chill()).not.toHaveValue(''));
+    isDown = true;
+    await user.clear(chill());
+    await user.click(box(/Pantry/));
+    await said('What would be booked could not be determined.');
+    expect(chill()).toHaveAccessibleDescription('Empty: no day to chill from');
+    await book(user);
+    await said('This time nothing was booked');
+    await book(user);
+    await pageBecomes(() => expect(bookingsTo(server, MERGES)).toHaveLength(1));
+    expect(await booked(server)).toMatchObject({ leaveEmpty: ['CHILL_FROM'] });
   });
 
   it('D62: what an answer said of other entries is not said of these: it is unknown again when the preview fails', async () => {

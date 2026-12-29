@@ -339,6 +339,7 @@ describe('proposals and lost answers (FM-BK-6, D54, D66)', () => {
 describe('an entry somebody else changes (D59, D66)', () => {
   const flour = (state: BookingState) => state.stock.products[1]?.entries[0]?.entry as StockEntryResponse;
   const CHANGED = 'the stock entry has changed in the meantime';
+  const REPEATS = 'If you book again without changing anything, it is not booked twice.';
   const MOVED = 'The stock entry has changed in the meantime. This is how it is now.';
 
   it('D59: a due date set by others is not booked back: said, shown, proposed anew, and booked by the next press', async () => {
@@ -410,6 +411,71 @@ describe('an entry somebody else changes (D59, D66)', () => {
     await expectRepetition(server, TRANSFERS);
     expect(await booked(server)).toMatchObject({ lines: [{ version: 3 }] });
     expect(state.transactions).toHaveLength(1);
+  });
+
+  it('FM-BK-6, D54: a proposal that has changed since makes it another booking, which is said before the press; exactly what was sent is a repetition again', async () => {
+    const { user, server, state } = await lostPart();
+    Object.assign(flour(state), { dueDate: '2027-02-03', version: 9 });
+    stockChanged();
+    await pageBecomes(() => expect(entryRadios()[0]?.closest('label')).toHaveTextContent(/02\/03\/2027/));
+    await said(REPEATS);
+    const note = screen.getByRole('textbox', { name: 'Note' });
+    await user.type(note, 'x');
+    await pageBecomes(() => expect(due()).toHaveValue('2027-02-03'));
+    await user.clear(note);
+    await said('What you have entered now would be booked in addition.');
+    expect(screen.queryByText(new RegExp(REPEATS))).toBeNull();
+    await user.clear(due()); // as it was sent
+    await said(REPEATS);
+    expect(screen.queryByText(/would be booked in addition/)).toBeNull();
+    await book(user);
+    await confirmation('Moved: 250 g Flour');
+    await expectRepetition(server, TRANSFERS);
+    expect(state.transactions).toHaveLength(1);
+  });
+
+  it('FM-BK-6, D54: another entry after a lost answer is another booking', async () => {
+    const { user, server, state } = await renderBooking(PAGE);
+    loseAnswers(server, TRANSFERS);
+    await chooseProduct(user, 'Flour');
+    await user.click(entryRadios()[0] as HTMLElement);
+    await user.selectOptions(target(), 'Freezer');
+    await said('Moves the whole entry');
+    await book(user);
+    await said('Nobody knows whether this was booked.');
+    await user.click(entryRadios()[1] as HTMLElement);
+    await said('What you have entered now would be booked in addition.');
+    await pageBecomes(() => expect(effect()).not.toEqual([]));
+    await book(user);
+    await confirmation(/^Moved: /);
+    const [first, second] = bookingsTo(server, TRANSFERS);
+    expect(second?.headers.get('Idempotency-Key')).not.toBe(first?.headers.get('Idempotency-Key'));
+    const entryOf = async (of: typeof first) => ((await sent(of)) as { lines: { stockEntryId: number }[] }).lines[0]?.stockEntryId;
+    expect(await entryOf(second)).not.toBe(await entryOf(first));
+    expect(state.transactions).toHaveLength(2);
+  });
+
+  it('D72: that a preview found the entry changed is not said while a booking has no answer: that may be what changed it', async () => {
+    const { user, state } = await lostPart();
+    Object.assign(flour(state), { dueDate: '2027-02-03', version: 9 }); // nobody has told the page
+    await user.selectOptions(target(), 'Freezer');
+    await pageBecomes(() => expect(entryRadios()[0]?.closest('label')).toHaveTextContent(/02\/03\/2027/));
+    await said('Due date: 02/03/2027 before');
+    expect(screen.queryByText(MOVED)).toBeNull();
+  });
+
+  it('D72: that the entry has changed goes with a press, also one that is refused', async () => {
+    const { user, server, state } = await renderBooking(PAGE, { arrange: oneFlour() });
+    await chooseProduct(user, 'Flour');
+    Object.assign(flour(state), { dueDate: '2027-02-03', version: 4 });
+    await user.selectOptions(target(), 'Fridge');
+    await onPage(() => screen.queryByText(MOVED));
+    await pageBecomes(() => expect(effect()).not.toEqual([]));
+    const answer = server.handlerFor('POST', TRANSFERS);
+    server.on('POST', TRANSFERS, (request) => (isBooking(request) ? problem(422, 'CONVERSION_NOT_FOUND') : answer(request)));
+    await book(user);
+    await pageBecomes(() => expect(bookingsTo(server, TRANSFERS)).toHaveLength(1));
+    await pageBecomes(() => expect(screen.queryByText(MOVED)).toBeNull());
   });
 
   it('FM-BK-6, D54, D72: a lost answer, then an input that differs: a booking of its own with the present version', async () => {

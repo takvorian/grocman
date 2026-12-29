@@ -47,7 +47,7 @@ export function useStockEntry(handedOver: StockEntryResponse): FollowedEntry {
   };
 }
 
-export interface EntryBookingOptions<V extends BookingHeadValues, Body> extends Omit<BookingFormOptions<V, Body>, 'refresh'> {
+export interface EntryBookingOptions<V extends BookingHeadValues, Body> extends Omit<BookingFormOptions<V, Body>, 'refresh' | 'isAgainstVersion'> {
   /** The entry the page handed over. */
   entry: StockEntryResponse;
   /**
@@ -72,7 +72,8 @@ export interface EntryBooking<V extends BookingHeadValues> {
  * W03.7, FM-BK-16, D59: a booking form about one entry the page hands over, against the version the user has seen. A form without
  * input follows the entry. One with input keeps the version it was entered against, so that the server refuses it
  * (409) when someone else has changed the entry since; "reload" then takes the present state and keeps the input. After a lost
- * answer nothing changes the version by itself: the same input is the same booking (FM-BK-6).
+ * answer the same input is the same booking (FM-BK-6) while the form holds the version it was sent with, however often it was changed and
+ * changed back. Once the form has taken a newer state ("reload", or by itself without input), the next press is a booking of its own.
  */
 export function useEntryBooking<V extends BookingHeadValues, Body>({ entry: handedOver, taken, firstField, isApplicable = () => true, ...options }:
   EntryBookingOptions<V, Body>): EntryBooking<V> {
@@ -81,7 +82,7 @@ export function useEntryBooking<V extends BookingHeadValues, Body>({ entry: hand
     taken(entry.current.value).forEach(({ path, value }) => booking.form.propose(path, value));
   }
   const booking: BookingForm<V> = useBookingForm<V, Body>({
-    ...options,
+    ...options, isAgainstVersion: true,
     refresh: async () => {
       await entry.reading.load();
       take();

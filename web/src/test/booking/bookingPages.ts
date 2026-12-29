@@ -136,7 +136,8 @@ export async function changeAndChangeBack(user: User): Promise<void> {
   const note = screen.getByRole('textbox', { name: 'Note' });
   for (const text of ['x', 'other']) {
     await user.type(note, text);
-    expect(note).toHaveValue(text);
+    await said('What you have entered now would be booked in addition.');
+    expect(screen.queryByText(/it is not booked twice/)).toBeNull();
     await user.clear(note);
     await said('If you book again without changing anything, it is not booked twice.');
   }

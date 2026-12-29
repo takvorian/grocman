@@ -390,7 +390,7 @@ describe('sending once (FM-BK-6, D54)', () => {
     await user.click(book());
     await said('Nobody knows');
     await user.clear(amount());
-    await said('Before you book anything else, please look in the stock.');
+    await said('What you have entered now would be booked in addition.');
     await user.click(book());
     await said('Please correct the marked fields');
     await said('The server did not answer to an earlier booking of this form: nobody knows whether it was booked.');

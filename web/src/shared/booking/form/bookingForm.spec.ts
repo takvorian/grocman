@@ -119,7 +119,11 @@ describe('the form of every booking (W19, W20)', () => {
     await made.submit();
     expect(made.unanswered.value).toBeUndefined(); // the message of the form says it
     made.form.set('text', 'bread');
-    expect(made.form.message.value?.text).toContain('Before you book anything else, please look in the stock.');
+    expect([made.form.message.value, made.unanswered.value]).toEqual([undefined, 'another']); // it promises nothing about another input
+    made.form.set('text', 'milk');
+    expect(made.form.message.value?.text).toContain('it is not booked twice');
+    expect(made.unanswered.value).toBeUndefined();
+    made.form.set('text', 'bread');
     for (const reason of ['changed', 'unchecked'] as const) {
       objection.mockResolvedValueOnce({ reason, fields: [] });
       await made.submit();
@@ -154,7 +158,7 @@ describe('the form of every booking (W19, W20)', () => {
 
   it('FM-BK-6, D54, D72: what the page has read is no input: the version stays that of the request without answer, and a refusal is explained with it', async () => {
     setUpApp({ before: (fake) => fake.on('GET', '/api/v1/booking-types', () => jsonResponse({ content: TYPES })) });
-    const initial = { ...EMPTY_HEAD, text: '', answered: false, versions: { 1: '3' }, lines: [{ version: '3' }] };
+    const initial = { ...EMPTY_HEAD, text: '', versions: { 1: '3' }, lines: [{ version: '3' }] };
     const bodies: string[] = [];
     const send = vi.fn<(body: string, headers: Record<string, string>) => Promise<BookingResult>>().mockRejectedValue(refusal(0, ErrorCode.NETWORK));
     const { form, submit, isRepeat, explainRefusal } = withSetup(() => useBookingForm<typeof initial, string>({ kind: 'transfer', type: 'MERGE', initial,
@@ -171,7 +175,6 @@ describe('the form of every booking (W19, W20)', () => {
     form.set('text', 'b');
     form.propose('lines[0].version', '4');
     form.propose('versions', { 1: '4' });
-    form.propose('answered', true);
     expect(isRepeat()).toBe(false);
     form.set('text', 'a');
     expect(isRepeat()).toBe(true);
