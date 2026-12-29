@@ -7,13 +7,13 @@ import { BOOKING_TYPES, loseAnswers } from '@/test/booking/bookingServer';
 import { confirmation, openedDialog } from '@/test/booking/bookingPages';
 import { withBookings } from '@/test/booking/testBookings';
 import { onPage, pageBecomes, removed, routeIs } from '@/test/events';
-import { noContent } from '@/test/fakeServer';
+import { noContent, type FakeServer } from '@/test/fakeServer';
 import { switchLanguage } from '@/test/languageSwitch';
 import { invalid, problem, serverText } from '@/test/masterData/masterDataServer';
 import {
   bell, endSession, homeList, HOLDER, itemOf, itemsOf, nextUser, panel, QUIET, renderNotified, signOut,
 } from '@/test/notifications/notificationPages';
-import { move, NOTIFICATIONS, readOf, run, TRANSFERS, type NotificationState } from '@/test/notifications/notificationsServer';
+import { move, NOTIFICATIONS, READ, run, TRANSFERS, type NotificationState } from '@/test/notifications/notificationsServer';
 import { expectBusyWithFocus, expectReady, holdAnswers, sent } from '@/test/pageActions';
 import { SUMMARY } from '@/test/stock/stockListsServer';
 import { removeEntry, STOCK_PATH, stockedEntry } from '@/test/stock/stockServer';
@@ -28,6 +28,22 @@ const many = (count: number) => ({ booking }: NotificationState): void => {
     milk?.entries.push(stockedEntry(id, { id: 1, name: 'Milk' }, 'Fridge', { amount: 1, unit: milk.unit }, {}, { statuses: ['EXPIRED'] }));
   }
 };
+
+const markAll = (list: HTMLElement): HTMLElement => within(list).getByRole('button', { name: 'Mark all as read' });
+/** How many ids each request to mark named. */
+const marked = async (server: FakeServer): Promise<number[]> => (await Promise.all(
+  server.requestsTo('POST', READ).map((request) => sent(request) as Promise<{ ids: number[] }>))).map(({ ids }) => ids.length);
+/** Something new is reported, and this browser has not read it yet. */
+function reportLater(state: NotificationState): void {
+  many(1)(state);
+  const [milk] = state.booking.stock.products;
+  const added = milk?.entries.at(-1);
+  if (added !== undefined) {
+    added.entry = { ...added.entry, id: 5000 };
+  }
+  state.now = '2026-12-26T09:00:00Z';
+  run(state);
+}
 
 async function home({ inBell = false, ...options }: Parameters<typeof renderNotified>[0] & { inBell?: boolean } = {}) {
   const app = await renderNotified(options);
@@ -65,52 +81,154 @@ describe('notifications on the start page (W02.3)', () => {
     await pageBecomes(() => expect(list).toHaveFocus());
   });
 
-  it('FM-N-2: "mark all as read" marks those beyond the hundred of the list, too', async () => {
-    const { state, user, list } = await home({ stock: many(130) });
+  it('W00.5, D70 (a): "mark all as read" names the ids of the list and of those beyond its hundred', async () => {
+    const { state, user, list, server } = await home({ stock: many(130) });
     await bell(134);
-    await user.click(within(list).getByRole('button', { name: 'Mark all as read' }));
+    await user.click(markAll(list));
     await bell(0);
     expect(state.read.size).toBe(134);
+    expect(await marked(server)).toEqual([134]);
   });
 
-  it('FM-N-2: two presses in the same moment mark each once', async () => {
+  it('W00.5, D70 (a): what was reported after the list was read stays unread', async () => {
+    const { state, user, list } = await home();
+    reportLater(state);
+    await user.click(markAll(list));
+    await bell(1);
+    expect(state.read).toEqual(new Set([1, 2, 3, 4]));
+  });
+
+  it('W00.5, D70 (a): so it does when there are more than the list holds', async () => {
+    const { state, user, list, server } = await home({ stock: many(130) });
+    await bell(134);
+    reportLater(state);
+    await user.click(markAll(list));
+    await bell(1);
+    expect(state.read.size).toBe(134);
+    expect(state.read.has(135)).toBe(false);
+    expect(await marked(server)).toEqual([134]);
+  });
+
+  it('W00.5, D70 (d): one that is settled is neither shown nor counted, and not marked', async () => {
+    const { state, user, list } = await home({ arrange: (state) => move(state, 105, 1) });
+    const settled = state.stored.find(({ type }) => type === 'TO_CHILL')?.id ?? 0;
+    await bell(3);
+    await user.click(markAll(list));
+    await bell(0);
+    expect(state.read.size).toBe(3);
+    expect(state.read.has(settled)).toBe(false);
+  });
+
+  it('W00.5: more than 500 go in several requests; when one fails, the rest stays unread, is counted, and can be marked', async () => {
+    const { state, user, list, server } = await home({ stock: many(700) });
+    await bell(704);
+    const answer = server.handlerFor('POST', READ);
+    let requests = 0;
+    server.on('POST', READ, (request) => {
+      requests += 1;
+      return requests === 2 ? problem(409, 'CONCURRENT_MODIFICATION') : answer(request);
+    });
+    await user.click(markAll(list));
+    expect(await onPage(() => screen.queryByRole('alert'))).toBeInTheDocument();
+    await bell(204);
+    expect(state.read.size).toBe(500);
+    expect(await marked(server)).toEqual([500, 204]);
+    await pageBecomes(() => expectReady(markAll(list)));
+    await user.click(markAll(list));
+    await bell(0);
+    expect(await marked(server)).toEqual([500, 204, 204]);
+    expect(state.read.size).toBe(704);
+  });
+
+  /** What a user started who is gone: held at its request while the session ends, then answered. */
+  type Leaving = (app: Awaited<ReturnType<typeof home>>) => Promise<unknown>;
+  const leavings: [string, Leaving][] = [
+    ['the session ends', endSession],
+    ['the user signs out', ({ user, router }) => signOut(user).then(() => routeIs(router, (route) => expect(route.name).toBe('login')))],
+    ['somebody else signs in', async (app) => {
+      await endSession(app);
+      await nextUser(app, '/');
+      await homeList();
+    }],
+  ];
+  const isSearch = ({ url }: Request): boolean => new URL(url).searchParams.get('size') === '500';
+
+  it.each(leavings)('W00.5, D70 (a): %s while the first ids are marked: the others are not, and nobody is told', async (_name, leave) => {
+    const held = holdAnswers('POST', READ);
+    const app = await home({ stock: many(700), arrange: (_state, server) => held.before(server) });
+    const { server, user, list, notices } = app;
+    await bell(704);
+    await user.click(markAll(list));
+    await pageBecomes(() => expect(server.requestsTo('POST', READ)).toHaveLength(1));
+    await leave(app);
+    expect(server.requestsTo('POST', READ)[0]?.signal.aborted).toBe(true);
+    const asked = server.requestsTo('GET', NOTIFICATIONS).length;
+    held.open();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(await marked(server)).toEqual([500]);
+    expect(server.requestsTo('GET', NOTIFICATIONS)).toHaveLength(asked);
+    expect(notices.notices).toEqual([]);
+  });
+
+  it.each(leavings)('W00.5, D70 (a): %s while those beyond the list are looked for: none is marked, and nobody is told', async (_name, leave) => {
+    const held = holdAnswers('GET', NOTIFICATIONS, isSearch);
+    const app = await home({ stock: many(700), arrange: (_state, server) => held.before(server) });
+    const { server, user, list, notices, state } = app;
+    await bell(704);
+    await user.click(markAll(list));
+    await pageBecomes(() => expect(server.requestsTo('GET', NOTIFICATIONS).filter(isSearch)).toHaveLength(1));
+    await leave(app);
+    const asked = server.requestsTo('GET', NOTIFICATIONS).length;
+    held.open();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(server.requestsTo('POST', READ)).toHaveLength(0);
+    expect(state.read.size).toBe(0);
+    expect(server.requestsTo('GET', NOTIFICATIONS)).toHaveLength(asked);
+    expect(notices.notices).toEqual([]);
+  });
+
+  it('FM-N-2: two presses in the same moment mark once', async () => {
     const { list, server } = await home();
-    const button = within(list).getByRole('button', { name: 'Mark all as read' });
+    const button = markAll(list);
     button.click();
     button.click();
     await bell(0);
     await vi.advanceTimersByTimeAsync(500);
-    expect(server.requests.filter(({ url }) => url.endsWith('/read'))).toHaveLength(4);
+    expect(await marked(server)).toEqual([4]);
   });
 
   it('FM-N-2: it ends also when the server goes on calling them unread', async () => {
-    const { user, list, server } = await home({ arrange: (_state, server) =>
-      server.on('POST', /\/notifications\/\d+\/read$/, () => noContent()) });
-    await user.click(within(list).getByRole('button', { name: 'Mark all as read' }));
-    await pageBecomes(() => expect(server.requests.filter(({ url }) => url.endsWith('/read'))).toHaveLength(4));
-    await pageBecomes(() => expectReady(within(list).getByRole('button', { name: 'Mark all as read' })));
-    expect(server.requests.filter(({ url }) => url.endsWith('/read'))).toHaveLength(4);
+    const { user, list, server } = await home({ arrange: (_state, server) => server.on('POST', READ, () => noContent()) });
+    await user.click(markAll(list));
+    await pageBecomes(() => expect(server.requestsTo('POST', READ)).toHaveLength(1));
+    await pageBecomes(() => expectReady(markAll(list)));
+    expect(server.requestsTo('POST', READ)).toHaveLength(1);
   });
 
-  it('FM-N-2: a failure in between is said, what was marked is counted, and it goes on from there', async () => {
+  it('W00.5: after a lost answer the list is read again and says what was marked', async () => {
     const { user, list, server, state } = await home();
-    const answer = server.handlerFor('POST', readOf(3));
-    server.on('POST', readOf(3), () => problem(503, 'INTERNAL_ERROR'));
-    await user.click(within(list).getByRole('button', { name: 'Mark all as read' }));
+    const answer = server.handlerFor('POST', READ);
+    server.on('POST', READ, async (request) => {
+      await answer(request);
+      throw new TypeError('offline');
+    });
+    await user.click(markAll(list));
     expect(await onPage(() => screen.queryByRole('alert'))).toBeInTheDocument();
-    await bell(4 - state.read.size);
-    expect(state.read.size).toBeGreaterThan(0);
-    server.on('POST', readOf(3), answer);
-    await user.click(within(list).getByRole('button', { name: 'Mark all as read' }));
     await bell(0);
+    expect(state.read.size).toBe(4);
   });
 
   it('FM-N-2: when marking fails the user is told, and can try again', async () => {
     const { user, list, server } = await home();
-    server.on('POST', readOf(1), () => Promise.reject(new TypeError('offline')));
-    await user.click(within(list).getByRole('button', { name: 'Mark all as read' }));
+    const answer = server.handlerFor('POST', READ);
+    server.on('POST', READ, () => Promise.reject(new TypeError('offline')));
+    await user.click(markAll(list));
     expect(await onPage(() => screen.queryByRole('alert'))).toBeInTheDocument();
-    await pageBecomes(() => expectReady(within(list).getByRole('button', { name: 'Mark all as read' })));
+    await pageBecomes(() => expectReady(markAll(list)));
+    await bell(4);
+    server.on('POST', READ, answer);
+    await user.click(markAll(list));
+    await bell(0);
   });
 
   it('W02.3: shows the first six, all on demand, and says how many older ones there are beyond the hundred read', async () => {

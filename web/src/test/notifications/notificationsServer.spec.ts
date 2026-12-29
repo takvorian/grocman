@@ -1,11 +1,11 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { NotificationResponse, TransferRequest } from '@/api';
 import { bookingHousehold, installBookingServer, reversalOf } from '@/test/booking/bookingServer';
-import { FakeServer, TEST_ORIGIN } from '@/test/fakeServer';
+import { FakeServer, TEST_ORIGIN, withPermissions } from '@/test/fakeServer';
 import { installStockServer, removeEntry, stockHousehold } from '@/test/stock/stockServer';
 import { installStockListsServer, LEFTOVERS, SUMMARY, TRANSACTIONS } from '@/test/stock/stockListsServer';
 import {
-  installNotificationServer, move, NOTIFICATIONS, notificationState, readOf, run, TRANSFERS, type NotificationState,
+  installNotificationServer, move, NOTIFICATIONS, MAX_READ, notificationState, READ, run, TRANSFERS, type NotificationState,
 } from './notificationsServer';
 
 /** The stand-in answers like the backend (NotificationsIT, TransferIT, StockStatusIT). */
@@ -80,13 +80,22 @@ describe('test server of the notifications', () => {
     expect(resolved).toEqual({ id: expect.any(Number) as number, type: 'TO_CHILL', createdAt: state.now, resolvedAt: state.now, read: false });
   });
 
-  it('FM-N-2: unread counts what the user has not read; marking twice changes nothing, an unknown one is 404', async () => {
-    expect((await post(readOf(1))).status).toBe(204);
-    expect((await post(readOf(1))).status).toBe(204);
-    expect((await post(readOf(99))).status).toBe(404);
+  it('FM-N-2: unread counts what the user has not read; marking twice changes nothing, an unknown one is no error', async () => {
+    expect((await post(READ, { ids: [1, 1, 99] })).status).toBe(204);
+    expect((await post(READ, { ids: [1] })).status).toBe(204);
+    expect((await post(READ, { ids: [] })).status).toBe(204);
     expect((await list('?unread=true&size=1')).totalElements).toBe(3);
     state.off.add('BELOW_MIN');
     expect((await list()).totalElements).toBe(3);
+  });
+
+  it('FM-N-2: marks all or nothing: at most 500 at once, each an id, with STOCK_READ', async () => {
+    expect(codes(await post(READ, {}))).toEqual(['ids NOT_NULL']);
+    expect(codes(await post(READ, { ids: [1, null] }))).toEqual(['ids[1] NOT_NULL']);
+    expect(codes(await post(READ, { ids: Array.from({ length: MAX_READ + 1 }, (_, id) => id) }))).toEqual(['ids SIZE']);
+    server.user = withPermissions('SETTINGS_ADMIN');
+    expect((await post(READ, { ids: [1] })).status).toBe(403);
+    expect(state.read.size).toBe(0);
   });
 
   it('FM-CH-4: names no target that does not cool', async () => {

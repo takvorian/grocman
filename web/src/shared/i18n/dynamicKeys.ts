@@ -1,6 +1,7 @@
 import {
   PERMISSIONS, type ActionResponse, type BookingTypeResponse, type ConversionResponse, type ConversionStepResponse, type JournalRowResponse,
-  type KeyTypeResponse, type LabelFormatResponse, type LocationResponse, type LookupSourceResponse, type MergeRequest,
+  type KeyTypeResponse, type LabelFormatResponse, type LocationResponse, type LookupSourceResponse,
+  type MailReachResponse, type MergeRequest,
   type NotificationResponse, type NutritionWarningResponse,
   type PermissionAreaResponse, type PermissionEntryResponse, type ProductPriceResponse, type ProductResponse,
   type ProviderPathResponse, type ProviderTestResponse, type StatusCountResponse, type SuggestedNutritionResponse,
@@ -188,6 +189,14 @@ type MissingLookupPart = Exclude<LookupSourceResponse['part'], (typeof LOOKUP_PA
 const everyLookupPartListed: [MissingLookupPart] extends [never] ? true : never = true;
 void everyLookupPartListed;
 
+/** W23.5, FM-N-2: what keeps a mail from a user, in the order of the contract; the type check fails when it changes. */
+export const MAIL_OBSTACLES = [
+  'USER_INACTIVE', 'NOT_A_RECIPIENT', 'ADDRESS_MISSING', 'EVENT_NOT_MAILED', 'UNSUBSCRIBED', 'NO_MAIL_SERVER', 'ADDRESS_INVALID',
+] as const satisfies readonly NonNullable<MailReachResponse['obstacle']>[];
+type MissingMailObstacle = Exclude<NonNullable<MailReachResponse['obstacle']>, (typeof MAIL_OBSTACLES)[number]>;
+const everyMailObstacleListed: [MissingMailObstacle] extends [never] ? true : never = true;
+void everyMailObstacleListed;
+
 /** FM-S-3, FM-CH-2: the status of stock, in the order of the contract; the type check fails when it changes. */
 export const STOCK_STATUSES = [
   'EXPIRED', 'EXPIRING', 'TO_CHILL', 'OPENED', 'BELOW_MIN', 'OUT_OF_STOCK',
@@ -240,6 +249,7 @@ export const DECLARED_ENUMS = {
   NotificationChannel: ['UI', 'EMAIL', 'APP'],
   /** `notifications.smtpSecurity`. */
   SmtpSecurity: ['NONE', 'STARTTLS', 'TLS'],
+  MailObstacle: MAIL_OBSTACLES,
   StockStatus: STOCK_STATUSES,
 } as const satisfies Record<string, readonly string[]>;
 

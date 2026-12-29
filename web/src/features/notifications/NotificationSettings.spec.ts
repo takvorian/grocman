@@ -1,21 +1,22 @@
 import { screen, within } from '@testing-library/vue';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { DEFAULT_REQUEST_TIMEOUT_MS, type MeResponse, type SettingResponse } from '@/api';
+import { DEFAULT_REQUEST_TIMEOUT_MS, type MeResponse, type SettingResponse, type UserResponse } from '@/api';
 import { reportedMissingKeys } from '@/shared/i18n';
 import { renderApp, settle } from '@/test/app';
 import { onPage, pageBecomes, routeIs, titleShown } from '@/test/events';
 import { problemResponse, testUser, withPermissions, type FakeServer } from '@/test/fakeServer';
 import { switchLanguage } from '@/test/languageSwitch';
 import { expectBusyWithFocus, expectReady, holdAnswers, replace, type User } from '@/test/pageActions';
+import { installMailRecipients, MAIL_RECIPIENTS } from '@/test/settings/notificationMails';
 import {
   DELIVERY_FAILURES, installNotificationSettings, installTestMail, TEST_MAIL_PATH,
 } from '@/test/settings/notificationSettings';
 import type { SettingsServer, ValueCheck } from '@/test/settings/settingsServer';
 import { shippedTexts } from '@/test/shippedTexts';
-import { defaultState, installUsersServer, user as userOf } from '@/test/usersServer';
+import { defaultState, user as userOf } from '@/test/usersServer';
 
-const ADMIN = testUser({ email: 'alex@example.org', permissions: ['SETTINGS_ADMIN', 'USER_ADMIN'] });
+const ADMIN = testUser({ email: 'alex@example.org', permissions: ['SETTINGS_ADMIN'] });
 const PASSWORD = 'notifications.smtpPassword';
 const STORED = { stored: true, version: 4 } as const;
 /** A mail server that is set up, with a password. */
@@ -29,15 +30,15 @@ interface Options {
   settings?: Record<string, Partial<SettingResponse>>;
   me?: MeResponse;
   check?: ValueCheck;
+  users?: UserResponse[];
   before?: (server: FakeServer) => void;
 }
 
-async function open({ settings = {}, me = ADMIN, check, before }: Options = {}) {
+async function open({ settings = {}, me = ADMIN, check, users = [], before }: Options = {}) {
   let settingsServer: SettingsServer | undefined;
   const app = await renderApp('/settings/notifications', { user: me, before: (server) => {
-    const users = defaultState();
-    users.users.push(userOf(4, 'former', { active: false }), userOf(5, 'moved', { active: false }));
-    installUsersServer(server, users);
+    installMailRecipients(server, () => [...defaultState().users, userOf(4, 'former', { active: false }),
+      userOf(5, 'moved', { active: false }), ...users]);
     settingsServer = installNotificationSettings(server, settings, check);
     installTestMail(server);
     before?.(server);
@@ -104,7 +105,7 @@ describe('settings: notifications (W23.1, W23.2, FM-SET)', () => {
     await user.clear(screen.getByLabelText('Daily mail at'));
     await user.type(screen.getByLabelText('Daily mail at'), '06:30');
     await user.click(box('Report “To chill” also at once'));
-    await user.click(box('family Example (family), family@example.org'));
+    await user.click(box('family Example'));
     await save(user);
     expect(await settings.putBodies()).toEqual([{ settings: [
       { key: 'notifications.smtpHost', value: 'smtp.example.org' },
@@ -143,7 +144,7 @@ describe('settings: notifications (W23.1, W23.2, FM-SET)', () => {
     expect(screen.getByText('smtp.example.org')).toBeInTheDocument();
     expect(within(screen.getByRole('row', { name: /^Expired/ })).getAllByRole('cell').map((cell) => cell.textContent.trim()))
       .toEqual(['Yes', 'Yes', 'No']);
-    expect(screen.getByText('family Example (family), family@example.org')).toBeInTheDocument();
+    expect(screen.getByText('family Example')).toBeInTheDocument();
     await user.click(box('To chill: App'));
     await save(user);
     expect(await settings.putBodies()).toEqual([{ settings: [
@@ -171,7 +172,7 @@ describe('settings: notifications (W23.1, W23.2, FM-SET)', () => {
     async () => {
       let fails = true;
       const app = await renderApp('/settings/notifications', { user: ADMIN, before: (server) => {
-        installUsersServer(server, defaultState());
+        installMailRecipients(server, () => defaultState().users);
         installNotificationSettings(server);
         const answer = server.handlerFor('GET', '/api/v1/settings');
         server.on('GET', '/api/v1/settings', (request) => (fails ? problemResponse(500, 'INTERNAL', 'Broken.')
@@ -258,6 +259,18 @@ describe('the mail password (W23.4, Q-SEC-9, D56 (b))', () => {
       expect(settings.secrets.get(PASSWORD)).toBe('n3w');
       expect(screen.queryByText(NOTE)).toBeNull();
     });
+
+  it('Q-SEC-9, D56 (b): what the password is bound to is what the server says, not the page', async () => {
+    const { user, settings } = await open({ settings: { ...CONFIGURED,
+      [PASSWORD]: { ...STORED, destinationKeys: ['notifications.smtpUsername'] } } });
+    await replace(user, field('Port'), '2525');
+    expect(screen.queryByText(NOTE)).toBeNull();
+    await user.type(field('User name'), 'alex');
+    expect(screen.getByText(NOTE)).toBeInTheDocument();
+    await save(user);
+    expect(await settings.putBodies()).toEqual([]);
+    expect(screen.getByLabelText('New value for Password')).toHaveFocus();
+  });
 
   it('D56 (b): the old server typed back after a refused save: the opened field asks for nothing any more', async () => {
     const { user } = await open({ settings: CONFIGURED });
@@ -478,14 +491,14 @@ describe('recipients (W23.2, FM-N-2, D56 (e))', () => {
   it('FM-N-2: users by name; inactive, deleted and without address are marked; ids are sent in one order', async () => {
     const { user, settings } = await open({ settings: NAMED });
     expect(boxes()).toEqual([
-      ['admin Example (admin), admin@example.org', false],
-      ['family Example (family), family@example.org', false],
-      ['former Example (former) – inactive, receives no mails', true],
-      ['mealplan Example (mealplan) – no e-mail address, receives no mails', true],
+      ['admin Example', false],
+      ['family Example', false],
+      ['former Example – inactive, receives no mails', true],
+      ['mealplan Example – no e-mail address, receives no mails', true],
       ['Deleted user (number 17) – receives no mails', true],
     ]);
     await user.click(box('Deleted user (number 17) – receives no mails'));
-    await user.click(box('admin Example (admin), admin@example.org'));
+    await user.click(box('admin Example'));
     await save(user);
     expect(await settings.putBodies()).toEqual([{ settings: [
       { key: 'notifications.mailRecipients', value: '1,3,4', version: 4 }] }]);
@@ -499,34 +512,44 @@ describe('recipients (W23.2, FM-N-2, D56 (e))', () => {
 
   it('FM-N-2: choosing and taking back is no change', async () => {
     const { user } = await open({ settings: NAMED });
-    await user.click(box('former Example (former) – inactive, receives no mails'));
-    await user.click(box('former Example (former) – inactive, receives no mails'));
+    await user.click(box('former Example – inactive, receives no mails'));
+    await user.click(box('former Example – inactive, receives no mails'));
     expect(screen.getByRole('button', { name: 'Discard changes' })).toBeDisabled();
   });
 
-  it('Q-SEC-7: without USER_ADMIN the users are not asked for: the own user by name, others by number', async () => {
-    const { user, settings, server } = await open({ settings: NAMED,
-      me: testUser({ email: 'alex@example.org', permissions: ['SETTINGS_ADMIN'] }) });
+  it('W23.2, D69 (e): names come from the choices for SETTINGS_ADMIN; the administration of users is not asked', async () => {
+    const { server } = await open({ settings: NAMED });
+    expect(server.requestsTo('GET', MAIL_RECIPIENTS)).toHaveLength(1);
     expect(server.requestsTo('GET', '/api/v1/users')).toHaveLength(0);
-    expect(boxes()).toEqual([['Alex Example (alex), alex@example.org', false], ['User number 3', true],
-      ['User number 4', true], ['User number 17', true]]);
-    expect(screen.getByText(/^Only users with the permission “.+” can see and choose other users by name/))
-      .toBeInTheDocument();
-    await user.click(box('User number 4'));
-    await user.click(box('Alex Example (alex), alex@example.org'));
+    expect(document.body.textContent).not.toMatch(/admin@example\.org|mealplan@example\.org/);
+  });
+
+  it('FM-N-2: users of one name are told apart by their numbers', async () => {
+    const { user, settings } = await open({ users: [userOf(8, 'anna', { displayName: 'Anna' }),
+      userOf(9, 'anna2', { displayName: 'Anna', email: undefined })] });
+    expect(boxes().slice(1, 3)).toEqual([['Anna (user number 8)', false],
+      ['Anna (user number 9) – no e-mail address, receives no mails', false]]);
+    await user.click(box('Anna (user number 8)'));
     await save(user);
-    expect(await settings.putBodies()).toEqual([{ settings: [
-      { key: 'notifications.mailRecipients', value: '1,3,17', version: 4 }] }]);
+    expect(await settings.putBodies()).toEqual([{ settings: [{ key: 'notifications.mailRecipients', value: '8' }] }]);
+  });
+
+  it('Q-I18N-3: says in German who gets no mails', async () => {
+    const { user, server } = await open({ settings: NAMED });
+    await switchLanguage(server, user, 'Deutsch');
+    expect(box('former Example – inaktiv, erhält keine E-Mails')).toBeChecked();
+    expect(box('mealplan Example – keine E-Mail-Adresse, erhält keine E-Mails')).toBeChecked();
+    expect(box('Gelöschter Benutzer (Nummer 17) – erhält keine E-Mails')).toBeChecked();
   });
 
   it('W00.7: users that cannot be loaded do not block the page; trying again names them', async () => {
     let fails = true;
     const { user } = await open({ settings: NAMED, before: (server) => {
-      const answer = server.handlerFor('GET', '/api/v1/users');
-      server.on('GET', '/api/v1/users', (request) => (fails ? problemResponse(500, 'INTERNAL', 'Broken.') : answer(request)));
+      const answer = server.handlerFor('GET', MAIL_RECIPIENTS);
+      server.on('GET', MAIL_RECIPIENTS, (request) => (fails ? problemResponse(500, 'INTERNAL', 'Broken.') : answer(request)));
     } });
     expect(screen.getByText('The users to choose from could not be loaded.')).toBeInTheDocument();
-    expect(box('User number 17')).toBeChecked();
+    expect(boxes()).toEqual([['Alex Example', false], ['User number 3', true], ['User number 4', true], ['User number 17', true]]);
     await user.type(field('Mail server'), 'kept');
     fails = false;
     await user.click(screen.getByRole('button', { name: 'Try again' }));

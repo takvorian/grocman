@@ -7,6 +7,8 @@ import { isPageVisible, startRegularRefresh } from '@/shared/composables/regular
 
 /** The newest notifications a page shows; how many more there are the server says. */
 export const LIST_SIZE = 100;
+/** As many as one request may name, and as one page can hold. */
+const MAX_MARKED = 500;
 /**
  * The server compares the stock with the notifications after a booking has been answered, in a thread of its own. So a change
  * of the stock is followed by a reading at once, for what the notifications say of their entries, and by these two for what
@@ -37,6 +39,10 @@ function isSettled({ type, stockEntry, targetLocation, minimumStock }: Notificat
 const reportedAt = ({ createdAt }: Notification): number => Date.parse(createdAt);
 /** The order of the server; those of one run stay as they are. */
 const newestFirst = (left: Notification, right: Notification): number => reportedAt(right) - reportedAt(left);
+
+/** Beyond a list that ends with `last`; the server puts those of one time in the order of their ids. */
+const isBeyond = (one: Notification, last: Notification): boolean =>
+  (newestFirst(one, last) || one.id - last.id) > 0;
 
 /**
  * FM-N-1, FM-N-2, W00.5, W02.3: the open notifications of the signed-in user, once for the bell and the start page. They are
@@ -221,15 +227,21 @@ export const useNotificationSource = defineStore('notifications', () => {
     });
   }
 
-  /** One that does not exist any more needs no mark. */
+  /** Each request all or nothing; one that does not exist any more is no error. */
   async function mark(ids: readonly number[], signal: AbortSignal): Promise<void> {
-    for (const id of ids) {
-      try {
-        await call(api.markNotificationRead({ path: { id }, signal }));
-      } catch (error) {
-        if (!isApiError(error, ErrorCode.NOT_FOUND)) {
-          throw error;
-        }
+    for (let start = 0; start < ids.length; start += MAX_MARKED) {
+      await call(api.markNotificationsRead({ body: { ids: ids.slice(start, start + MAX_MARKED) }, signal }));
+    }
+  }
+
+  /** The unread ones that are counted but not in the list: only what stands behind its last one, never what came since. */
+  async function unreadBeyond(last: Notification, signal: AbortSignal): Promise<number[]> {
+    const ids: number[] = [];
+    for (let page = 0; ; page += 1) {
+      const { content, totalElements } = await call(api.listNotifications({ query: { unread: true, page, size: MAX_MARKED }, signal }));
+      ids.push(...content.filter((one) => isBeyond(one, last)).map(({ id }) => id));
+      if (content.length === 0 || (page + 1) * MAX_MARKED >= totalElements) {
+        return ids;
       }
     }
   }
@@ -246,24 +258,19 @@ export const useNotificationSource = defineStore('notifications', () => {
     }
   }
 
-  /** FM-N-2: marks these as read, one after the other. */
+  /** FM-N-2: marks exactly these as read. */
   const markRead = (ids: readonly number[]): Promise<void> => marking((signal) => mark(ids, signal));
 
   /**
-   * FM-N-2: marks all as read, also those beyond the list: reads on until the server names none that was not marked here, so
-   * every round marks something or is the last.
+   * FM-N-2, W00.5, D70 (a): marks all that were shown or counted when it was called, also those beyond the list; what was
+   * reported after the list was read stays unread. They are all looked for before the first is marked, because the pages of
+   * the unread ones move up with every mark. When a request fails, those of the requests before it stay read.
    */
   const markAllRead = (): Promise<void> => marking(async (signal) => {
-    const marked = new Set<number>();
-    for (;;) {
-      const { content } = await call(api.listNotifications({ query: { unread: true, size: LIST_SIZE }, signal }));
-      const ids = content.map(({ id }) => id).filter((id) => !marked.has(id));
-      if (ids.length === 0) {
-        return;
-      }
-      await mark(ids, signal);
-      ids.forEach((id) => marked.add(id));
-    }
+    const content = answer.value?.content ?? [];
+    const last = isComplete.value ? undefined : content.at(-1);
+    const listed = content.filter((one) => !one.read && !isHidden(one)).map(({ id }) => id);
+    await mark([...listed, ...(last === undefined ? [] : await unreadBeyond(last, signal))], signal);
   });
 
   /**

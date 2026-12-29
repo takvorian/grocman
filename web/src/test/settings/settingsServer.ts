@@ -6,7 +6,7 @@ import { shippedTexts } from '../shippedTexts';
  * The settings endpoints of the backend for tests of the settings pages (W23): `GET`/`PUT /settings` with a version per
  * entry as `SettingsAdministration` does it (all or nothing, 409 when a version does not match, `null` resets and keeps
  * the row, an absent value keeps a secret, secrets never returned; a stored secret is led to another destination only
- * together with a new value or its deletion, D56 (b); an unchanged value writes nothing; 403 for a setting the user may
+ * together with a new value or its deletion, D56 (b): the `destinationKeys` of the secret say what it is bound to; an unchanged value writes nothing; 403 for a setting the user may
  * not change), plus `GET /system/info`. Simpler than the backend, on purpose: unknown keys and invalid values are
  * reported together and after the 403, a key named twice is not refused, and values are not normalised.
  */
@@ -78,7 +78,6 @@ class SettingRows {
   readonly secrets = new Map<string, string>();
 
   constructor(private readonly rows: { settings: SettingResponse[] }, private readonly check: ValueCheck | undefined,
-    private readonly destinations: Readonly<Record<string, readonly string[]>>,
     private readonly mayChange: (key: string) => boolean) {}
 
   find(key: string): SettingResponse | undefined {
@@ -132,10 +131,9 @@ class SettingRows {
       const setting = this.find(key);
       return JSON.stringify(value ?? setting?.defaultValue) !== JSON.stringify(setting?.value ?? setting?.defaultValue);
     }).map(({ key }) => key);
-    return Object.entries(this.destinations).flatMap(([key, sentTo]) => {
-      const secret = this.find(key);
-      const by = sentTo.filter((destination) => changed.includes(destination));
-      return secret === undefined || by.length === 0 ? [] : [{ secret, by }];
+    return this.rows.settings.flatMap((secret) => {
+      const by = (secret.destinationKeys ?? []).filter((destination) => changed.includes(destination));
+      return by.length === 0 ? [] : [{ secret, by }];
     });
   }
 
@@ -190,10 +188,9 @@ function bodiesOf(server: FakeServer, path: string): Promise<unknown[]> {
 
 /** Installs the endpoints on the fake server; the settings live in `server.settings` (read by the preferences too). */
 export function installSettingsServer(server: FakeServer, settings: SettingResponse[],
-  options: { check?: ValueCheck; systemInfo?: SystemInfoResponse;
-    destinations?: Readonly<Record<string, readonly string[]>> } = {}): SettingsServer {
+  options: { check?: ValueCheck; systemInfo?: SystemInfoResponse } = {}): SettingsServer {
   server.settings = settings.map(stripSecret);
-  const rows = new SettingRows(server, options.check, options.destinations ?? {},
+  const rows = new SettingRows(server, options.check,
     (key) => server.settingsForCaller().some((setting) => setting.key === key && setting.changeable));
   server.on('GET', '/api/v1/settings', () => jsonResponse(server.settingsForCaller()));
   server.on('PUT', '/api/v1/settings', async (request) =>
@@ -210,7 +207,7 @@ export function installSettingsServer(server: FakeServer, settings: SettingRespo
 export function installOwnSettingsServer(server: FakeServer, settings: SettingResponse[]):
   Pick<SettingsServer, 'changeElsewhere' | 'putBodies'> {
   const own = { settings };
-  const rows = new SettingRows(own, undefined, {}, () => true);
+  const rows = new SettingRows(own, undefined, () => true);
   server.on('GET', '/api/v1/me/settings', () => jsonResponse(own.settings));
   server.on('PUT', '/api/v1/me/settings', async (request) => await rows.change(request) ?? jsonResponse(own.settings));
   return {
