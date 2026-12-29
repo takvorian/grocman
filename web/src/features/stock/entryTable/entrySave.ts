@@ -1,4 +1,4 @@
-import { computed, ref, shallowRef, type ComputedRef, type Ref, type ShallowRef } from 'vue';
+import { computed, readonly, ref, shallowRef, type ComputedRef, type Ref, type ShallowRef } from 'vue';
 import { isApiError, type ApiError } from '@/api';
 import { bookingDone, stockChanged } from '@/shared/booking';
 import { confirm, type ConfirmationRequest } from '@/shared/composables/confirmation';
@@ -8,10 +8,13 @@ import { textKey, type TextKey } from '@/shared/i18n';
 import type { GridEdits, RowState } from '@/shared/list/grid';
 import { MAX_ENTRIES, readCurrent, type EntriesPreview, type Entry, type SavedEntries } from './entryApi';
 import type { EntryChoices } from './entryChoices';
-import { refusalOf, savedValues } from './entryRequest';
+import { holdsSent, refusalOf, savedValues } from './entryRequest';
+import { useOwnReversals } from './ownReversal';
 
 export type SaveOutcome =
   | { kind: 'saved'; entries: number; left: number }
+  /** The answer to a save was lost, and the entries hold everything that was sent: it was carried out. `isBooked`: the journal has it. */
+  | { kind: 'arrived'; isBooked: boolean; left: number }
   /** Nothing was saved. `stepwise`: the server found it, and may find more once this is corrected. */
   | { kind: 'refused'; reasons: readonly StoredText[]; stepwise: boolean;
     /** The table shows the present state of entries that were changed: by `others`, or, since a save got no answer, nobody knows by whom. */
@@ -32,6 +35,8 @@ export interface EntrySave {
   readonly outcome: ShallowRef<SaveOutcome | undefined>;
   readonly unsavable: ComputedRef<boolean>;
   readonly review: Readonly<ShallowRef<EntryReview | undefined>>;
+  /** The save of the view got no answer, and by now its entries hold everything that was sent: it was carried out. */
+  readonly arrived: Readonly<Ref<boolean>>;
   /** The reading after a refusal, for `trackUnsavedChanges`; the save itself is that of the form in the view. */
   running: () => Promise<unknown> | undefined;
   /** Opens the view and answers once it is closed and the table shows what came of it. */
@@ -55,28 +60,65 @@ const DETAILS = ['containerTypeId', 'tareWeight', 'note'];
  * (`SaveEntriesDialog.vue`). A refusal changes nothing: its messages go to their cells, entries someone else has changed are read again
  * and keep the input on top of their newest state (D51).
  */
-export function useEntrySave(edits: GridEdits<Entry>, choices: EntryChoices): EntrySave {
+export function useEntrySave(edits: GridEdits<Entry>, choices: EntryChoices, shownRows: () => readonly Entry[]): EntrySave {
   const busy = ref(false);
   const outcome = shallowRef<SaveOutcome>();
   const review = shallowRef<EntryReview>();
   const unsavable = computed(() => edits.changed.value.some(({ invalid, gone }) => invalid || gone));
   let finish: () => void = () => undefined;
   let running: Promise<unknown> | undefined;
+  /** The last save whose answer was lost, until it is known what became of it. */
+  let lost: { about: EntryReview; isBooked: boolean } | undefined;
+  const arrived = ref(false);
 
-  /** Answers how many of them nobody else need have changed: a save of the user that got no answer may have. */
+  /** The state the input of an entry is based on, else the newest the page has. */
+  function known(id: number): Entry | undefined {
+    const [based, listed] = [edits.rowOf(id), shownRows().find((entry) => entry.id === id)];
+    const hasInput = edits.withInput.value.some(({ row }) => row.id === id);
+    return hasInput || (based?.version ?? -1) >= (listed?.version ?? -1) ? based : listed;
+  }
+  const { mayBeUndone } = useOwnReversals(edits, known);
+
+  /** Answers how many of them nobody else need have changed: a save or an undo of the user that got no answer may have. */
   async function readAgain(ids: readonly number[]): Promise<number> {
     const { entries, gone } = await readCurrent(ids);
-    const perhapsOwn = entries.filter((entry) => edits.mayBeOwnSave(entry)).length;
+    const perhapsOwn = entries.filter((entry) => edits.mayBeOwnSave(entry) || mayBeUndone(entry)).length;
     edits.rebase(entries);
     edits.markGone(gone);
     return perhapsOwn;
   }
 
-  /** Nobody knows whether the save went through: an entry that has all of its changes now was saved. */
-  async function readAfterLostAnswer(ids: readonly number[]): Promise<void> {
-    await readAgain(ids);
+  /** Whether every entry of the lost save holds what was sent: a save is carried out as a whole. */
+  function hasArrived({ about }: { about: EntryReview }): boolean {
+    if (!about.states.every((state) => holdsSent(state, edits.rowOf(state.row.id)))) {
+      return false;
+    }
     const open = new Set(edits.changed.value.map(({ row }) => row.id));
-    edits.accept(ids.filter((id) => !open.has(id)).map((id) => edits.rowOf(id)).filter((row) => row !== undefined));
+    edits.accept(about.states.map(({ row }) => edits.rowOf(row.id)).filter((row) => row !== undefined && !open.has(row.id)) as Entry[]);
+    return true;
+  }
+
+  function settled(): void {
+    lost = undefined;
+    arrived.value = false;
+  }
+
+  function arrival({ isBooked }: { isBooked: boolean }): SaveOutcome {
+    settled();
+    return { kind: 'arrived', isBooked, left: edits.changed.value.length };
+  }
+
+  /** Nobody knows whether the save went through: the entries say it, in the view as long as it is open, else on the page. */
+  async function readAfterLostAnswer(about: EntryReview): Promise<void> {
+    await readAgain(about.states.map(({ row }) => row.id));
+    if (lost?.about !== about || !hasArrived(lost)) {
+      return;
+    }
+    if (review.value === about) {
+      arrived.value = true;
+    } else {
+      outcome.value = arrival(lost);
+    }
   }
 
   /** Says what a conflict means now; the failure to read belongs to it, or nothing would say that nothing was saved. */
@@ -86,6 +128,10 @@ export function useEntrySave(edits: GridEdits<Entry>, choices: EntryChoices): En
       ...perhapsOwn === 0 ? [] : [{ key: unknown, args: [{ number: perhapsOwn }] }], ...others];
     try {
       const perhapsOwn = await readAgain(ids);
+      const sentBefore = new Set(lost?.about.states.map(({ row }) => row.id));
+      if (lost !== undefined && others.length === 0 && ids.every((id) => sentBefore.has(id)) && hasArrived(lost)) {
+        return arrival(lost); // the reading right after the lost answer had failed, or came too early
+      }
       return { kind: 'refused', stepwise: true, outdated: perhapsOwn === ids.length ? 'unknown' : 'others',
         reasons: reasons(perhapsOwn, textKey('web.stockEntries.conflict'), textKey('web.stockEntries.conflictUnsure')) };
     } catch (error) {
@@ -106,7 +152,13 @@ export function useEntrySave(edits: GridEdits<Entry>, choices: EntryChoices): En
         void list.refresh();
       }
     }
-    outcome.value = stale.length > 0 ? await conflictWith(stale, others) : { kind: 'refused', stepwise: true, reasons: others };
+    // the table knows a newer state than the view sent: the user has undone a booking meanwhile
+    const gone = new Set(edits.changed.value.filter((state) => state.gone).map(({ row }) => row.id));
+    const followed = new Set(sent.filter(({ id, version }) => gone.has(id) || version < (edits.rowOf(id)?.version ?? 0)).map(({ id }) => id));
+    const [own, unknown] = [stale.filter((id) => followed.has(id)), stale.filter((id) => !followed.has(id))];
+    const reasons = own.length === 0 ? others : [{ key: textKey('web.stockEntries.undone'), args: [{ number: own.length }] }, ...others];
+    outcome.value = unknown.length > 0 ? await conflictWith(unknown, reasons)
+      : { kind: 'refused', stepwise: true, reasons, ...(own.length === 0 ? {} : { outdated: 'unknown' }) };
   }
 
   /** Whose values are at stake: those of others, and those of which nobody knows since a save got no answer. */
@@ -127,6 +179,9 @@ export function useEntrySave(edits: GridEdits<Entry>, choices: EntryChoices): En
 
   function close(): void {
     review.value = undefined;
+    if (arrived.value && lost !== undefined) {
+      outcome.value = arrival(lost);
+    }
     finish();
   }
 
@@ -142,7 +197,7 @@ export function useEntrySave(edits: GridEdits<Entry>, choices: EntryChoices): En
   }
 
   return {
-    busy, outcome, unsavable, review, close,
+    busy, outcome, unsavable, review, close, arrived: readonly(arrived),
     running: () => running,
     async save() {
       if (busy.value) {
@@ -178,9 +233,11 @@ export function useEntrySave(edits: GridEdits<Entry>, choices: EntryChoices): En
         outcome.value = await reading;
       });
     },
-    async sent({ states }, shown, send) {
+    async sent(about, shown, send) {
+      const { states } = about;
       try {
         const answer = await send();
+        settled();
         edits.accept(answer.entries);
         outcome.value = { kind: 'saved', entries: answer.entries.length, left: edits.changed.value.length };
         return answer;
@@ -189,8 +246,13 @@ export function useEntrySave(edits: GridEdits<Entry>, choices: EntryChoices): En
           // the save changes more than the cells entered (a freezer, a container): that would be the user's own as well
           const planned = new Map(shown?.entries.map((entry) => [entry.stockEntryId, savedValues(entry)]));
           edits.unanswered(states.map((state) => ({ ...state, changes: new Map([...planned.get(state.row.id) ?? [], ...state.changes]) })));
+          lost = { about, isBooked: shown?.transfer !== undefined || shown?.correction !== undefined };
         }
-        readAgainAfterLostAnswer(error, () => readAfterLostAnswer(states.map(({ row }) => row.id)));
+        readAgainAfterLostAnswer(error, () => {
+          const reading = readAfterLostAnswer(about);
+          running = reading.catch(() => undefined); // the table stays locked until then; who asked for the reading reports its failure
+          return reading;
+        });
         throw error;
       }
     },
@@ -204,6 +266,9 @@ export function useEntrySave(edits: GridEdits<Entry>, choices: EntryChoices): En
     },
     refused(about, error, language) {
       if (review.value === about) { // the preview and the save can be refused for the same reason
+        if (lost?.about === about) {
+          settled(); // the repetition was refused, so the first was not carried out
+        }
         running = handleRefusal(about.states.map(({ row }) => row), error, language);
         close();
       }

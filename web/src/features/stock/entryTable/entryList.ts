@@ -22,7 +22,8 @@ function useEntryColumns({ locations, containerTypes }: EntryChoices) {
   const { single } = useStockTexts();
   return gridColumns<Entry>()([
     { key: 'product', label: textKey('web.stockEntries.product'), type: 'text', width: 14, readonly: true, hideable: false,
-      read: ({ product }) => product.name, sortField: 'product' },
+      read: ({ product }) => product.name, sortField: 'product',
+      detail: ({ stockAmount, location, state }) => [single(stockAmount), location.name, ...(state === undefined ? [] : [state.name])].join(' · ') },
     { key: 'amount', label: textKey('web.stockEntries.amount'), type: 'text', width: 7, readonly: true,
       read: ({ stockAmount }) => single(stockAmount), sortField: 'amount' },
     { key: 'state', label: textKey('web.stockEntries.state'), type: 'text', width: 8, readonly: true,

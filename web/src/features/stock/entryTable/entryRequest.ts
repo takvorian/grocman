@@ -3,7 +3,7 @@ import { headRequest, type BookingHeadValues } from '@/shared/booking/form';
 import { serverFieldMessage, type StoredFieldMessage, type StoredText } from '@/shared/form';
 import { fromApiNumber, toApiNumber } from '@/shared/format';
 import type { CellRef, GridValue, RowState } from '@/shared/list/grid';
-import type { Entry, EntryPreview } from './entryApi';
+import type { EntriesPreview, Entry, EntryPreview } from './entryApi';
 import { EDITABLE, type EditableField } from './entryList';
 
 /** What is entered in the view before saving; the key of the head is that of the correction. */
@@ -28,22 +28,33 @@ export const editOf = ({ row, changes }: Pick<RowState<Entry>, 'row' | 'changes'
   stockEntryId: row.id, version: row.version, ...Object.fromEntries([...changes].map(([field, value]) => [field, valueOf(field, value)])),
 });
 
-/** The request of what the view held when its button was pressed. */
-export function saveRequest(states: readonly RowState<Entry>[], values: SaveValues): StockEntriesPatchRequest {
+/** The request of what the view held when its button was pressed; a key goes along only for what is booked. */
+export function saveRequest(states: readonly RowState<Entry>[], values: SaveValues,
+  { transfer, correction }: Pick<EntriesPreview, 'transfer' | 'correction'>): StockEntriesPatchRequest {
   const { keyId, ...head } = headRequest(values);
   return {
     ...head, useDefaults: values.useDefaults,
-    ...(keyId === undefined ? {} : { correctionKeyId: keyId }),
-    ...(values.transferKeyId === '' ? {} : { transferKeyId: Number(values.transferKeyId) }),
+    ...(keyId === undefined || correction === undefined ? {} : { correctionKeyId: keyId }),
+    ...(values.transferKeyId === '' || transfer === undefined ? {} : { transferKeyId: Number(values.transferKeyId) }),
     entries: states.map((state, index) => ({ ...editOf(state),
       ...(values.entries[index]?.confirmNotFreezable === true ? { confirmNotFreezable: true } : {}) })),
   };
 }
 
 /** The values a save gives the cells of an entry, also those it changes beyond the ones entered. */
-export function savedValues({ dueDate, chillFrom, location, containerType, tareWeight, note }: EntryPreview): ReadonlyMap<EditableField, GridValue> {
+export function savedValues(
+  { dueDate, chillFrom, location, containerType, tareWeight, note }: Pick<EntryPreview, 'dueDate' | 'chillFrom' | 'location' | 'containerType' | 'tareWeight' | 'note'>): ReadonlyMap<EditableField, GridValue> {
   return new Map<EditableField, GridValue>([['dueDate', dueDate ?? ''], ['chillFrom', chillFrom ?? ''], ['locationId', String(location.id)],
     ['containerTypeId', containerType === undefined ? '' : String(containerType.id)], ['tareWeight', fromApiNumber(tareWeight)], ['note', note ?? '']]);
+}
+
+/** Whether an entry, read again after a save, holds everything the save sent for it. */
+export function holdsSent({ row, changes }: Pick<RowState<Entry>, 'row' | 'changes'>, now: Entry | undefined): boolean {
+  if (now === undefined || now.version <= row.version) {
+    return false;
+  }
+  const values: ReadonlyMap<string, GridValue> = savedValues(now);
+  return [...changes].every(([field, value]) => valueOf(field, value) === valueOf(field, values.get(field) ?? ''));
 }
 
 const OF_ENTRY = /^entries\[(\d+)\]\.(\w+)$/;

@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, nextTick, onScopeDispose, useId } from 'vue';
 import { onBeforeRouteLeave, useRouter } from 'vue-router';
+import { useReachable } from '@/app/navigation/reachable';
 import { useStockBooking } from '@/shared/booking';
+import { JOURNAL_ROUTE } from '@/shared/booking/reversal';
 import { keepingFocus } from '@/shared/composables/focusReturn';
 import { confirmDiscard, trackUnsavedChanges, useStoredMessages } from '@/shared/form';
 import { useFormat } from '@/shared/format';
@@ -38,7 +40,7 @@ const edits: GridEdits<Entry> = useGridEdits<Entry>({
   columns, rowKey, versionOf: ({ version }) => version, rules: entryRules(choices),
   valuesOf: (read) => Object.fromEntries(columns.map(({ key }) => [key, read(key)])),
 });
-const saving = useEntrySave(edits, choices);
+const saving = useEntrySave(edits, choices, () => list.rows.value);
 const grid = useEditableTable({
   list, columns, edits, rowKey, rowName: ({ row }) => texts.nameOf(row), locked: () => saving.busy.value,
   goneTexts: { cell: textKey('web.stockEntries.gone'), problem: textKey('web.stockEntries.goneProblem') },
@@ -50,6 +52,8 @@ const conflicts = edits.conflictCount;
 const doubts = edits.doubtCount;
 const changedEntries = computed(() => edits.changed.value.length);
 const refusal = computed(() => (saving.outcome.value?.kind === 'refused' ? saving.outcome.value : undefined));
+const arrival = computed(() => (saving.outcome.value?.kind === 'arrived' ? saving.outcome.value : undefined));
+const isReachable = useReachable();
 const success = computed(() => (saving.outcome.value?.kind === 'saved' ? saving.outcome.value : undefined));
 
 onScopeDispose(trackUnsavedChanges(() => changedCells.value > 0 || grid.editing.value !== undefined, saving.running));
@@ -123,6 +127,15 @@ const showOwnFilters = (): Promise<unknown> => keepingFocus(() => router.replace
       @dismiss="saving.outcome.value = undefined">
       <p class="entry-table__line">{{ t('web.stockEntries.saved', [format.number(success.entries)]) }}</p>
       <p v-if="success.left > 0" class="entry-table__line">{{ t('web.stockEntries.left', [format.number(success.left)]) }}</p>
+    </UiMessage>
+    <UiMessage v-if="arrival !== undefined" :id="savedId" class="entry-table__saved" tone="info" politeness="polite" :dismiss-label="t('web.list.dismiss')"
+      @dismiss="saving.outcome.value = undefined">
+      <p class="entry-table__line">{{ t('web.stockEntries.arrived') }}</p>
+      <p v-if="arrival.isBooked" class="entry-table__line">
+        {{ t('web.stockEntries.arrivedUndo') }}
+        <RouterLink v-if="isReachable(JOURNAL_ROUTE)" :to="{ name: JOURNAL_ROUTE }">{{ t('web.booking.undo.toJournal') }}</RouterLink>
+      </p>
+      <p v-if="arrival.left > 0" class="entry-table__line">{{ t('web.stockEntries.left', [format.number(arrival.left)]) }}</p>
     </UiMessage>
     <EditableTable :id="TABLE_ID" :grid="grid">
       <template #tools><ColumnSets :list="list" :sets="COLUMN_SETS" /></template>

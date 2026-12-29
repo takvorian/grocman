@@ -36,7 +36,8 @@ describe('the table of stock entries (W06.6)', () => {
     const { user } = await renderEntryTable();
     expect(screen.getByRole('heading', { level: 1, name: 'Edit stock entries' })).toBeVisible();
     expect(heads()).toEqual(['Product', 'Amount', 'State', 'Opened', 'Purchased', 'Due date', 'Chill from', 'Location', 'Container type', 'Tare (g)', 'Note']);
-    expect(names()).toEqual(['Milk', 'Milk', 'Flour', 'Cheese', 'Cheese', 'Stew', 'Flour']); // by due date, the one without last
+    expect(names()).toEqual(['Milk 1,000 ml · Fridge', 'Milk 500 ml · Fridge', 'Flour 250 g · Fridge · cooked',
+      'Cheese 200 g · Pantry', 'Cheese 300 g · Fridge', 'Stew 2 pcs · Freezer', 'Flour 1,250 g · Pantry']); // by due date, the one without last
     expect(heads().slice(1, 8).map((head) => shown(ROWS.cooked, head))).toEqual(['250 g', 'cooked', 'No', '', '01/02/2027', '12/20/2026', 'Fridge']);
     expect(['Product', 'Amount', 'State', 'Opened', 'Purchased'].map((head) => cell(ROWS.milk, head).getAttribute('aria-readonly')))
       .toEqual(Array.from({ length: 5 }, () => 'true'));
@@ -141,7 +142,7 @@ describe('the table of stock entries (W06.6)', () => {
     await user.click(within(view).getByRole('checkbox', { name: 'Set due dates by freezing and thawing days of the products' }));
     // pressed before the page can show what that changes: nothing is booked until it has been seen
     await user.click(within(view).getByRole('button', { name: 'Save and book' }));
-    await said('the booking changes more than what you have entered');
+    await said('what would be booked has only now been determined');
     expect(saves()).toHaveLength(0);
     expect(planned()[0]).not.toContain('Due date');
     await book();
@@ -232,7 +233,7 @@ describe('the table of stock entries (W06.6)', () => {
     expect(planned()[0]).toContain('Moves it from Pantry to Freezer');
     await settle();
     expect(screen.getByRole('dialog')).toBe(view);
-    await book();
+    await book('Send again'); // the entries read meanwhile say that it was carried out
     const [first, second] = await Promise.all(saves().map(async (request) => [request.headers.get('Idempotency-Key'), await sent(request)]));
     expect(second).toEqual(first);
     expect(state.transactions.filter(({ type }) => type === 'TRANSFER')).toHaveLength(1);
@@ -317,6 +318,15 @@ describe('the table of stock entries (W06.6)', () => {
     await counted('Changed cells: 0, entries: 0');
     await user.click(screen.getByRole('checkbox', { name: (name) => plain(name).includes(ROWS.milk) }));
     await user.click(screen.getByRole('checkbox', { name: (name) => plain(name).includes(ROWS.stew) }));
+    await user.selectOptions(screen.getByLabelText('Field'), 'Note');
+    await user.type(screen.getByLabelText('New value'), '  ');
+    await pressButton(user, 'Apply to selection'); // white space is no note, as when it is typed into a cell
+    await counted('Changed cells: 0, entries: 0');
+    await user.type(screen.getByLabelText('New value'), ' lid ');
+    await pressButton(user, 'Apply to selection');
+    await counted('Changed cells: 2, entries: 2');
+    expect(shown(ROWS.milk, 'Note')).toBe('lid');
+    await pressButton(user, 'Undo');
     await user.selectOptions(screen.getByLabelText('Field'), 'Location');
     await user.selectOptions(screen.getByLabelText('New value'), 'Pantry');
     await pressButton(user, 'Apply to selection');
@@ -334,11 +344,14 @@ describe('the table of stock entries (W06.6)', () => {
     await user.click(cell(ROWS.stew, 'Note'));
     await paste('x'.repeat(501));
     await enter(ROWS.stew, 'Location', 'Café shelf');
-    for (const [entry, column] of [[ROWS.milk, 'Due date'], [ROWS.milk, 'Tare (g)'], [ROWS.stew, 'Note'], [ROWS.stew, 'Location']] as const) {
+    await enter(ROWS.stew, 'Due date', '01/01/1899');
+    for (const [entry, column] of [[ROWS.milk, 'Due date'], [ROWS.milk, 'Tare (g)'], [ROWS.stew, 'Note'], [ROWS.stew, 'Location'], [ROWS.stew, 'Due date']] as const) {
       expect(cell(entry, column), column).toHaveAttribute('aria-invalid', 'true');
     }
     await pressButton(user, 'Check and save');
     await pageBecomes(() => expect(problems()).toContain('Please correct the marked cells'));
+    expect(problems()).toContain('“01/01/1899” cannot be stored: dates go from 01/01/1900 to 12/31/9999.');
+    expect(problems()).toContain('“soon” is not a date like');
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(saves()).toHaveLength(0);
   });
@@ -374,7 +387,7 @@ describe('the way to the table of stock entries (W06.6, W03.1)', () => {
     await pageBecomes(() => expect(lastQuery(server, ENTRIES)).not.toHaveProperty('locationId'));
     await user.selectOptions(screen.getByRole('combobox', { name: 'Opened' }), 'Yes');
     await pageBecomes(() => expect(lastQuery(server, ENTRIES)).toMatchObject({ opened: 'true' }));
-    await pageBecomes(() => expect(names()).toEqual(['Milk']));
+    await pageBecomes(() => expect(names()).toEqual(['Milk 500 ml · Fridge']));
     await user.click(within(screen.getByRole('columnheader', { name: /^Location/ })).getByRole('button'));
     await pageBecomes(() => expect(lastQuery(server, ENTRIES)).toMatchObject({ sort: 'location,asc' }));
   });

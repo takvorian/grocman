@@ -302,6 +302,7 @@ function reverse(state: BookingState, id: number, body: { keyId?: number; note?:
       const content = state.contents.get(`${id}/${stockEntryId}`);
       if (content !== undefined) {
         replaceContent(entry, content);
+        entry.version -= 1; // Hibernate counts one change of a record, however much of it differs
       }
     }
   }
