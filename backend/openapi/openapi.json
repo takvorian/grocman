@@ -174,6 +174,10 @@
             "description" : "Price of one unit, the unweighted mean rounded once to 4 places. Absent: no price counts in the period, as always for a dish.",
             "type" : "number"
           },
+          "readable" : {
+            "$ref" : "#/components/schemas/ReadablePriceResponse",
+            "description" : "The price to show. Absent: no price counts."
+          },
           "to" : {
             "description" : "Last day of the period: today.",
             "format" : "date",
@@ -536,6 +540,21 @@
         "required" : [ "id", "occurredAt", "type" ],
         "type" : "object"
       },
+      "BookedInitialStockResponse" : {
+        "properties" : {
+          "transactionId" : {
+            "description" : "Read it with getStockTransaction, take it back with reverseStockTransaction.",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "type" : {
+            "enum" : [ "INVENTORY", "PURCHASE" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "transactionId", "type" ],
+        "type" : "object"
+      },
       "BookingKeyRef" : {
         "properties" : {
           "color" : {
@@ -581,6 +600,10 @@
           },
           "name" : {
             "type" : "string"
+          },
+          "shippedKey" : {
+            "enum" : [ "PURCHASE_KIND_WEEKLY_SHOPPING", "PURCHASE_KIND_SINGLE_PURCHASE", "PURCHASE_KIND_GIFT", "PURCHASE_KIND_INITIAL_STOCK", "CONSUMPTION_REASON_COOKING", "CONSUMPTION_REASON_SNACK", "CONSUMPTION_REASON_GIVEN_AWAY", "CONSUMPTION_REASON_OTHER", "SPOILAGE_REASON_EXPIRED", "SPOILAGE_REASON_MOULD", "SPOILAGE_REASON_DROPPED", "SPOILAGE_REASON_TASTES_BAD", "SPOILAGE_REASON_OTHER", "INVENTORY_REASON_COUNT_CORRECTION", "INVENTORY_REASON_SHRINKAGE", "INVENTORY_REASON_FOUND", "INVENTORY_REASON_INITIAL_STOCK", "REVERSAL_REASON_WRONG_ENTRY", "REVERSAL_REASON_BOOKED_TWICE", "REVERSAL_REASON_OTHER", "PRODUCT_TAGS_BASIC_SUPPLY", "PRODUCT_TAGS_EMERGENCY_SUPPLY", "PRODUCT_TAGS_ORGANIC" ],
+            "type" : "string"
           }
         },
         "required" : [ "color", "id", "isDefault", "name" ],
@@ -591,6 +614,9 @@
           "bookingType" : {
             "enum" : [ "PURCHASE", "CONSUME", "SPOIL", "OPEN", "TRANSFER", "SPLIT", "MERGE", "STATE_CHANGE", "INVENTORY", "PRODUCE", "REVERSAL" ],
             "type" : "string"
+          },
+          "initialStockKey" : {
+            "$ref" : "#/components/schemas/InitialStockKeyResponse"
           },
           "keyType" : {
             "$ref" : "#/components/schemas/Ref"
@@ -1577,9 +1603,30 @@
         },
         "type" : "object"
       },
+      "InitialStockKeyResponse" : {
+        "properties" : {
+          "key" : {
+            "$ref" : "#/components/schemas/Ref",
+            "description" : "The key as it is called now; absent when it was deleted."
+          },
+          "shippedKey" : {
+            "description" : "Which shipped key it is, whatever it is called now.",
+            "enum" : [ "PURCHASE_KIND_WEEKLY_SHOPPING", "PURCHASE_KIND_SINGLE_PURCHASE", "PURCHASE_KIND_GIFT", "PURCHASE_KIND_INITIAL_STOCK", "CONSUMPTION_REASON_COOKING", "CONSUMPTION_REASON_SNACK", "CONSUMPTION_REASON_GIVEN_AWAY", "CONSUMPTION_REASON_OTHER", "SPOILAGE_REASON_EXPIRED", "SPOILAGE_REASON_MOULD", "SPOILAGE_REASON_DROPPED", "SPOILAGE_REASON_TASTES_BAD", "SPOILAGE_REASON_OTHER", "INVENTORY_REASON_COUNT_CORRECTION", "INVENTORY_REASON_SHRINKAGE", "INVENTORY_REASON_FOUND", "INVENTORY_REASON_INITIAL_STOCK", "REVERSAL_REASON_WRONG_ENTRY", "REVERSAL_REASON_BOOKED_TWICE", "REVERSAL_REASON_OTHER", "PRODUCT_TAGS_BASIC_SUPPLY", "PRODUCT_TAGS_EMERGENCY_SUPPLY", "PRODUCT_TAGS_ORGANIC" ],
+            "type" : "string"
+          },
+          "state" : {
+            "description" : "OFFERED: createProduct books with it when initialStockBooking names no keyId. INACTIVE (deactivated), OTHER_BOOKING_TYPE (its key type belongs to other booking types now) or DELETED: createProduct takes no key in its place, not the default one either. It then books without a key, or, when required is true, answers 400 REQUIRED on initialStockBooking.keyId.",
+            "enum" : [ "OFFERED", "INACTIVE", "OTHER_BOOKING_TYPE", "DELETED" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "shippedKey", "state" ],
+        "type" : "object"
+      },
       "InitialStockLineRequest" : {
         "properties" : {
           "amount" : {
+            "description" : "createProduct needs it (NOT_NULL); previewProduct shows the other proposals without it.",
             "exclusiveMinimum" : 0,
             "type" : "number"
           },
@@ -1649,6 +1696,97 @@
           }
         },
         "required" : [ "amount" ],
+        "type" : "object"
+      },
+      "InitialStockPreviewLineResponse" : {
+        "properties" : {
+          "amount" : {
+            "type" : "number"
+          },
+          "chillFrom" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "containerType" : {
+            "$ref" : "#/components/schemas/Ref"
+          },
+          "dueDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "frozenOn" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "location" : {
+            "$ref" : "#/components/schemas/Ref",
+            "description" : "Absent: the creation needs one."
+          },
+          "notFreezable" : {
+            "description" : "It gets into a freezer although the product is not freezable: the creation needs confirmNotFreezable.",
+            "type" : "boolean"
+          },
+          "note" : {
+            "type" : "string"
+          },
+          "opened" : {
+            "type" : "boolean"
+          },
+          "openedOn" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "price" : {
+            "type" : "number"
+          },
+          "pricePerUnit" : {
+            "description" : "Price of one stock unit, rounded for display.",
+            "type" : "number"
+          },
+          "purchasedOn" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "stockAmount" : {
+            "$ref" : "#/components/schemas/StockAmountResponse",
+            "description" : "Absent as long as no amount is given."
+          },
+          "store" : {
+            "$ref" : "#/components/schemas/Ref"
+          },
+          "tareWeight" : {
+            "type" : "number"
+          },
+          "unit" : {
+            "$ref" : "#/components/schemas/UnitRef"
+          }
+        },
+        "required" : [ "notFreezable", "opened" ],
+        "type" : "object"
+      },
+      "InitialStockPreviewResponse" : {
+        "properties" : {
+          "key" : {
+            "$ref" : "#/components/schemas/Ref",
+            "description" : "The key the booking would get: the one asked for, else the shipped 'initial stock'; never the default key. Absent: none."
+          },
+          "keyRequired" : {
+            "description" : "The creation is refused without a key.",
+            "type" : "boolean"
+          },
+          "lines" : {
+            "description" : "As in initialStock, in its order.",
+            "items" : {
+              "$ref" : "#/components/schemas/InitialStockPreviewLineResponse"
+            },
+            "type" : "array"
+          },
+          "occurredAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          }
+        },
+        "required" : [ "keyRequired", "lines", "occurredAt" ],
         "type" : "object"
       },
       "IssuedTokenResponse" : {
@@ -4349,6 +4487,21 @@
         "required" : [ "lines", "position", "productId" ],
         "type" : "object"
       },
+      "PreviewedBarcodeResponse" : {
+        "properties" : {
+          "barcode" : {
+            "type" : "string"
+          },
+          "units" : {
+            "items" : {
+              "$ref" : "#/components/schemas/UnitRef"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [ "barcode", "units" ],
+        "type" : "object"
+      },
       "PreviewedMail" : {
         "properties" : {
           "language" : {
@@ -4830,11 +4983,14 @@
           "stock" : {
             "$ref" : "#/components/schemas/ProductStockResponse"
           },
+          "stockFigures" : {
+            "$ref" : "#/components/schemas/StockFiguresResponse"
+          },
           "usage" : {
             "$ref" : "#/components/schemas/UsageResponse"
           }
         },
-        "required" : [ "product", "stock", "usage" ],
+        "required" : [ "product", "stock", "stockFigures", "usage" ],
         "type" : "object"
       },
       "ProductGroupCreateRequest" : {
@@ -5190,6 +5346,30 @@
         "required" : [ "id", "version" ],
         "type" : "object"
       },
+      "ProductPreviewResponse" : {
+        "properties" : {
+          "barcodes" : {
+            "description" : "Likewise for an amount of the package of each of barcodes, in their order.",
+            "items" : {
+              "$ref" : "#/components/schemas/PreviewedBarcodeResponse"
+            },
+            "type" : "array"
+          },
+          "initialStock" : {
+            "$ref" : "#/components/schemas/InitialStockPreviewResponse",
+            "description" : "Absent without initialStock in the request."
+          },
+          "units" : {
+            "description" : "The units an amount of the product could be entered in that is of no package, in the order and by the rules of listProductUnits.",
+            "items" : {
+              "$ref" : "#/components/schemas/UnitRef"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [ "barcodes", "units" ],
+        "type" : "object"
+      },
       "ProductPriceCreateRequest" : {
         "properties" : {
           "date" : {
@@ -5370,6 +5550,10 @@
           "consumeUnit" : {
             "$ref" : "#/components/schemas/UnitRef"
           },
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
           "defaultContainerType" : {
             "$ref" : "#/components/schemas/Ref"
           },
@@ -5408,6 +5592,10 @@
           "id" : {
             "format" : "int64",
             "type" : "integer"
+          },
+          "initialStockBooking" : {
+            "$ref" : "#/components/schemas/BookedInitialStockResponse",
+            "description" : "Only in the answer of createProduct, and only when it booked initial stock."
           },
           "keys" : {
             "items" : {
@@ -5473,7 +5661,7 @@
             "type" : "integer"
           }
         },
-        "required" : [ "active", "checkStockInRecipes", "chillMode", "dueType", "freezable", "id", "keys", "kind", "moveOnOpen", "name", "neverExpires", "openedCountsAsMissing", "stockTracked", "stockUnit", "usage", "version" ],
+        "required" : [ "active", "checkStockInRecipes", "chillMode", "createdAt", "dueType", "freezable", "id", "keys", "kind", "moveOnOpen", "name", "neverExpires", "openedCountsAsMissing", "stockTracked", "stockUnit", "usage", "version" ],
         "type" : "object"
       },
       "ProductStockResponse" : {
@@ -6146,6 +6334,25 @@
           }
         },
         "required" : [ "body", "status", "truncated" ],
+        "type" : "object"
+      },
+      "ReadablePriceResponse" : {
+        "properties" : {
+          "count" : {
+            "description" : "How many prices count. It can be more than count: a price too small to be shown per g can be shown per kg.",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "price" : {
+            "description" : "The mean per unit, calculated from what was paid and rounded once to 4 places.",
+            "type" : "number"
+          },
+          "unit" : {
+            "$ref" : "#/components/schemas/UnitRef",
+            "description" : "The stock unit, unless a price of the period, counted or excluded, is above 0 and below 0.10 per stock unit: then the active unit of the same kind (WEIGHT or VOLUME) that a global conversion makes exactly 1,000 times as large, if there is one (kg for g)."
+          }
+        },
+        "required" : [ "count", "price", "unit" ],
         "type" : "object"
       },
       "RecordOrderEntry" : {
@@ -7458,6 +7665,35 @@
           }
         },
         "required" : [ "createdAt", "id", "location", "opened", "product", "stockAmount", "version" ],
+        "type" : "object"
+      },
+      "StockFiguresResponse" : {
+        "properties" : {
+          "entries" : {
+            "description" : "How many entries are in stock, unlike usage.stockEntries of the product, which counts the used-up ones too.",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "entriesAtLastPrice" : {
+            "description" : "How many of the entries count with the last known price of the product: above 0 the value is partly an estimate.",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "entriesWithoutPrice" : {
+            "description" : "How many of the entries count with 0 because no price is known: above 0 the value is incomplete. A price of 0 is a price.",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "openedAmount" : {
+            "$ref" : "#/components/schemas/StockAmountResponse",
+            "description" : "How much of stock.stockAmount is opened; 0: nothing."
+          },
+          "value" : {
+            "description" : "As in the totals of the stock overview: added up exactly, rounded once to 4 places. An entry without a price of its own counts with the last known price of the product, without one with 0. Absent: there is stock, but no price is known for any of it.",
+            "type" : "number"
+          }
+        },
+        "required" : [ "entries", "entriesAtLastPrice", "entriesWithoutPrice", "openedAmount" ],
         "type" : "object"
       },
       "StockOverviewResponse" : {
@@ -9904,7 +10140,7 @@
     },
     "/api/v1/booking-types" : {
       "get" : {
-        "description" : "Per booking type its key type (null: free for a key type, W22.3), whether a key is required, and the active keys in order with the default marked: everything a booking dialog needs. The list is fixed and short, so it is not paged.",
+        "description" : "Per booking type its key type (absent: free for a key type, W22.3), whether a key is required, and the active keys in order with the default marked: everything a booking dialog needs. shippedKey tells a key shipped with the application from one the user made, whatever it is called now; initialStockKey says which key createProduct takes for initial stock when the request names none, and whether it still can (FM-P-6). The list is fixed and short, so it is not paged.",
         "operationId" : "listBookingTypes",
         "responses" : {
           "200" : {
@@ -14795,7 +15031,7 @@
             "type" : "integer"
           }
         }, {
-          "description" : "Sort order field,asc|desc; repeatable. Sortable by: name, kind, productGroup, defaultLocation, defaultStore, stockTracked, minStockAmount, active, id.",
+          "description" : "Sort order field,asc|desc; repeatable. Sortable by: name, kind, productGroup, defaultLocation, defaultStore, stockTracked, minStockAmount, active, createdAt, id.",
           "example" : "name,asc",
           "in" : "query",
           "name" : "sort",
@@ -14808,7 +15044,7 @@
             },
             "type" : "array"
           },
-          "x-sortable-fields" : [ "name", "kind", "productGroup", "defaultLocation", "defaultStore", "stockTracked", "minStockAmount", "active", "id" ]
+          "x-sortable-fields" : [ "name", "kind", "productGroup", "defaultLocation", "defaultStore", "stockTracked", "minStockAmount", "active", "createdAt", "id" ]
         }, {
           "description" : "Part of the name, ignoring case and accents, taken literally.",
           "in" : "query",
@@ -14958,10 +15194,10 @@
         "tags" : [ "products" ],
         "x-access" : "permission",
         "x-required-any-permission" : [ "MASTERDATA_READ", "STOCK_READ" ],
-        "x-sortable-fields" : [ "name", "kind", "productGroup", "defaultLocation", "defaultStore", "stockTracked", "minStockAmount", "active", "id" ]
+        "x-sortable-fields" : [ "name", "kind", "productGroup", "defaultLocation", "defaultStore", "stockTracked", "minStockAmount", "active", "createdAt", "id" ]
       },
       "patch" : {
-        "description" : "1 to 500 products, each once, with id, version and the changed fields: absent = unchanged, null = cleared; nutrition likewise value by value. The rules of updateProduct apply to what all changes make of the products together: two products can swap their names (their versions then count up by 2). The request is checked in stages, and a stage begins only when the one before found nothing, so that correcting its errors can bring up others. 1: the JSON types; only the first wrong value is named (INVALID). 2: every value by itself (required, digits, range, length of description); all violations are named. 3: ids, versions, names, label texts, references and the rules between fields, for all products; all violations are named. Errors are on products[i].<field>. Stage 3 has UNKNOWN_ID or DUPLICATE on id, CONCURRENT_MODIFICATION on version (changed since it was read), NAME_NOT_UNIQUE on name (also for two products of the request), and the other codes of updateProduct. The status is 409 when there are only conflicts (code CONCURRENT_MODIFICATION if a version is among them, else NAME_NOT_UNIQUE), 422 when only changes of stock units are refused (PACKAGE_UNIT_REQUIRED, STOCK_UNIT_NOT_CONVERTIBLE, STOCK_UNIT_OUT_OF_RANGE), otherwise 400. When the stock unit of a product changes, with or without stock, a minStockAmount or quickConsumeAmount that is absent is converted with it by the conversions of the product, not of its barcodes. On such an amount CONVERSION_NOT_FOUND (in a 422 STOCK_UNIT_NOT_CONVERTIBLE) or STOCK_UNIT_OUT_OF_RANGE refuses the change: send it in the new unit, or null. One that is sent counts in the new unit as it is. 409 CONCURRENT_MODIFICATION without errors: a record was deleted or a name taken in the same moment, try again. The answer has the nutrition warnings of every product (FM-NU-4).",
+        "description" : "1 to 500 products, each once, with id, version and the changed fields: absent = unchanged, null = cleared; nutrition likewise value by value. The rules of updateProduct apply to what all changes make of the products together: two products can swap their names (their versions then count up by 2). The request is checked in stages, and a stage begins only when the one before found nothing, so that correcting its errors can bring up others. 1: the JSON types; only the first wrong value is named (INVALID). 2: every value by itself (required, digits, range, length of description); all violations are named. 3: ids, versions, names, label texts, references and the rules between fields, for all products; all violations are named. Errors are on products[i].<field>. Stage 3 has UNKNOWN_ID or DUPLICATE on id, CONCURRENT_MODIFICATION on version (changed since it was read), NAME_NOT_UNIQUE on name (also for two products of the request), and the other codes of updateProduct. The status is 409 when there are only conflicts (code CONCURRENT_MODIFICATION if a version is among them, else NAME_NOT_UNIQUE), 422 when only changes of units are refused (PACKAGE_UNIT_REQUIRED, PACKAGE_CONTENT_IN_USE, STOCK_UNIT_NOT_CONVERTIBLE, STOCK_UNIT_OUT_OF_RANGE), otherwise 400. When the stock unit of a product changes, with or without stock, a minStockAmount or quickConsumeAmount that is absent is converted with it by the conversions of the product, not of its barcodes. On such an amount CONVERSION_NOT_FOUND (in a 422 STOCK_UNIT_NOT_CONVERTIBLE) or STOCK_UNIT_OUT_OF_RANGE refuses the change: send it in the new unit, or null. One that is sent counts in the new unit as it is. 409 CONCURRENT_MODIFICATION without errors: a record was deleted or a name taken in the same moment, try again. The answer has the nutrition warnings of every product (FM-NU-4).",
         "operationId" : "patchProducts",
         "requestBody" : {
           "content" : {
@@ -15007,7 +15243,7 @@
         "x-required-permission" : "MASTERDATA_WRITE"
       },
       "post" : {
-        "description" : "400 names every violated rule: NOT_NULL on stockUnitId (none given and no default), UNIT_UNKNOWN, UNKNOWN_ID, REFERENCE_INACTIVE (an inactive record chosen anew), PARENT_IS_SELF, PARENT_IS_CHILD, PRODUCT_HAS_CHILDREN (one level of parents only), DUPLICATE on keyIds, KEY_NOT_FOR_PRODUCTS, STOCK_NOT_TRACKED (minimum stock without tracked stock), NOT_NULL on chillDays, NOT_NULL on nutrition.refUnitId (none given and the default unit is missing or inactive), NEVER_EXPIRES on defaultDueDays, dueDaysAfterOpen, dueDaysAfterFreezing, dueDaysAfterThawing and on chillMode DAYS_BEFORE_DUE (neverExpires: such a product has no due date). Implausible nutrition values are saved and reported in nutrition.warnings of the answer. Another stockUnitId for a product with stock or bookings converts its open stock entries in the same transaction, each with the package of its barcode: amounts are rounded once to 4 places, and an entry keeps its value (shown with 4 places it can differ by one in the last place). Used-up entries and bookings keep their unit, and a booking from before cannot be reversed (REVERSAL_UNIT_CHANGED) unless the unit is changed back without a rounding. 422 STOCK_UNIT_NOT_CONVERTIBLE on stockUnitId: there is no conversion from the present unit for an open entry; without open entries, one way is enough for the used-up ones and the bookings: a conversion of the product or that of the barcode of one used-up entry. Create a conversion of the product or, where each barcode stands for one present stock unit, save that as the purchase unit first. 422 STOCK_UNIT_OUT_OF_RANGE: an amount or price could not be stored in the new unit. 422 PACKAGE_UNIT_REQUIRED on purchaseUnitId, with or without stock: the barcodes would lose their conversion '1 package = content'. The unit of the packages has to stay as the purchase unit; without a purchase unit that is the present stock unit, so send it as purchaseUnitId. To replace the unit of the packages, change the purchase unit first, then the stock unit. (400 instead of 422 when other rules are violated as well.) 409 NAME_NOT_UNIQUE, CONCURRENT_MODIFICATION (also when a record the product refers to was deleted meanwhile). The barcodes are created in the same transaction, with the errors of createProductBarcode on barcodes[i].… and DUPLICATE for a code named twice. initialStock is booked in the same transaction as one booking (INVENTORY or PURCHASE), planned like the lines of bookPurchase. It needs the permission STOCK_BOOK besides MASTERDATA_WRITE: 403 FORBIDDEN without it, and nothing is created. Errors as for bookPurchase on initialStock[i].… and on initialStockBooking.keyId and .occurredAt; on initialStock itself PRODUCT_NOT_STOCK_TRACKED or REFERENCE_INACTIVE when the new product takes no stock; BARCODE_NOT_LISTED on initialStock[i].barcode for a code that is not among barcodes; NOT_APPLICABLE on initialStockBooking without initialStock. They are reported together with those of the product, except REQUIRED on unit and location, NOT_FREEZABLE and the conversion codes: these follow once nothing else is wrong. There is no Idempotency-Key: as long as a product has that name, a request sent again is 409 NAME_NOT_UNIQUE and books nothing; once the product is renamed or deleted, it creates another one with stock of its own.",
+        "description" : "400 names every violated rule: NOT_NULL on stockUnitId (none given and no default), UNIT_UNKNOWN, UNKNOWN_ID, REFERENCE_INACTIVE (an inactive record chosen anew), PARENT_IS_SELF, PARENT_IS_CHILD, PRODUCT_HAS_CHILDREN (one level of parents only), DUPLICATE on keyIds, KEY_NOT_FOR_PRODUCTS, STOCK_NOT_TRACKED (minimum stock without tracked stock), NOT_NULL on chillDays, NOT_NULL on nutrition.refUnitId (none given and the default unit is missing or inactive), NEVER_EXPIRES on defaultDueDays, dueDaysAfterOpen, dueDaysAfterFreezing, dueDaysAfterThawing and on chillMode DAYS_BEFORE_DUE (neverExpires: such a product has no due date). Implausible nutrition values are saved and reported in nutrition.warnings of the answer. Another stockUnitId for a product with stock or bookings converts its open stock entries in the same transaction, each with the package of its barcode: amounts are rounded once to 4 places, and an entry keeps its value (shown with 4 places it can differ by one in the last place). Used-up entries and bookings keep their unit, and a booking from before cannot be reversed (REVERSAL_UNIT_CHANGED) unless the unit is changed back without a rounding. 422 STOCK_UNIT_NOT_CONVERTIBLE on stockUnitId: there is no conversion from the present unit for an open entry; without open entries, one way is enough for the used-up ones and the bookings: a conversion of the product or that of the barcode of one used-up entry. Create a conversion of the product or, where each barcode stands for one present stock unit, save that as the purchase unit first. 422 STOCK_UNIT_OUT_OF_RANGE: an amount or price could not be stored in the new unit. 422 PACKAGE_UNIT_REQUIRED on purchaseUnitId, with or without stock: the barcodes would lose their conversion '1 package = content'. The unit of the packages has to stay as the purchase unit; without a purchase unit that is the present stock unit, so send it as purchaseUnitId. To replace the unit of the packages, change the purchase unit first, then the stock unit. 422 PACKAGE_CONTENT_IN_USE on purchaseUnitId, while the stock unit stays: stock entries, bookings or prices of a barcode are recorded in the unit of the packages, and with another purchase unit nothing would say any more how much such a package holds. Keep the unit, or first give the product a conversion of its own that says the same as its barcodes. (400 instead of 422 when other rules are violated as well.) 409 NAME_NOT_UNIQUE, CONCURRENT_MODIFICATION (also when a record the product refers to was deleted meanwhile). The barcodes are created in the same transaction, with the errors of createProductBarcode on barcodes[i].… and DUPLICATE for a code named twice. initialStock is booked in the same transaction as one booking (INVENTORY or PURCHASE), planned like the lines of bookPurchase. It needs the permission STOCK_BOOK besides MASTERDATA_WRITE: 403 FORBIDDEN without it, and nothing is created. Errors as for bookPurchase on initialStock[i].… and on initialStockBooking.keyId and .occurredAt; on initialStock itself PRODUCT_NOT_STOCK_TRACKED or REFERENCE_INACTIVE when the new product takes no stock; BARCODE_NOT_LISTED on initialStock[i].barcode for a code that is not among barcodes; NOT_APPLICABLE on initialStockBooking without initialStock. They are reported together with those of the product, except REQUIRED on unit and location, NOT_FREEZABLE and the conversion codes: these follow once nothing else is wrong. There is no Idempotency-Key: as long as a product has that name, a request sent again is 409 NAME_NOT_UNIQUE and books nothing; once the product is renamed or deleted, it creates another one with stock of its own. The answer names the booking in initialStockBooking.",
         "operationId" : "createProduct",
         "parameters" : [ {
           "description" : "For the booking of initialStock. ANDROID: the booking gets the source ANDROID (FM-BK-1). Sent by the app; it counts only together with an access token, any other value is ignored. Without it the source of a token is API; a web session is always WEB.",
@@ -15323,6 +15559,54 @@
         "x-required-permission" : "MASTERDATA_WRITE"
       }
     },
+    "/api/v1/products/preview" : {
+      "post" : {
+        "description" : "For the page that creates a product with initial stock: the proposals of each line and the units an amount can be entered in, by the units, barcodes and conversions the request would create. Nothing is saved and nothing is booked. The body and the permissions are those of createProduct, and so are the errors, with these exceptions: a line without amount, unit or location is shown without it, a missing key is keyRequired without key, and a missing confirmNotFreezable is notFreezable. An accepted preview reserves nothing: the creation can still be refused for what others changed meanwhile.",
+        "operationId" : "previewProduct",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ProductCreateRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProductPreviewResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Error as RFC 9457 problem details (API-C-5)."
+          }
+        },
+        "security" : [ {
+          "csrfHeader" : [ ],
+          "sessionCookie" : [ ]
+        }, {
+          "bearerToken" : [ ]
+        } ],
+        "summary" : "What createProduct would create now, without creating it",
+        "tags" : [ "products" ],
+        "x-access" : "permission",
+        "x-required-permission" : "MASTERDATA_WRITE"
+      }
+    },
     "/api/v1/products/{id}" : {
       "delete" : {
         "description" : "409 PRODUCT_IN_USE when it has children, stock, bookings, recipes or shopping items (deactivate it instead), 409 CONCURRENT_MODIFICATION. Its state transitions (product-transitions) and prices do not keep it: they are deleted with it.",
@@ -15422,7 +15706,7 @@
         "x-required-any-permission" : [ "MASTERDATA_READ", "STOCK_READ" ]
       },
       "put" : {
-        "description" : "The conversions of the barcodes follow the purchase unit, without one a stock unit of kind PACKAGE (FM-P-4). minStockAmount and quickConsumeAmount are taken as they are sent and count in the stock unit of the request: whoever changes the unit sends them converted, for the unchanged number 1000 means 1000 kg instead of 1000 g. Deactivate a product in use instead of deleting it. 400 names every violated rule: NOT_NULL on stockUnitId (none given and no default), UNIT_UNKNOWN, UNKNOWN_ID, REFERENCE_INACTIVE (an inactive record chosen anew), PARENT_IS_SELF, PARENT_IS_CHILD, PRODUCT_HAS_CHILDREN (one level of parents only), DUPLICATE on keyIds, KEY_NOT_FOR_PRODUCTS, STOCK_NOT_TRACKED (minimum stock without tracked stock), NOT_NULL on chillDays, NOT_NULL on nutrition.refUnitId (none given and the default unit is missing or inactive), NEVER_EXPIRES on defaultDueDays, dueDaysAfterOpen, dueDaysAfterFreezing, dueDaysAfterThawing and on chillMode DAYS_BEFORE_DUE (neverExpires: such a product has no due date). Implausible nutrition values are saved and reported in nutrition.warnings of the answer. Another stockUnitId for a product with stock or bookings converts its open stock entries in the same transaction, each with the package of its barcode: amounts are rounded once to 4 places, and an entry keeps its value (shown with 4 places it can differ by one in the last place). Used-up entries and bookings keep their unit, and a booking from before cannot be reversed (REVERSAL_UNIT_CHANGED) unless the unit is changed back without a rounding. 422 STOCK_UNIT_NOT_CONVERTIBLE on stockUnitId: there is no conversion from the present unit for an open entry; without open entries, one way is enough for the used-up ones and the bookings: a conversion of the product or that of the barcode of one used-up entry. Create a conversion of the product or, where each barcode stands for one present stock unit, save that as the purchase unit first. 422 STOCK_UNIT_OUT_OF_RANGE: an amount or price could not be stored in the new unit. 422 PACKAGE_UNIT_REQUIRED on purchaseUnitId, with or without stock: the barcodes would lose their conversion '1 package = content'. The unit of the packages has to stay as the purchase unit; without a purchase unit that is the present stock unit, so send it as purchaseUnitId. To replace the unit of the packages, change the purchase unit first, then the stock unit. (400 instead of 422 when other rules are violated as well.) 409 NAME_NOT_UNIQUE, CONCURRENT_MODIFICATION (also when a record the product refers to was deleted meanwhile).",
+        "description" : "The conversions of the barcodes follow the purchase unit, without one a stock unit of kind PACKAGE (FM-P-4). minStockAmount and quickConsumeAmount are taken as they are sent and count in the stock unit of the request: whoever changes the unit sends them converted, for the unchanged number 1000 means 1000 kg instead of 1000 g. Deactivate a product in use instead of deleting it. 400 names every violated rule: NOT_NULL on stockUnitId (none given and no default), UNIT_UNKNOWN, UNKNOWN_ID, REFERENCE_INACTIVE (an inactive record chosen anew), PARENT_IS_SELF, PARENT_IS_CHILD, PRODUCT_HAS_CHILDREN (one level of parents only), DUPLICATE on keyIds, KEY_NOT_FOR_PRODUCTS, STOCK_NOT_TRACKED (minimum stock without tracked stock), NOT_NULL on chillDays, NOT_NULL on nutrition.refUnitId (none given and the default unit is missing or inactive), NEVER_EXPIRES on defaultDueDays, dueDaysAfterOpen, dueDaysAfterFreezing, dueDaysAfterThawing and on chillMode DAYS_BEFORE_DUE (neverExpires: such a product has no due date). Implausible nutrition values are saved and reported in nutrition.warnings of the answer. Another stockUnitId for a product with stock or bookings converts its open stock entries in the same transaction, each with the package of its barcode: amounts are rounded once to 4 places, and an entry keeps its value (shown with 4 places it can differ by one in the last place). Used-up entries and bookings keep their unit, and a booking from before cannot be reversed (REVERSAL_UNIT_CHANGED) unless the unit is changed back without a rounding. 422 STOCK_UNIT_NOT_CONVERTIBLE on stockUnitId: there is no conversion from the present unit for an open entry; without open entries, one way is enough for the used-up ones and the bookings: a conversion of the product or that of the barcode of one used-up entry. Create a conversion of the product or, where each barcode stands for one present stock unit, save that as the purchase unit first. 422 STOCK_UNIT_OUT_OF_RANGE: an amount or price could not be stored in the new unit. 422 PACKAGE_UNIT_REQUIRED on purchaseUnitId, with or without stock: the barcodes would lose their conversion '1 package = content'. The unit of the packages has to stay as the purchase unit; without a purchase unit that is the present stock unit, so send it as purchaseUnitId. To replace the unit of the packages, change the purchase unit first, then the stock unit. 422 PACKAGE_CONTENT_IN_USE on purchaseUnitId, while the stock unit stays: stock entries, bookings or prices of a barcode are recorded in the unit of the packages, and with another purchase unit nothing would say any more how much such a package holds. Keep the unit, or first give the product a conversion of its own that says the same as its barcodes. (400 instead of 422 when other rules are violated as well.) 409 NAME_NOT_UNIQUE, CONCURRENT_MODIFICATION (also when a record the product refers to was deleted meanwhile).",
         "operationId" : "updateProduct",
         "parameters" : [ {
           "in" : "path",

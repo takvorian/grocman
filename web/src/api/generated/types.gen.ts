@@ -81,6 +81,10 @@ export type AveragePriceResponse = {
      */
     price?: number;
     /**
+     * The price to show. Absent: no price counts.
+     */
+    readable?: ReadablePriceResponse;
+    /**
      * Last day of the period: today.
      */
     to: string;
@@ -256,6 +260,14 @@ export type BlockingRecord = {
     type: 'PURCHASE' | 'CONSUME' | 'SPOIL' | 'OPEN' | 'TRANSFER' | 'SPLIT' | 'MERGE' | 'STATE_CHANGE' | 'INVENTORY' | 'PRODUCE' | 'REVERSAL';
 };
 
+export type BookedInitialStockResponse = {
+    /**
+     * Read it with getStockTransaction, take it back with reverseStockTransaction.
+     */
+    transactionId: number;
+    type: 'INVENTORY' | 'PURCHASE';
+};
+
 export type BookingKeyRef = {
     color: string;
     id: number;
@@ -272,10 +284,12 @@ export type BookingTypeKeyResponse = {
     id: number;
     isDefault: boolean;
     name: string;
+    shippedKey?: 'PURCHASE_KIND_WEEKLY_SHOPPING' | 'PURCHASE_KIND_SINGLE_PURCHASE' | 'PURCHASE_KIND_GIFT' | 'PURCHASE_KIND_INITIAL_STOCK' | 'CONSUMPTION_REASON_COOKING' | 'CONSUMPTION_REASON_SNACK' | 'CONSUMPTION_REASON_GIVEN_AWAY' | 'CONSUMPTION_REASON_OTHER' | 'SPOILAGE_REASON_EXPIRED' | 'SPOILAGE_REASON_MOULD' | 'SPOILAGE_REASON_DROPPED' | 'SPOILAGE_REASON_TASTES_BAD' | 'SPOILAGE_REASON_OTHER' | 'INVENTORY_REASON_COUNT_CORRECTION' | 'INVENTORY_REASON_SHRINKAGE' | 'INVENTORY_REASON_FOUND' | 'INVENTORY_REASON_INITIAL_STOCK' | 'REVERSAL_REASON_WRONG_ENTRY' | 'REVERSAL_REASON_BOOKED_TWICE' | 'REVERSAL_REASON_OTHER' | 'PRODUCT_TAGS_BASIC_SUPPLY' | 'PRODUCT_TAGS_EMERGENCY_SUPPLY' | 'PRODUCT_TAGS_ORGANIC';
 };
 
 export type BookingTypeResponse = {
     bookingType: 'PURCHASE' | 'CONSUME' | 'SPOIL' | 'OPEN' | 'TRANSFER' | 'SPLIT' | 'MERGE' | 'STATE_CHANGE' | 'INVENTORY' | 'PRODUCE' | 'REVERSAL';
+    initialStockKey?: InitialStockKeyResponse;
     keyType?: Ref;
     keys: Array<BookingTypeKeyResponse>;
     required: boolean;
@@ -815,7 +829,25 @@ export type InitialStockBookingRequest = {
     useDefaults?: boolean;
 };
 
+export type InitialStockKeyResponse = {
+    /**
+     * The key as it is called now; absent when it was deleted.
+     */
+    key?: Ref;
+    /**
+     * Which shipped key it is, whatever it is called now.
+     */
+    shippedKey: 'PURCHASE_KIND_WEEKLY_SHOPPING' | 'PURCHASE_KIND_SINGLE_PURCHASE' | 'PURCHASE_KIND_GIFT' | 'PURCHASE_KIND_INITIAL_STOCK' | 'CONSUMPTION_REASON_COOKING' | 'CONSUMPTION_REASON_SNACK' | 'CONSUMPTION_REASON_GIVEN_AWAY' | 'CONSUMPTION_REASON_OTHER' | 'SPOILAGE_REASON_EXPIRED' | 'SPOILAGE_REASON_MOULD' | 'SPOILAGE_REASON_DROPPED' | 'SPOILAGE_REASON_TASTES_BAD' | 'SPOILAGE_REASON_OTHER' | 'INVENTORY_REASON_COUNT_CORRECTION' | 'INVENTORY_REASON_SHRINKAGE' | 'INVENTORY_REASON_FOUND' | 'INVENTORY_REASON_INITIAL_STOCK' | 'REVERSAL_REASON_WRONG_ENTRY' | 'REVERSAL_REASON_BOOKED_TWICE' | 'REVERSAL_REASON_OTHER' | 'PRODUCT_TAGS_BASIC_SUPPLY' | 'PRODUCT_TAGS_EMERGENCY_SUPPLY' | 'PRODUCT_TAGS_ORGANIC';
+    /**
+     * OFFERED: createProduct books with it when initialStockBooking names no keyId. INACTIVE (deactivated), OTHER_BOOKING_TYPE (its key type belongs to other booking types now) or DELETED: createProduct takes no key in its place, not the default one either. It then books without a key, or, when required is true, answers 400 REQUIRED on initialStockBooking.keyId.
+     */
+    state: 'OFFERED' | 'INACTIVE' | 'OTHER_BOOKING_TYPE' | 'DELETED';
+};
+
 export type InitialStockLineRequest = {
+    /**
+     * createProduct needs it (NOT_NULL); previewProduct shows the other proposals without it.
+     */
     amount: number;
     /**
      * The code of one of barcodes: its package counts for the conversion of the amount. Any other code is BARCODE_NOT_LISTED; empty: none.
@@ -863,6 +895,54 @@ export type InitialStockLineRequest = {
      * Id (digits only) or abbreviation. Proposal: the purchase unit of the product, else its stock unit.
      */
     unit?: string;
+};
+
+export type InitialStockPreviewLineResponse = {
+    amount?: number;
+    chillFrom?: string;
+    containerType?: Ref;
+    dueDate?: string;
+    frozenOn?: string;
+    /**
+     * Absent: the creation needs one.
+     */
+    location?: Ref;
+    /**
+     * It gets into a freezer although the product is not freezable: the creation needs confirmNotFreezable.
+     */
+    notFreezable: boolean;
+    note?: string;
+    opened: boolean;
+    openedOn?: string;
+    price?: number;
+    /**
+     * Price of one stock unit, rounded for display.
+     */
+    pricePerUnit?: number;
+    purchasedOn?: string;
+    /**
+     * Absent as long as no amount is given.
+     */
+    stockAmount?: StockAmountResponse;
+    store?: Ref;
+    tareWeight?: number;
+    unit?: UnitRef;
+};
+
+export type InitialStockPreviewResponse = {
+    /**
+     * The key the booking would get: the one asked for, else the shipped 'initial stock'; never the default key. Absent: none.
+     */
+    key?: Ref;
+    /**
+     * The creation is refused without a key.
+     */
+    keyRequired: boolean;
+    /**
+     * As in initialStock, in its order.
+     */
+    lines: Array<InitialStockPreviewLineResponse>;
+    occurredAt: string;
 };
 
 export type IssuedTokenResponse = {
@@ -2016,6 +2096,11 @@ export type PlacedLabelResponse = {
     productId: number;
 };
 
+export type PreviewedBarcodeResponse = {
+    barcode: string;
+    units: Array<UnitRef>;
+};
+
 export type PreviewedMail = {
     /**
      * Language tag of the texts: that of the recipient, not of the request.
@@ -2238,6 +2323,7 @@ export type ProductFiguresResponse = {
     lastPurchase?: LastPurchaseResponse;
     product: Ref;
     stock: ProductStockResponse;
+    stockFigures: StockFiguresResponse;
     usage: UsageResponse;
 };
 
@@ -2352,6 +2438,21 @@ export type ProductPatchRequest = {
     version: number;
 };
 
+export type ProductPreviewResponse = {
+    /**
+     * Likewise for an amount of the package of each of barcodes, in their order.
+     */
+    barcodes: Array<PreviewedBarcodeResponse>;
+    /**
+     * Absent without initialStock in the request.
+     */
+    initialStock?: InitialStockPreviewResponse;
+    /**
+     * The units an amount of the product could be entered in that is of no package, in the order and by the rules of listProductUnits.
+     */
+    units: Array<UnitRef>;
+};
+
 export type ProductPriceCreateRequest = {
     /**
      * The day the price was seen, not after today in the time zone of the installation.
@@ -2453,6 +2554,7 @@ export type ProductResponse = {
     chillMode: 'NONE' | 'DAYS_BEFORE_DUE' | 'DAYS_AFTER_PURCHASE';
     consumeLocation?: Ref;
     consumeUnit?: UnitRef;
+    createdAt: string;
     defaultContainerType?: Ref;
     defaultDueDays?: number;
     defaultLocation?: Ref;
@@ -2464,6 +2566,10 @@ export type ProductResponse = {
     dueType: 'BEST_BEFORE' | 'USE_BY';
     freezable: boolean;
     id: number;
+    /**
+     * Only in the answer of createProduct, and only when it booked initial stock.
+     */
+    initialStockBooking?: BookedInitialStockResponse;
     keys: Array<ProductKeyResponse>;
     kind: 'FOOD' | 'DISH';
     labelText?: string;
@@ -2807,6 +2913,21 @@ export type RawAnswerResponse = {
      * Whether body was cut off.
      */
     truncated: boolean;
+};
+
+export type ReadablePriceResponse = {
+    /**
+     * How many prices count. It can be more than count: a price too small to be shown per g can be shown per kg.
+     */
+    count: number;
+    /**
+     * The mean per unit, calculated from what was paid and rounded once to 4 places.
+     */
+    price: number;
+    /**
+     * The stock unit, unless a price of the period, counted or excluded, is above 0 and below 0.10 per stock unit: then the active unit of the same kind (WEIGHT or VOLUME) that a global conversion makes exactly 1,000 times as large, if there is one (kg for g).
+     */
+    unit: UnitRef;
 };
 
 export type RecordOrderEntry = {
@@ -3554,6 +3675,29 @@ export type StockEntryResponse = {
      */
     value?: number;
     version: number;
+};
+
+export type StockFiguresResponse = {
+    /**
+     * How many entries are in stock, unlike usage.stockEntries of the product, which counts the used-up ones too.
+     */
+    entries: number;
+    /**
+     * How many of the entries count with the last known price of the product: above 0 the value is partly an estimate.
+     */
+    entriesAtLastPrice: number;
+    /**
+     * How many of the entries count with 0 because no price is known: above 0 the value is incomplete. A price of 0 is a price.
+     */
+    entriesWithoutPrice: number;
+    /**
+     * How much of stock.stockAmount is opened; 0: nothing.
+     */
+    openedAmount: StockAmountResponse;
+    /**
+     * As in the totals of the stock overview: added up exactly, rounded once to 4 places. An entry without a price of its own counts with the last known price of the product, without one with 0. Absent: there is stock, but no price is known for any of it.
+     */
+    value?: number;
 };
 
 export type StockOverviewResponse = {
@@ -7730,6 +7874,31 @@ export type ImportProductsResponses = {
 };
 
 export type ImportProductsResponse = ImportProductsResponses[keyof ImportProductsResponses];
+
+export type PreviewProductData = {
+    body: ProductCreateRequest;
+    path?: never;
+    query?: never;
+    url: '/api/v1/products/preview';
+};
+
+export type PreviewProductErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type PreviewProductError = PreviewProductErrors[keyof PreviewProductErrors];
+
+export type PreviewProductResponses = {
+    /**
+     * OK
+     */
+    200: ProductPreviewResponse;
+};
+
+export type PreviewProductResponse = PreviewProductResponses[keyof PreviewProductResponses];
 
 export type DeleteProductData = {
     body?: never;

@@ -224,6 +224,9 @@ interface Named {
   active: boolean;
 }
 
+/** All products of the fake are equally old: the server says when a product was created, no page does. */
+const CREATED_AT = '2026-01-15T09:30:00Z';
+
 /** Installs the products API and those it refers to on the fake server; returns the state they work on. */
 export function installProductsServer(server: FakeServer, state: ProductsState): ProductsState {
   installLocationsServer(server, state.locations);
@@ -273,6 +276,7 @@ export function installProductsServer(server: FakeServer, state: ProductsState):
       consumeLocation: ref(state.locations.locations, consumeLocationId),
       defaultStore: ref(state.stores.stores, defaultStoreId),
       usage: { bookings, children, recipes: 0, shoppingItems: 0, stockEntries, total: bookings + children + stockEntries },
+      createdAt: CREATED_AT,
     };
   }
 
