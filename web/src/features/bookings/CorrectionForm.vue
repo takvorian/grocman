@@ -7,6 +7,7 @@ import { ReferenceFailure } from '@/shared/record';
 import { UiButton, UiDateField } from '@/shared/ui';
 import { useCorrection, type CorrectedField } from './correction';
 import CorrectionEffect from './CorrectionEffect.vue';
+import CorrectionStatuses from './CorrectionStatuses.vue';
 
 /** W03.7, FM-BK-16: the form that sets right one thing about an entry handed over by the stock page. */
 const props = defineProps<{ field: CorrectedField; entry: BookedEntry }>();
@@ -41,6 +42,7 @@ defineExpose({ confirmDiscard: () => booking.confirmDiscard() });
         :hint="field === 'dueDate' ? t('web.bookings.correction.noDueDate') : t('web.bookings.correction.noChillFrom')" />
       <PreviewStatus :preview="effect" :next-field="booking.frameId" />
       <CorrectionEffect :line="shown" />
+      <CorrectionStatuses :line="shown" />
       <BookingHeadFields :booking="booking" :key-label="t('web.bookings.correction.reason')" />
     </template>
   </BookingFields>

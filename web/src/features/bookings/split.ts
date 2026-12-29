@@ -4,7 +4,7 @@ import {
 } from '@/api';
 import type { BookingResult, BookingStart } from '@/shared/booking';
 import {
-  AMOUNT_RULES, EMPTY_HEAD, fieldOfLine, FREEZER_RULE, headRequest, idOf, isEmptied, loadContainerTypes, loadLocations, present, useBookingPreview,
+  AMOUNT_RULES, EMPTY_HEAD, fieldOfLine, FREEZER_RULE, headRequest, idOf, loadContainerTypes, loadLocations, present, useBookingPreview,
   useFreezerConfirmations, useProductBooking, useProposals, useRecordField, useSeenEntry, useUnitsOfEntry,
   type BookingPreview, type EnterableUnits, type EntryOption, type ProductBooking,
   type Proposals, type RecordField,
@@ -54,7 +54,7 @@ export function useSplit(start: BookingStart, events: { booked: (result: Booking
     },
     fieldOf,
     refused: (error) => [locations, containerTypes, units].forEach((field) => field.refused(error)),
-    request: (values) => ({ ...headRequest(values), useDefaults: false, ...splitEntry(values.stockEntryId, idOf(values.version)), parts: values.parts.map(bookedPart) }),
+    request: (values) => ({ ...headRequest(values), ...splitEntry(values.stockEntryId, idOf(values.version)), parts: values.parts.map(bookedPart) }),
     send: (body, headers) => call(api.bookSplit({ body, headers })),
   });
   const { booking, entries, known, product } = subject;
@@ -76,7 +76,7 @@ export function useSplit(start: BookingStart, events: { booked: (result: Booking
 
   /** The parts the preview can be asked about, by their row. */
   const asked = () => rows.items.flatMap((_part, index) => {
-    const request = previewedPart(form, index, entry.value);
+    const request = previewedPart(form, index);
     return request === undefined ? [] : [{ key: rows.key(index), request }];
   });
   const previewRequest = (): SplitRequest => ({
@@ -163,17 +163,9 @@ export function useSplit(start: BookingStart, events: { booked: (result: Booking
     isComplete: computed(() => options.value.length > 0 || form.values.stockEntryId !== ''),
     /** What the preview says of the rest, as long as it is about this input. */
     rest: computed(() => (effect.outdated.value ? undefined : effect.value.value?.line?.rest)),
-    /** What it says of a part. One whose due date was emptied keeps that of the entry (D57), and with it the day to chill from. */
-    partShown(index: number): DivisionPreviewPartResponse | undefined {
-      const part = effect.outdated.value || effect.value.value === undefined ? undefined : partOf(effect.value.value, rows.key(index));
-      if (part === undefined || part.dueDateOld !== undefined || !isEmptied(form, `${partAt(index)}.dueDate`)) {
-        return part;
-      }
-      const kept = { ...part };
-      delete kept.dueDate;
-      delete kept.chillFrom;
-      return part.chillFromOld === undefined ? kept : { ...kept, chillFrom: part.chillFromOld };
-    },
+    /** What it says of a part. */
+    partShown: (index: number): DivisionPreviewPartResponse | undefined => (effect.outdated.value || effect.value.value === undefined ? undefined
+      : partOf(effect.value.value, rows.key(index))),
     async addPart(): Promise<void> {
       rows.add({ ...NO_PART, unit: rows.items.at(-1)?.unit ?? '', ...(entry.value === undefined ? {} : contentOf(entry.value)) });
       await focusAmount(rows.items.length - 1);

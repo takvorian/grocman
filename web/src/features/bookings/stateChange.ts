@@ -2,7 +2,7 @@ import { computed, shallowRef, watch } from 'vue';
 import { api, call, type StateChangeLineRequest, type StateChangePreviewLineResponse, type StateChangeRequest } from '@/api';
 import type { BookingRequest, BookingResult } from '@/shared/booking';
 import {
-  AMOUNT_RULES, amountRequest, dateOf, EMPTY_HEAD, FREEZER_RULE, headRequest, idOf, isEmptied, isEntered, loadLocations, present, useBookingPreview,
+  AMOUNT_RULES, amountRequest, dateOf, EMPTY_HEAD, FREEZER_RULE, headRequest, idOf, isEmptied, isEntered, leftEmpty, loadLocations, present, useBookingPreview,
   useFreezerConfirmations, useProductBooking, useProposals, useRecordField, useSeenEntry, useUnitsOfEntry, whileOpen,
   withdrawInput, type AmountInput,
   type BookingPreview, type EnterableUnits, type EntryOption,
@@ -23,6 +23,7 @@ interface StateChangeLine extends AmountInput {
   resultAmount: AmountInput;
   locationId: string;
   dueDate: string;
+  chillFrom: string;
   confirmNotFreezable: boolean;
 }
 
@@ -33,13 +34,15 @@ export interface StateChangeValues extends ProductBookingValues {
 }
 
 const NO_AMOUNT: AmountInput = { amount: '', unit: '' };
-const NO_LINE: StateChangeLine = { ...NO_AMOUNT, stockEntryId: '', version: '', actionId: '', resultAmount: NO_AMOUNT, locationId: '', dueDate: '', confirmNotFreezable: false };
+const NO_LINE: StateChangeLine = { ...NO_AMOUNT, stockEntryId: '', version: '', actionId: '', resultAmount: NO_AMOUNT, locationId: '', dueDate: '', chillFrom: '',
+  confirmNotFreezable: false };
 const INITIAL: StateChangeValues = { ...EMPTY_HEAD, productId: '', lines: [NO_LINE], whole: true };
 const ENTRY = 'lines[0].stockEntryId';
 const ACTION = 'lines[0].actionId';
 const RESULT = 'lines[0].resultAmount.amount';
 const LOCATION = 'lines[0].locationId';
 const DUE_DATE = 'lines[0].dueDate';
+const CHILL_FROM = 'lines[0].chillFrom';
 
 /** What the freezer confirmation belongs to: there is one result only. */
 export const CHANGED_PART = 'changed';
@@ -60,7 +63,7 @@ export function useStateChange(start: Omit<BookingRequest<'stateChange'>, 'kind'
         'lines[].unit': [required(), (value, context) => units.available(value, context)],
       'lines[].resultAmount.amount': AMOUNT_RULES,
         'lines[].resultAmount.unit': [required(), (value, context) => units.available(value, context)],
-        'lines[].dueDate': [calendarDate()],
+        'lines[].dueDate': [calendarDate()], 'lines[].chillFrom': [calendarDate()],
       'lines[].locationId': [required(), (value, context) => (String(entry.value?.location.id) === value ? undefined : locations.available(value, context))],
       'lines[].confirmNotFreezable': [FREEZER_RULE],
     },
@@ -71,6 +74,7 @@ export function useStateChange(start: Omit<BookingRequest<'stateChange'>, 'kind'
       'lines[].amount': textKey('web.booking.amount.amount'), 'lines[].unit': textKey('web.booking.amount.unit'),
       'lines[].resultAmount.amount': textKey('web.bookings.stateChange.result'), 'lines[].resultAmount.unit': textKey('web.booking.amount.unit'),
       'lines[].locationId': textKey('web.booking.record.location'), 'lines[].dueDate': textKey('web.booking.date.due'),
+      'lines[].chillFrom': textKey('web.booking.date.chillFrom'),
       'lines[].confirmNotFreezable': textKey('web.booking.freezer.confirm'),
     },
     fieldOf: (field) => (field.endsWith('.resultAmount') ? `${field}.amount` : field), // amount or price out of range
@@ -82,9 +86,10 @@ export function useStateChange(start: Omit<BookingRequest<'stateChange'>, 'kind'
       }
     },
     request(values) {
-      const { version, locationId, confirmNotFreezable, dueDate, resultAmount } = lineIn(values);
+      const { version, locationId, confirmNotFreezable, dueDate, chillFrom, resultAmount } = lineIn(values);
       return { ...headRequest(values), useDefaults: false, lines: [present<StateChangeLineRequest>({ ...changedPart(values), version: idOf(version), locationId: idOf(locationId),
-        dueDate: dateOf(dueDate), resultAmount: amountRequest(resultAmount), confirmNotFreezable: confirmNotFreezable ? true : undefined })] };
+        dueDate: dateOf(dueDate), chillFrom: dateOf(chillFrom), ...leftEmpty(['chillFrom'], () => chillFrom === ''),
+        resultAmount: amountRequest(resultAmount), confirmNotFreezable: confirmNotFreezable ? true : undefined })] };
     },
     send: (body, headers) => call(api.bookStateChange({ body, headers })),
   });
@@ -102,6 +107,8 @@ export function useStateChange(start: Omit<BookingRequest<'stateChange'>, 'kind'
   /** FM-ST-3: those for the chosen entry; `undefined`: none is chosen, or they are not known. */
   const offered = whileOpen(booking, (): readonly StateAction[] | undefined => (entry.value === undefined ? undefined : actions.of(entry.value)));
 
+  const isUsable = ({ inactive }: StateAction): boolean => inactive === undefined;
+
   function lineIn({ lines }: StateChangeValues): StateChangeLine {
     return lines[0] ?? NO_LINE;
   }
@@ -111,13 +118,14 @@ export function useStateChange(start: Omit<BookingRequest<'stateChange'>, 'kind'
     return { stockEntryId: Number(stockEntryId), actionId: Number(actionId), ...(values.whole ? {} : amountRequest({ amount, unit })) };
   }
 
-  /** What the preview is asked: only what the user entered. An emptied due date stays that of the entry (D57). */
+  /** What the preview is asked: only what the user entered or emptied. An emptied due date cannot be booked as such: it stays that of the entry (D57). */
   function asked(): StateChangeRequest {
     const { values } = form;
-    const { locationId, dueDate, resultAmount } = line.value;
+    const { locationId, dueDate, chillFrom, resultAmount } = line.value;
     return { ...headRequest({ keyId: '', note: '', occurredAt: isLocalDateTime(values.occurredAt) ? values.occurredAt : '' }), useDefaults: !isEmptied(form, DUE_DATE),
       lines: [present<StateChangeLineRequest>({ ...changedPart(values), version: entry.value?.version, locationId: isEntered(form, LOCATION) ? idOf(locationId) : undefined,
-        dueDate: isEntered(form, DUE_DATE) ? dateOf(dueDate) : undefined, resultAmount: isEntered(form, RESULT) ? amountRequest(resultAmount) : undefined })] };
+        dueDate: isEntered(form, DUE_DATE) ? dateOf(dueDate) : undefined, chillFrom: isEntered(form, CHILL_FROM) ? dateOf(chillFrom) : undefined,
+        ...leftEmpty(['chillFrom'], () => isEmptied(form, CHILL_FROM)), resultAmount: isEntered(form, RESULT) ? amountRequest(resultAmount) : undefined })] };
   }
 
   const previewOf = async (body: StateChangeRequest, signal: AbortSignal): Promise<StateChangePreviewLineResponse | undefined> =>
@@ -180,8 +188,9 @@ export function useStateChange(start: Omit<BookingRequest<'stateChange'>, 'kind'
   // no `mustBeSeen`, as for a transfer and a split: amount, location and due date of the result are fields with proposals, which are checked at the press
   const proposals: Proposals = useProposals<StateChangeValues, StateChangePreviewLineResponse | undefined>(booking, effect, {
     proposed: (answer) => (answer === undefined ? [] : [{ path: RESULT, value: resultProposal(answer) },
-      { path: LOCATION, value: String(answer.result.location.id) }, ...(hasDueDate.value ? [{ path: DUE_DATE, value: answer.result.dueDate ?? '' }] : [])]),
-    fields: () => [RESULT, LOCATION, ...(hasDueDate.value ? [DUE_DATE] : [])],
+      { path: LOCATION, value: String(answer.result.location.id) }, ...(hasDueDate.value ? [{ path: DUE_DATE, value: answer.result.dueDate ?? '' }] : []),
+      { path: CHILL_FROM, value: answer.result.chillFrom ?? '' }]),
+    fields: () => [RESULT, LOCATION, ...(hasDueDate.value ? [DUE_DATE] : []), CHILL_FROM],
     demanded: () => freezer.unconfirmed(),
   });
 
@@ -202,7 +211,8 @@ export function useStateChange(start: Omit<BookingRequest<'stateChange'>, 'kind'
     }
   });
   // nor does an entry with one action; an action that is none for the entry (any more) is not kept
-  watch(offered, (now) => {
+  watch(offered, (offer) => {
+    const now = offer?.filter(isUsable);
     const [only] = now ?? [];
     if (now !== undefined && !now.some(({ id }) => String(id) === line.value.actionId)) {
       withdrawInput(form, ACTION);
@@ -214,8 +224,8 @@ export function useStateChange(start: Omit<BookingRequest<'stateChange'>, 'kind'
 
   return {
     ...subject, units, entry, actions, offered, effect, proposals, options, locations, freezer, line, hasDueDate,
-    /** There is an action to choose, or one was chosen that a repetition is about: else nothing can be booked. */
-    isComplete: computed(() => (offered.value ?? []).length > 0 || line.value.actionId !== ''),
+    /** There is an action that can be booked, or one was chosen that a repetition is about: else nothing can be booked. */
+    isComplete: computed(() => (offered.value ?? []).some(isUsable) || line.value.actionId !== ''),
     /** What the preview says, as long as it is about this input. */
     shown: computed(() => (effect.outdated.value ? undefined : effect.value.value)),
   };

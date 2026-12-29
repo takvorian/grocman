@@ -31,6 +31,7 @@ const result = () => within(screen.getByRole('group', { name: 'Resulting amount'
 const resultUnit = () => within(screen.getByRole('group', { name: 'Resulting amount' })).getByRole('combobox');
 const location = () => form().getByRole('combobox', { name: 'Location' });
 const due = () => form().getByLabelText('Due date');
+const chill = () => form().getByLabelText('Chill from');
 const freezeAnyway = () => screen.queryByRole('checkbox', { name: 'Freeze it anyway' });
 const effect = () => effectOf('What the state change does');
 const book = (user: User) => user.click(within(screen.queryByRole('dialog') ?? document.body).getByRole('button', { name: 'Change state' }));
@@ -71,12 +72,12 @@ describe('the state change (W20.4, FM-BK-15, FM-ST-4)', () => {
     expect(result()).toHaveAccessibleDescription('Proposed');
     expect(location()).toHaveDisplayValue('Freezer');
     expect(due()).toHaveValue('2026-12-29');
-    expect(effect()).toEqual(['Changes the whole entry: 1,000 ml become 950 ml, cooked', 'Value of the result: €1.19', 'Moves it from Fridge to Freezer',
+    expect(effect()).toEqual(['Changes the whole entry: 1,000 ml become 950 ml, cooked', 'Value of the result: €1.19 (€0.0013 per ml)', 'Moves it from Fridge to Freezer',
       'It is frozen by this', 'Due date: 12/20/2026 before, 12/29/2026 afterwards', 'Chill from: none before, 12/27/2026 afterwards']);
     await book(user);
     await confirmation(DONE);
     expect(confirmed()).toBe(DONE);
-    expect(await booked(server)).toEqual({ useDefaults: false, lines: [{ stockEntryId: 101, version: 3, actionId: 1, locationId: 2, dueDate: '2026-12-29', resultAmount: { amount: 950, unit: '3' } }] });
+    expect(await booked(server)).toEqual({ useDefaults: false, lines: [{ stockEntryId: 101, version: 3, actionId: 1, locationId: 2, dueDate: '2026-12-29', chillFrom: '2026-12-27', resultAmount: { amount: 950, unit: '3' } }] });
     expect(milk(state)).toMatchObject({ state: { name: 'cooked' }, stockAmount: { amount: 950 }, value: 1.19 });
     expect(screen.getByRole('searchbox')).toHaveFocus();
   });
@@ -100,7 +101,7 @@ describe('the state change (W20.4, FM-BK-15, FM-ST-4)', () => {
     await confirmation('State changed: 400 ml Milk');
     expect(confirmed()).toMatch(/^State changed: 400 ml Milk/);
     expect(await booked(server)).toEqual({ useDefaults: false, keyId: 83, note: 'soup', occurredAt: '2026-12-25T17:30:00.000Z', lines: [{ stockEntryId: 101, version: 3, actionId: 1, amount: 400,
-      unit: '3', locationId: 3, dueDate: '2026-12-31', resultAmount: { amount: 300, unit: '3' } }] });
+      unit: '3', locationId: 3, dueDate: '2026-12-31', chillFrom: '2026-12-29', resultAmount: { amount: 300, unit: '3' } }] });
     expect(state.stock.products[0]?.entries.map(({ entry }) => [entry.stockAmount.amount, entry.state?.name])).toEqual([[600, undefined], [300, 'cooked']]);
   });
 
@@ -124,11 +125,36 @@ describe('the state change (W20.4, FM-BK-15, FM-ST-4)', () => {
     await proposed();
     await user.clear(due());
     expect(due()).toHaveAccessibleDescription('Empty: the entry keeps its due date');
-    await pageBecomes(() => expect(effect()).toEqual(['Changes the whole entry: 1,000 ml become 950 ml, cooked', 'Value of the result: €1.19',
+    await pageBecomes(() => expect(effect()).toEqual(['Changes the whole entry: 1,000 ml become 950 ml, cooked', 'Value of the result: €1.19 (€0.0013 per ml)',
       'Moves it from Fridge to Freezer', 'It is frozen by this']));
     await book(user);
     await confirmation(DONE);
     expect((await booked(server) as { lines: object[] }).lines[0]).not.toHaveProperty('dueDate');
+  });
+
+  it('W20.4, FM-CH-1, D62: the day to chill from is proposed, set and emptied, and booked as shown', async () => {
+    const { user, server, state } = await renderMilk((household) => { milk(household).chillFrom = '2026-12-18'; });
+    await pageBecomes(() => expect(chill()).toHaveValue('2026-12-27'));
+    expect(chill()).toHaveAccessibleDescription('Proposed');
+    await user.clear(chill());
+    expect(chill()).toHaveAccessibleDescription('Empty: no day to chill from');
+    await said('Chill from: 12/18/2026 before, none afterwards');
+    expect(due()).toHaveValue('2026-12-29'); // the other proposals stay
+    await book(user);
+    await confirmation(DONE);
+    expect(await booked(server)).toMatchObject({ lines: [{ dueDate: '2026-12-29', leaveEmpty: ['CHILL_FROM'] }] });
+    expect(milk(state)).not.toHaveProperty('chillFrom');
+  });
+
+  it('W20.4, FM-CH-1: a day of the user is booked, whatever the due date becomes', async () => {
+    const { user, server } = await renderMilk();
+    await pageBecomes(() => expect(chill()).toHaveValue('2026-12-27'));
+    await replace(user, chill(), '2026-12-28');
+    await replace(user, due(), '2026-12-31');
+    await said('Chill from: none before, 12/28/2026 afterwards');
+    await book(user);
+    await confirmation(DONE);
+    expect(await booked(server)).toMatchObject({ lines: [{ dueDate: '2026-12-31', chillFrom: '2026-12-28' }] });
   });
 
   it('FM-ST-4: what was opened counts as unopened, and stock without a price has no value', async () => {
@@ -137,7 +163,8 @@ describe('the state change (W20.4, FM-BK-15, FM-ST-4)', () => {
       delete milk(state).value;
     });
     await said('The result counts as unopened');
-    await said('Value unknown: this stock entry has no price.');
+    await said('This stock entry has no price, so what becomes of it has no price and no value either.');
+    expect(effect().join()).not.toContain('Value');
   });
 
   it('D35, D61 (m): what never expires has a due date here only where the transition has days of its own', async () => {
@@ -188,6 +215,9 @@ describe('the state change (W20.4, FM-BK-15, FM-ST-4)', () => {
     await pageBecomes(() => expect(previews?.waiting).toHaveLength(3));
     previews?.waiting[2]?.();
     await press;
+    await said('Changed: Chill from.'); // it follows the date, which no answer had shown
+    await pageBecomes(() => expect(chill()).toHaveValue('2026-12-29'));
+    await book(user);
     await confirmation(DONE);
     expect(await booked(server)).toMatchObject({ lines: [{ dueDate: '2026-12-31' }] });
   });
@@ -302,18 +332,51 @@ describe('the state change (W20.4, FM-BK-15, FM-ST-4)', () => {
 });
 
 describe('the actions there are (FM-ST-3)', () => {
-  it('FM-ST-3: only those for the state of the entry, none that is inactive or leads to an inactive state', async () => {
-    const { user } = await renderBooking(PAGE, { arrange: (_state, _server, { transitions }) => {
+  it('FM-ST-3, D61 (k): only those for the state of the entry; one that is inactive or leads to an inactive state cannot be chosen and says why', async () => {
+    const { user, server } = await renderBooking(PAGE, { arrange: (_state, _server, { transitions }) => {
       transitions.push(transition(40, 1, 3, 4), transition(41, 1, 4, 1), transition(42, 1, 2, 2), transition(43, 2, 2, 2));
     } });
     await chooseProduct(user, 'Milk');
     expect(screen.queryByRole('radiogroup', { name: 'Action' })).toBeNull();
     await user.click(entryRadios()[0] as HTMLElement);
-    await pageBecomes(() => expect(actions().map((radio) => radio.closest('label')?.textContent.trim())).toEqual(['Cook → cooked', 'Thaw → thawed']));
+    await pageBecomes(() => expect(actions().map((radio) => radio.closest('label')?.textContent.replace(/\s+/g, ' ').trim())).toEqual(
+      ['Bless → cooked Not possible: the action is inactive', 'Cook → cooked', 'Pickle → pickled Not possible: the state "pickled" is inactive', 'Thaw → thawed']));
+    expect(actions().map((radio) => (radio as HTMLInputElement).disabled)).toEqual([true, false, true, false]);
+    expect(server.requestsTo('GET', '/api/v1/actions')).toHaveLength(0); // the transitions say it themselves
+    expect(server.requestsTo('GET', '/api/v1/states')).toHaveLength(0);
     expect(actions().filter((radio) => (radio as HTMLInputElement).checked)).toEqual([]); // two: the user chooses
     await book(user);
     await pageBecomes(() => expect(screen.getByRole('radiogroup', { name: 'Action' })).toHaveAttribute('aria-invalid', 'true'));
-    expect(actions()[0]).toHaveFocus();
+    expect(action('Cook')).toHaveFocus(); // the first that can be chosen
+  });
+
+  it('FM-ST-3, D61 (k): the only one that can be booked is chosen; with none the reason is there and nothing can be booked', async () => {
+    const { user } = await renderBooking(PAGE, { arrange: (_state, _server, { states, transitions }) => {
+      transitions.push(transition(40, 1, 4, 1), transition(43, 2, 4, 1));
+      expect(states.actions.find(({ id }) => id === 4)?.active).toBe(false);
+    } });
+    await chooseProduct(user, 'Milk');
+    await user.click(entryRadios()[0] as HTMLElement);
+    await pageBecomes(() => expect(action('Cook')).toBeChecked());
+    await user.click(screen.getByRole('button', { name: 'Choose another product' }));
+    await discardInput(user);
+    await chooseProduct(user, 'Flour');
+    await user.click(screen.getByRole('radio', { name: /Pantry/ }));
+    await said('Not possible: the action is inactive');
+    expect(actions()).toHaveLength(1);
+    expect(actions()[0]).toBeDisabled();
+    expect(screen.queryByRole('button', { name: 'Change state' })).toBeNull();
+  });
+
+  it('W20.4, D47: an inactive location a state change leads to is said; the stock stays where it is and can still be changed', async () => {
+    const { user, server } = await renderMilk((_state, _server, { transitions }) => { (transitions[0] as { targetLocationId?: number }).targetLocationId = 4; });
+    await said('The location "Café shelf" it leads to is inactive: the stock stays where it is unless you choose another location');
+    await proposed();
+    expect(actions()[0]).toBeEnabled();
+    expect(location()).toHaveDisplayValue('Fridge');
+    await book(user);
+    await confirmation(DONE);
+    expect(await booked(server)).toMatchObject({ lines: [{ locationId: 1 }] });
   });
 
   it('W20.4, W09.2: without any the form says so and leads to where they are maintained; nothing can be booked', async () => {
@@ -453,7 +516,7 @@ describe('proposals and lost answers (FM-BK-6, D54, D66)', () => {
     await user.selectOptions(location(), 'Fridge');
     isDown = false;
     await book(user);
-    await said('Please check them and book again. Changed: Due date.');
+    await said('Please check them and book again. Changed: Due date, Chill from.');
     expect(bookingsTo(server, STATE_CHANGES)).toHaveLength(0);
     await pageBecomes(() => expect(due()).toHaveValue('2026-12-29'));
     await book(user);

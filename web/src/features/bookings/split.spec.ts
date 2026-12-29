@@ -67,8 +67,8 @@ describe('the split (W20.2, FM-BK-13)', () => {
     expect(effect(1)).toEqual(['250 g becomes an entry of its own']);
     await book(user);
     await confirmation('Split: 250 g Flour');
-    expect(await booked(server)).toEqual({ useDefaults: false, stockEntryId: 103, version: 3,
-      parts: [{ amount: 250, unit: '1', locationId: 3, opened: false, container: { containerTypeId: 1, tareWeight: 340 } }] });
+    expect(await booked(server)).toEqual({ stockEntryId: 103, version: 3,
+      parts: [{ amount: 250, unit: '1', locationId: 3, opened: false, container: { containerTypeId: 1, tareWeight: 340 }, leaveEmpty: ['DUE_DATE'] }] });
     expect(state.stock.products[1]?.entries.map((one) => one.entry.stockAmount.amount)).toEqual([1000, 250]);
     expect(screen.getByRole('searchbox')).toHaveFocus();
   });
@@ -96,7 +96,7 @@ describe('the split (W20.2, FM-BK-13)', () => {
     expect(rest()).toEqual(['500 g stays in this entry: Pantry']);
     await book(user);
     await confirmation(/^Split: /);
-    expect(await booked(server)).toEqual({ useDefaults: false, stockEntryId: 103, version: 3, parts: [
+    expect(await booked(server)).toEqual({ stockEntryId: 103, version: 3, parts: [
       { amount: 250, unit: '1', locationId: 3, opened: true, container: { containerTypeId: 2, tareWeight: 240.5 }, dueDate: '2027-01-05' },
       { amount: 500, unit: '1', locationId: 2, opened: false, container: {}, dueDate: '2027-03-26' }] });
     expect(entry(state, 201)).toMatchObject({ opened: true, openedOn: '2026-12-26', containerType: { id: 2 } });
@@ -124,20 +124,22 @@ describe('the split (W20.2, FM-BK-13)', () => {
     expect(await booked(server)).toMatchObject({ parts: [{ amount: 200, locationId: 1 }] });
   });
 
-  it('D57: an emptied due date is that of the entry, in the effect and in the booking', async () => {
-    const { user, server, state } = await renderBooking(PAGE, { arrange: oneFlour() });
+  it('D57, D62: an emptied due date is none, in the effect and in the booking, also where the entry has one', async () => {
+    const { user, server, state } = await renderBooking(PAGE, { arrange: oneFlour({}, { dueDate: '2027-06-01' }) });
     await chooseProduct(user, 'Flour');
     await choicesRead();
     await user.type(amount(1), '250');
     await user.click(opened(1));
     await pageBecomes(() => expect(due(1)).toHaveValue('2027-01-05'));
     await user.clear(due(1));
-    expect(due(1)).toHaveAccessibleDescription('Empty: the entry keeps its due date');
-    await pageBecomes(() => expect(effect(1)).toEqual(['250 g becomes an entry of its own']));
+    expect(due(1)).toHaveAccessibleDescription('Empty: the entry never expires');
+    await pageBecomes(() => expect(effect(1)).toEqual(['250 g becomes an entry of its own', 'Due date: 06/01/2027 before, none afterwards']));
     await book(user);
     await confirmation('Split: 250 g Flour');
+    expect((await booked(server) as { parts: object[] }).parts[0]).toMatchObject({ leaveEmpty: ['DUE_DATE'] });
     expect((await booked(server) as { parts: object[] }).parts[0]).not.toHaveProperty('dueDate');
     expect(entry(state, 201)).not.toHaveProperty('dueDate');
+    expect(entry(state, 103)).toMatchObject({ dueDate: '2027-06-01' });
   });
 
   it('FM-CT-2: with a container type an empty tare is that of the type, which is said', async () => {
@@ -333,7 +335,7 @@ describe('proposals and lost answers (FM-BK-6, D54, D66)', () => {
     await pageBecomes(() => expect(rest()).toEqual(['1,000 g stays in this entry: Pantry']));
   });
 
-  it('D57: the preview is asked with the due date of the entry where the user has emptied the field', async () => {
+  it('D62, D66: the preview is asked to leave the due date empty where the user has emptied the field, and goes on proposing the rest', async () => {
     const { user, server } = await renderBooking(PAGE, { arrange: oneFlour({}, { dueDate: '2027-06-01' }) });
     await chooseProduct(user, 'Flour');
     await choicesRead();
@@ -341,8 +343,10 @@ describe('proposals and lost answers (FM-BK-6, D54, D66)', () => {
     await user.click(opened(1));
     await pageBecomes(() => expect(due(1)).toHaveValue('2027-01-05'));
     await user.clear(due(1));
-    await pageBecomes(() => expect(effect(1)).toEqual(['250 g becomes an entry of its own']));
-    expect(await sent(server.requestsTo('POST', SPLITS).at(-1))).toMatchObject({ parts: [{ dueDate: '2027-06-01' }] });
+    await pageBecomes(() => expect(effect(1)).toEqual(['250 g becomes an entry of its own', 'Due date: 06/01/2027 before, none afterwards']));
+    const asked = await sent(server.requestsTo('POST', SPLITS).at(-1));
+    expect(asked).toMatchObject({ parts: [{ leaveEmpty: ['DUE_DATE'] }] });
+    expect(asked).not.toHaveProperty('useDefaults');
   });
 
   it('FM-BK-12, D66: a confirmation that was not on the page at the press is asked for first', async () => {

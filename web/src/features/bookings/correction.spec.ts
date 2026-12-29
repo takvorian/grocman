@@ -85,6 +85,7 @@ describe('correcting the amount (W03.7, FM-BK-16, D59)', () => {
     const box = await openFromMenu(user, MILK, 'Correct amount');
     await user.type(counted(), '0');
     await said('The entry is used up by this and leaves the stock');
+    expect(screen.queryByText('Status afterwards')).toBeNull(); // what is used up has none
     await because(user);
     await correct(user);
     await removed(box);
@@ -227,6 +228,20 @@ describe('correcting dates (W03.7, FM-BK-16)', () => {
     await removed(box);
     await confirmation('Due date changed: 1,000 ml Milk');
     expect(await sent(bookingsTo(server, CORRECTIONS).at(-1))).toEqual({ keyId: 85, lines: [{ stockEntryId: 101, version: 3, dueDate: '2027-01-10' }] });
+  });
+
+  it('W03.7, D59, FM-S-3: the statuses before and after, as the server says them', async () => {
+    const { user } = await renderEntries();
+    await openFromMenu(user, MILK, 'Change due date');
+    expect(screen.queryByText('Status before')).toBeNull(); // nothing entered, nothing asked
+    await user.clear(due());
+    await user.type(due(), '2026-12-28');
+    await said('Status before: Expired. Status afterwards: Expiring soon.');
+    const statuses = (label: string) => within(screen.getByText(label).parentElement as HTMLElement).getAllByRole('definition').map((of) => of.textContent);
+    expect([statuses('Status before'), statuses('Status afterwards')]).toEqual([['Expired'], ['Expiring soon']]);
+    await user.clear(due());
+    await user.type(due(), '2027-06-01');
+    await pageBecomes(() => expect(statuses('Status afterwards')).toEqual(['None']));
   });
 
   it('FM-BK-16: an emptied due date is none', async () => {

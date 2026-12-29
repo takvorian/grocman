@@ -4,6 +4,7 @@ import type { StateChangePreviewLineResponse } from '@/api';
 import { EffectList, useChangeTexts, useStockTexts } from '@/shared/booking/form';
 import { useFormat } from '@/shared/format';
 import { useText } from '@/shared/i18n';
+import { UiMessage } from '@/shared/ui';
 
 /** W20.4, FM-ST-4: what a state change would do, in the words and numbers of the server's preview; `undefined`: not known yet. */
 const props = defineProps<{
@@ -16,6 +17,12 @@ const format = useFormat();
 const texts = useStockTexts();
 const { changes } = useChangeTexts();
 
+/** Without a price: said by the message. */
+function valueText({ value, pricePerUnit, stockAmount: { unit } }: StateChangePreviewLineResponse['result']): string[] {
+  return value === undefined ? [] : [pricePerUnit === undefined ? t('web.bookings.stateChange.value', [format.price(value)])
+    : t('web.bookings.stateChange.valueAndPrice', [format.price(value), format.price(pricePerUnit), unit.abbreviation])];
+}
+
 const sentences = computed<string[]>(() => {
   if (props.line === undefined) {
     return [];
@@ -27,7 +34,7 @@ const sentences = computed<string[]>(() => {
       : t('web.bookings.stateChange.effectPart', [taken, comesOut, stateTo.name]),
     ...(rest === undefined ? [] : [t('web.bookings.stateChange.rest', [texts.amount(rest.stockAmount), rest.location.name])]),
     // FM-ST-4: the value goes along, whatever the amount that comes out
-    result.value === undefined ? t('web.bookings.spoilage.noValue') : t('web.bookings.stateChange.value', [format.price(result.value)]),
+    ...valueText(result),
     ...changes(result),
     ...(props.opened ? [t('web.bookings.stateChange.unopened')] : []),
   ];
@@ -35,5 +42,6 @@ const sentences = computed<string[]>(() => {
 </script>
 
 <template>
+  <UiMessage v-if="line?.priceMissing === true" politeness="polite">{{ t('web.bookings.stateChange.priceMissing') }}</UiMessage>
   <EffectList :sentences="sentences" :label="t('web.bookings.stateChange.effect')" />
 </template>

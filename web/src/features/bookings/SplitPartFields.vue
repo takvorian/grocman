@@ -27,7 +27,7 @@ const shown = computed(() => props.split.partShown(props.index));
 /** What differs from the entry although the user did not enter it. */
 const dueMark = computed(() => {
   if (part.value?.dueDate === '') {
-    return { hint: t('web.bookings.dueKept') };
+    return { hint: t('web.bookings.correction.noDueDate') };
   }
   const isChanged = props.split.proposals.isProposed(at.value.dueDate) && shown.value !== undefined && shown.value.dueDate !== shown.value.dueDateOld;
   return isChanged ? { class: PREFILLED_FIELD_CLASS, hint: t('web.booking.proposal.hint') } : {};

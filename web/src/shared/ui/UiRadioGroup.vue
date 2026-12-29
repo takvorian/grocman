@@ -1,11 +1,12 @@
-<script setup lang="ts" generic="Option extends { readonly value: string }">
+<script setup lang="ts" generic="Option extends { readonly value: string; readonly disabled?: boolean }">
 import { computed, useId } from 'vue';
 import FieldErrors, { type FieldMessage } from './FieldErrors.vue';
 import { usePassedAttributes } from './passedAttributes';
 
 /**
  * A choice of one among a few records, one below the other, each with more to say than a name (W19: a stock entry with its
- * place, amount and date): a radio group, arrow keys move. The slot `option` draws an option and is its accessible name.
+ * place, amount and date): a radio group, arrow keys move. The slot `option` draws an option and is its accessible name,
+ * so why one is `disabled` is said there, too.
  * `id` belongs to the radio button that has the focus of the group, so a form can lead to it. For a few words side by side
  * use `UiSegmented`, for a long list of names `UiSelectField`.
  */
@@ -25,9 +26,9 @@ const passed = usePassedAttributes();
 const name = useId();
 const errorsId = computed(() => `${props.id}-errors`);
 const invalid = computed(() => props.errors.length > 0);
-/** The option Tab leads to: the chosen one, else the first. */
+/** The option Tab leads to: the chosen one, else the first that can be chosen. */
 const entrance = computed(() => (props.options.some(({ value }) => value === chosen.value) ? chosen.value
-  : props.options[0]?.value));
+  : props.options.find((option) => option.disabled !== true)?.value));
 
 function left(event: FocusEvent): void {
   const group = event.currentTarget as HTMLElement;
@@ -42,9 +43,9 @@ function left(event: FocusEvent): void {
     :aria-invalid="invalid || undefined" :aria-describedby="invalid ? errorsId : undefined" @focusout="left">
     <legend class="ui-radio-group__legend">{{ label }}</legend>
     <label v-for="option in options" :key="option.value" class="ui-radio-group__option"
-      :class="{ 'ui-radio-group__option--chosen': option.value === chosen }">
+      :class="{ 'ui-radio-group__option--chosen': option.value === chosen, 'ui-radio-group__option--disabled': option.disabled }">
       <input :id="option.value === entrance ? id : undefined" v-model="chosen" type="radio" :name="name"
-        :value="option.value" :disabled="disabled">
+        :value="option.value" :disabled="disabled || option.disabled">
       <span class="ui-radio-group__content"><slot name="option" :option="option" /></span>
     </label>
     <FieldErrors :id="errorsId" :errors="errors" />
@@ -81,6 +82,11 @@ function left(event: FocusEvent): void {
 .ui-radio-group__option--chosen {
   background: var(--app-selected);
   color: var(--app-selected-text);
+}
+
+.ui-radio-group__option--disabled {
+  color: var(--app-text-muted);
+  cursor: default;
 }
 
 .ui-radio-group__option:focus-within {
