@@ -67,7 +67,8 @@ returnFocusWhenDisabled(() => fields.value, () => mayRepeat.value);
 const scanNotUsed = (code: string): Promise<StoredText> => Promise.resolve({ key: textKey('web.stockEntries.scanNotUsed'), args: [code] });
 
 async function close(): Promise<void> {
-  if (props.saving.arrived.value || await booking.confirmDiscard()) {
+  // nothing is left to ask about once the entries hold everything; while it is sent again the view stays, as with every save
+  if ((props.saving.arrived.value && !form.busy.value) || await booking.confirmDiscard()) {
     props.saving.close();
   }
 }

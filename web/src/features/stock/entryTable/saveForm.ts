@@ -104,7 +104,7 @@ export function useSaveForm(saving: EntrySave, review: EntryReview) {
     const { state } = await preview.answer();
     return state !== 'answered' ? { reason: 'undetermined', fields: [] } : wasShown ? undefined : { reason: 'shownNow', fields: [] };
   });
-  // the save was found to be carried out: that nobody knows it is not true any more
+  // the entries hold everything that was sent: the message about the lost answer is outdated
   watch(() => saving.arrived.value && form.message.value !== undefined, (isOutdated) => {
     if (isOutdated) {
       form.load(form.values, form.version.value); // the same input, which a repetition needs, without the message

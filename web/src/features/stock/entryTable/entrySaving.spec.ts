@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/vue';
+import { fireEvent, screen, within } from '@testing-library/vue';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { StockEntriesPatchRequest, StockTransactionResponse } from '@/api';
 import { bookingDone } from '@/shared/booking';
@@ -6,7 +6,7 @@ import { settle } from '@/test/app';
 import { confirmation, pressButton, said, UNDOER } from '@/test/booking/bookingPages';
 import { ENTRIES, isBooking, loseAnswers, reversalOf, type BookingState } from '@/test/booking/bookingServer';
 import { entryPath } from '@/test/booking/entryServer';
-import { counted, planned, renderEntryTable, ROWS, shown } from '@/test/booking/entryTablePages';
+import { cell, counted, planned, renderEntryTable, ROWS, shown } from '@/test/booking/entryTablePages';
 import { onPage, pageBecomes, removed, routeIs } from '@/test/events';
 import { problemResponse, type FakeServer } from '@/test/fakeServer';
 import { invalid } from '@/test/masterData/masterDataServer';
@@ -55,7 +55,7 @@ describe('a save of the table whose answer is lost (W06.6, FM-BK-6, D51, D54)', 
     await review();
     const asked = previews(server).length;
     await press(user, 'Save and book');
-    await said('the save was carried out: the stock entries hold everything that was sent.');
+    await said('the stock entries hold everything that was sent: nothing is missing');
     expect(screen.getByRole('dialog')).not.toHaveTextContent('Nobody knows');
     const note = view().getByLabelText('Note');
     for (const field of [note, view().getByLabelText('Key of the transfer'), view().getByRole('checkbox', { name: /^Set due dates/ })]) {
@@ -91,16 +91,108 @@ describe('a save of the table whose answer is lost (W06.6, FM-BK-6, D51, D54)', 
     expect(entry(103).location.name).toBe('Freezer');
   });
 
+  it('FM-BK-6, W00.7: while it is sent again the view stays, the table takes no input, and leaving waits', async () => {
+    const { user, enter, review, server, router, saves, entry } = await renderEntryTable();
+    loseAnswers(server, ENTRIES, 1, undefined, 'PATCH');
+    await enter(ROWS.flour, 'Location', 'Freezer');
+    const dialog = await review();
+    await press(user, 'Save and book');
+    await said('nothing is missing');
+    const held = holdAnswers('PATCH', ENTRIES, isBooking);
+    held.before(server);
+    await press(user, 'Send again');
+    await pageBecomes(() => expect(saves()).toHaveLength(2));
+    await user.click(view().getByRole('button', { name: 'Keep editing' }));
+    await user.keyboard('{Escape}');
+    await settle();
+    expect(dialog).toBeInTheDocument();
+    expect(screen.queryByText(/undone in the journal/)).toBeNull();
+    await fireEvent.dblClick(cell('Flour, 1,250 g, Freezer', 'Note')); // behind the view, as a script or a late event could
+    expect(within(screen.getByRole('grid', { hidden: true })).queryByRole('textbox', { hidden: true })).toBeNull();
+    void router.push('/stock');
+    await said('The page changes once the save is finished.');
+    expect(router.currentRoute.value.path).toBe('/stock/entries');
+    held.open();
+    await routeIs(router, ({ path }) => expect(path).toBe('/stock'));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    await confirmation('Moved: 1,250 g Flour');
+    expect(entry(103).location.name).toBe('Freezer');
+  });
+
+  it('D51: a cell that was sent holds the value of somebody else: nobody knows, nothing is claimed, and the input stays', async () => {
+    const held = holdAnswers('GET', entryPath(103));
+    const { user, enter, review, server, state } = await renderEntryTable({ arrange: (_state, fake) => held.before(fake) });
+    loseAnswers(server, ENTRIES, 1, undefined, 'PATCH');
+    await enter(ROWS.flour, 'Location', 'Freezer');
+    const dialog = await review();
+    await press(user, 'Save and book');
+    await said('Nobody knows whether this was booked.');
+    elsewhere(state, 103, { location: { id: 1, name: 'Fridge' } });
+    held.open();
+    await pageBecomes(() => expect(shown('Flour, 1,250 g, Fridge', 'Location')).toBe('Freezer'));
+    await settle();
+    expect(dialog).toHaveTextContent('Nobody knows whether this was booked.');
+    expect(screen.queryByText(/hold everything/)).toBeNull();
+    await press(user, 'Keep editing');
+    await removed(dialog);
+    await counted('Changed cells: 1, entries: 1');
+    expect(screen.queryByText(/hold everything/)).toBeNull();
+  });
+
+  it('D51: somebody else has made the same change, and the save never arrived: sending again says that nothing is missing', async () => {
+    const { user, enter, review, server, state, entry } = await renderEntryTable();
+    loseRequest(server);
+    const answer = server.handlerFor('PATCH', ENTRIES);
+    server.on('PATCH', ENTRIES, async (request) => {
+      try {
+        return await answer(request);
+      } catch (error) {
+        elsewhere(state, 103, { location: { id: 2, name: 'Freezer' } });
+        throw error;
+      }
+    });
+    await enter(ROWS.flour, 'Location', 'Freezer');
+    const dialog = await review();
+    await press(user, 'Save and book');
+    await said('nothing is missing');
+    await press(user, 'Send again');
+    await removed(dialog);
+    await said('Sending again saved nothing more, because nothing was left to save: the stock entries already held everything that was sent.');
+    await counted('Changed cells: 0, entries: 0');
+    expect(screen.queryByText(/Someone else|Nothing was saved|You have undone|in the journal/)).toBeNull();
+    expect(entry(103).location.name).toBe('Freezer');
+  });
+
+  it('D51: a refused repetition ends the memory of the lost save: what others do afterwards is not taken for it', async () => {
+    const { user, enter, review, server, state } = await renderEntryTable();
+    loseRequest(server);
+    await enter(ROWS.flour, 'Location', 'Freezer');
+    const dialog = await review();
+    await press(user, 'Save and book');
+    await said('Nobody knows whether this was booked.');
+    elsewhere(state, 103, { note: 'theirs' });
+    await press(user, 'Save and book');
+    await removed(dialog);
+    await pageBecomes(() => expect(problems()).toContain('Someone else has changed or used up stock entries in the meantime: 1'));
+    expect(problems()).not.toContain('You have undone');
+    elsewhere(state, 103, { location: { id: 2, name: 'Freezer' } });
+    await pressButton(user, 'Check and save');
+    await user.click(within(await onPage(() => screen.queryByRole('alertdialog'))).getByRole('button', { name: 'Overwrite and go on' }));
+    await counted('Changed cells: 0, entries: 0');
+    expect(screen.queryByText(/hold everything/)).toBeNull();
+    expect(plain(document.body.textContent)).toContain('it is not known who has changed stock entries since: 1');
+  });
+
   it('D51, W06.6: "keep editing" after a save that was carried out: the page says so and leads to the journal', async () => {
     const { user, enter, review, server, router } = await renderEntryTable({ permissions: [...UNDOER, 'JOURNAL_READ'] });
     loseAnswers(server, ENTRIES, 1, undefined, 'PATCH');
     await enter(ROWS.flour, 'Location', 'Freezer');
     const dialog = await review();
     await press(user, 'Save and book');
-    await said('the save was carried out');
+    await said('nothing is missing, and nothing needs to be sent again');
     await press(user, 'Keep editing');
     await removed(dialog);
-    await said('The server did not answer to the last save, but it was carried out');
+    await said('The server did not answer to the last save, but the stock entries hold everything that was sent');
     await counted('Changed cells: 0, entries: 0');
     expect(screen.queryByText(/Someone else|Nothing was saved/)).toBeNull();
     await user.click(screen.getByRole('link', { name: 'Open the journal' }));
@@ -118,7 +210,7 @@ describe('a save of the table whose answer is lost (W06.6, FM-BK-6, D51, D54)', 
     await press(user, 'Keep editing');
     await removed(dialog);
     held.open();
-    await said('it was carried out');
+    await said('nothing needs to be sent again');
     await counted('Changed cells: 0, entries: 0');
     expect(screen.queryByText(/undone in the journal/)).toBeNull();
   });
@@ -137,7 +229,7 @@ describe('a save of the table whose answer is lost (W06.6, FM-BK-6, D51, D54)', 
     await counted('Changed cells: 1, entries: 1');
     server.on('GET', entryPath(103), answer);
     await pressButton(user, 'Check and save');
-    await said('it was carried out');
+    await said('nothing needs to be sent again');
     await counted('Changed cells: 0, entries: 0');
     expect(screen.queryByText(/Someone else|Nothing was saved/)).toBeNull();
   });
@@ -198,6 +290,21 @@ describe('"undo" of the user under the open input of the table (W00.8, D51)', ()
     await user.click(undoButton());
     await pageBecomes(() => expect(problems()).toContain('Note: Someone else has changed this value to: theirs'));
     expect(problems()).not.toContain('Location: Someone else');
+  });
+
+  it('D51, W00.8: an entry the undone booking had made is gone, and its input can no longer be saved', async () => {
+    const bought: StockTransactionResponse = { id: 501, type: 'PURCHASE', source: 'WEB', occurredAt: '2026-12-26T12:00:00Z', createdAt: '2026-12-26T12:00:00Z',
+      rows: [{ id: 1, stockEntryId: 102, product: { id: 1, name: 'Milk' }, unit: MILLILITRE, entryCreated: true, amount: 500,
+        amountNew: 500, locationTo: { id: 1, name: 'Fridge' }, openedNew: true }] };
+    const { user, enter, server } = await renderEntryTable({ arrange: ({ transactions }) => { transactions.push(bought); } });
+    bookingDone('purchase', { transaction: bought });
+    await enter(ROWS.milk, 'Note', 'mine');
+    await user.click(undoButton());
+    await confirmation('Undone.');
+    await pressButton(user, 'Check and save');
+    await pageBecomes(() => expect(problems()).toContain('This entry is no longer in stock. Its changes cannot be saved.'));
+    expect(previews(server)).toHaveLength(0);
+    expect(screen.queryByText(/Someone else/)).toBeNull();
   });
 
   it('D51, W00.8: "undo" while the view is open closes it with the reason, which is no other person', async () => {

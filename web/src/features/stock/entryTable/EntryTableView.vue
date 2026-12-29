@@ -130,7 +130,7 @@ const showOwnFilters = (): Promise<unknown> => keepingFocus(() => router.replace
     </UiMessage>
     <UiMessage v-if="arrival !== undefined" :id="savedId" class="entry-table__saved" tone="info" politeness="polite" :dismiss-label="t('web.list.dismiss')"
       @dismiss="saving.outcome.value = undefined">
-      <p class="entry-table__line">{{ t('web.stockEntries.arrived') }}</p>
+      <p class="entry-table__line">{{ arrival.isRefused ? t('web.stockEntries.arrivedRefused') : t('web.stockEntries.arrived') }}</p>
       <p v-if="arrival.isBooked" class="entry-table__line">
         {{ t('web.stockEntries.arrivedUndo') }}
         <RouterLink v-if="isReachable(JOURNAL_ROUTE)" :to="{ name: JOURNAL_ROUTE }">{{ t('web.booking.undo.toJournal') }}</RouterLink>

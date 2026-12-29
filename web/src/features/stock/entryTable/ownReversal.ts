@@ -19,9 +19,13 @@ const restoredBy = (row: StockBookingResponse, { location }: Entry): Restored =>
 export function useOwnReversals(edits: GridEdits<Entry>, known: (id: number) => Entry | undefined): {
   /** This state of an entry may come from an undo whose answer was lost. */
   mayBeUndone: (entry: Pick<Entry, 'id' | 'version'>) => boolean;
+  /** An undo has changed or removed the entry since this state of it. */
+  isUndone: (entry: Pick<Entry, 'id' | 'version'>) => boolean;
 } {
   /** The versions entries may have because of an undo without an answer. */
   const perhaps = new Map<number, number>();
+  /** The versions an undo has left entries in. */
+  const undoneTo = new Map<number, number>();
 
   onOwnReversal(({ undone, entries }) => {
     for (const row of undone.rows) {
@@ -36,15 +40,22 @@ export function useOwnReversals(edits: GridEdits<Entry>, known: (id: number) => 
         edits.unanswered([{ ...edits.stateOf(before), changes: new Map<EditableField, string>([['locationId', String(own.location.id)],
           ['dueDate', own.dueDate ?? ''], ['chillFrom', own.chillFrom ?? '']]) }]);
       } else if (now === undefined || now.closedAt !== undefined) {
+        undoneTo.set(before.id, own.version);
         edits.markGone([before.id]);
-      } else if (now.version <= own.version) {
-        edits.follow([now]);
-      } else { // somebody else has changed it, too
-        edits.follow([own]);
-        edits.rebase([now]);
+      } else {
+        undoneTo.set(before.id, own.version);
+        if (now.version <= own.version) {
+          edits.follow([now]);
+        } else { // somebody else has changed it, too
+          edits.follow([own]);
+          edits.rebase([now]);
+        }
       }
     }
   });
 
-  return { mayBeUndone: ({ id, version }) => version <= (perhaps.get(id) ?? 0) };
+  return {
+    mayBeUndone: ({ id, version }) => version <= (perhaps.get(id) ?? 0),
+    isUndone: ({ id, version }) => version < (undoneTo.get(id) ?? 0),
+  };
 }

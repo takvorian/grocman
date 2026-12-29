@@ -13,8 +13,11 @@ import { useOwnReversals } from './ownReversal';
 
 export type SaveOutcome =
   | { kind: 'saved'; entries: number; left: number }
-  /** The answer to a save was lost, and the entries hold everything that was sent: it was carried out. `isBooked`: the journal has it. */
-  | { kind: 'arrived'; isBooked: boolean; left: number }
+  /**
+   * The answer to a save was lost, and the entries hold everything that was sent, whoever did it. `isBooked`: such a save is in the journal.
+   * `isRefused`: sending it again was refused, since the entries had already changed.
+   */
+  | { kind: 'arrived'; isBooked: boolean; isRefused: boolean; left: number }
   /** Nothing was saved. `stepwise`: the server found it, and may find more once this is corrected. */
   | { kind: 'refused'; reasons: readonly StoredText[]; stepwise: boolean;
     /** The table shows the present state of entries that were changed: by `others`, or, since a save got no answer, nobody knows by whom. */
@@ -35,7 +38,7 @@ export interface EntrySave {
   readonly outcome: ShallowRef<SaveOutcome | undefined>;
   readonly unsavable: ComputedRef<boolean>;
   readonly review: Readonly<ShallowRef<EntryReview | undefined>>;
-  /** The save of the view got no answer, and by now its entries hold everything that was sent: it was carried out. */
+  /** The save of the view got no answer, and its entries were found to hold everything that was sent. */
   readonly arrived: Readonly<Ref<boolean>>;
   /** The reading after a refusal, for `trackUnsavedChanges`; the save itself is that of the form in the view. */
   running: () => Promise<unknown> | undefined;
@@ -77,7 +80,7 @@ export function useEntrySave(edits: GridEdits<Entry>, choices: EntryChoices, sho
     const hasInput = edits.withInput.value.some(({ row }) => row.id === id);
     return hasInput || (based?.version ?? -1) >= (listed?.version ?? -1) ? based : listed;
   }
-  const { mayBeUndone } = useOwnReversals(edits, known);
+  const { mayBeUndone, isUndone } = useOwnReversals(edits, known);
 
   /** Answers how many of them nobody else need have changed: a save or an undo of the user that got no answer may have. */
   async function readAgain(ids: readonly number[]): Promise<number> {
@@ -88,7 +91,7 @@ export function useEntrySave(edits: GridEdits<Entry>, choices: EntryChoices, sho
     return perhapsOwn;
   }
 
-  /** Whether every entry of the lost save holds what was sent: a save is carried out as a whole. */
+  /** Whether every entry of the lost save holds what was sent: a save is carried out as a whole. Somebody else may have made the same change. */
   function hasArrived({ about }: { about: EntryReview }): boolean {
     if (!about.states.every((state) => holdsSent(state, edits.rowOf(state.row.id)))) {
       return false;
@@ -105,7 +108,7 @@ export function useEntrySave(edits: GridEdits<Entry>, choices: EntryChoices, sho
 
   function arrival({ isBooked }: { isBooked: boolean }): SaveOutcome {
     settled();
-    return { kind: 'arrived', isBooked, left: edits.changed.value.length };
+    return { kind: 'arrived', isBooked, isRefused: false, left: edits.changed.value.length };
   }
 
   /** Nobody knows whether the save went through: the entries say it, in the view as long as it is open, else on the page. */
@@ -152,9 +155,8 @@ export function useEntrySave(edits: GridEdits<Entry>, choices: EntryChoices, sho
         void list.refresh();
       }
     }
-    // the table knows a newer state than the view sent: the user has undone a booking meanwhile
-    const gone = new Set(edits.changed.value.filter((state) => state.gone).map(({ row }) => row.id));
-    const followed = new Set(sent.filter(({ id, version }) => gone.has(id) || version < (edits.rowOf(id)?.version ?? 0)).map(({ id }) => id));
+    // the user has undone a booking since the view opened
+    const followed = new Set(sent.filter(isUndone).map(({ id }) => id));
     const [own, unknown] = [stale.filter((id) => followed.has(id)), stale.filter((id) => !followed.has(id))];
     const reasons = own.length === 0 ? others : [{ key: textKey('web.stockEntries.undone'), args: [{ number: own.length }] }, ...others];
     outcome.value = unknown.length > 0 ? await conflictWith(unknown, reasons)
@@ -266,10 +268,15 @@ export function useEntrySave(edits: GridEdits<Entry>, choices: EntryChoices, sho
     },
     refused(about, error, language) {
       if (review.value === about) { // the preview and the save can be refused for the same reason
+        const wasThere = arrived.value;
         if (lost?.about === about) {
           settled(); // the repetition was refused, so the first was not carried out
         }
-        running = handleRefusal(about.states.map(({ row }) => row), error, language);
+        if (wasThere) { // somebody else has made the same change: nothing is left to save, and nothing is missing
+          outcome.value = { kind: 'arrived', isBooked: false, isRefused: true, left: edits.changed.value.length };
+        } else {
+          running = handleRefusal(about.states.map(({ row }) => row), error, language);
+        }
         close();
       }
     },

@@ -49,12 +49,9 @@ export function savedValues(
 }
 
 /** Whether an entry, read again after a save, holds everything the save sent for it. */
-export function holdsSent({ row, changes }: Pick<RowState<Entry>, 'row' | 'changes'>, now: Entry | undefined): boolean {
-  if (now === undefined || now.version <= row.version) {
-    return false;
-  }
-  const values: ReadonlyMap<string, GridValue> = savedValues(now);
-  return [...changes].every(([field, value]) => valueOf(field, value) === valueOf(field, values.get(field) ?? ''));
+export function holdsSent({ changes }: Pick<RowState<Entry>, 'changes'>, now: Entry | undefined): boolean {
+  const values: ReadonlyMap<string, GridValue> | undefined = now && savedValues(now);
+  return values !== undefined && [...changes].every(([field, value]) => valueOf(field, value) === valueOf(field, values.get(field) ?? ''));
 }
 
 const OF_ENTRY = /^entries\[(\d+)\]\.(\w+)$/;
