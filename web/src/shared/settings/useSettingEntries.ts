@@ -102,11 +102,6 @@ export interface SettingEntriesOptions {
   /** W23.5: sets of enum values that name what is not wanted, by key; the page shows and asks what is wanted. */
   inverted?: readonly string[];
   /**
-   * D56 (b): the settings that say where a secret is sent, by the key of the secret. While one of them differs from what
-   * is saved, a stored secret has to be entered again or deleted with the same save (the contract does not name them).
-   */
-  secretDestinations?: Readonly<Record<string, readonly string[]>>;
-  /**
    * Called with every list of settings the server answered after a save or a conflict, so that the running UI follows
    * (the settings pages pass `usePreferencesStore().applySettings`: time zone, currency, week start, Q-NF-5).
    */
@@ -169,8 +164,12 @@ export function useSettingEntries(options: SettingEntriesOptions) {
     return entry.secretInput !== undefined && entry.secretInput !== '';
   }
 
+  /**
+   * D56 (b): one of the settings that say where a secret is sent (`destinationKeys` of the contract) differs from what is
+   * saved: a stored secret has to be entered again or deleted with the same save.
+   */
   function isLedElsewhere({ setting }: Pick<MutableEntry, 'setting'>): boolean {
-    return setting.secret && setting.stored && (options.secretDestinations?.[setting.key] ?? []).some((key) => {
+    return setting.secret && setting.stored && (setting.destinationKeys ?? []).some((key) => {
       const destination = find(key);
       return destination !== undefined && hasOtherValue(destination);
     });

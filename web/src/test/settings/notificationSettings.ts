@@ -30,7 +30,8 @@ export function notificationSettings(overrides: Overrides = {}): SettingResponse
     { ...COMMON, key: 'notifications.smtpSecurity', type: 'ENUM', enumName: 'SmtpSecurity',
       allowedValues: ['NONE', 'STARTTLS', 'TLS'], defaultValue: 'STARTTLS' },
     { ...COMMON, key: 'notifications.smtpUsername', type: 'TEXT', defaultValue: '' },
-    { ...COMMON, key: 'notifications.smtpPassword', type: 'SECRET', secret: true },
+    { ...COMMON, key: 'notifications.smtpPassword', type: 'SECRET', secret: true,
+      destinationKeys: ['notifications.smtpHost', 'notifications.smtpPort', 'notifications.smtpSecurity'] },
     { ...COMMON, key: 'notifications.senderAddress', type: 'TEXT', defaultValue: '' },
     { ...COMMON, key: 'notifications.senderName', type: 'TEXT', defaultValue: 'GrocMan' },
     { ...COMMON, key: 'notifications.dailyMailTime', type: 'TIME_OF_DAY', defaultValue: '07:00' },
@@ -59,11 +60,9 @@ export function ownSettings(unsubscribed: Partial<SettingResponse> = {}): Settin
   ];
 }
 
-/** The settings with the password bound to host, port and security (D56 (b)). */
 export function installNotificationSettings(server: FakeServer, overrides: Overrides = {}, check?: ValueCheck):
   SettingsServer {
-  return installSettingsServer(server, notificationSettings(overrides), { check, destinations: {
-    'notifications.smtpPassword': ['notifications.smtpHost', 'notifications.smtpPort', 'notifications.smtpSecurity'] } });
+  return installSettingsServer(server, notificationSettings(overrides), { check });
 }
 
 export const TEST_MAIL_PATH = '/api/v1/notifications/test-mail';

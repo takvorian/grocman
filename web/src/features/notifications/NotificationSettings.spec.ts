@@ -259,6 +259,18 @@ describe('the mail password (W23.4, Q-SEC-9, D56 (b))', () => {
       expect(screen.queryByText(NOTE)).toBeNull();
     });
 
+  it('Q-SEC-9, D56 (b): what the password is bound to is what the server says, not the page', async () => {
+    const { user, settings } = await open({ settings: { ...CONFIGURED,
+      [PASSWORD]: { ...STORED, destinationKeys: ['notifications.smtpUsername'] } } });
+    await replace(user, field('Port'), '2525');
+    expect(screen.queryByText(NOTE)).toBeNull();
+    await user.type(field('User name'), 'alex');
+    expect(screen.getByText(NOTE)).toBeInTheDocument();
+    await save(user);
+    expect(await settings.putBodies()).toEqual([]);
+    expect(screen.getByLabelText('New value for Password')).toHaveFocus();
+  });
+
   it('D56 (b): the old server typed back after a refused save: the opened field asks for nothing any more', async () => {
     const { user } = await open({ settings: CONFIGURED });
     await replace(user, field('Port'), '2525');

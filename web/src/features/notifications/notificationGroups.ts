@@ -16,8 +16,3 @@ export const NOTIFICATION_GROUPS = {
 export const MAIL_SETTINGS: readonly string[] = [...NOTIFICATION_GROUPS.server, ...NOTIFICATION_GROUPS.sender];
 
 export const RECIPIENTS_SETTING = 'notifications.mailRecipients';
-
-/** D56 (b): the mail password goes only to the server it was entered for (backend NotificationSettings, `sentTo`). */
-export const SECRET_DESTINATIONS = {
-  'notifications.smtpPassword': ['notifications.smtpHost', 'notifications.smtpPort', 'notifications.smtpSecurity'],
-} as const;

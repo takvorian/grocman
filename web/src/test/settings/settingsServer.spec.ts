@@ -54,6 +54,25 @@ describe('fake of the settings (FM-SET, API-C-6)', () => {
     expect(versionOf(PASSWORD)).toBe(0);
   });
 
+  it('D56 (b), Q-SEC-9: only the password names what it is bound to, in both answers', async () => {
+    const { server, put } = start();
+    const read = await server.fetch(new Request('http://localhost/api/v1/settings'));
+    for (const answer of [read, await put({ key: SENDER, value: 'a@example.org' })]) {
+      const settings = await answer.json() as SettingResponse[];
+      expect(settings.filter(({ destinationKeys }) => destinationKeys !== undefined)
+        .map(({ key, destinationKeys }) => [key, destinationKeys]))
+        .toEqual([[PASSWORD, [HOST, 'notifications.smtpPort', 'notifications.smtpSecurity']]]);
+    }
+  });
+
+  it('D56 (b): a stored password without a new value refuses another destination, at the destination', async () => {
+    const { put, versionOf } = start({ [PASSWORD]: { stored: true, version: 2 } });
+    const refused = await put({ key: SENDER, value: 'a@example.org' }, { key: HOST, value: 'a.example.org' });
+    expect(refused.status).toBe(400);
+    expect(await refused.json()).toMatchObject({ errors: [{ field: 'settings[1].value', code: 'STORED_SECRET_BOUND' }] });
+    expect(versionOf(SENDER)).toBeUndefined();
+  });
+
   it('Q-SEC-7: a setting the user may not change is 403, and nothing is written', async () => {
     const { server, put, versionOf } = start();
     server.lockedSettings.add(SENDER);

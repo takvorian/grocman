@@ -6,9 +6,7 @@ import { enumKey, useText } from '@/shared/i18n';
 import { ReferenceFailure } from '@/shared/record';
 import { settingFieldId, SettingEntriesForm, useSettingEntries, type SettingGroup } from '@/shared/settings';
 import { UiPageHeader } from '@/shared/ui';
-import {
-  MAIL_SETTINGS, NOTIFICATION_GROUPS, RECIPIENTS_SETTING, SECRET_DESTINATIONS,
-} from './notificationGroups';
+import { MAIL_SETTINGS, NOTIFICATION_GROUPS, RECIPIENTS_SETTING } from './notificationGroups';
 import { useRecipientChoices } from './recipients';
 import { SETTING_TEXTS } from './settingTexts';
 import TestMail from './TestMail.vue';
@@ -25,7 +23,6 @@ const settings = useSettingEntries({
   include: ({ key }) => key.startsWith(GROUP),
   texts: SETTING_TEXTS,
   choices: { [RECIPIENTS_SETTING]: recipientOptions },
-  secretDestinations: SECRET_DESTINATIONS,
   applied: (answer) => preferences.applySettings(answer),
 });
 onMounted(() => settings.load());
