@@ -397,6 +397,11 @@ public final class ErrorCodes {
      * becomes {1}, or these contents and the prices per {0} would be lost (FM-U-6, FM-P-4).
      */
     public static final String PACKAGE_UNIT_REQUIRED = "PACKAGE_UNIT_REQUIRED";
+    /**
+     * 422, also field: something of {1} is recorded in {0}, whose content only the barcodes say; another purchase unit
+     * would take it from them (FM-P-4, D68).
+     */
+    public static final String PACKAGE_CONTENT_IN_USE = "PACKAGE_CONTENT_IN_USE";
     /** 422, also field: stock or bookings of {2} do not convert from {0} into the new stock unit {1} (FM-U-6). */
     public static final String STOCK_UNIT_NOT_CONVERTIBLE = "STOCK_UNIT_NOT_CONVERTIBLE";
     /** 422, also field: an amount of {2}, or its price, cannot be stored in the new stock unit {1} (FM-U-6). */

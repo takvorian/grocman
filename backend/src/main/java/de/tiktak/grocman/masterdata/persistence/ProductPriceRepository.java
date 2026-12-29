@@ -2,6 +2,7 @@ package de.tiktak.grocman.masterdata.persistence;
 
 import de.tiktak.grocman.masterdata.domain.BarcodePriceDay;
 import de.tiktak.grocman.masterdata.domain.LatestPrice;
+import de.tiktak.grocman.masterdata.domain.CountedPackage;
 import de.tiktak.grocman.masterdata.domain.PriceDay;
 import de.tiktak.grocman.masterdata.domain.ProductPrice;
 import de.tiktak.grocman.masterdata.domain.StoreBarcodeDay;
@@ -41,6 +42,11 @@ public interface ProductPriceRepository extends JpaRepository<ProductPrice, Long
     List<ProductPrice> findByProductId(long productId);
 
     List<ProductPrice> findByProductBarcodeId(long productBarcodeId);
+
+    /** FM-P-4: the stock units the prices of these barcodes were recorded in, whether they count or not. */
+    @Query("select distinct new de.tiktak.grocman.masterdata.domain.CountedPackage(p.productBarcode.id, p.unit.id) "
+            + "from ProductPrice p where p.productBarcode.id in :barcodeIds")
+    List<CountedPackage> findCountedPackages(@Param("barcodeIds") Collection<Long> barcodeIds);
 
     /**
      * FM-PR-5: the latest day with a price that counts, per product and unit it was recorded in (a product has several

@@ -393,6 +393,26 @@ class StockStatementCountsIT {
         assertThat(statementsOfNewStockUnit(FEW, MANY)).isEqualTo(few);
     }
 
+    /** Refused, because the products are kept in packs whose content only their barcodes say. */
+    private long statementsOfLostContents(int products) throws Exception {
+        List<Map<String, Object>> changes = new ArrayList<>();
+        for (int index = 0; index < products; index++) {
+            JsonNode product = stock.product("stockUnitId", id(pack));
+            stock.purchase("productId", id(product), "productBarcodeId", id(stock.barcode(product, 100 + index)),
+                    "amount", 1, "unit", Long.toString(id(pack)), "price", 2);
+            changes.add(body("id", id(product), "version", product.get("version"), "purchaseUnitId",
+                    stock.unit(ShippedUnit.GRAM)));
+        }
+        return statementsOf(() -> assertThat(stock.assertProblem(stock.patchJson(StockClient.PRODUCTS,
+                body("products", changes), StockClient.MASTER), 422, "PACKAGE_CONTENT_IN_USE").get("errors"))
+                .hasSize(products));
+    }
+
+    @Test // Q-NF-1, FM-P-4, D68
+    void anotherPurchaseUnit_loadsNothingPerProduct() throws Exception {
+        assertThat(statementsOfLostContents(MANY)).isEqualTo(statementsOfLostContents(FEW));
+    }
+
     private long statementsOfInitialStock(int lines) throws Exception {
         List<Map<String, Object>> entries = new ArrayList<>();
         for (int index = 0; index < lines; index++) {

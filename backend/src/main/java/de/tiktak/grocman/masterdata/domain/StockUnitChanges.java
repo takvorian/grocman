@@ -37,7 +37,7 @@ import org.springframework.stereotype.Component;
 class StockUnitChanges {
 
     static final String QUICK_CONSUME_FIELD = "quickConsumeAmount";
-    /** What refuses only the change of the stock unit, with the code of the answer; the first one found counts. */
+    /** What refuses only the change of a unit, with the code of the answer; the first one found counts. */
     private static final Map<String, String> REFUSALS = refusals();
 
     private final UnitRepository units;
@@ -58,6 +58,7 @@ class StockUnitChanges {
     private static Map<String, String> refusals() {
         Map<String, String> refusals = new LinkedHashMap<>();
         refusals.put(ErrorCodes.PACKAGE_UNIT_REQUIRED, ErrorCodes.PACKAGE_UNIT_REQUIRED);
+        refusals.put(ErrorCodes.PACKAGE_CONTENT_IN_USE, ErrorCodes.PACKAGE_CONTENT_IN_USE);
         refusals.put(ErrorCodes.STOCK_UNIT_NOT_CONVERTIBLE, ErrorCodes.STOCK_UNIT_NOT_CONVERTIBLE);
         refusals.put(ErrorCodes.CONVERSION_NOT_FOUND, ErrorCodes.STOCK_UNIT_NOT_CONVERTIBLE); // of an amount
         refusals.put(ErrorCodes.STOCK_UNIT_OUT_OF_RANGE, ErrorCodes.STOCK_UNIT_OUT_OF_RANGE);
@@ -102,18 +103,8 @@ class StockUnitChanges {
      * The unit of the packages of each product whose barcodes would lose a conversion, because another unit or none
      * would stand for the package. A unit that does not exist is refused elsewhere.
      *
-     * <p>Known limit: only products that change their stock unit here are judged. A save that changes the purchase unit
-     * alone takes the conversions of the barcodes away or gives them to another unit (FM-P-4), and two saves together
-     * lose what this refuses in one:
-     *
-     * <ul>
-     *   <li>Stock unit pack, barcode of 400 g, bought with prices. First the stock unit becomes gram with the pack as
-     *       purchase unit, then the purchase unit is cleared or changed: the prices recorded in packs cannot be read in
-     *       grams until the pack is the purchase unit again.</li>
-     *   <li>Stock unit pack, barcode of 400 g, and a conversion of the product that contradicts it (1 pack = 500 g).
-     *       First the purchase unit becomes gram, which takes the conversion of the barcode away, then the stock unit
-     *       becomes gram: the entries are converted with 500 g for each pack, and that stays wrong.</li>
-     * </ul>
+     * <p>A save that changes the purchase unit alone is judged by {@link PackageContents}, so that two saves cannot
+     * lose what this refuses in one.
      */
     private Map<Long, Unit> lostPackages(List<ProductRules.Subject> subjects, Map<Long, Unit> named) {
         Map<Long, ProductLinks> changed = subjects.stream().filter(ProductRules.Subject::changesStockUnit)
@@ -250,7 +241,7 @@ class StockUnitChanges {
                 change.product().getName());
     }
 
-    /** 422 when nothing but the change of a stock unit is refused; empty when anything else is wrong as well. */
+    /** 422 when nothing but changes of units is refused; empty when anything else is wrong as well. */
     static Optional<RuntimeException> refusal(List<FieldViolation> violations) {
         Set<String> codes = violations.stream().map(FieldViolation::code).collect(Collectors.toSet());
         return !REFUSALS.keySet().containsAll(codes) ? Optional.empty()
