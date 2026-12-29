@@ -1,0 +1,125 @@
+import { Api } from '../support/api';
+import { BookingDialog } from '../support/booking';
+import { daysAgo } from '../support/formats';
+import { JournalPage } from '../support/journalPage';
+import type { Unit } from '../support/masterData';
+import { type Figures, ProductPage } from '../support/productPage';
+import { StockPage } from '../support/stockPage';
+import { expect, test } from '../support/test';
+import { uniqueName } from '../support/unique';
+
+const DUE = '2099-05-31';
+const EACH = 1.5;
+
+test('Q-QA-5 W04.1 W04.2 W04.6 W19.2 W21.2 FM-U-5 FM-BK-8 D73 D79: the page of a product shows its key figures, stock '
+  + 'and journal as the server has them, and a consumption booked there changes all three at once', async ({
+  administrator, app, masterData, page, stock, users,
+}) => {
+  await users.signedIn({ permissions: ['MASTERDATA_READ', 'STOCK_READ', 'STOCK_BOOK', 'JOURNAL_READ'],
+    language: 'de' });
+  const german = app.in('de');
+  const { t } = german;
+  const [bottle, crate] = await Promise.all([masterData.unit('Bottle', 'COUNT'), masterData.unit('Crate', 'PACKAGE')]);
+  const [cellar, shop] = await Promise.all([masterData.location('Cellar'), masterData.store('Shop')]);
+  const [product, other] = await Promise.all([masterData.product(uniqueName('Juice'), bottle),
+    masterData.product(uniqueName('Cider'), bottle)]);
+  await masterData.conversionOf(product, crate, 6, bottle);
+  const opened = { amount: 5, location: cellar, store: shop, purchasedOn: daysAgo(20), dueDate: DUE, opened: true };
+  const closed = { amount: 8, location: cellar, store: shop, purchasedOn: daysAgo(10), dueDate: DUE };
+  for (const { amount, ...entry } of [opened, closed]) {
+    await stock.purchase(product, { ...entry, amount, unit: bottle, price: amount * EACH });
+  }
+  await stock.purchase(other, { ...closed, unit: bottle, price: EACH });
+  const productPage = new ProductPage(german, 'de');
+  const stockTab = new StockPage(german, 'de', product, bottle, { priceOfOne: EACH, isInTab: true });
+  const journalTab = new JournalPage(german, 'de');
+  const figures = (): Promise<Figures> => administrator.get(`/stock/products/${product.id}`);
+
+  await test.step('key figures and numbers of the tabs are those of the server (W04.1, W04.2)', async () => {
+    await page.goto(`/products/${product.id}`);
+    await productPage.expectFigures(await figures());
+    await productPage.expectNumber('journal', 2);
+  });
+
+  await test.step('the stock tab lists the entries of the product and no other, and counts them', async () => {
+    await productPage.show('stock');
+    await stockTab.expectEntries([opened, closed]);
+    // Known once the list has been read (D79 b).
+    await productPage.expectNumber('stock', 2);
+  });
+
+  const consumed = 2;
+
+  await test.step('consume from the tab: the dialog knows the product and offers the units of the server', async () => {
+    await german.button('web.booking.consumption').click();
+    const dialog = new BookingDialog(german, 'consumption');
+    await expect(dialog.root.getByText(product.name, { exact: true })).toBeVisible();
+    const units = await administrator.get<Unit[]>(`/products/${product.id}/units`);
+    expect(units.map(({ id }) => id)).toEqual(expect.arrayContaining([bottle.id, crate.id]));
+    await expect(dialog.input('web.booking.amount.unit').getByRole('option'))
+      .toHaveText(units.map(({ name, abbreviation }) => t('web.booking.amount.unitOption', [name, abbreviation])));
+    await dialog.input('web.booking.amount.unit')
+      .selectOption({ label: t('web.booking.amount.unitOption', [bottle.name, bottle.abbreviation]) });
+    await dialog.input('web.booking.amount.amount').fill(String(consumed));
+    await dialog.book(stockTab.subject(consumed));
+  });
+
+  await test.step('list, numbers and key figures follow without a reload', async () => {
+    await stockTab.expectEntries([{ ...opened, amount: opened.amount - consumed }, closed]);
+    await productPage.expectNumber('stock', 2);
+    await productPage.expectNumber('journal', 3);
+    await productPage.show('data');
+    const now = await figures();
+    expect(now.usage.consumption.amount.amount).toBe(consumed);
+    await productPage.expectFigures(now);
+  });
+
+  await test.step('the journal tab holds the bookings of this product alone, and leads to the journal', async () => {
+    await productPage.show('journal');
+    const shown = { unit: bottle, location: cellar };
+    await journalTab.expectRows('PURCHASE', product, [opened, closed].map(({ amount }) =>
+      ({ ...shown, amount, value: amount * EACH })));
+    await journalTab.expectRow('CONSUME', product,
+      { ...shown, amount: -consumed, before: opened.amount, value: -consumed * EACH });
+    await journalTab.expectNumber(3);
+    await page.getByRole('link', { name: t('web.products.journal.open'), exact: true }).click();
+    await expect(page).toHaveURL(`/journal?productId=${product.id}`);
+    await journalTab.expectNumber(3);
+  });
+});
+
+test('Q-QA-5 W04.1 D63: without the right to read master data the page of a product stays closed, and its key figures '
+  + 'come without the average price', async ({ administrator, app, masterData, page, stock, users }) => {
+  await users.signedIn({ permissions: ['STOCK_READ', 'STOCK_BOOK', 'JOURNAL_READ'] });
+  const bottle = await masterData.unit('Bottle', 'COUNT');
+  const product = await masterData.product(uniqueName('Syrup'), bottle);
+  await stock.purchase(product,
+    { amount: 2, unit: bottle, location: await masterData.location('Cellar'), price: 2 * EACH });
+  await page.goto(`/products/${product.id}?tab=stock`);
+  await expect(app.heading(app.t('web.noAccess.title'))).toBeVisible();
+  await expect(page.getByRole('tab')).toHaveCount(0);
+  const path = `/stock/products/${product.id}`;
+  expect(await administrator.get(path)).toHaveProperty('averagePrice.price', EACH);
+  const answered = await new Api(page.request).get(path);
+  expect(answered).toHaveProperty('stock.stockAmount.amount', 2);
+  expect(answered).not.toHaveProperty('averagePrice');
+});
+
+for (const { reason, title, stockTracked, active } of [
+  { reason: 'inactive', title: 'an inactive product', stockTracked: true, active: false },
+  { reason: 'notTracked', title: 'a product whose stock is not tracked', stockTracked: false, active: true },
+]) {
+  test(`Q-QA-5 W04.1 FM-P-3 FM-P-8 D79: the stock tab of ${title} says why nothing can be booked`, async ({
+    app, masterData, page, users,
+  }) => {
+    await users.signedIn({ permissions: ['MASTERDATA_READ', 'MASTERDATA_WRITE', 'STOCK_READ', 'STOCK_BOOK'] });
+    const product = await masterData.product(uniqueName('Salt'), await masterData.unit('Bag', 'COUNT'),
+      { stockTracked });
+    await masterData.setActive(product, active);
+    await page.goto(`/products/${product.id}?tab=stock`);
+    const why = `web.products.stock.${reason}`;
+    await expect(page.getByText(`${app.t(why)} ${app.t(`${why}.remedy`)}`, { exact: true })).toBeVisible();
+    await expect(app.button('web.stock.book')).toHaveCount(0);
+    await expect(app.button('web.booking.consumption')).toHaveCount(0);
+  });
+}
