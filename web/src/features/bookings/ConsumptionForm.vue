@@ -21,7 +21,8 @@ const session = useSessionStore();
 const mayCreate = computed(() => session.holdsAny(['MASTERDATA_WRITE']));
 const choice = useTemplateRef('choice');
 const {
-  booking, product, entries, given, choose, units, order, effect, quickAmounts, line, options, takenEntries, shown, isOneLine, chooseAmount,
+  booking, product, entries, given, choose, units, order, effect, quickAmounts, line, options, takenEntries, shown,
+    isOneLine, chooseAmount,
 } = useConsumption(props.start, { booked: (result) => emit('booked', result), changed: () => emit('changed') });
 const { form } = booking;
 
@@ -49,9 +50,11 @@ defineExpose({ confirmDiscard: () => booking.confirmDiscard(), startAnew: () => 
     <template v-if="product.chosen.value !== undefined">
       <ReferenceFailure :list="product.details" :text="t('web.booking.product.detailsFailed')"
         :next-field="form.idOf('lines[0].amount')" />
-      <ReferenceFailure :list="units.list" :text="t('web.booking.amount.unitsFailed')" :next-field="form.idOf('lines[0].amount')" />
-      <AmountFields :amount="form.bind('lines[0].amount')" :unit="form.bind('lines[0].unit')" :units="units.choices(UNIT)"
-        :units-loading="units.isLoading(UNIT)"        :quick-amounts="quickAmounts" @quick="chooseAmount" />
+      <ReferenceFailure :list="units.list" :text="t('web.booking.amount.unitsFailed')"
+        :next-field="form.idOf('lines[0].amount')" />
+      <AmountFields :amount="form.bind('lines[0].amount')" :unit="form.bind('lines[0].unit')"
+        :units="units.choices(UNIT)" :units-loading="units.isLoading(UNIT)"
+        :quick-amounts="quickAmounts" @quick="chooseAmount" />
       <PreviewStatus :preview="effect" :next-field="form.idOf('lines[0].amount')" />
       <template v-if="shown.length > 0">
         <ShortageNote v-for="(shownLine, index) in shown" :key="index" :line="lineAt(index)" :shortage="shownLine" :further="index > 0"

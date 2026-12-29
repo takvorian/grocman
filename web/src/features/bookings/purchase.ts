@@ -3,7 +3,8 @@ import { api, call, isApiError, type PurchasePreviewLineResponse, type PurchaseR
 import type { BookingRequest, BookingResult } from '@/shared/booking';
 import {
   AMOUNT_RULES, EMPTY_HEAD, fieldOfLine, FREEZER_RULE, isEmptied, isEntered, lineAt, loadContainerTypes, loadLocations, loadStores, NOTE_MAX_LENGTH, resolveCode,
-  useBookingPreview, useFreezerConfirmations, useProductBooking, useProposals, useRecordField, type AmountInput, type BookingPreview,
+  useBookingPreview, useFreezerConfirmations, useProductBooking, useProposals, useRecordField, type AmountInput,
+  type BookingPreview,
   type ChosenProduct, type ProductBooking, type Proposals, type ScannedPackage,
 } from '@/shared/booking/form';
 import { isSessionAnswer } from '@/shared/composables/lostAnswer';
@@ -68,7 +69,8 @@ export function usePurchase(start: Pick<BookingRequest<'purchase'>, 'product'>, 
       storeId: textKey('web.booking.record.store'), purchasedOn: textKey('web.bookings.purchase.purchasedOn'),
     },
     fieldOf,
-    refused: (error) => [locations, stores, containerTypes, purchaseUnits.units].forEach((field) => field.refused(error)),
+    refused: (error) => [locations, stores, containerTypes, purchaseUnits.units]
+      .forEach((field) => field.refused(error)),
     request: bookingRequest,
     send: (body, headers) => call(api.bookPurchase({ body, headers })),
   });
@@ -302,7 +304,8 @@ export function usePurchase(start: Pick<BookingRequest<'purchase'>, 'product'>, 
     return isAbout(about, isUnsent) ? takePackage(found.scanned, one) : { key: textKey('web.booking.form.scanNotUsed'), args: [code] };
   }
 
-  return { ...subject, choose, effect, proposals, rows, units, isUnitAwaited, locations, stores, containerTypes, freezer, addLine, removeLine, removePackage, furtherScan,
+  return { ...subject, choose, effect, proposals, rows, units, isUnitAwaited, locations, stores, containerTypes,
+    freezer, addLine, removeLine, removePackage, furtherScan,
     /** The package an entry belongs to, by the id of its barcode. */
     packageOf: (barcodeId: string) => packages.get(barcodeId),
     /** What the preview says of a line as it is now. */

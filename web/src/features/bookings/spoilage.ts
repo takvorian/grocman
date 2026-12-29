@@ -48,7 +48,11 @@ export function useSpoilage(start: BookingStart, events: { booked: (result: Book
   const form = booking.form;
   const line = computed(() => form.values.lines[0] ?? NO_LINE);
 
-  const units: EnterableUnits = useUnitsOfEntry({ product: () => product.chosen.value, booking, fields: () => (form.values.whole ? [] : ['lines[0].unit']), entry: () => known.value?.find(({ id }) => String(id) === line.value.stockEntryId) });
+  const units: EnterableUnits = useUnitsOfEntry({
+    product: () => product.chosen.value, booking,
+    fields: () => (form.values.whole ? [] : ['lines[0].unit']),
+    entry: () => known.value?.find(({ id }) => String(id) === line.value.stockEntryId),
+  });
 
   function lineOf({ lines, whole }: SpoilageValues): SpoilageLineRequest {
     const { stockEntryId, ...entered } = lines[0] ?? NO_LINE;

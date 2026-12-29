@@ -33,10 +33,12 @@ describe('the stock of one product or entry (StockOverviewFilter, StockOverviewI
   const ask = async (query: string): Promise<StockOverviewResponse> => {
     const server = new FakeServer();
     installStockServer(server, stockHousehold());
-    return await (await server.fetch(new Request(`http://localhost${STOCK_PATH}?${query}`))).json() as StockOverviewResponse;
+    return await (await server.fetch(new Request(`http://localhost${STOCK_PATH}?${query}`)))
+      .json() as StockOverviewResponse;
   };
 
-  it('W04.6: productId leaves the entries of this product, sums and counters included, and nothing of others', async () => {
+  it('W04.6: productId leaves the entries of this product, sums and counters included, and nothing of others',
+    async () => {
     const { content, totals: of, statusCounts } = await ask('productId=1&grouped=false');
     expect(content.map(({ entries }) => entries.map(({ entry }) => entry.id))).toEqual([[101], [102]]);
     expect(of).toMatchObject({ products: 1, entries: 2 });

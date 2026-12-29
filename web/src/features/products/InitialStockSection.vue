@@ -11,11 +11,15 @@ import type { InitialStock } from './useInitialStock';
 
 /** W05.4, FM-P-6: the first stock of a new product, any number of entries, booked together with it or not at all. */
 const props = defineProps<{ stock: InitialStock; /** The barcode entered, `''` for none. */ code: string }>();
-const emit = defineEmits<{ /** To the field that keeps the product from taking stock, which may not be shown yet. */ lead: [field: 'active' | 'stockTracked'] }>();
+const emit = defineEmits<{
+  /** To the field that keeps the product from taking stock, which may not be shown yet. */
+  lead: [field: 'active' | 'stockTracked'];
+}>();
 const { t } = useText();
 const obstacle = computed(() => (props.stock.obstacle.value === 'inactive'
   ? { field: 'active' as const, reason: t('web.lookup.stock.inactive'), label: t('web.products.active') }
-  : { field: 'stockTracked' as const, reason: t('web.lookup.stock.notTracked'), label: t('web.products.stockTracked') }));
+  : { field: 'stockTracked' as const, reason: t('web.lookup.stock.notTracked'),
+    label: t('web.products.stockTracked') }));
 const firstField = props.stock.form.idOf(stockLineAt(0, 'amount'));
 </script>
 
@@ -25,7 +29,8 @@ const firstField = props.stock.form.idOf(stockLineAt(0, 'amount'));
     <template v-if="stock.obstacle.value !== undefined">
       <UiMessage tone="info" politeness="polite">{{ obstacle.reason }}</UiMessage>
       <div>
-        <UiButton variant="secondary" :label="t('web.lookup.stock.lead', [obstacle.label])" @click="emit('lead', obstacle.field)" />
+        <UiButton variant="secondary" :label="t('web.lookup.stock.lead', [obstacle.label])"
+          @click="emit('lead', obstacle.field)" />
       </div>
     </template>
     <ReferenceFailure v-if="stock.rows.items.length > 0" :list="stock.lists.containerTypes"

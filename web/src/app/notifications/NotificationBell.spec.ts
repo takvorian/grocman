@@ -89,7 +89,8 @@ describe('bell (W00.5, FM-N-1, FM-N-2)', () => {
       Object.assign(booking.stock.products[0]?.minimumStock ?? {}, { incomplete: true });
     } });
     expect(itemsOf(list)).toEqual(expect.arrayContaining([
-      expect.stringContaining('Milk Abgelaufen neu 1.000 ml, Fridge Abgelaufen, mindestens haltbar bis 20.12.2026 Gemeldet 26.12.2026'),
+      expect.stringContaining(
+        'Milk Abgelaufen neu 1.000 ml, Fridge Abgelaufen, mindestens haltbar bis 20.12.2026 Gemeldet 26.12.2026'),
       expect.stringContaining('500 ml, Fridge Läuft bald ab, mindestens haltbar bis 29.12.2026'),
       expect.stringContaining('Es fehlen 1.500 ml, vielleicht weniger: 500 ml vorrätig, Mindestbestand 2.000 ml.'),
       expect.stringContaining('Zu kühlen neu 200 g, Pantry Zu kühlen seit 26.12.2026'),

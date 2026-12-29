@@ -152,7 +152,9 @@ describe('the test server of openings (FM-BK-10)', () => {
     expect(await violations(OPENINGS, { stockEntryId: 103, move: true }, true)).toEqual(['locationId REQUIRED']);
     expect(await violations(OPENINGS, { stockEntryId: 103, move: false, locationId: 1, amount: 5 }, true)).toEqual(['locationId INVALID', 'unit REQUIRED']);
     expect((await post<Problem>(OPENINGS, { stockEntryId: 103, amount: 2000, unit: '1' }, true)).body)
-      .toMatchObject({ code: 'STOCK_AMOUNT_EXCEEDED', shortages: [{ field: 'amount', available: { amount: 1250 }, missing: { amount: 750 } }], errors: [{ field: 'amount' }] });
+      .toMatchObject({ code: 'STOCK_AMOUNT_EXCEEDED',
+        shortages: [{ field: 'amount', available: { amount: 1250 }, missing: { amount: 750 } }],
+        errors: [{ field: 'amount' }] });
   });
 
   it('FM-BK-10: the entry may stay at a location that is inactive by now; whether a key is needed is said', async () => {

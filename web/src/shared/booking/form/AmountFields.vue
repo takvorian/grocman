@@ -29,7 +29,8 @@ const labelOf = ({ name, abbreviation }: UnitChoice): string =>
   (name === abbreviation ? name : t('web.booking.amount.unitOption', [name, abbreviation]));
 const options = computed(() => props.units.map((unit) => ({ value: String(unit.id),
   label: unit.notOffered === true ? t('web.booking.amount.unitGone', [labelOf(unit)]) : labelOf(unit) })));
-const unitField = computed(() => (props.unitsLoading ? { ...props.unit, hint: t('web.booking.amount.unitsLoading') } : props.unit));
+const unitField = computed(() =>
+  (props.unitsLoading ? { ...props.unit, hint: t('web.booking.amount.unitsLoading') } : props.unit));
 const isChosen = ({ amount, unitId }: QuickAmount): boolean => props.amount.modelValue === amount
   && props.unit.modelValue === unitId;
 </script>

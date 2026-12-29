@@ -5,7 +5,8 @@ import {
 import type { BookingResult, BookingStart } from '@/shared/booking';
 import {
   AMOUNT_RULES, EMPTY_HEAD, fieldOfLine, FREEZER_RULE, headRequest, isEmptied, loadContainerTypes, loadLocations, useBookingPreview,
-  useFreezerConfirmations, useProductBooking, useProposals, useRecordField, useSeenEntry, useUnitsOfEntry, type BookingPreview, type EnterableUnits, type EntryOption, type ProductBooking,
+  useFreezerConfirmations, useProductBooking, useProposals, useRecordField, useSeenEntry, useUnitsOfEntry,
+  type BookingPreview, type EnterableUnits, type EntryOption, type ProductBooking,
   type Proposals, type RecordField,
 } from '@/shared/booking/form';
 import { calendarDate, decimal, required, type Validator } from '@/shared/form';
@@ -33,7 +34,9 @@ export function useSplit(start: BookingStart, events: { booked: (result: Booking
     begin: ({ stockUnit }, entry) => ({ stockEntryId: entry === undefined ? '' : String(entry.id),
       parts: [{ ...NO_PART, unit: String(stockUnit.id), ...(entry === undefined ? {} : contentOf(entry)) }] }),
     rules: {
-      stockEntryId: [required()], 'parts[].amount': AMOUNT_RULES, 'parts[].unit': [required(), (value, context) => units.available(value, context)], 'parts[].dueDate': [calendarDate()],
+      stockEntryId: [required()], 'parts[].amount': AMOUNT_RULES,
+        'parts[].unit': [required(), (value, context) => units.available(value, context)],
+        'parts[].dueDate': [calendarDate()],
       'parts[].locationId': [required(), ownOr(({ location }) => location, () => locations)],
       'parts[].containerTypeId': [ownOr(({ containerType }) => containerType, () => containerTypes)],
       'parts[].tareWeight': [decimal(TARE_RULE)], 'parts[].confirmNotFreezable': [FREEZER_RULE],
@@ -56,7 +59,9 @@ export function useSplit(start: BookingStart, events: { booked: (result: Booking
   const rows = form.rows<SplitPart>('parts');
   const entry = computed(() => known.value?.find(({ id }) => String(id) === form.values.stockEntryId));
 
-  const units: EnterableUnits = useUnitsOfEntry({ product: () => product.chosen.value, booking, fields: () => rows.items.map((_part, index) => fieldOfLine(partAt(index), 'unit')), entry: () => entry.value });
+  const units: EnterableUnits = useUnitsOfEntry({
+    product: () => product.chosen.value, booking,
+    fields: () => rows.items.map((_part, index) => fieldOfLine(partAt(index), 'unit')), entry: () => entry.value });
 
   /** A part may stay where the entry is and in what it is, active or not. */
   function ownOr(own: (of: StockEntryResponse) => RecordRef | undefined, field: () => RecordField): Validator {

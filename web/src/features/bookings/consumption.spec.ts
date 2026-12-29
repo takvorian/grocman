@@ -316,7 +316,8 @@ describe('consumption as a page (W19.2, FM-BK-8, W00.2)', () => {
     await chooseProduct(user, 'Flour');
     await onPage(() => screen.queryByRole('button', { name: /^Everything/ }));
     expect(screen.queryByRole('button', { name: /^1 package/ })).toBeNull();
-    expect(within(screen.getByRole('combobox', { name: 'Unit' })).getAllByRole('option').map(({ textContent }) => textContent.trim())).toEqual(['g']);
+    expect(within(screen.getByRole('combobox', { name: 'Unit' })).getAllByRole('option')
+      .map(({ textContent }) => textContent.trim())).toEqual(['g']);
   });
 
   it('D52: a time in the future is refused at its field, and an unfinished one is not sent', async () => {

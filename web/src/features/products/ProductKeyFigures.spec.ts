@@ -25,7 +25,8 @@ afterEach(() => {
 const region = (): HTMLElement => screen.getByRole('region', { name: /^(Key figures|Kennzahlen)$/ });
 /** What is said about each figure, by its name. */
 const figures = (): Record<string, string> => Object.fromEntries([...region().querySelectorAll('dl > div')]
-  .map((part) => [plain(part.querySelector('dt')?.textContent), [...part.querySelectorAll('dd')].map((dd) => plain(dd.textContent)).join(' | ')]));
+  .map((part) => [plain(part.querySelector('dt')?.textContent),
+    [...part.querySelectorAll('dd')].map((dd) => plain(dd.textContent)).join(' | ')]));
 
 async function open(id: number, name: string, options: StockedPageOptions = {}) {
   const app = await renderStocked(String(id), name, options);
@@ -37,12 +38,15 @@ async function open(id: number, name: string, options: StockedPageOptions = {}) 
 const answering = (more: Partial<ProductFiguresResponse>): StockedPageOptions => ({ arrange: (_state, server) => {
   server.on('GET', figuresPath(1), () => jsonResponse({ product: { id: 1, name: 'Milk' },
     stock: { stockAmount: { amount: 0, unit: MILLILITRE }, amountsByState: [] },
-    usage: { from: '2026-11-29', to: '2026-12-28', consumption: { amount: { amount: 0, unit: MILLILITRE }, notConverted: [] },
-      spoilage: { amount: { amount: 0, unit: MILLILITRE }, notConverted: [] } }, ...more } satisfies ProductFiguresResponse));
+    usage: { from: '2026-11-29', to: '2026-12-28',
+      consumption: { amount: { amount: 0, unit: MILLILITRE }, notConverted: [] },
+      spoilage: { amount: { amount: 0, unit: MILLILITRE }, notConverted: [] } },
+        ...more } satisfies ProductFiguresResponse));
 } });
 
 describe('the key figures of a product (W04.2, D73)', () => {
-  it('W04.2: stock, average price with its period, the last purchase and what was used in 30 days, as the server says them', async () => {
+  it('W04.2: stock, average price with its period, the last purchase and the usage of 30 days, as the server says them',
+    async () => {
     const { server } = await open(1, 'Milk');
     expect(figures()).toEqual({
       Stock: '1,500 ml (1.4 pack)',
@@ -76,7 +80,8 @@ describe('the key figures of a product (W04.2, D73)', () => {
 
   it.each<[string, Partial<ProductFiguresResponse>, string[]]>([
     ['neither is said to be missing', {}, ['Stock', 'Consumption', 'Spoilage']],
-    ['a purchase all the same is shown', { lastPurchase: { transactionId: 501, date: '2026-12-01', amount: { amount: 3, unit: PIECE } } },
+    ['a purchase all the same is shown',
+      { lastPurchase: { transactionId: 501, date: '2026-12-01', amount: { amount: 3, unit: PIECE } } },
       ['Stock', 'Last purchase', 'Consumption', 'Spoilage']],
   ])('FM-PR-8, FM-CK-9: a dish has no prices and is cooked, not bought: %s', async (_name, more, expected) => {
     const averagePrice = { unit: PIECE, count: 0, notComparable: 0, to: '2026-12-28' };
@@ -93,13 +98,15 @@ describe('the key figures of a product (W04.2, D73)', () => {
     await open(1, 'Milk', answering({
       averagePrice: { unit: MILLILITRE, count: 0, notComparable: 2, to: '2026-12-28' },
       lastPurchase: { transactionId: 501, date: '2026-12-01', amount: { amount: 3, unit: PIECE } },
-      usage: { from: '2026-11-29', to: '2026-12-28', consumption: { notConverted: [{ amount: 3, unit: PIECE }, { amount: 5, unit: GRAM }] },
+      usage: { from: '2026-11-29', to: '2026-12-28',
+        consumption: { notConverted: [{ amount: 3, unit: PIECE }, { amount: 5, unit: GRAM }] },
         spoilage: { amount: { amount: 10, unit: MILLILITRE }, notConverted: [{ amount: 1, unit: PIECE }] } } }));
     expect(figures()).toEqual({
       Stock: '0 ml',
       'Average price': 'not known | until 12/28/2026 | Prices in another unit that are not counted: 2',
       'Last purchase': '12/01/2026: 3 pcs | price not known',
-      Consumption: 'cannot be given in the stock unit | in addition, not converted: 3 pcs | in addition, not converted: 5 g',
+      Consumption:
+        'cannot be given in the stock unit | in addition, not converted: 3 pcs | in addition, not converted: 5 g',
       Spoilage: '10 ml | in addition, not converted: 1 pcs',
     });
   });
@@ -125,7 +132,8 @@ describe('the key figures of a product (W04.2, D73)', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Consume' }));
     await confirmation('Milk');
     await user.click(screen.getByRole('tab', { name: 'Master data' }));
-    await pageBecomes(() => expect(figures()).toMatchObject({ Stock: expect.stringContaining('1,400 ml'), Consumption: '400 ml' }));
+    await pageBecomes(() => expect(figures())
+      .toMatchObject({ Stock: expect.stringContaining('1,400 ml'), Consumption: '400 ml' }));
     expect(text('Description')).toHaveValue('Whole milk!');
   });
 
@@ -155,6 +163,7 @@ describe('the key figures of a product (W04.2, D73)', () => {
 
   it('W04.2: German', async () => {
     await open(2, 'Flour', { german: true });
-    expect(figures()).toMatchObject({ Bestand: '1.500 g | davon 1.250 g ohne Zustand | davon 250 g cooked', 'Letzter Einkauf': 'noch nie eingekauft' });
+    expect(figures()).toMatchObject({ Bestand: '1.500 g | davon 1.250 g ohne Zustand | davon 250 g cooked',
+      'Letzter Einkauf': 'noch nie eingekauft' });
   });
 });

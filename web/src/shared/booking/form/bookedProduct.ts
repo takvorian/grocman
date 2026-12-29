@@ -1,5 +1,6 @@
 import { computed, shallowRef, watch, type ShallowRef } from 'vue';
-import { api, call, type ProductResponse, type Ref as RecordRef, type ScanProductResponse, type ScanResponse, type UnitRef } from '@/api';
+import { api, call, type ProductResponse, type Ref as RecordRef, type ScanProductResponse, type ScanResponse,
+  type UnitRef } from '@/api';
 import { useReading, type Reading } from '@/shared/composables/useReading';
 import type { BookedEntry, BookingProduct } from '../requests';
 
@@ -10,7 +11,10 @@ export type ScannedPackage = NonNullable<ScanResponse['packageContent']> & { rea
 export interface ChosenProduct extends RecordRef {
   stockUnit: UnitRef;
   scanned?: ScannedPackage;
-  /** What was in stock of it when its code was read (FM-QR-2); absent when it was chosen another way, or without `STOCK_READ`. */
+  /**
+   * What was in stock of it when its code was read (FM-QR-2); absent when it was chosen another way, or without
+   * `STOCK_READ`.
+   */
   stock?: ScanProductResponse['stock'];
 }
 
@@ -25,7 +29,10 @@ export function requestedProduct({ product, entry }: { product?: BookingProduct;
 
 export interface BookedProduct {
   readonly chosen: Readonly<ShallowRef<ChosenProduct | undefined>>;
-  /** Everything else about it (its own units, quick amount, kind of its due date); `<ReferenceFailure>` when it cannot be read. */
+  /**
+   * Everything else about it (its own units, quick amount, kind of its due date); `<ReferenceFailure>` when it cannot
+   * be read.
+   */
   readonly details: Reading<ProductResponse>;
   choose(product: ChosenProduct | undefined): void;
 }

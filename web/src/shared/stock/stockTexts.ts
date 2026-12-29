@@ -18,7 +18,8 @@ export function useStockTexts() {
   /** What an entry is told apart by first: when and where it was bought. */
   function purchaseOf({ entry }: StockLine): string {
     const { purchasedOn, store } = entry?.entry ?? {};
-    const bought = purchasedOn === undefined ? t('web.stock.entry') : t('web.stock.purchasedOn', [format.date(purchasedOn)]);
+    const bought = purchasedOn === undefined ? t('web.stock.entry')
+      : t('web.stock.purchasedOn', [format.date(purchasedOn)]);
     return store === undefined ? bought : t('web.stock.purchasedAt', [bought, store.name]);
   }
 

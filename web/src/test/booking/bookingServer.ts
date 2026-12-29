@@ -89,16 +89,22 @@ export function refusal(status: number, code: string, args: string[], more: obje
 export const factorOf = (stockUnit: UnitRef, unit: UnitRef): number | undefined =>
   (unit.id === stockUnit.id ? 1 : FACTORS[`${stockUnit.id}/${unit.id}`]);
 
-/** The barcode's own conversion of the purchase unit goes before the one of the product (UnitConverter.chooseConversions). */
-export const factorIn = ({ stockUnit, purchaseUnit }: Pick<ProductResponse, 'stockUnit' | 'purchaseUnit'>, unit: UnitRef,
-  barcode?: { content: number }): number | undefined => (barcode !== undefined && unit.id === purchaseUnit?.id && unit.id !== stockUnit.id
+/**
+ * The barcode's own conversion of the purchase unit goes before the one of the product
+ * (UnitConverter.chooseConversions).
+ */
+export const factorIn =
+  ({ stockUnit, purchaseUnit }: Pick<ProductResponse, 'stockUnit' | 'purchaseUnit'>, unit: UnitRef,
+  barcode?: { content: number }): number | undefined =>
+    (barcode !== undefined && unit.id === purchaseUnit?.id && unit.id !== stockUnit.id
   ? barcode.content : factorOf(stockUnit, unit));
 
 /** EnterableUnits.of: what converts, the stock unit first, then consume and purchase unit, then the others by name. */
 function enterableUnits(product: ProductResponse, barcode: { content: number } | undefined): UnitRef[] {
   const own = [product.stockUnit, product.consumeUnit, product.purchaseUnit].filter((unit) => unit !== undefined);
   const byName = [...UNITS].sort((left, right) => (comparisonKey(left.name) < comparisonKey(right.name) ? -1 : 1));
-  return [...new Map([...own, ...byName].map((unit) => [unit.id, unit])).values()].filter((unit) => factorIn(product, unit, barcode) !== undefined);
+  return [...new Map([...own, ...byName].map((unit) => [unit.id, unit]))
+    .values()].filter((unit) => factorIn(product, unit, barcode) !== undefined);
 }
 
 interface Planned {
@@ -396,7 +402,8 @@ export function installBookingServer(server: FakeServer, state: BookingState): B
     const stocked = state.stock.products.find(({ product }) => product.id === id);
     // StockOfProducts: absent without the permission, the amount 0 when there is nothing
     const stock = server.user?.permissions.includes('STOCK_READ') !== true ? {}
-      : { stock: stocked === undefined ? { stockAmount: { amount: 0, unit: stockUnit }, amountsByState: [] } : stockOf(stocked) };
+      : { stock: stocked === undefined ? { stockAmount: { amount: 0, unit: stockUnit }, amountsByState: [] }
+        : stockOf(stocked) };
     return jsonResponse({ product: { id, name, active, stockTracked, stockUnit, ...stock },
       ...(barcode === undefined ? {} : { packageContent: { barcodeId: barcode.id, amount: barcode.content, unit: stockUnit } }) });
   });

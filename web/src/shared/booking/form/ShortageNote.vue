@@ -14,7 +14,10 @@ import { useStockTexts } from './stockTexts';
 const props = withDefaults(defineProps<{
   /** The path of the line in the form: `lineAt(0)`; of a refusal `lineOf(shortage.field)`. */
   line: string;
-  shortage: Pick<Shortage, 'available' | 'availableAsEntered' | 'inOtherStates'> & { /** Absent: nothing is missing. */ missing?: UnitAmount };
+  shortage: Pick<Shortage, 'available' | 'availableAsEntered' | 'inOtherStates'> & {
+    /** Absent: nothing is missing. */
+    missing?: UnitAmount;
+  };
   /** The line takes what a line before it, for one entry, leaves: `available` is that of the other entries only. */
   further?: boolean;
   /** The form has this line as it was asked about: the amount can be put there. */

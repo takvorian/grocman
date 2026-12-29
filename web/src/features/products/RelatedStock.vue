@@ -6,7 +6,10 @@ import { PageNote, ReferenceFailure } from '@/shared/record';
 import { loadChildProducts, type Product } from './productsApi';
 import { ProductsRoute, ProductTabName } from './routeNames';
 
-/** W04.6, FM-P-2, D73: the stock shown is that of this product alone; that of its child products or its parent is led to. */
+/**
+ * W04.6, FM-P-2, D73: the stock shown is that of this product alone; that of its child products or its parent is led
+ * to.
+ */
 const props = defineProps<{ product: Product; nextField: string }>();
 const { t } = useText();
 const hasChildren = computed(() => props.product.usage.children > 0);
@@ -17,15 +20,19 @@ onMounted(() => watch(hasChildren, (has) => {
   }
 }, { immediate: true }));
 
-const related = computed(() => (props.product.parentProduct === undefined ? children.value.value ?? [] : [props.product.parentProduct]));
+const related = computed(() =>
+  (props.product.parentProduct === undefined ? children.value.value ?? [] : [props.product.parentProduct]));
 </script>
 
 <template>
   <PageNote v-if="hasChildren || product.parentProduct !== undefined">
-    {{ product.parentProduct === undefined ? t('web.products.stock.withoutChildren') : t('web.products.stock.withoutParent') }}
+    {{ product.parentProduct === undefined ? t('web.products.stock.withoutChildren')
+      : t('web.products.stock.withoutParent') }}
     <span v-if="related.length > 0" class="related-stock">
       <RouterLink v-for="{ id, name } in related" :key="id"
-        :to="{ name: ProductsRoute.DETAIL, params: { id }, query: { tab: ProductTabName.STOCK } }">{{ name }}</RouterLink>
+        :to="{ name: ProductsRoute.DETAIL, params: { id }, query: { tab: ProductTabName.STOCK } }">
+        {{ name }}
+      </RouterLink>
     </span>
   </PageNote>
   <ReferenceFailure :list="children" :text="t('web.products.stock.childrenFailed')" :next-field="nextField" />

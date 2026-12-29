@@ -21,7 +21,8 @@ const session = useSessionStore();
 const mayCreate = computed(() => session.holdsAny(['MASTERDATA_WRITE']));
 const choice = useTemplateRef('choice');
 const split = useSplit(props.start, { booked: (result) => emit('booked', result), changed: () => emit('changed') });
-const { booking, product, entries, given, choose, units, effect, options, locations, containerTypes, rows, rest, isComplete } = split;
+const { booking, product, entries, given, choose, units, effect, options, locations, containerTypes, rows, rest,
+  isComplete } = split;
 const { form } = booking;
 const staying = computed(() => (rest.value === undefined ? []
   : [t('web.bookings.split.stays', [texts.amount(rest.value.stockAmount), rest.value.location.name])]));
@@ -42,7 +43,8 @@ defineExpose({ confirmDiscard: () => booking.confirmDiscard(), startAnew: () => 
       <p v-else-if="entries.value.value !== undefined">{{ t('web.booking.entry.none') }}</p>
     </template>
     <template v-if="product.chosen.value !== undefined && isComplete">
-      <ReferenceFailure :list="units.list" :text="t('web.booking.amount.unitsFailed')" :next-field="form.idOf('parts[0].amount')" />
+      <ReferenceFailure :list="units.list" :text="t('web.booking.amount.unitsFailed')"
+        :next-field="form.idOf('parts[0].amount')" />
       <ReferenceFailure :list="locations.list" :text="t('web.booking.record.locationsFailed')" :next-field="form.idOf('parts[0].locationId')" />
       <ReferenceFailure :list="containerTypes.list" :text="t('web.booking.record.containerTypesFailed')"
         :next-field="form.idOf('parts[0].containerTypeId')" />

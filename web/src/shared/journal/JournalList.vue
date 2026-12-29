@@ -27,10 +27,15 @@ import { TYPE_ICONS } from './typeIcons';
 
 /**
  * W21, FM-BK-18, FM-BK-3: the bookings of the stock, a line per row, with their sums. List, sums and file ask the server with the same
- * filters; nothing is added up here. One instance per booking shown alone (`JournalView`). W04.6: with `productId` the bookings of
- * this product; its filters are not remembered.
+ * filters; nothing is added up here. One instance per booking shown alone (`JournalView`). W04.6: with `productId` the
+ * bookings of this product; its filters are not remembered.
  */
-const props = defineProps<{ access: PageAccess; preset?: PresetSource; transactionId?: number | undefined; productId?: number }>();
+const props = defineProps<{
+  access: PageAccess;
+  preset?: PresetSource;
+  transactionId?: number | undefined;
+  productId?: number;
+}>();
 const emit = defineEmits<{
   /** FM-BK-4: there is no booking `transactionId`. */
   missing: [];
@@ -177,8 +182,9 @@ async function done(line: JournalLine, isLeaving: boolean): Promise<void> {
 }
 
 /**
- * W00.7: another address of the page (Back, a link) shows another list and takes an open dialog along: only after a reversal
- * under way has its answer and what was entered may go, as when the page is left. The page asks (`onBeforeRouteUpdate`).
+ * W00.7: another address of the page (Back, a link) shows another list and takes an open dialog along: only after a
+ * reversal under way has its answer and what was entered may go, as when the page is left. The page asks
+ * (`onBeforeRouteUpdate`).
  */
 async function confirmDiscard(): Promise<boolean> {
   if (reversing.value === undefined) {
@@ -256,7 +262,8 @@ const isReversed = ({ reversedByTransactionId }: JournalLine): boolean => revers
       <template #cell-reference="{ row }"><JournalReference :line="row" :leads="leadsToJournal()" /></template>
       <template #summary><JournalSummary :sums="sums" :next-field="LIST_ID" /></template>
     </DataTable>
-    <ReversalDialog v-if="reversing !== undefined" :key="reversing.lineKey" :access="access" :line="reversing" :reversed="done"
+    <ReversalDialog v-if="reversing !== undefined" :key="reversing.lineKey" :access="access" :line="reversing"
+      :reversed="done"
       @changed="stockChanged()" @close="close(reversing)" />
   </div>
 </template>

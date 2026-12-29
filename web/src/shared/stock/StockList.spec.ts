@@ -19,7 +19,8 @@ const Page = defineComponent({
   },
 });
 const AROUND = defineFeature({ name: 'around', routes: [{ path: 'around', name: 'around', component: Page }] });
-const handedOn = () => JSON.parse(screen.getByRole('status', { name: 'handed on' }).textContent) as { filters: object; search: string };
+const handedOn = () => JSON.parse(screen.getByRole('status', { name: 'handed on' })
+  .textContent) as { filters: object; search: string };
 
 describe('the list of the stock (W03)', () => {
   it('W03.1: hands the page what it is narrowed by now, from the address as well as chosen', async () => {

@@ -18,7 +18,10 @@ export interface PurchaseUnits {
 
 const unitAt = (index: number): string => `${lineAt(index)}.unit`;
 
-/** FM-U-5: the units of the entries of a purchase, each with the package of its own, and the unit the server is asked with. */
+/**
+ * FM-U-5: the units of the entries of a purchase, each with the package of its own, and the unit the server is asked
+ * with.
+ */
 export function usePurchaseUnits(booking: BookingForm<PurchaseValues>, product: BookedProduct,
   named: () => readonly (UnitRef | undefined)[]): PurchaseUnits {
   const { form } = booking;
@@ -33,13 +36,13 @@ export function usePurchaseUnits(booking: BookingForm<PurchaseValues>, product: 
     !isEntered(form, unitAt(index)) && (isReadingDetails() || units.isLoading(unitAt(index)))));
 
   /**
-   * STANDS IN FOR THE SERVER, TO BE REMOVED: the preview proposes the purchase unit also where it does not convert, as without the
-   * barcode its conversion belongs to, and then refuses its own proposal. Until it proposes only units that can be entered, it is
-   * asked with the stock unit there, which always can be, and also where the units could not be read. This function,
-   * `enterable` and `settled` before a preview go when the server does that itself.
+   * STANDS IN FOR THE SERVER, TO BE REMOVED: the preview proposes the purchase unit also where it does not convert, as
+   * without the barcode its conversion belongs to, and then refuses its own proposal. Until it proposes only units that
+   * can be entered, it is asked with the stock unit there, which always can be, and also where the units could not be
+   * read. This function, `enterable` and `settled` before a preview go when the server does that itself.
    *
-   * It decides only what the server is asked. What is booked is the unit in the field, which `useProposals` has shown before
-   * (D62); and beside an amount the unit shown never becomes another one, or 3 packages would turn into 3 g.
+   * It decides only what the server is asked. What is booked is the unit in the field, which `useProposals` has shown
+   * before (D62); and beside an amount the unit shown never becomes another one, or 3 packages would turn into 3 g.
    */
   function isAskedInStockUnit(index: number): boolean {
     const stockUnit = product.chosen.value?.stockUnit.id;

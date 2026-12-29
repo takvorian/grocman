@@ -22,7 +22,8 @@ const RESULT_UNIT = 'lines[0].resultAmount.unit';
 const { t } = useText();
 const canReach = useReachable();
 const choice = useTemplateRef('choice');
-const { booking, product, entries, entry, given, choose, units, actions, offered, effect, proposals, options, locations, freezer, line, hasDueDate, shown, isComplete } = useStateChange(
+const { booking, product, entries, entry, given, choose, units, actions, offered, effect, proposals, options, locations,
+  freezer, line, hasDueDate, shown, isComplete } = useStateChange(
   props.start, { booked: (result) => emit('booked', result), changed: () => emit('changed') });
 const { form } = booking;
 const details = computed(() => product.details.value.value);
@@ -62,7 +63,8 @@ defineExpose({ confirmDiscard: () => booking.confirmDiscard(), startAnew: () => 
         </template>
       </UiRadioGroup>
       <UiCheckbox v-bind="form.bind<boolean>('whole')" :label="t('web.bookings.stateChange.whole')" />
-      <ReferenceFailure :list="units.list" :text="t('web.booking.amount.unitsFailed')" :next-field="form.idOf('whole')" />
+      <ReferenceFailure :list="units.list" :text="t('web.booking.amount.unitsFailed')"
+        :next-field="form.idOf('whole')" />
       <AmountFields v-if="!form.values.whole" :amount="form.bind('lines[0].amount')" :unit="form.bind('lines[0].unit')"
         :units="units.choices(UNIT)" :units-loading="units.isLoading(UNIT)" />
       <ShortageNote v-for="shortage in booking.shortages.value" :key="shortage.field" :line="lineOf(shortage.field)"

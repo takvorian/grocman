@@ -10,8 +10,8 @@ import { UiButton, UiPageHeader } from '@/shared/ui';
 
 /**
  * W03: the page of the stock. Other pages lead here with filters in the address, called by their keys
- * (`@/shared/stock/stockFilters`): `/stock?status=EXPIRED` (tiles of the start page), `?locationType=COOLING` (leftovers),
- * `?status=TO_CHILL&search=Milk` (a notification).
+ * (`@/shared/stock/stockFilters`): `/stock?status=EXPIRED` (tiles of the start page), `?locationType=COOLING`
+ * (leftovers), `?status=TO_CHILL&search=Milk` (a notification).
  */
 const STOCK_ROUTE = 'stock';
 const PURCHASE: BookingKind = 'purchase';

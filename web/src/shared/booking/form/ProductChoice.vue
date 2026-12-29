@@ -16,7 +16,8 @@ import { useStockTexts } from './stockTexts';
  * W19.1, W00.4, FM-QR-2: the choice of the product of a booking: a field that takes a name, a barcode or the code of a label
  * (typed, with Enter or "search"), the camera, and codes of a hand scanner, which `<BookingFields>` hands to `takeScan`. A code
  * or a name with one product chooses it at once. Once chosen it shows the product with "choose another". An unknown code is
- * said; what the answer to a code says is in stock stands beside the name. `mayCreate` (the permission MASTERDATA_WRITE, W05, D45) offers to create the product.
+ * said; what the answer to a code says is in stock stands beside the name. `mayCreate` (the permission
+ * MASTERDATA_WRITE, W05, D45) offers to create the product.
  */
 const props = withDefaults(defineProps<{
   /** Of the field: `form.idOf('productId')`. */
@@ -55,7 +56,8 @@ const inStock = computed(() => {
   const total = texts.amount(stock.stockAmount);
   return stock.amountsByState.every(({ state }) => state === undefined) ? t('web.booking.product.inStock', [total])
     : t('web.booking.product.inStockByState', [total, stock.amountsByState.map(({ state, stockAmount }) =>
-      t('web.booking.product.amountOfState', [texts.single(stockAmount), state?.name ?? t('web.booking.product.withoutState')])).join(', ')]);
+      t('web.booking.product.amountOfState',
+        [texts.single(stockAmount), state?.name ?? t('web.booking.product.withoutState')])).join(', ')]);
 });
 
 function find(): void {

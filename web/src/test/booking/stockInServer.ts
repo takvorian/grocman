@@ -10,7 +10,8 @@ import { invalid, serverText, type Violation } from '@/test/masterData/masterDat
 import { PRODUCTS_PATH } from '@/test/products/productsServer';
 import type { StockedProduct } from '@/test/stock/stockServer';
 import { STORES_PATH } from '@/test/stores/storesServer';
-import { entriesOf, factorIn, headViolations, isBooking, once, refusal, replaceContent, UNITS, type BookingState } from './bookingServer';
+import { entriesOf, factorIn, headViolations, isBooking, once, refusal, replaceContent, UNITS,
+  type BookingState } from './bookingServer';
 
 /**
  * Test support only: purchases and openings as the backend answers them (PurchasePlanner, PurchaseService, PriceProposals,
@@ -311,7 +312,9 @@ function open(state: BookingState, records: Records, body: OpeningRequest, isPre
   }
   const inStock = (of: number) => ({ amount: of, unit: product.stockUnit });
   if (amount > held) {
-    return refusal(422, 'STOCK_AMOUNT_EXCEEDED', [], { shortages: [{ field: 'amount', available: inStock(held), requested: inStock(amount), missing: inStock(round(amount - held)) }],
+    return refusal(422, 'STOCK_AMOUNT_EXCEEDED', [],
+      { shortages: [{ field: 'amount', available: inStock(held), requested: inStock(amount),
+      missing: inStock(round(amount - held)) }],
       errors: [{ field: 'amount', code: 'STOCK_AMOUNT_EXCEEDED', message: serverText('server.validation.STOCK_AMOUNT_EXCEEDED', String(held), product.stockUnit.abbreviation) }] });
   }
   const dueDate = body.dueDate ?? (body.useDefaults === false ? entry.dueDate : dueProposal(product, entry.dueDate, passage, true, day, day));

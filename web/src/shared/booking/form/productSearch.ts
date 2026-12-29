@@ -52,7 +52,8 @@ export async function resolveCode(code: string, language: string, signal?: Abort
     }
     return product.stockTracked ? { product: { id: product.id, name: product.name, stockUnit: product.stockUnit,
       ...(packageContent === undefined ? {} : { scanned: { ...packageContent, code } }),
-      ...(product.stock === undefined ? {} : { stock: product.stock }) } } : { refused: notTracked(product.name), isBadCode: false };
+      ...(product.stock === undefined ? {} : { stock: product.stock }) } }
+        : { refused: notTracked(product.name), isBadCode: false };
   } catch (error) {
     if (!isApiError(error) || (error.status !== NOT_FOUND && error.status !== BAD_REQUEST)) {
       throw error;

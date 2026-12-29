@@ -103,11 +103,14 @@ describe('sort fields of the lists (W00.6, API-C-4)', () => {
     const list = (code: string) => () => readList('Snippet.vue', [code]);
     expect(list("columns([{ key: 'a', sortField: 'name' }]); useListView({ defaultSort: { field: 'id' } })")().sortFields)
       .toEqual(['name', 'id']);
-    expect(list("useListView({ defaultSort: a ? { field: 'id' } : (b ? { field: 'name' } : { field: 'date' }) })")().sortFields)
+    expect(list("useListView({ defaultSort: a ? { field: 'id' } : (b ? { field: 'name' } : { field: 'date' }) })")()
+      .sortFields)
       .toEqual(['id', 'name', 'date']);
     for (const code of ["columns([{ key: 'a', sortField }])", 'useListView({ defaultSort: { field } })',
-      'useListView({ defaultSort })', 'useListView({ defaultSort: order })', "useListView({ defaultSort: a ? { field: 'id' } : order })",
-      "useListView({ defaultSort: a ? { field: 'id' } : { field: other } })", "columns([{ key: 'a', sortField: other }])"]) {
+      'useListView({ defaultSort })', 'useListView({ defaultSort: order })',
+        "useListView({ defaultSort: a ? { field: 'id' } : order })",
+      "useListView({ defaultSort: a ? { field: 'id' } : { field: other } })",
+        "columns([{ key: 'a', sortField: other }])"]) {
       expect(list(code), code).toThrow(/literal/);
     }
     expect(list('call({ field })'), 'another field').not.toThrow();

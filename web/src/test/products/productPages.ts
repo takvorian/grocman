@@ -48,7 +48,8 @@ export async function renderProducts(path: string, options: ProductPageOptions =
 export async function renderProduct(id: number | string, name: string, options: ProductPageOptions = {}) {
   const app = await renderProducts(`/products/${id}`, options);
   await titleShown(name);
-  return { ...app, path: `${PRODUCTS_PATH}/${id}`, stored: () => app.state.products.find((product) => product.id === Number.parseInt(String(id), 10)) as
+  return { ...app, path: `${PRODUCTS_PATH}/${id}`,
+    stored: () => app.state.products.find((product) => product.id === Number.parseInt(String(id), 10)) as
     StoredProduct };
 }
 

@@ -269,7 +269,8 @@ describe('refusals of the first stock (W05.4, FM-P-6)', () => {
 });
 
 describe('a product that cannot take stock (W05.4, FM-P-6)', () => {
-  it('FM-P-6: an inactive product takes none: said at once, nothing is sent until it is active or the entries are gone', async () => {
+  it('FM-P-6: an inactive product takes none: said at once, nothing is sent until it is active or the entries are gone',
+    async () => {
     const { user, server } = await open(booker());
     await user.type(name(), 'Barley');
     await add(user, 1, '1');

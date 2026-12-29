@@ -52,7 +52,8 @@ async function openStock(id: number, name: string, options: StockedPageOptions =
 }
 
 describe('the tab "stock" of a product (W04.6, W03)', () => {
-  it('W04.6: only the entries of the product, by due date, with their actions, their sums and no column that says the same twice', async () => {
+  it('W04.6: only the entries of the product, by due date, with their actions, their sums and no needless column',
+    async () => {
     const { server } = await openStock(1, 'Milk');
     expect(heads()).toEqual(['MilkPurchased 12/14/2026 · ALDI', 'MilkPurchased 12/15/2026']);
     expect(lastStock(server)).toMatchObject({ productId: '1', grouped: 'false', sort: 'dueDate,asc' });
@@ -60,7 +61,8 @@ describe('the tab "stock" of a product (W04.6, W03)', () => {
       .toEqual(expect.arrayContaining(['Entry', 'Amount', 'Location', 'Due date', 'Status', 'Value']));
     expect(within(table()).queryByRole('columnheader', { name: 'Product' })).toBeNull();
     expect(buttonsOf(rowOf('MilkPurchased 12/14/2026'))).toEqual(expect.arrayContaining(
-      [expect.stringMatching(/^Consume: Milk/), expect.stringMatching(/^Move: Milk/), expect.stringMatching(/^Actions for Milk/)]));
+      [expect.stringMatching(/^Consume: Milk/), expect.stringMatching(/^Move: Milk/),
+        expect.stringMatching(/^Actions for Milk/)]));
     const summary = [...document.querySelectorAll('.stock-summary > div')].map((part) => plain(part.textContent));
     expect(summary).toEqual(['Stock entries2', 'Value€1.79']);
   });
@@ -74,7 +76,8 @@ describe('the tab "stock" of a product (W04.6, W03)', () => {
     expect(lastStock(server)).toMatchObject({ locationId: '3', productId: '1' });
   });
 
-  it('W04.6: a filter is gone after another tab and for another product; that of the stock page stays what it was', async () => {
+  it('W04.6: a filter is gone after another tab and for another product; that of the stock page stays what it was',
+    async () => {
     const ofPage = { version: 4, content: { filters: { location: '3' } } };
     const { user, server, router } = await openStock(1, 'Milk', { arrange: (_state, fake) => {
       fake.views.set('stock.overview', structuredClone(ofPage));
@@ -99,7 +102,8 @@ describe('the tab "stock" of a product (W04.6, W03)', () => {
     expect(server.views.get('stock.overview')).toEqual(ofPage);
   });
 
-  it('W04.1, W04.6: a booking made in the tab is seen at once in the list, the numbers and the journal, and so is undoing it', async () => {
+  it('W04.1, W04.6: a booking made in the tab is seen at once in list, numbers and journal, and so is undoing it',
+    async () => {
     const { user } = await openStock(1, 'Milk');
     expect([tabOf('Stock'), tabOf('Journal')]).toEqual(['Stock (2)', 'Journal (3)']);
     await consumeOpened(user);
@@ -111,14 +115,16 @@ describe('the tab "stock" of a product (W04.6, W03)', () => {
     await pageBecomes(() => expect([tabOf('Stock'), tabOf('Journal')]).toEqual(['Stock (2)', 'Journal (5)']));
   });
 
-  it('W03.4: a purchase and a consumption of the product are opened beside the heading, with the product given', async () => {
+  it('W03.4: a purchase and a consumption of the product are opened beside the heading, with the product given',
+    async () => {
     const { user } = await openStock(2, 'Flour');
     await user.click(screen.getByRole('button', { name: 'Consume' }));
     expect(await within(await openedDialog('Consume')).findByText('Flour', { selector: 'strong' })).toBeInTheDocument();
     await user.keyboard('{Escape}');
     await onPage(() => (screen.queryByRole('dialog') === null ? document.body : null));
     await user.click(screen.getByRole('button', { name: 'Book stock' }));
-    expect(await within(await openedDialog('Purchase')).findByText('Flour', { selector: 'strong' })).toBeInTheDocument();
+    expect(await within(await openedDialog('Purchase')).findByText('Flour', { selector: 'strong' }))
+      .toBeInTheDocument();
   });
 
   it('W04.6, Q-SEC-7: a reader sees the stock without any booking', async () => {
@@ -134,7 +140,8 @@ describe('the tab "stock" of a product (W04.6, W03)', () => {
     expect(screen.queryByRole('button', { name: 'Consume' })).toBeNull();
   });
 
-  it('W03.4: nothing can be consumed once everything is used up, also when a filter hid it; stock that comes back can be', async () => {
+  it('W03.4: nothing can be consumed once everything is used up, also when a filter hid it; stock that returns can be',
+    async () => {
     const { user, booking } = await openStock(1, 'Milk');
     const consume = () => screen.queryByRole('button', { name: 'Consume' });
     await filterByPantry(user);
@@ -153,7 +160,8 @@ describe('the tab "stock" of a product (W04.6, W03)', () => {
 
   it('FM-P-3: without stock tracking the tab says why nothing can be booked in', async () => {
     await openStock(5, 'Salt');
-    expect(screen.getByText('No stock is tracked for this product, so none can be booked. It can be turned on in the master data with “Track stock”.'))
+    expect(screen.getByText('No stock is tracked for this product, so none can be booked. '
+      + 'It can be turned on in the master data with “Track stock”.'))
       .toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Book stock' })).toBeNull();
   });
@@ -162,12 +170,14 @@ describe('the tab "stock" of a product (W04.6, W03)', () => {
     await openStock(2, 'Flour', { arrange: ({ details }) => {
       details[2] = { ...details[2], active: false };
     } });
-    expect(screen.getByText('An inactive product takes no stock. It can be turned on in the master data with “Active”.')).toBeInTheDocument();
+    expect(screen.getByText('An inactive product takes no stock. '
+      + 'It can be turned on in the master data with “Active”.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Book stock' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Consume' })).toBeInTheDocument();
   });
 
-  it('FM-P-3: what is left of a product that is not tracked any more is consumed entry by entry, never as the product', async () => {
+  it('FM-P-3: what is left of a product that is not tracked any more is consumed entry by entry, never as the product',
+    async () => {
     await openStock(2, 'Flour', { arrange: ({ details }) => {
       details[2] = { ...details[2], stockTracked: false };
     } });
@@ -199,14 +209,16 @@ describe('the tab "stock" of a product (W04.6, W03)', () => {
     const child = await onPage(() => screen.queryByRole('link', { name: 'Gouda' }));
     await user.click(child);
     await routeIs(router, (route) => expect(route.fullPath).toBe('/products/4?tab=stock'));
-    expect(await onPage(() => screen.queryByRole('link', { name: 'Cheese' }))).toHaveAttribute('href', '/products/3?tab=stock');
+    expect(await onPage(() => screen.queryByRole('link', { name: 'Cheese' })))
+      .toHaveAttribute('href', '/products/3?tab=stock');
   });
 
   it('D73: child products that cannot be read are said, and can be tried again', async () => {
     let isDown = true;
     const { user } = await openStock(3, 'Cheese', { arrange: (_state, server) => {
       const list = server.handlerFor('GET', '/api/v1/products');
-      server.on('GET', '/api/v1/products', (request) => (isDown && request.url.includes('parentProductId') ? problem(503, 'INTERNAL_ERROR')
+      server.on('GET', '/api/v1/products',
+        (request) => (isDown && request.url.includes('parentProductId') ? problem(503, 'INTERNAL_ERROR')
         : list(request)));
     } });
     await onPage(() => screen.queryByText('The child products could not be loaded.'));
@@ -257,7 +269,8 @@ describe('the numbers in the tabs (W04.1)', () => {
       };
     }
 
-    it('W04.1: a booking in the tab, left before the list has answered: no number until the tab is opened again', async () => {
+    it('W04.1: a booking in the tab, left before the list has answered: no number until the tab is opened again',
+      async () => {
       const stock = interrupted();
       const { user } = await openStock(1, 'Milk', stock);
       expect(tabOf('Stock')).toBe('Stock (2)');
@@ -303,13 +316,15 @@ describe('the numbers in the tabs (W04.1)', () => {
       await pageBecomes(() => expect(tabOf('Stock')).toBe('Stock (2)'));
     });
 
-    it('W04.1: 0 of a product that has never had stock ends with its first purchase, also when nothing can be read then', async () => {
+    it('W04.1: 0 of a product that has never had stock ends with its first purchase, also when all reading fails',
+      async () => {
       const stock = interrupted();
       let isProductDown = false;
       await renderStocked('5', 'Salt', { arrange: (state, server) => {
         state.details[5] = { ...state.details[5], stockTracked: true };
         const product = server.handlerFor('GET', '/api/v1/products/5');
-        server.on('GET', '/api/v1/products/5', (request) => (isProductDown ? problem(500, 'INTERNAL_ERROR') : product(request)));
+        server.on('GET', '/api/v1/products/5',
+          (request) => (isProductDown ? problem(500, 'INTERNAL_ERROR') : product(request)));
         stock.arrange(state, server);
       } });
       await pageBecomes(() => expect(tabOf('Stock')).toBe('Stock (0)')); // the product says it, without the list
@@ -335,7 +350,8 @@ describe('the numbers in the tabs (W04.1)', () => {
     expect(tabOf('Stock')).toBe('Stock (1)');
   });
 
-  it('Q-SEC-7: without the right to read stock or journal neither tab is there, and its address shows the master data', async () => {
+  it('Q-SEC-7: without the right to read stock or journal neither tab is there, and its address shows the master data',
+    async () => {
     const { server } = await renderStocked('1?tab=stock', 'Milk', { permissions: ['MASTERDATA_READ'] });
     expect([tabOf('Stock'), tabOf('Journal')]).toEqual([undefined, undefined]);
     expect(screen.getByRole('tab', { selected: true })).toHaveTextContent('Master data');

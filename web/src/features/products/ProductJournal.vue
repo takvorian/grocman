@@ -9,7 +9,10 @@ import { guardTabDialog } from './dialogGuard';
 import type { ProductPage } from './productPage';
 import type { Product } from './productsApi';
 
-/** W04.6, W21: the tab "journal": the bookings of the product as the journal shows them, which it leads to with this filter. */
+/**
+ * W04.6, W21: the tab "journal": the bookings of the product as the journal shows them, which it leads to with this
+ * filter.
+ */
 const props = defineProps<{ product: Product; page: ProductPage }>();
 const { t } = useText();
 const access = usePageAccess();

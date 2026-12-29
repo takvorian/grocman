@@ -6,7 +6,10 @@ import { valueAt } from '@/shared/form/paths';
 import { textKey } from '@/shared/i18n';
 import type { ChosenProduct } from './bookedProduct';
 
-/** A unit in the choice of a field; `notOffered`: it stands in the field, but the server no longer takes it for the product. */
+/**
+ * A unit in the choice of a field; `notOffered`: it stands in the field, but the server no longer takes it for the
+ * product.
+ */
 export interface UnitChoice extends UnitRef {
   readonly notOffered?: boolean;
 }
@@ -33,24 +36,30 @@ export interface EnterableUnits {
   /** For `<ReferenceFailure>`. */
   readonly list: Pick<Reading<unknown>, 'failed' | 'loading' | 'load'>;
   /**
-   * What a field offers: the units of the server in its order, and the one in the field even if it is none of them. Until the server
-   * has named them, the stock unit, which always can be entered.
+   * What a field offers: the units of the server in its order, and the one in the field even if it is none of them.
+   * Until the server has named them, the stock unit, which always can be entered.
    */
   choices(field: string): UnitChoice[];
   /** The server is known to take the unit there. */
   offers(field: string, unitId: string): boolean;
   /** The server is known not to take it: nothing is said while its list is not there. */
   refuses(field: string, unitId: string): boolean;
-  /** The units of the field are being read, and nothing is known of them yet: the page says so beside it (`<AmountFields>`). */
+  /**
+   * The units of the field are being read, and nothing is known of them yet: the page says so beside it
+   * (`<AmountFields>`).
+   */
   isLoading(field: string): boolean;
   /** They could not be read; also while they are read once more. */
   hasFailed(field: string): boolean;
   /**
-   * Rule of the field: refuses a unit the server does not name; nothing while its list is not known. A repetition after a lost
-   * answer is excepted by `useBookingForm`, as from every rule.
+   * Rule of the field: refuses a unit the server does not name; nothing while its list is not known. A repetition after
+   * a lost answer is excepted by `useBookingForm`, as from every rule.
    */
   readonly available: Validator;
-  /** The units for a package, read if need be; `undefined`: they could not be read, or the product is another one by now. */
+  /**
+   * The units for a package, read if need be; `undefined`: they could not be read, or the product is another one by
+   * now.
+   */
   read(of: PackageId): Promise<readonly UnitRef[] | undefined>;
   /** The booking was refused (`refused` of `useBookingForm`): if because of a unit, the lists are read again. */
   refused(error: ApiError): void;
@@ -59,10 +68,12 @@ export interface EnterableUnits {
 const UNIT_FIELD = /(^|\.)unit$/;
 
 /**
- * FM-U-4, FM-U-5, D73 (c): the units an amount of a product can be entered in, exactly as the server names them, read once per
- * product and package. Their order proposes nothing: what a field starts with comes from the preview or the product.
+ * FM-U-4, FM-U-5, D73 (c): the units an amount of a product can be entered in, exactly as the server names them, read
+ * once per product and package. Their order proposes nothing: what a field starts with comes from the preview or the
+ * product.
  */
-export function useEnterableUnits({ product, booking, fields, packageOf, named = () => [] }: EnterableUnitsOptions): EnterableUnits {
+export function useEnterableUnits({ product, booking, fields, packageOf,
+  named = () => [] }: EnterableUnitsOptions): EnterableUnits {
   const productId = (): number | undefined => product()?.id;
   const known = (): (UnitRef | undefined)[] => [product()?.stockUnit, ...named()];
   const lists = shallowReactive(new Map<PackageId, readonly UnitRef[]>());
@@ -93,7 +104,8 @@ export function useEnterableUnits({ product, booking, fields, packageOf, named =
     return id;
   }
 
-  async function request(id: number, of: PackageId, { signal }: AbortController): Promise<readonly UnitRef[] | undefined> {
+  async function request(id: number, of: PackageId,
+    { signal }: AbortController): Promise<readonly UnitRef[] | undefined> {
     try {
       const units = await call(api.listProductUnits({ path: { productId: id },
         ...(of === '' ? {} : { query: { productBarcodeId: Number(of) } }), signal }));
@@ -154,7 +166,8 @@ export function useEnterableUnits({ product, booking, fields, packageOf, named =
     return units !== undefined && !has(units, unitId);
   }
   const has = (units: readonly UnitRef[], unitId: string): boolean => units.some(({ id }) => String(id) === unitId);
-  const nameOf = (unitId: string): UnitRef | undefined => known().find((unit) => String(unit?.id) === unitId) ?? seen.get(Number(unitId));
+  const nameOf = (unitId: string): UnitRef | undefined => known().find((unit) => String(unit?.id) === unitId)
+    ?? seen.get(Number(unitId));
 
   return {
     list: { failed, loading: computed(() => running.size > 0), load: async () => {

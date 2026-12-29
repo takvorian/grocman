@@ -375,7 +375,8 @@ describe('the address and what is remembered (W21, Q-UX-2, W04.6)', () => {
     expect(filtersOf(server, JOURNAL_PATH)).toEqual(['source=API', 'reversed=false', 'reversal=false']);
   });
 
-  it('FM-BK-4, FM-BK-18: the address of one booking shows it alone, by its number, whatever is remembered; from there to all', async () => {
+  it('FM-BK-4, FM-BK-18: the address of one booking shows it alone, by its number, whatever is remembered',
+    async () => {
     const { user, server, router } = await renderJournal('/journal?transactionId=509', remembered());
     expect(lines()).toEqual(['12']);
     expect(lineOf(12)).toHaveClass('data-table__row--selected');
@@ -426,11 +427,13 @@ describe('the address and what is remembered (W21, Q-UX-2, W04.6)', () => {
     expect(screen.queryByText('The booking you were looking for')).toBeNull();
   });
 
-  it('FM-BK-18: a booking with more rows than a page: the list turns its pages, all of them of this booking', async () => {
+  it('FM-BK-18: a booking with more rows than a page: the list turns its pages, all of them of this booking',
+    async () => {
     const { user, server } = await renderJournal('/journal?transactionId=503', { arrange: ({ transactions }) => {
       const { rows } = transactions[2] ?? { rows: [] };
       const [first] = rows;
-      rows.splice(0, rows.length, ...Array.from({ length: 30 }, (_, index) => ({ ...first, id: 100 + index }) as typeof rows[number]));
+      rows.splice(0, rows.length,
+        ...Array.from({ length: 30 }, (_, index) => ({ ...first, id: 100 + index }) as typeof rows[number]));
     } });
     expect(lines()).toHaveLength(25);
     await user.click(screen.getByRole('button', { name: 'Next page' }));

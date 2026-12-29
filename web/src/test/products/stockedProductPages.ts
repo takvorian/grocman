@@ -15,11 +15,12 @@ import { renderProduct, type ProductPageOptions } from './productPages';
 import { PRODUCTS_PATH } from './productsServer';
 
 /**
- * Test support only: the page of a product with the stock, the bookings, the journal and the key figures, all on the same
- * bookings: what is booked on the page is in the journal, in the stock and in `usage`.
+ * Test support only: the page of a product with the stock, the bookings, the journal and the key figures, all on the
+ * same bookings: what is booked on the page is in the journal, in the stock and in `usage`.
  */
 export const STOCK_READER: Permission[] = ['STOCK_READ', 'MASTERDATA_READ'];
-export const STOCK_KEEPER: Permission[] = [...STOCK_READER, 'JOURNAL_READ', 'STOCK_BOOK', 'STOCK_REVERSE', 'MASTERDATA_WRITE'];
+export const STOCK_KEEPER: Permission[] =
+  [...STOCK_READER, 'JOURNAL_READ', 'STOCK_BOOK', 'STOCK_REVERSE', 'MASTERDATA_WRITE'];
 
 export interface StockedPageOptions extends Omit<ProductPageOptions, 'arrange'> {
   arrange?: (booking: BookingState, server: FakeServer, journal: JournalState) => void;
@@ -40,7 +41,8 @@ function installUsage(server: FakeServer, state: BookingState): void {
       + [...state.closed.values()].filter(({ of }) => of.product.id === id).length;
     const bookings = state.transactions.flatMap(({ rows }) => rows).filter((row) => row.product.id === id).length;
     const { children } = product.usage;
-    return jsonResponse({ ...product, usage: { ...product.usage, stockEntries, bookings, total: stockEntries + bookings + children } });
+    return jsonResponse({ ...product,
+      usage: { ...product.usage, stockEntries, bookings, total: stockEntries + bookings + children } });
   });
 }
 

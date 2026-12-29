@@ -39,7 +39,8 @@ export const PRODUCT_TABS: readonly [ProductTab, ...ProductTab[]] = [
   // no number: only the whole history would tell it, too much to read for every view of a product
   { name: ProductTabName.PRICES, label: textKey('web.products.tab.prices'),
     component: defineAsyncComponent(() => import('./ProductPrices.vue')) },
-  { name: ProductTabName.JOURNAL, label: textKey('web.products.tab.journal'), permissions: ['STOCK_READ', 'JOURNAL_READ'],
+  { name: ProductTabName.JOURNAL, label: textKey('web.products.tab.journal'),
+    permissions: ['STOCK_READ', 'JOURNAL_READ'],
     component: defineAsyncComponent(() => import('./ProductJournal.vue')),
     count: ({ usage }) => usage.bookings },
   { name: ProductTabName.QR_CODE, label: textKey('web.products.tab.qrCode'),

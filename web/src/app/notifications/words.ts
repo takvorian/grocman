@@ -34,7 +34,10 @@ export function useNotificationWords(): NotificationWords {
     return incomplete ? t('web.notifications.belowMinimumIncomplete', args) : t('web.notifications.belowMinimum', args);
   }
 
-  /** The date in the words of its kind: past a use-by date nothing is to be eaten any more, past a best-before date it may be. */
+  /**
+   * The date in the words of its kind: past a use-by date nothing is to be eaten any more, past a best-before date it
+   * may be.
+   */
   function dated({ type, stockEntry }: Notification): string | undefined {
     const { dueDate, dueType, chillFrom } = stockEntry ?? {};
     const isUseBy = dueType === 'USE_BY';

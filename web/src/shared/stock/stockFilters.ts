@@ -25,7 +25,8 @@ const LABELS = {
  * FM-S-5, W03.1: the filters of the overview. Who may read the stock may read what they choose from (D63).
  *
  * @param counts what the server last counted for each status (D60 g)
- * @param ofOneProduct W04.6: what is the same for all stock of a product is no filter then, and its choices are not read
+ * @param ofOneProduct W04.6: what is the same for all stock of a product is no filter then, and its choices are not
+ * read
  */
 export function useStockFilters(counts: () => StockOverview['statusCounts'] | undefined, ofOneProduct: boolean) {
   const { t } = useText();

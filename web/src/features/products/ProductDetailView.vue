@@ -112,8 +112,9 @@ watch(() => current.value?.version, (version) => {
 });
 
 /**
- * A booking, wherever it was made: `usage` tells how many there are, and whether the product can still be deleted. The form keeps
- * its input. The open entries are counted anew by the tab that shows them, if it is there (`useOpenEntries`).
+ * A booking, wherever it was made: `usage` tells how many there are, and whether the product can still be deleted. The
+ * form keeps its input. The open entries are counted anew by the tab that shows them, if it is there
+ * (`useOpenEntries`).
  */
 watch(useStockRevision(), () => void refresh());
 
@@ -167,10 +168,12 @@ const retire = computed<MenuAction | undefined>(() => {
 });
 
 /** Q-SEC-7: a tab the user may not read is not there, and its address shows what one without a tab does. */
-const offeredTabs = computed(() => PRODUCT_TABS.filter(({ permissions }) => permissions === undefined || session.holdsAny(permissions)));
+const offeredTabs = computed(() =>
+  PRODUCT_TABS.filter(({ permissions }) => permissions === undefined || session.holdsAny(permissions)));
 const tab = computed(() => offeredTabs.value.find(({ name }) => name === route.query.tab) ?? PRODUCT_TABS[0]);
 const tabs = computed(() => offeredTabs.value.map(({ name, label, count }) => {
-  const number = newest.value === undefined ? undefined : count?.(newest.value, { ...entries, openEntries: openEntries.number });
+  const number = newest.value === undefined ? undefined
+    : count?.(newest.value, { ...entries, openEntries: openEntries.number });
   return { value: name, label: t(label), count: number === undefined ? undefined : format.number(number) };
 }));
 

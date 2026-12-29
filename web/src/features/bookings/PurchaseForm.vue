@@ -45,7 +45,8 @@ defineExpose({ confirmDiscard: () => booking.confirmDiscard(), startAnew: () => 
       :blocked="form.busy.value" @choose="chooseProduct" />
     <template v-if="isChosen">
       <ReferenceFailure :list="product.details" :text="t('web.booking.product.detailsFailed')" :next-field="booking.frameId" />
-      <ReferenceFailure :list="units.list" :text="t('web.booking.amount.unitsFailed')" :next-field="form.idOf('lines[0].amount')" />
+      <ReferenceFailure :list="units.list" :text="t('web.booking.amount.unitsFailed')"
+        :next-field="form.idOf('lines[0].amount')" />
       <ReferenceFailure :list="locations.list" :text="t('web.booking.record.locationsFailed')"
         :next-field="form.idOf('lines[0].locationId')" />
       <ReferenceFailure :list="containerTypes.list" :text="t('web.booking.record.containerTypesFailed')"

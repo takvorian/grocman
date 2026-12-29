@@ -53,7 +53,8 @@ watch([wanted, shown], async () => {
     {{ isMissing ? t('web.journal.one.missing') : t('web.journal.one.shown') }}
     <RouterLink :to="{ name: 'journal' }">{{ t('web.journal.one.showAll') }}</RouterLink>
   </UiMessage>
-  <JournalList :key="shown" ref="list" :access="access" :preset="preset" :transaction-id="shown" @missing="unknown = wanted" />
+  <JournalList :key="shown" ref="list" :access="access" :preset="preset" :transaction-id="shown"
+    @missing="unknown = wanted" />
 </template>
 
 <style scoped>

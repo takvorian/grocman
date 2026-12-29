@@ -52,8 +52,8 @@ async function defaultKeyOf(type: BookingTypeResponse['bookingType']): Promise<{
 }
 
 /**
- * The entry as the dialogs of the bookings take it, by the number the notification names; `undefined` when it is no longer in
- * stock or no longer has the status the notification is about.
+ * The entry as the dialogs of the bookings take it, by the number the notification names; `undefined` when it is no
+ * longer in stock or no longer has the status the notification is about.
  */
 async function stockedEntry({ type, stockEntry }: Notification): Promise<StockedEntryResponse | undefined> {
   if (stockEntry === undefined || type === 'UNMAPPED_INGREDIENTS') {

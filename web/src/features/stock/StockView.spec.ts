@@ -281,7 +281,8 @@ describe('the sums (W03.6)', () => {
       cheese?.entries.forEach(({ entry }) => delete entry.value);
       delete milk?.entries[0]?.entry.value;
     } });
-    expect(screen.getByText('1 entry has no price of its own and counts with the last known price of its product.')).toBeInTheDocument();
+    expect(screen.getByText('1 entry has no price of its own and counts with the last known price of its product.'))
+      .toBeInTheDocument();
     expect(screen.getByText('For 3 entries no price is known; they are not in the value.')).toBeInTheDocument();
     await user.selectOptions(screen.getByRole('combobox', { name: 'Location' }), 'Freezer');
     await pageBecomes(() => expect(sums()).toEqual(['Products 1', 'Stock entries 1', 'Value €4.50']));

@@ -110,7 +110,10 @@ interface Found {
 
 const isOfProduct = (status: Status): boolean => status === 'BELOW_MIN' || status === 'OUT_OF_STOCK';
 
-/** What every filter but the status leaves (StockOverviewFilter: `productId` is one of products, `stockEntryId` one of entries); one of entries leaves out products without stock (D60 f). */
+/**
+ * What every filter but the status leaves (StockOverviewFilter: `productId` is one of products, `stockEntryId` one of
+ * entries); one of entries leaves out products without stock (D60 f).
+ */
 function matching(state: StockState, params: URLSearchParams): Found[] {
   const ids = (name: string): number[] => params.getAll(name).map(Number);
   const [q, group, location, type, store] = ['q', 'productGroupId', 'locationId', 'locationType', 'storeId']
@@ -119,7 +122,8 @@ function matching(state: StockState, params: URLSearchParams): Found[] {
   const withoutState = params.get('withoutState') === 'true';
   const keys = ids('keyId');
   const [productId, stockEntryId] = ['productId', 'stockEntryId'].map((name) => params.get(name));
-  const filtersEntries = [location, type, store, stockEntryId].some((value) => value !== null) || withoutState || states.length > 0;
+  const filtersEntries = [location, type, store, stockEntryId].some((value) => value !== null) || withoutState
+    || states.length > 0;
   return state.products
     .filter((of) => ((q ?? '') === '' || comparisonKey(of.product.name).includes(comparisonKey(q ?? '')) || of.barcodes.includes(q ?? ''))
       && (productId === null || of.product.id === Number(productId))

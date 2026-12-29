@@ -123,7 +123,8 @@ function rowsOf(state: JournalState): JournalRowResponse[] {
   });
 }
 
-const FILTERS = ['from', 'before', 'type', 'keyId', 'productId', 'locationId', 'userId', 'source', 'reversed', 'reversal', 'transactionId'];
+const FILTERS = ['from', 'before', 'type', 'keyId', 'productId', 'locationId', 'userId', 'source', 'reversed',
+  'reversal', 'transactionId'];
 const PAGING = ['page', 'size', 'sort'];
 const SCALE = 10_000;
 const rounded = (value: number): number => Math.round(value * SCALE) / SCALE;

@@ -6,8 +6,8 @@ import { problem } from '@/test/masterData/masterDataServer';
 import type { StockedProduct } from './stockServer';
 
 /**
- * Test support only: `GET /api/v1/stock/products/{id}` of the backend (ProductFiguresService, LastPurchases, ProductUsages, D73)
- * as a stand-in for `FakeServer`, on the stock, prices and transactions of the booking server.
+ * Test support only: `GET /api/v1/stock/products/{id}` of the backend (ProductFiguresService, LastPurchases,
+ * ProductUsages, D73) as a stand-in for `FakeServer`, on the stock, prices and transactions of the booking server.
  */
 export const figuresPath = (id: number): string => `/api/v1/stock/products/${id}`;
 
@@ -25,29 +25,37 @@ type Row = StockTransactionResponse['rows'][number];
 
 /** ProductStockService: all of the product, fresh first; empty when there is nothing. */
 export function stockOf({ entries, unit, second }: StockedProduct): ProductFiguresResponse['stock'] {
-  const inUnit = (part: StockedProduct['entries']) => ({ amount: sum(part.map(({ entry }) => entry.stockAmount.amount)), unit });
+  const inUnit = (part: StockedProduct['entries']) =>
+    ({ amount: sum(part.map(({ entry }) => entry.stockAmount.amount)), unit });
   const states = new Map(entries.map(({ entry }) => [entry.state?.id, entry.state]));
   return {
     stockAmount: { ...inUnit(entries), ...(second === undefined ? {} : { second }) },
     amountsByState: [...states].sort(([left], [right]) => (left ?? 0) - (right ?? 0)).map(([id, state]) => ({
-      ...(state === undefined ? {} : { state }), stockAmount: inUnit(entries.filter(({ entry }) => entry.state?.id === id)) })),
+      ...(state === undefined ? {} : { state }),
+        stockAmount: inUnit(entries.filter(({ entry }) => entry.state?.id === id)) })),
   };
 }
 
 const counts = ({ reversedByTransactionId, type }: StockTransactionResponse): boolean =>
   reversedByTransactionId === undefined && type !== 'REVERSAL';
 
-/** The latest day (that of the booking when a line names none), then the one recorded last; without price if one line has none. */
+/**
+ * The latest day (that of the booking when a line names none), then the one recorded last; without price if one line
+ * has none.
+ */
 function lastPurchase(state: BookingState, productId: number): ProductFiguresResponse['lastPurchase'] {
   const purchases = state.transactions.filter((one) => one.type === 'PURCHASE' && counts(one)).flatMap((one) => one.rows
-    .filter(({ product }) => product.id === productId).map((row) => ({ transactionId: one.id, row, ...boughtOn(state, one, row) })));
+    .filter(({ product }) => product.id === productId)
+      .map((row) => ({ transactionId: one.id, row, ...boughtOn(state, one, row) })));
   const last = purchases.reduce<(typeof purchases)[number] | undefined>((best, one) => (best === undefined
-    || one.date > best.date || (one.date === best.date && one.transactionId >= best.transactionId) ? one : best), undefined);
+    || one.date > best.date || (one.date === best.date && one.transactionId >= best.transactionId) ? one : best),
+      undefined);
   if (last === undefined) {
     return undefined;
   }
   const { transactionId, date, store } = last;
-  const lines = purchases.filter((one) => one.transactionId === transactionId && one.date === date && one.store?.id === store?.id)
+  const lines = purchases.filter((one) => one.transactionId === transactionId && one.date === date
+    && one.store?.id === store?.id)
     .map(({ row }) => row);
   const values = lines.map(({ value }) => value);
   return { transactionId, date, amount: { amount: sum(lines.map(({ amount }) => amount)), unit: last.row.unit },
@@ -56,20 +64,26 @@ function lastPurchase(state: BookingState, productId: number): ProductFiguresRes
 }
 
 function boughtOn(state: BookingState, { occurredAt }: StockTransactionResponse, { stockEntryId }: Row) {
-  const entry = state.stock.products.flatMap(({ entries }) => entries).find((one) => one.entry.id === stockEntryId)?.entry
+  const entry = state.stock.products.flatMap(({ entries }) => entries)
+    .find((one) => one.entry.id === stockEntryId)?.entry
     ?? state.closed.get(stockEntryId)?.entry.entry;
   return { date: entry?.purchasedOn ?? dateIn(ZONE, new Date(occurredAt)), store: entry?.store };
 }
 
-/** ProductUsages: today and the 29 days before; what is in a unit other than the stock unit stands apart, 0 is nothing booked. */
+/**
+ * ProductUsages: today and the 29 days before; what is in a unit other than the stock unit stands apart, 0 is nothing
+ * booked.
+ */
 function usageOf(state: BookingState, productId: number, stockUnit: UnitRef, type: 'CONSUME' | 'SPOIL'): Usage {
   const rows = state.transactions.filter((one) => one.type === type && counts(one)
     && dateIn(ZONE, new Date(one.occurredAt)) >= daysAgo(USAGE_DAYS - 1)).flatMap(({ rows: of }) => of)
     .filter(({ product }) => product.id === productId);
-  const inUnit = (unit: UnitRef): number => 0 - sum(rows.filter((row) => row.unit.id === unit.id).map(({ amount }) => amount));
+  const inUnit = (unit: UnitRef): number =>
+    0 - sum(rows.filter((row) => row.unit.id === unit.id).map(({ amount }) => amount));
   const others = [...new Map(rows.map(({ unit }) => [unit.id, unit])).values()].filter(({ id }) => id !== stockUnit.id);
   const own = rows.some(({ unit }) => unit.id === stockUnit.id);
-  return { ...(own || others.length === 0 ? { amount: { amount: rows.length === 0 ? 0 : inUnit(stockUnit), unit: stockUnit } } : {}),
+  return { ...(own || others.length === 0
+    ? { amount: { amount: rows.length === 0 ? 0 : inUnit(stockUnit), unit: stockUnit } } : {}),
     notConverted: others.map((unit) => ({ amount: inUnit(unit), unit })) };
 }
 
@@ -81,17 +95,23 @@ export function installFiguresServer(server: FakeServer, state: BookingState): v
       return problem(403, 'FORBIDDEN');
     }
     const id = Number(match[1]);
-    const read = await server.handlerFor('GET', `/api/v1/products/${id}`)(new Request(`http://localhost/api/v1/products/${id}`));
+    const read = await server.handlerFor('GET',
+      `/api/v1/products/${id}`)(new Request(`http://localhost/api/v1/products/${id}`));
     if (!read.ok) {
       return problem(404, 'NOT_FOUND');
     }
     const { name, stockUnit, kind } = await read.json() as { name: string; stockUnit: UnitRef; kind: string };
     const stocked = state.stock.products.find(({ product }) => product.id === id);
-    const prices = kind === 'DISH' ? [] : state.prices.filter(({ productId, date }) => productId === id && date >= daysAgo(PRICE_DAYS));
+    const prices = kind === 'DISH' ? []
+      : state.prices.filter(({ productId, date }) => productId === id && date >= daysAgo(PRICE_DAYS));
     return jsonResponse({
-      product: { id, name }, stock: stocked === undefined ? { stockAmount: { amount: 0, unit: stockUnit }, amountsByState: [] } : stockOf(stocked),
-      ...(holds('MASTERDATA_READ') ? { averagePrice: { from: daysAgo(PRICE_DAYS), to: daysAgo(0), unit: stockUnit, count: prices.length,
-        notComparable: 0, ...(prices.length === 0 ? {} : { price: rounded(prices.reduce((total, { perUnit }) => total + perUnit, 0) / prices.length) }) } } : {}),
+      product: { id, name },
+        stock: stocked === undefined ? { stockAmount: { amount: 0, unit: stockUnit }, amountsByState: [] }
+        : stockOf(stocked),
+      ...(holds('MASTERDATA_READ')
+        ? { averagePrice: { from: daysAgo(PRICE_DAYS), to: daysAgo(0), unit: stockUnit, count: prices.length,
+        notComparable: 0, ...(prices.length === 0 ? {}
+          : { price: rounded(prices.reduce((total, { perUnit }) => total + perUnit, 0) / prices.length) }) } } : {}),
       lastPurchase: lastPurchase(state, id),
       usage: { from: daysAgo(USAGE_DAYS - 1), to: daysAgo(0), consumption: usageOf(state, id, stockUnit, 'CONSUME'),
         spoilage: usageOf(state, id, stockUnit, 'SPOIL') },

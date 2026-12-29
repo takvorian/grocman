@@ -11,8 +11,9 @@ import type { Product } from './productsApi';
 import RelatedStock from './RelatedStock.vue';
 
 /**
- * W04.6, W03: the tab "stock": the entries of the product as the stock page shows them, with the same actions; what can be done
- * with the product itself stands beside the heading. Stock of child products belongs to them (D73) and is only led to.
+ * W04.6, W03: the tab "stock": the entries of the product as the stock page shows them, with the same actions; what can
+ * be done with the product itself stands beside the heading. Stock of child products belongs to them (D73) and is only
+ * led to.
  */
 const props = defineProps<{ product: Product; page: ProductPage }>();
 const PURCHASE: BookingKind = 'purchase';
@@ -28,8 +29,9 @@ const booked = computed<BookingProduct>(() => {
 });
 
 /**
- * Why the server would book nothing in (FM-P-3); what is still there of an inactive product can be used up all the same. A dish is no
- * reason: it gets its stock from cooking (FM-CK-9), but the server takes a purchase of it as of any product, only without a price entry.
+ * Why the server would book nothing in (FM-P-3); what is still there of an inactive product can be used up all the
+ * same. A dish is no reason: it gets its stock from cooking (FM-CK-9), but the server takes a purchase of it as of any
+ * product, only without a price entry.
  */
 const obstacle = computed(() => (!props.product.active ? t('web.products.stock.inactive')
   : props.product.stockTracked ? undefined : t('web.products.stock.notTracked')));
@@ -58,7 +60,8 @@ function counted(entries: number, isFiltered: boolean): void {
     <StockList :access="access" :product="booked" @counted="counted">
       <template #head="{ actions }">
         <SectionHead :id="headingId" ref="head" :title="t('web.products.tab.stock')">
-          <UiButton v-if="obstacle === undefined && actions.offers(PURCHASE)" :icon="BOOKING_KINDS.purchase.icon" :label="t('web.stock.book')"
+          <UiButton v-if="obstacle === undefined && actions.offers(PURCHASE)" :icon="BOOKING_KINDS.purchase.icon"
+            :label="t('web.stock.book')"
             @click="actions.purchase(booked)" />
           <UiButton v-for="action in actions.ofProduct(booked, hasStock && product.stockTracked)" :key="action.id"
             variant="secondary" :icon="action.icon" :label="action.label" @click="action.select()" />

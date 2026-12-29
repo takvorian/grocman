@@ -3,7 +3,8 @@ import { api, call, type DivisionPreviewLineResponse, type TransferLineRequest, 
 import type { BookingResult, BookingStart } from '@/shared/booking';
 import {
   AMOUNT_RULES, amountRequest, dateOf, EMPTY_HEAD, FREEZER_RULE, headRequest, isEmptied, isEntered, loadLocations, present, useBookingPreview,
-  useFreezerConfirmations, useProductBooking, useProposals, useRecordField, useSeenEntry, useUnitsOfEntry, type AmountInput, type BookingPreview,
+  useFreezerConfirmations, useProductBooking, useProposals, useRecordField, useSeenEntry, useUnitsOfEntry,
+  type AmountInput, type BookingPreview,
   type EnterableUnits, type EntryOption,
   type ProductBooking, type ProductBookingValues, type Proposals,
 } from '@/shared/booking/form';
@@ -39,7 +40,9 @@ export function useTransfer(start: BookingStart, events: { booked: (result: Book
       lines: [{ ...NO_LINE, unit: String(stockUnit.id), stockEntryId: entry === undefined ? '' : String(entry.id) }],
     }),
     rules: {
-      'lines[].stockEntryId': [required()], 'lines[].amount': AMOUNT_RULES, 'lines[].unit': [required(), (value, context) => units.available(value, context)], 'lines[].dueDate': [calendarDate()],
+      'lines[].stockEntryId': [required()], 'lines[].amount': AMOUNT_RULES,
+        'lines[].unit': [required(), (value, context) => units.available(value, context)],
+        'lines[].dueDate': [calendarDate()],
       'lines[].locationId': [required(), (value, context) => locations.available(value, context)],
       'lines[].confirmNotFreezable': [FREEZER_RULE],
     },
@@ -63,7 +66,9 @@ export function useTransfer(start: BookingStart, events: { booked: (result: Book
   const line = computed(() => lineIn(form.values));
   const entry = computed(() => known.value?.find(({ id }) => String(id) === line.value.stockEntryId));
 
-  const units: EnterableUnits = useUnitsOfEntry({ product: () => product.chosen.value, booking, fields: () => (form.values.whole ? [] : ['lines[0].unit']), entry: () => entry.value });
+  const units: EnterableUnits = useUnitsOfEntry({
+    product: () => product.chosen.value, booking,
+    fields: () => (form.values.whole ? [] : ['lines[0].unit']), entry: () => entry.value });
 
   function lineIn({ lines }: TransferValues): TransferLine {
     return lines[0] ?? NO_LINE;

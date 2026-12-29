@@ -14,8 +14,9 @@ import ProductSection from './ProductSection.vue';
 import { ProductTabName } from './routeNames';
 
 /**
- * W04.2, D73: what the server says of the stock, the prices and the usage of the product; nothing is calculated here, and what
- * the server could not compute is said as such. Read apart from the product: neither its loading nor its failure touches the form.
+ * W04.2, D73: what the server says of the stock, the prices and the usage of the product; nothing is calculated here,
+ * and what the server could not compute is said as such. Read apart from the product: neither its loading nor its
+ * failure touches the form.
  */
 const props = defineProps<{ product: Product }>();
 const { t } = useText();
@@ -40,7 +41,8 @@ interface Figure {
 function stock({ stock: { stockAmount, amountsByState } }: Figures): Figure {
   const hasStates = amountsByState.some(({ state }) => state !== undefined);
   return { name: t('web.products.figures.stock'), value: texts.amount(stockAmount),
-    details: hasStates ? amountsByState.map(({ state, stockAmount: part }) => t('web.stock.ofWhich', [texts.single(part),
+    details: hasStates ? amountsByState.map(({ state, stockAmount: part }) =>
+      t('web.stock.ofWhich', [texts.single(part),
       state?.name ?? t('web.products.figures.withoutState')])) : [] };
 }
 
@@ -53,7 +55,8 @@ function averagePrice(average: NonNullable<Figures['averagePrice']>): Figure {
     value: price === undefined ? t('web.products.figures.average.none')
       : t('web.products.figures.average.perUnit', [format.price(price), unit.name]),
     details: [price === undefined ? period : t('web.products.figures.average.of', [format.number(count), period]),
-      ...(notComparable === 0 ? [] : [t('web.products.figures.average.notComparable', [format.number(notComparable)])])],
+      ...(notComparable === 0 ? []
+        : [t('web.products.figures.average.notComparable', [format.number(notComparable)])])],
   };
 }
 
@@ -64,7 +67,8 @@ function lastPurchase(last: Figures['lastPurchase']): Figure {
   }
   const { amount, date, price, store } = last;
   return { name, value: t('web.products.figures.last.value', [format.date(date), texts.single(amount)]),
-    details: [price === undefined ? t('web.products.figures.last.withoutPrice') : t('web.products.figures.last.price', [format.price(price)]),
+    details: [price === undefined ? t('web.products.figures.last.withoutPrice')
+      : t('web.products.figures.last.price', [format.price(price)]),
       ...(store === undefined ? [] : [t('web.products.figures.last.store', [store.name])])] };
 }
 
@@ -76,9 +80,9 @@ function used(name: string, { amount, notConverted }: Usage): Figure {
 }
 
 /**
- * What a product cannot have is left out, what it could have and has not is said. A dish has no prices (FM-PR-8), and it is cooked, not
- * bought (FM-CK-9): that it was "never bought" would be as little news as that its price is not known. One that was bought all the
- * same, which the server allows, says so.
+ * What a product cannot have is left out, what it could have and has not is said. A dish has no prices (FM-PR-8), and
+ * it is cooked, not bought (FM-CK-9): that it was "never bought" would be as little news as that its price is not
+ * known. One that was bought all the same, which the server allows, says so.
  */
 const isDish = computed(() => props.product.kind === 'DISH');
 const figures = computed<Figure[]>(() => {
@@ -93,7 +97,8 @@ const figures = computed<Figure[]>(() => {
 });
 const usagePeriod = computed(() => {
   const usage = reading.value.value?.usage;
-  return usage === undefined ? undefined : t('web.products.figures.usage.period', [format.date(usage.from), format.date(usage.to)]);
+  return usage === undefined ? undefined
+    : t('web.products.figures.usage.period', [format.date(usage.from), format.date(usage.to)]);
 });
 const lastBooking = computed(() => {
   const id = reading.value.value?.lastPurchase?.transactionId;
@@ -104,7 +109,8 @@ const lastBooking = computed(() => {
 <template>
   <ProductSection :title="t('web.products.figures.title')">
     <ReferenceFailure :list="reading" :text="t('web.products.figures.failed')" :next-field="figuresId" />
-    <p v-if="figures.length === 0 && !reading.failed.value" class="product-figures__muted">{{ t('web.products.figures.loading') }}</p>
+    <p v-if="figures.length === 0 && !reading.failed.value"
+      class="product-figures__muted">{{ t('web.products.figures.loading') }}</p>
     <div v-else-if="figures.length > 0" :id="figuresId" tabindex="-1">
       <dl class="product-figures">
         <div v-for="{ name, value, details } in figures" :key="name">
@@ -114,10 +120,13 @@ const lastBooking = computed(() => {
         </div>
       </dl>
       <p v-if="usagePeriod !== undefined" class="product-figures__muted">{{ usagePeriod }}</p>
-      <p v-if="product.usage.children > 0" class="product-figures__muted">{{ t('web.products.figures.withoutChildren') }}</p>
+      <p v-if="product.usage.children > 0"
+        class="product-figures__muted">{{ t('web.products.figures.withoutChildren') }}</p>
       <ul class="product-figures__links">
-        <li><RouterLink :to="{ query: { tab: ProductTabName.STOCK } }">{{ t('web.products.figures.toStock') }}</RouterLink></li>
-        <li v-if="lastBooking !== undefined"><RouterLink :to="lastBooking">{{ t('web.products.figures.last.booking') }}</RouterLink></li>
+        <li><RouterLink
+          :to="{ query: { tab: ProductTabName.STOCK } }">{{ t('web.products.figures.toStock') }}</RouterLink></li>
+        <li v-if="lastBooking !== undefined"><RouterLink
+          :to="lastBooking">{{ t('web.products.figures.last.booking') }}</RouterLink></li>
       </ul>
     </div>
   </ProductSection>

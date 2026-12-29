@@ -3,7 +3,8 @@ import { api, call, type CorrectionLineRequest, type CorrectionPreviewLineRespon
 import type { BookedEntry, BookingResult } from '@/shared/booking';
 import {
   AMOUNT, dateOf, EMPTY_HEAD, headRequest, numberOf, present, requestedProduct, useBookedProduct, useBookingPreview, useEntryBooking, useProposals,
-  useUnitsOfEntry, type AmountInput, type BookingHeadValues, type BookingPreview, type EnterableUnits, type EntryBooking,
+  useUnitsOfEntry, type AmountInput, type BookingHeadValues, type BookingPreview, type EnterableUnits,
+  type EntryBooking,
 } from '@/shared/booking/form';
 import { isRefusal } from '@/shared/composables/lostAnswer';
 import { calendarDate, decimal, required, type FormRules } from '@/shared/form';
@@ -52,7 +53,9 @@ export function useCorrection(field: CorrectedField, handedOver: BookedEntry, ev
       { path: 'lines[0].stockEntryId', value: String(id) }, { path: 'lines[0].version', value: String(version) },
       { path: 'lines[0].unit', value: String(unit.id) }, { path: 'lines[0].dueDate', value: dueDate }, { path: 'lines[0].chillFrom', value: chillFrom },
     ],
-    rules: { ...RULES[field], ...(field === 'amount' ? { 'lines[].unit': [required(), (value, context) => units.available(value, context)] } : {}) },
+    rules: { ...RULES[field],
+      ...(field === 'amount' ? { 'lines[].unit': [required(), (value, context) => units.available(value, context)] }
+      : {}) },
     labels: {
       'lines[].stockEntryId': textKey('web.booking.entry.label'), 'lines[].amount': textKey('web.booking.amount.amount'),
       'lines[].unit': textKey('web.booking.amount.unit'), 'lines[].dueDate': textKey('web.booking.date.due'),
@@ -66,7 +69,9 @@ export function useCorrection(field: CorrectedField, handedOver: BookedEntry, ev
   const { form } = booking;
   const line = computed(() => form.values.lines[0] ?? NO_LINE);
 
-  const units: EnterableUnits = useUnitsOfEntry({ product: () => product.chosen.value, booking, fields: () => (field === 'amount' ? ['lines[0].unit'] : []), entry: () => subject.entry.current.value });
+  const units: EnterableUnits = useUnitsOfEntry({
+    product: () => product.chosen.value, booking,
+    fields: () => (field === 'amount' ? ['lines[0].unit'] : []), entry: () => subject.entry.current.value });
 
   /** An empty date is "none", which only `clear…` says; an absent one would leave it as it is. */
   function corrected({ amount, unit, dueDate, chillFrom }: CorrectionLine): CorrectionLineRequest {

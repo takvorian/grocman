@@ -4,7 +4,8 @@ import {
 } from '@/api';
 import type { BookingResult, BookingStart } from '@/shared/booking';
 import {
-  AMOUNT_RULES, amountRequest, EMPTY_HEAD, exactly, headRequest, packageOfEntry, useBookingPreview, useEnterableUnits, useEntryOptions, useProductBooking,
+  AMOUNT_RULES, amountRequest, EMPTY_HEAD, exactly, headRequest, packageOfEntry, useBookingPreview, useEnterableUnits,
+  useEntryOptions, useProductBooking,
   type AmountInput, type EnterableUnits, type ProductBooking, type ProductBookingValues, type QuickAmount,
 } from '@/shared/booking/form';
 import { required } from '@/shared/form';
@@ -132,9 +133,13 @@ export function useConsumption(start: BookingStart, events: { booked: (result: B
     }
   });
 
-  /** W19.2: the quick amount of the product, one package, everything; only in units that can be entered: the stock unit always can. */
+  /**
+   * W19.2: the quick amount of the product, one package, everything; only in units that can be entered: the stock unit
+   * always can.
+   */
   const quickAmounts = computed<QuickAmount[]>(() => {
-    const { quickConsumeAmount, purchaseUnit, stockUnit = product.chosen.value?.stockUnit } = product.details.value.value ?? {};
+    const { quickConsumeAmount, purchaseUnit, stockUnit = product.chosen.value?.stockUnit } =
+      product.details.value.value ?? {};
     const isEnterable = ({ id }: { id: number }): boolean => id === stockUnit?.id || units.offers(UNIT, String(id));
     const scanned = product.chosen.value?.scanned;
     const packageOf = scanned?.amount !== undefined && scanned.unit !== undefined

@@ -62,7 +62,8 @@ export function useJournalFilters(access: PageAccess, subject: JournalSubject) {
     period: { ...dateRangeFilter(textKey('web.journal.period')), offered: () => subject.transactionId === undefined },
     type: multiChoiceFilter(textKey('web.journal.type'),
       () => BOOKING_TYPES.map((type) => ({ value: type, label: t(enumKey('BookingType', type)) }))),
-    product: { ...recordFilter(textKey('web.journal.product'), { search: findProducts, nameOf: nameOfProduct }), choosable: readsRecords,
+    product: { ...recordFilter(textKey('web.journal.product'), { search: findProducts, nameOf: nameOfProduct }),
+      choosable: readsRecords,
       offered: () => subject.productId === undefined },
     key: { ...choiceFilter(LABELS.key, keyOptions), complete: () => lists.key.records.value !== undefined },
     location: { ...choiceFilter(LABELS.location, locationOptions), complete: () => lists.location.records.value !== undefined,
@@ -97,7 +98,8 @@ export function journalParams({ period, type, product, key, location, user, sour
   return {
     ...dayRangeInstants(installationTimeZone.value, period.from, period.to),
     type: types.length === 0 ? undefined : types,
-    keyId: idOf(key), productId: productId ?? idOf(product), locationId: idOf(location), userId: idOf(user), transactionId,
+    keyId: idOf(key), productId: productId ?? idOf(product), locationId: idOf(location), userId: idOf(user),
+      transactionId,
     source: BOOKING_SOURCES.find((name) => name === source),
     ...(isReversals(reversals) ? REVERSALS[reversals] : {}),
   };

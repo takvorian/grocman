@@ -5,7 +5,8 @@ import { FakeServer, withPermissions } from '@/test/fakeServer';
 import { household, installLabelsServer, SCAN_PATH } from '@/test/labels/labelsServer';
 import { completeProducts } from '@/test/products/productsServer';
 import { COOKED, GRAM, stockedEntry, stockHousehold } from '@/test/stock/stockServer';
-import { bookingHousehold, CONSUMPTIONS, installBookingServer, PACK, reversalOf, type BookingState } from './bookingServer';
+import { bookingHousehold, CONSUMPTIONS, installBookingServer, PACK, reversalOf,
+  type BookingState } from './bookingServer';
 
 /** The stand-in answers like the backend (WithdrawalService, ReversalService, StockShortageException), or tests prove nothing. */
 let server: FakeServer;
@@ -33,8 +34,10 @@ async function get<T>(path: string): Promise<{ status: number; body: T }> {
 }
 
 describe('the test server of bookings', () => {
-  it('FM-U-5, D73: the enterable units: stock unit, unit of consumption, purchase unit, then by name; the package counts for its unit only', async () => {
-    const abbreviations = async (path: string) => (await get<UnitRef[]>(path)).body.map(({ abbreviation }) => abbreviation);
+  it('FM-U-5, D73: the enterable units: stock unit, unit of consumption, purchase unit, then by name',
+    async () => {
+    const abbreviations = async (path: string) => (await get<UnitRef[]>(path))
+      .body.map(({ abbreviation }) => abbreviation);
     expect(await abbreviations('/api/v1/products/1/units')).toEqual(['ml', 'pack']);
     Object.assign(state.details[2] ?? {}, { purchaseUnit: PACK });
     state.barcodes.push({ id: 12, productId: 2, code: 'FLOUR-500', content: 500 });
@@ -47,10 +50,13 @@ describe('the test server of bookings', () => {
     expect((await get('/api/v1/products/99/units')).status).toBe(404);
   });
 
-  it('FM-QR-2: a scanned code names what is in stock, 0 when there is nothing, and nothing without STOCK_READ', async () => {
+  it('FM-QR-2: a scanned code names what is in stock, 0 when there is nothing, and nothing without STOCK_READ',
+    async () => {
     const stock = async (code: string) => (await get<ScanResponse>(`${SCAN_PATH}?code=${code}`)).body.product?.stock;
     server.user = withPermissions('STOCK_READ');
-    expect(await stock('4001234567893')).toMatchObject({ stockAmount: { amount: 1500, unit: { abbreviation: 'ml' } }, amountsByState: [{ stockAmount: { amount: 1500 } }] });
+    expect(await stock('4001234567893'))
+      .toMatchObject({ stockAmount: { amount: 1500, unit: { abbreviation: 'ml' } },
+      amountsByState: [{ stockAmount: { amount: 1500 } }] });
     state.barcodes.push({ id: 13, productId: 5, code: 'SALT-1', content: 500 });
     expect(await stock('SALT-1')).toMatchObject({ stockAmount: { amount: 0 }, amountsByState: [] });
     server.user = withPermissions('STOCK_BOOK');

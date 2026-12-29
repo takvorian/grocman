@@ -13,7 +13,8 @@ const DECIMALS = 4;
  *
  * @param enterable the units an amount of this package can be entered in, if they are known (FM-U-5)
  */
-export async function onePackage(productId: number, { amount, unit }: ScannedPackage, enterable: readonly UnitRef[] | undefined):
+export async function onePackage(productId: number, { amount, unit }: ScannedPackage,
+  enterable: readonly UnitRef[] | undefined):
   Promise<AmountInput | undefined> {
   let packageUnit: UnitRef | undefined;
   try {
@@ -24,7 +25,8 @@ export async function onePackage(productId: number, { amount, unit }: ScannedPac
     }
     packageUnit = undefined; // the content is right in any case, only less handy
   }
-  if (packageUnit !== undefined && PACKAGE_KINDS.includes(packageUnit.kind) && enterable?.some(({ id }) => id === packageUnit?.id) === true) {
+  if (packageUnit !== undefined && PACKAGE_KINDS.includes(packageUnit.kind)
+    && enterable?.some(({ id }) => id === packageUnit?.id) === true) {
     return { amount: '1', unit: String(packageUnit.id) };
   }
   return amount === undefined || unit === undefined ? undefined : amountInput({ amount, unit });

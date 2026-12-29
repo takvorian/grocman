@@ -503,7 +503,8 @@ describe('quick actions on the start page (FM-CH-4, FM-BK-6)', () => {
     expect(server.requestsTo('POST', TRANSFERS)).toHaveLength(0);
   });
 
-  it('FM-CH-4, W03.6: without a target the dialog of transfers opens with the entry; the focus comes back', async () => {
+  it('FM-CH-4, W03.6: without a target the dialog of transfers opens with the entry; the focus comes back',
+    async () => {
     withBookings(['transfer']);
     const { user, list, server } = await home({ stock: (state) => {
       state.chillAt = {};
@@ -512,7 +513,8 @@ describe('quick actions on the start page (FM-CH-4, FM-BK-6)', () => {
     await user.click(button);
     const dialog = await openedDialog('transfer');
     expect(JSON.parse(within(dialog).getByRole('status').textContent ?? '')).toMatchObject({ kind: 'transfer', entry: { entry: { id: 105 }, kind: 'FOOD' } });
-    expect(new URL(server.requestsTo('GET', STOCK_PATH).at(-1)?.url ?? '').search).toBe('?stockEntryId=105&status=TO_CHILL&grouped=false');
+    expect(new URL(server.requestsTo('GET', STOCK_PATH).at(-1)?.url ?? '').search)
+      .toBe('?stockEntryId=105&status=TO_CHILL&grouped=false');
     await user.keyboard('{Escape}');
     await removed(dialog);
     await pageBecomes(() => expect(button).toHaveFocus());

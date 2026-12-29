@@ -5,8 +5,8 @@ import { useText } from '@/shared/i18n';
 import type { StockOverview } from './stockApi';
 
 /**
- * W03.6, FM-S-5: the sums of everything the filters leave, on all pages, as the server gives them, and in words how far the
- * value is known (FM-PR-5): with what the entries without a price of their own are counted.
+ * W03.6, FM-S-5: the sums of everything the filters leave, on all pages, as the server gives them, and in words how far
+ * the value is known (FM-PR-5): with what the entries without a price of their own are counted.
  */
 const props = defineProps<{ totals: StockOverview['totals']; ofOneProduct?: boolean }>();
 const { t } = useText();
@@ -25,7 +25,10 @@ const known = computed(() => {
 
 <template>
   <dl class="stock-summary">
-    <div v-if="!ofOneProduct"><dt>{{ t('web.stock.totals.products') }}</dt><dd>{{ format.number(totals.products) }}</dd></div>
+    <div v-if="!ofOneProduct">
+      <dt>{{ t('web.stock.totals.products') }}</dt>
+      <dd>{{ format.number(totals.products) }}</dd>
+    </div>
     <div><dt>{{ t('web.stock.totals.entries') }}</dt><dd>{{ format.number(totals.entries) }}</dd></div>
     <div><dt>{{ t('web.stock.totals.value') }}</dt><dd>{{ format.price(totals.value) }}</dd></div>
   </dl>

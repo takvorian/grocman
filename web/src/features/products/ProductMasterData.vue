@@ -13,8 +13,8 @@ import ProductSources from './ProductSources.vue';
 import { PURCHASE_UNIT_HASH } from './routeNames';
 
 /**
- * W04.2: the tab "master data": the form with MASTERDATA_WRITE, else the values as text; the picture with the key figures
- * beside it, and the origin of looked-up data, below it.
+ * W04.2: the tab "master data": the form with MASTERDATA_WRITE, else the values as text; the picture with the key
+ * figures beside it, and the origin of looked-up data, below it.
  */
 const props = defineProps<{ product: Product; page: ProductPage }>();
 const { panel, choices, stockUnitChange } = props.page;
