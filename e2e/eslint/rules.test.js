@@ -67,6 +67,7 @@ const REFUSED = {
   'the same behind a constant': [TEXT, `const said = ['Moved']; await view.expectPlanned(entry, 'transfer', said);`],
   'the key of a booking in the journal': [TEXT, `await journal.expectRow('SPOIL', product, { key: 'Mould' });`],
   'the states of a booking in the journal': [TEXT, `journal.expectRow('MERGE', product, { states: ['Cooked'] });`],
+  'the states of one of several bookings': [TEXT, `journal.expectRows('MERGE', product, [{ states: ['Cooked'] }]);`],
   'the menu of a row that stays open': [TEXT, `await app.openRowMenu('Kilogram');`],
   'the key of one of several bookings': [TEXT, `await journal.expectRows('SPOIL', product, [{ key: 'Mould' }]);`],
   'an argument of an input of a booking by key': [TEXT, `dialog.input('web.bookings.purchase.price', ['EUR']);`],
@@ -119,6 +120,9 @@ const ACCEPTED = {
     await view.expectPlanned(entry, 'none', said);`,
   'the key of a booking by its key': `await journal.expectRow('SPOIL', product, { amount: 1, key: reason });
     await journal.expectRows('SPOIL', product, [{ key: t('common.key.SPOILAGE_REASON_MOULD') }]);`,
+  'the menu of a record that stays open': `await app.openRowMenu(product.name);`,
+  'the states of several bookings by record': `await journal.expectRows('STATE_CHANGE', product,
+    [{ amount: 1, states: [] }, { amount: 2, states: [cooked.name] }]);`,
   'the states of a booking by key and record': `await journal.expectRow('STATE_CHANGE', product,
     { amount: 1, states: [t('web.journal.withoutState'), cooked.name] });`,
   'a picture by its key': `await app.expectPicture(t('web.products.picture.alt', [name]));`,

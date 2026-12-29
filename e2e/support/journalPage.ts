@@ -21,7 +21,10 @@ export interface ShownBooking {
   location: NamedRecord;
   /** Where it was moved to. */
   movedTo?: NamedRecord;
-  /** The states of what was booked: before and afterwards where the booking changed it, else the one it has. */
+  /**
+   * The states of what was booked: before and afterwards where the booking changed it, else the one it has; empty where
+   * the line shows none.
+   */
   states?: readonly string[];
   /** What the user entered as going into a state change. */
   wentIn?: number;
@@ -100,7 +103,7 @@ export class JournalPage {
     for (const shown of [...(details.length === 0 ? [] : [details.join(' ')]),
       ...(booking.key === undefined ? [] : [booking.key]),
       ...(states === undefined ? []
-        : [[product.name, states.join(` ${t('web.journal.becomes')} `)].join(' ')]),
+        : [[product.name, ...(states.length === 0 ? [] : [states.join(` ${t('web.journal.becomes')} `)])].join(' ')]),
       movedTo === undefined ? location.name : t('web.journal.change', [location.name, movedTo.name])]) {
       await expect(row.getByRole('cell', { name: shown, exact: true })).toBeVisible();
     }
