@@ -660,6 +660,39 @@ class CorrectionsIT {
                 List.of("DUE_DATE"))), "lines[0].leaveEmpty[0]:NOT_APPLICABLE");
     }
 
+    @Test // FM-BK-16, FM-BK-10, D62, D66: opening has a day of its own, also for found stock without a purchase date
+    void foundOpenedWithoutPurchaseDate_countsFromTheBooking() throws Exception {
+        JsonNode milk = stock.product("defaultDueDays", 1, "dueDaysAfterOpen", 3, "chillMode", "DAYS_BEFORE_DUE",
+                "chillDays", 1);
+        Map<String, Object> line = body("productId", id(milk), "amount", 7, "opened", true, "leaveEmpty",
+                List.of("PURCHASED_ON"));
+
+        for (JsonNode content : List.of(preview(line).at("/lines/0/after"), correct(line).at("/entries/0"))) {
+            assertThat(content.has("purchasedOn")).isFalse();
+            assertThat(content.get("dueDate").asString()).isEqualTo(calendar.today().plusDays(3).toString());
+            assertThat(content.get("chillFrom").asString()).isEqualTo(calendar.today().plusDays(2).toString());
+        }
+    }
+
+    @Test // FM-BK-16, D59, D62: the preview shows the stock unit instead; the booking names the unit it lacks
+    void foundInAPackageThatDoesNotConvert_needsItsUnit() throws Exception {
+        JsonNode packed = stock.product("purchaseUnitId", id(stock.packageUnit()));
+        Map<String, Object> line = body("productId", id(packed), "amount", 2);
+
+        JsonNode shown = preview(line).at("/lines/0");
+        assertThat(shown.at("/enteredUnit/abbreviation").asString()).isEqualTo("g");
+        assertNumber(shown.get("difference"), "2");
+        stock.assertViolations(send(newKey(), line), "lines[0].unit:CONVERSION_NOT_FOUND");
+    }
+
+    @Test // FM-BK-16, D66: an empty list says nothing, so a client may send it with every line
+    void entryWithNothingLeftEmpty_isCorrected() throws Exception {
+        Map<String, Object> line = line("amount", 3, "unit", "g", "leaveEmpty", List.of());
+
+        assertNumber(preview(line).at("/lines/0/after/stockAmount/amount"), "3");
+        assertNumber(correct(line).at("/entries/0/stockAmount/amount"), "3");
+    }
+
     @Test // FM-BK-16: a difference too small for the unit the amount was entered in is shown in the stock unit only
     void preview_leavesOutADifferenceTooSmallForItsUnit() throws Exception {
         correct(line("amount", new BigDecimal("500.01"), "unit", "g"));

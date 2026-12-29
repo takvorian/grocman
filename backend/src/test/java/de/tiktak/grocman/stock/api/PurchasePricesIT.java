@@ -756,6 +756,10 @@ class PurchasePricesIT {
         assertThat(shown.has("pricePerUnit")).isFalse();
         assertThat(plain(shown.at("/priceProposal/price"))).isEqualTo("2");
         assertThat(plain(shown.at("/proposedPricePerUnit"))).isEqualTo("0.004");
+        JsonNode inKilograms = previewLine(body("productId", id(product), "amount", new BigDecimal("0.25"), "unit",
+                "kg"));
+        assertThat(plain(inKilograms.at("/priceProposal/price"))).isEqualTo("1");
+        assertThat(plain(inKilograms.get("proposedPricePerUnit"))).as("of one gram, the stock unit").isEqualTo("0.004");
         assertThat(stock.purchaseLines(List.of(line)).at("/entries/0").has("value")).isFalse();
         assertThat(history(product).get("entries")).hasSize(1);
 

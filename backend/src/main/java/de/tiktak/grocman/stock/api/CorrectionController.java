@@ -50,7 +50,8 @@ public class CorrectionController {
                     + "when only dates change. A line with productId creates an entry by the rules of a purchase. 400 "
                     + "names every violated rule on lines[i].…: REQUIRED (neither stockEntryId nor productId, version, "
                     + "unit beside amount; what a purchase needs), NOT_APPLICABLE (a property of the other kind of "
-                    + "line, false included, or a date both given and cleared), UNKNOWN_ID, DUPLICATE (an entry "
+                    + "line, false included, or a date both given and cleared), "
+                    + StockApi.EMPTY_FIELD_ERROR + ", UNKNOWN_ID, DUPLICATE (an entry "
                     + "twice), NOTHING_CHANGED, NEVER_EXPIRES, CONVERSION_NOT_FOUND on unit, "
                     + "CONVERSION_OUT_OF_RANGE on amount, and those of a purchase line for stock that was "
                     + "found, which has to be of an active product whose stock is tracked (REFERENCE_INACTIVE, "
@@ -60,7 +61,8 @@ public class CorrectionController {
                     + "the booking that closed it, or enter the stock as found. With preview=true the answer has only "
                     + "preview, and the same is refused with three exceptions: a missing confirmNotFreezable (shown as "
                     + "notFreezable), a missing key (keyRequired), and a missing amount, unit or location of stock "
-                    + "that was found, which gets the proposals as in the preview of a purchase."
+                    + "that was found, which gets the proposals as in the preview of a purchase. "
+                    + StockApi.UNIT_ONLY_PROPOSED
                     + StockApi.CONFLICT_RULE + " It names lines[i].version when the entry is not as the user has seen "
                     + "it, also when only its note, container or tare was changed.")
     @ApiResponse(responseCode = StockApi.OK, description = StockApi.BOOKED,

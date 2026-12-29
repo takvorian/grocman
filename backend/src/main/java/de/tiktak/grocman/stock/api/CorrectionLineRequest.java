@@ -35,7 +35,7 @@ public record CorrectionLineRequest(
                 + "means unchanged, and 0 closes the entry; stock that was found has more than 0.")
         @Nullable @PositiveOrZero @Amount BigDecimal amount,
         @Schema(description = "Id (digits only) or abbreviation. Required beside amount with stockEntryId; for stock "
-                + "that was found the proposal is the purchase unit of the product, else its stock unit.")
+                + "that was found the proposal is " + StockApi.PROPOSED_UNIT)
         @Nullable @Size(max = PurchaseLineRequest.UNIT_MAX_LENGTH) String unit,
         @Schema(description = StockApi.NAME_RULE + "unit; the name or the abbreviation of a unit.")
         @Nullable @Size(max = NamedRecord.NAME_MAX_LENGTH) @StorableText String unitName,
@@ -69,9 +69,8 @@ public record CorrectionLineRequest(
         @Schema(description = "In grams. Proposal: the tare of the container type, else that of the product.")
         @Nullable @PositiveOrZero @Amount BigDecimal tareWeight,
         @Schema(description = StockApi.LEAVE_EMPTY + "Only stock that was found; an entry that is set right "
-                + "has clearDueDate and clearChillFrom. None that is given " + StockApi.NOT_TO_LEAVE_EMPTY + " Nothing "
-                + "is proposed from what is empty: no due date without PURCHASED_ON, no day to chill from that counts "
-                + "from an empty date, no tare without CONTAINER_TYPE.")
+                + "has clearDueDate and clearChillFrom. None that is given " + StockApi.NOT_TO_LEAVE_EMPTY
+                + StockApi.COUNTED_FROM_EMPTY)
         @Nullable List<@NotNull EmptyField> leaveEmpty,
         @Schema(description = "Note of the new entry.")
         @Nullable @Size(max = StockEntry.NOTE_MAX_LENGTH) @StorableText String note,

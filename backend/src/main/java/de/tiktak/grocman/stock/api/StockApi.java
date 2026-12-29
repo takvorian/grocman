@@ -27,8 +27,21 @@ final class StockApi {
     static final String CHILL_FROM = "Absent: with the chill mode DAYS_BEFORE_DUE it follows a due date that changes; "
             + "otherwise it stays.";
     static final String LEAVE_EMPTY = "Fields the user has left empty on purpose: they get no proposal, while absent "
-            + "ones do. ";
+            + "ones do. Naming a field twice is accepted. ";
     static final String NOT_TO_LEAVE_EMPTY = "(NOT_APPLICABLE on leaveEmpty[i]).";
+    static final String EMPTY_FIELD_ERROR = "NOT_APPLICABLE on leaveEmpty[i] (a field that is given as well, or "
+            + "cannot be left empty here)";
+    static final String COUNTED_FROM_EMPTY = " What counts from an empty field is not proposed either: without "
+            + "PURCHASED_ON no date that counts from the purchase, without DUE_DATE no day to chill from that counts "
+            + "back from it, without CONTAINER_TYPE no tare. Opening and freezing have a day of their own, that of the "
+            + "booking: without PURCHASED_ON their due dates (dueDaysAfterOpen, dueDaysAfterFreezing) are still "
+            + "proposed, and a day to chill from that counts back from them.";
+    static final String PROPOSED_UNIT = "the purchase unit of the product, else its stock unit. Where the purchase "
+            + "unit does not convert for this line, the preview proposes the stock unit, but a booking without a unit "
+            + "is refused with CONVERSION_NOT_FOUND on unit.";
+    static final String UNIT_ONLY_PROPOSED = "A line without a unit whose purchase unit does not convert is "
+            + "shown by the preview in the stock unit but refused by the booking with CONVERSION_NOT_FOUND on unit: "
+            + "send the unit the preview has shown.";
     static final String SEEN_VERSION = "The version of the entry the user has seen. Another one is 409 "
             + "CONCURRENT_MODIFICATION on this property, right after STOCK_ENTRY_CLOSED and before every other rule, "
             + "also with preview=true. Absent: the entry is taken as it is now.";

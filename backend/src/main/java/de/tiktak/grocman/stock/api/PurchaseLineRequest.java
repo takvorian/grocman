@@ -25,9 +25,7 @@ public record PurchaseLineRequest(
         @Schema(description = "A barcode of the product: its package counts for the conversion of the amount.")
         @Nullable Long productBarcodeId,
         @Nullable @Positive @Amount BigDecimal amount,
-        @Schema(description = "Id (digits only) or abbreviation. Proposal: the purchase unit of the product, else its "
-                + "stock unit; the preview proposes the purchase unit only if it converts for this line, and a "
-                + "booking without a unit is CONVERSION_NOT_FOUND where it does not.")
+        @Schema(description = "Id (digits only) or abbreviation. Proposal: " + StockApi.PROPOSED_UNIT)
         @Nullable @Size(max = PurchaseLineRequest.UNIT_MAX_LENGTH) String unit,
         @Schema(description = StockApi.NAME_RULE + "unit; the name or the abbreviation of a unit.")
         @Nullable @Size(max = NamedRecord.NAME_MAX_LENGTH) @StorableText String unitName,
@@ -55,9 +53,8 @@ public record PurchaseLineRequest(
         @Schema(description = "Proposal: the container type of the product.") @Nullable Long containerTypeId,
         @Schema(description = "In grams. Proposal: the tare of the container type, else that of the product.")
         @Nullable @PositiveOrZero @Amount BigDecimal tareWeight,
-        @Schema(description = StockApi.LEAVE_EMPTY + "None that is given " + StockApi.NOT_TO_LEAVE_EMPTY + " Nothing "
-                + "is proposed from what is empty: no due date without PURCHASED_ON, no day to chill from that counts "
-                + "from an empty date, no tare without CONTAINER_TYPE.")
+        @Schema(description = StockApi.LEAVE_EMPTY + "None that is given " + StockApi.NOT_TO_LEAVE_EMPTY
+                + StockApi.COUNTED_FROM_EMPTY)
         @Nullable List<@NotNull EmptyField> leaveEmpty,
         @Nullable @Size(max = StockEntry.NOTE_MAX_LENGTH) @StorableText String note,
         @Schema(description = StockApi.FREEZER_RULE) @Nullable Boolean confirmNotFreezable) implements LineOfRecords {

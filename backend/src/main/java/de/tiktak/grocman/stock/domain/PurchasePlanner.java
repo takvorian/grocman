@@ -227,7 +227,10 @@ class PurchasePlanner {
             @Nullable LocalDate chillFrom, @Nullable LocalDate openedOn) {
     }
 
-    /** What is bought opened was opened on the day it was bought (FM-BK-10). */
+    /**
+     * What is bought opened was opened on the day it was bought (FM-BK-10). Without a purchase date nothing counts from
+     * the purchase; opening and freezing then count from the day of the booking.
+     */
     private Dates dates(PurchaseDraft.Line line, ShelfLife shelfLife, FreezerPassage passage, String path, Rules rules,
             List<FieldViolation> violations) {
         LocalDate purchasedOn = rules.enteredOr(line.empty().entered(EmptyField.PURCHASED_ON, line.purchasedOn()),
