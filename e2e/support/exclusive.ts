@@ -3,7 +3,9 @@ import { mkdir, rm } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { expect } from '@playwright/test';
 
-const LONGEST_WAIT_MILLISECONDS = 60_000;
+const SHORT_WAIT_MILLISECONDS = 60_000;
+/** What a test does with the notifications takes some ten seconds, and every worker can wait for the same. */
+export const NOTIFICATIONS_WAIT_MILLISECONDS = 300_000;
 
 function isTaken(error: unknown): boolean {
   return error instanceof Error && 'code' in error && error.code === 'EEXIST';
@@ -15,7 +17,8 @@ class Exclusive {
   /** Set for everything an action does while it holds the lock. */
   private readonly holding = new AsyncLocalStorage<true>();
 
-  constructor(private readonly what: string, lockName: string) {
+  constructor(private readonly what: string, lockName: string,
+    private readonly longestWait = SHORT_WAIT_MILLISECONDS) {
     this.lock = fileURLToPath(new URL(`../.auth/${lockName}.lock`, import.meta.url));
   }
 
@@ -24,7 +27,7 @@ class Exclusive {
       throw new Error(`Who has the ${this.what} alone already would wait here for its own end`);
     }
     await expect.poll(() => this.take(), {
-      message: `another test is done with the ${this.what}`, timeout: LONGEST_WAIT_MILLISECONDS }).toBe(true);
+      message: `another test is done with the ${this.what}`, timeout: this.longestWait }).toBe(true);
     try {
       return await this.holding.run(true, action);
     } finally {
@@ -52,6 +55,7 @@ class Exclusive {
 
 const productGroups = new Exclusive('product groups', 'product-groups');
 const mailRecipients = new Exclusive('mail recipients', 'mail-recipients');
+const notifications = new Exclusive('notifications', 'notifications', NOTIFICATIONS_WAIT_MILLISECONDS);
 
 /**
  * An order names every product group there is (W10.3): one that another test creates between reading and saving is
@@ -67,7 +71,17 @@ export function withMailRecipientsAlone<T>(action: () => Promise<T>): Promise<T>
   return mailRecipients.run(action);
 }
 
+/**
+ * The bell shows the 8 newest notifications of all products and counts all of them. Whoever lets stock become due does
+ * it here, from its first booking until all of its notifications are settled: so none of another test comes or goes
+ * while a test looks at the bell, however many workers there are. The time limit of such a test has to leave room for
+ * the wait ({@link NOTIFICATIONS_WAIT_MILLISECONDS}).
+ */
+export function withNotificationsAlone<T>(action: () => Promise<T>): Promise<T> {
+  return notifications.run(action);
+}
+
 /** Called before the first test: a run that was killed can leave its locks behind. */
 export async function releaseAll(): Promise<void> {
-  await Promise.all([productGroups.release(), mailRecipients.release()]);
+  await Promise.all([productGroups.release(), mailRecipients.release(), notifications.release()]);
 }

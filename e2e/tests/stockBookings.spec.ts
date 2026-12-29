@@ -117,13 +117,18 @@ async ({
   const frozen = { ...part, location: freezer, dueDate: '' };
 
   await test.step('freeze the part, which is not meant for it: only when confirmed (FM-BK-12)', async () => {
+    const daysMeanwhile = [clock.today()];
     const dialog = await stockPage.start('transfer', part);
     await dialog.input('web.bookings.transfer.whole').check();
     await dialog.input('web.bookings.transfer.target').selectOption({ label: freezer.name });
     await expect(dialog.root.getByText(t('web.booking.freezer.notFreezable', [product.name]))).toBeVisible();
     await dialog.input('web.booking.freezer.confirm').check();
-    frozen.dueDate = daysAfter(clock.today(), dueDaysAfterFreezing);
-    await expect(dialog.input('web.booking.date.due')).toHaveValue(frozen.dueDate);
+    const due = dialog.input('web.booking.date.due');
+    await expect(due).not.toHaveValue('');
+    await expect(due).not.toHaveValue(SOONER);
+    frozen.dueDate = await due.inputValue();
+    daysMeanwhile.push(clock.today()); // another one only at midnight
+    expect(daysMeanwhile.map((day) => daysAfter(day, dueDaysAfterFreezing))).toContain(frozen.dueDate);
     await expect(dialog.effects('web.bookings.transfer.effect')).toHaveText([
       t('web.bookings.transfer.effectWhole', [amount(3)]),
       t('web.booking.change.move', [cellar.name, freezer.name]),

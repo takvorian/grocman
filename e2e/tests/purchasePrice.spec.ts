@@ -2,6 +2,7 @@ import type { Locator } from '@playwright/test';
 import { BookingDialog } from '../support/booking';
 import { dateIn, daysAfter, numberIn, priceIn } from '../support/formats';
 import { JournalPage } from '../support/journalPage';
+import { beginningWith } from '../support/patterns';
 import { CURRENCY, INSTALLATION_LANGUAGE } from '../support/stack';
 import { StockPage } from '../support/stockPage';
 import { expect, test } from '../support/test';
@@ -73,14 +74,18 @@ test('Q-QA-5 W19.5 W03.2 W04.9 W21.3 FM-BK-3 FM-BK-7 FM-PR-2 FM-PR-5: the price 
     await app.tab('web.products.tab.prices').click();
   }
   const priceRow = (): Locator => app.row(dateIn('en', purchasedOn), prices);
+  /** Where the price comes from: the booking (W04.9). */
+  const bookingLink = (): Locator => priceRow().getByRole('link', { exact: true,
+    name: t('web.products.prices.booking', [t('common.enum.PriceSource.PURCHASE'), t('web.products.prices.entryName',
+      [dateIn('en', purchasedOn), store.name, priceIn('en', price)])]) });
   const figures = app.region('web.products.prices.figures.title', [piece.name]);
 
   await test.step('the price tab shows the price with its store and source (FM-PR-2, W04.9)', async () => {
     await openPrices();
-    for (const shown of [store.name, priceIn('en', price), priceIn('en', pricePerPiece),
-      t('common.enum.PriceSource.PURCHASE')]) {
+    for (const shown of [store.name, priceIn('en', price), priceIn('en', pricePerPiece)]) {
       await expect(priceRow().getByRole('cell', { name: shown, exact: true })).toBeVisible();
     }
+    await expect(bookingLink()).toBeVisible();
     const last = priceIn('en', pricePerPiece);
     await expect(figures.getByRole('definition')).toContainText([last, last, last, last]);
   });
@@ -96,9 +101,15 @@ test('Q-QA-5 W19.5 W03.2 W04.9 W21.3 FM-BK-3 FM-BK-7 FM-PR-2 FM-PR-5: the price 
     await expect(dialog.root).toBeHidden();
   });
 
-  await test.step('reverse the purchase in the journal (W21.3, FM-BK-3)', async () => {
-    // W04.9 is not built completely yet (the jump from a price to its booking): follow that link once there is one.
-    await page.goto(`/journal?productId=${product.id}`);
+  await test.step('the price leads to its booking in the journal, and to no other (W04.9, FM-PR-2)', async () => {
+    await stockPage.search();
+    await openPrices();
+    await bookingLink().click();
+    await expect(page.getByText(t('web.journal.one.shown'))).toBeVisible();
+    await expect(journal.list.getByRole('rowheader')).toHaveCount(1);
+  });
+
+  await test.step('reverse the purchase there (W21.3, FM-BK-3)', async () => {
     const purchase = journal.rows('PURCHASE', product);
     await journal.expectRow('PURCHASE', product,
       { amount: packs, unit: pack, location: shelf, value: price, time: dateIn('en', purchasedOn) });
@@ -110,6 +121,7 @@ test('Q-QA-5 W19.5 W03.2 W04.9 W21.3 FM-BK-3 FM-BK-7 FM-PR-2 FM-PR-5: the price 
     await expect(dialog).toBeHidden();
 
     await expect(purchase.getByText(t('web.journal.reversed'), { exact: true })).toBeVisible();
+    await purchase.getByRole('link', { name: beginningWith(t('web.journal.reversedAt', [''])) }).click();
     const reversal = journal.rows('REVERSAL', product);
     await expect(reversal).toHaveCount(1);
     await expect(reversal.getByText(reason, { exact: true })).toBeVisible();
@@ -117,7 +129,7 @@ test('Q-QA-5 W19.5 W03.2 W04.9 W21.3 FM-BK-3 FM-BK-7 FM-PR-2 FM-PR-5: the price 
   });
 
   await test.step('neither the entry nor its price is left, and none is proposed (FM-PR-5)', async () => {
-    await journal.rows('PURCHASE', product).getByRole('link', { name: product.name, exact: true }).click();
+    await journal.rows('REVERSAL', product).getByRole('link', { name: product.name, exact: true }).click();
     await app.tab('web.products.tab.prices').click();
     await app.button('web.products.prices.none.showAll').click();
     await expect(page.getByText(t('web.products.prices.none.ever'))).toBeVisible();

@@ -10,10 +10,11 @@ const THOUSANDS = /[.,]/g;
  * of all products, so what a test expects is always about a product of its own.
  *
  * Both places show the newest first, by the time they were reported. The start page shows all of them (at most 100) on
- * request ({@link showAll}); the bell only 8: what a test has just let become due is among them, because before it
- * stands only what was reported in the seconds since, and never what other tests or earlier runs left. That could be
- * 8 only if the hourly comparison of the whole stock fell into these seconds with that many products below their
- * minimum stock at once; a run of all tests leaves two of them.
+ * request ({@link showAll}); the bell only 8. What a test has just let become due inside `withNotificationsAlone` is
+ * among them: what earlier runs left is older, and no other test reports anything meanwhile. What remains is the
+ * comparison of the whole stock, a minute after the start and then every hour: if it falls into these seconds, it can
+ * put new products below their minimum stock before them. One run of all tests leaves two such products, so 8 at once
+ * need several runs on the same stack within the hour.
  */
 export class Notifications {
   readonly onStartPage: Locator;
