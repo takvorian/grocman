@@ -10,7 +10,7 @@ export interface BookedNotice {
   readonly id: number;
   readonly kind: BookedKind;
   readonly result: BookingResult;
-  /** What was booked, for a result without a transaction: the name of the product. */
+  /** What was booked, for a result without the content of its transaction: the name of the product. */
   readonly subject: string | undefined;
 }
 
@@ -27,6 +27,11 @@ let nextId = 1;
  */
 export function bookingDone(kind: BookedKind, result: BookingResult, subject?: string): void {
   stockChanged();
+  confirmBooking(kind, result, subject);
+}
+
+/** Only the confirmation, for whoever has said already that the stock has changed (`stockChanged`): what it names is read first. */
+export function confirmBooking(kind: BookedKind, result: BookingResult, subject?: string): void {
   notices.value = [...notices.value.filter(({ id }) => kept.has(id)), { id: nextId, kind, result, subject }];
   nextId += 1;
 }
