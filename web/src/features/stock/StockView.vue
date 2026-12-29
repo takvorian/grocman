@@ -2,6 +2,7 @@
 import { computed, shallowRef } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { api, call } from '@/api';
+import { useReachable } from '@/app/navigation/reachable';
 import { BOOKING_KINDS } from '@/shared/booking';
 import { keepingFocus } from '@/shared/composables/focusReturn';
 import { TRY_AGAIN, useStoredMessages } from '@/shared/form';
@@ -13,6 +14,7 @@ import { useLabelPrinting } from './labelPrinting';
 import StockAmountCell from './StockAmountCell.vue';
 import { useStockActions } from './stockActions';
 import type { StockOverview } from './stockApi';
+import { entryTableFilters } from './entryTable/handedOver';
 import { stockFilterParams, useStockFilters } from './stockFilters';
 import {
   amountOf, Arranged, chillFromOf, dueDateOf, isChilled, linesOf, locationsOf, partsOf, statesOf, statusesOf, storesOf, valueOf,
@@ -33,6 +35,7 @@ import { useStockTexts } from './stockTexts';
  * the start page), `?locationType=COOLING` (leftovers), `?status=TO_CHILL&search=Milk` (a notification).
  */
 const STOCK_ROUTE = 'stock';
+const ENTRY_TABLE_ROUTE = 'stockEntryTable';
 const LIST_ID = 'stock-list';
 const LABELS_MESSAGE_ID = 'stock-labels-message';
 const { t } = useText();
@@ -50,6 +53,9 @@ const actions = useStockActions(reload);
 const labels = useLabelPrinting(LABELS_MESSAGE_ID, reload);
 const { filters, choices } = useStockFilters(() => overview.value?.statusCounts);
 const mayPurchase = computed(() => actions.offers('purchase'));
+const reachable = useReachable();
+/** W06.6: the same stock as a table to edit, narrowed by the filters both pages know. */
+const editAsTable = (): Promise<unknown> => router.push({ name: ENTRY_TABLE_ROUTE, query: entryTableFilters(stock.filters) });
 const canMark = computed(() => labels.permitted.value || actions.offers('merge'));
 
 const columns = listColumns<StockLine>()([
@@ -110,8 +116,9 @@ const stock = useListView({
 
 <template>
   <UiPageHeader :title="t('web.stock.title')">
-    <template v-if="mayPurchase" #actions>
-      <UiButton :icon="BOOKING_KINDS.purchase.icon" :label="t('web.stock.book')" @click="actions.purchase()" />
+    <template v-if="mayPurchase || reachable(ENTRY_TABLE_ROUTE)" #actions>
+      <UiButton v-if="reachable(ENTRY_TABLE_ROUTE)" variant="secondary" :label="t('web.stockEntries.open')" @click="editAsTable" />
+      <UiButton v-if="mayPurchase" :icon="BOOKING_KINDS.purchase.icon" :label="t('web.stock.book')" @click="actions.purchase()" />
     </template>
   </UiPageHeader>
   <div class="stock">

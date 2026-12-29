@@ -10,8 +10,11 @@ import { amountInput, fieldOfLine } from './amounts';
 import { NOTE_MAX_LENGTH, useBookingHead, type BookingHead, type BookingHeadValues, type BookingType } from './bookingHead';
 
 export interface BookingFormOptions<V extends BookingHeadValues, Body> {
-  /** Prefix of the field ids: `booking-<kind>`. A reversal (W21.3) is no kind a page asks for, but has the same form. */
-  kind: BookingKind | 'reversal';
+  /**
+   * Prefix of the field ids: `booking-<kind>`. A reversal (W21.3) and the entries saved together in their table (W06.6) are no kinds a
+   * page asks for, but have the same form.
+   */
+  kind: BookingKind | 'reversal' | 'entries';
   /** Whose keys are offered. */
   type: BookingType;
   /** Everything the user enters, fields named by their path in the request (`lines[0].amount`), with `EMPTY_HEAD`. */
