@@ -1,5 +1,6 @@
 import { fireEvent, screen, within } from '@testing-library/vue';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { stockChanged } from '@/shared/booking';
 import { flushViewSaves } from '@/shared/list/viewMemory';
 import { settle } from '@/test/app';
 import { appeared, onPage, pageBecomes, pageHas } from '@/test/events';
@@ -1200,5 +1201,101 @@ describe('recording and changing prices (W04.9, FM-PR-3, FM-PR-4)', () => {
     expect(question).toBeInTheDocument();
     await user.keyboard('{Escape}');
     expect(field('Package price')).toHaveValue('1');
+  });
+});
+
+describe('the prices follow the stock while the tab is open (W04.9, FM-BK-3, FM-PR-2)', () => {
+  /** The backend withdraws the price of a purchase that is undone. */
+  const withdrawPurchase = (prices: StoredPrice[]) => prices.splice(prices.findIndex(({ id }) => id === 104), 1);
+  const OUTDATED = /^The prices could not be read again after a change of the stock/;
+
+  it('a purchase that is undone leaves chart, figures and table with one reading; filter and order stay', async () => {
+    const { user, server, prices } = await open();
+    await shown(4);
+    await user.selectOptions(choice('Special offer'), 'No');
+    await user.click(within(table()).getByRole('button', { name: /^Package price/ }));
+    await pageBecomes(() => expect(rows().map((row) => row.split(' | ')[3])).toEqual(['€0.50', '€0.75', '€0.90']));
+    expect(markers()).toBe(4);
+    const before = queries(server).length;
+
+    withdrawPurchase(prices);
+    stockChanged();
+
+    await figureIs('Last price', '€1.50');
+    expect(figures()['Prices that count']).toBe('3 of 3');
+    await pageBecomes(() => expect(rows().map((row) => row.split(' | ')[3])).toEqual(['€0.50', '€0.75']));
+    expect(markers()).toBe(3);
+    expect(legend()).not.toContain('Without store');
+    await settle();
+    expect(queries(server)).toHaveLength(before + 1);
+  });
+
+  it('the only price goes with its purchase: the tab says that there is none', async () => {
+    const { prices } = await open({ prices: [price(104, '2026-06-10', 0.9, 1000, { source: 'PURCHASE' })] });
+    await shown(1);
+    prices.length = 0;
+    stockChanged();
+    await pageBecomes(() => expect(screen.getByText(/^There are no prices in this period/)).toBeInTheDocument());
+    expect(screen.queryByRole('img')).toBeNull();
+    expect(figures()).toEqual({});
+  });
+
+  it('an open dialog keeps its input and the focus over such a reading, and saves it afterwards', async () => {
+    const { user, prices } = await open();
+    const { field, select, save, element } = await openNew(user);
+    await user.type(field('Package price'), '2.5');
+    withdrawPurchase(prices);
+    stockChanged();
+    await figureIs('Last price', '€1.50');
+    await settle();
+    expect(element).toBeInTheDocument();
+    expect(field('Package price')).toHaveValue('2.5');
+    expect(field('Package price')).toHaveFocus();
+    await user.selectOptions(select('Barcode'), optionOf(select('Barcode'), PACKAGE_OF_BARCODE));
+    await user.click(save);
+    await pageBecomes(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await figureIs('Last price', '€2.50');
+  });
+
+  it('a reading that fails keeps what is shown and says so, until it is read again', async () => {
+    let isDown = false;
+    const { user, prices } = await open({ arrange: (_state, server) => {
+      const answer = server.handlerFor('GET', PATH);
+      server.on('GET', PATH, (request) => (isDown ? new Response(null, { status: 503 }) : answer(request)));
+    } });
+    await shown(4);
+    withdrawPurchase(prices);
+    isDown = true;
+    stockChanged();
+    const note = await onPage(() => screen.queryByText(OUTDATED));
+    expect(note.closest('[role="status"]')).not.toBeNull();
+    expect(figures()['Last price']).toBe('€0.90');
+    expect(rows()).toHaveLength(4);
+    expect(markers()).toBe(4);
+
+    isDown = false;
+    await user.click(button('Try again'));
+    await figureIs('Last price', '€1.50');
+    await shown(3);
+    expect(screen.queryByText(OUTDATED)).toBeNull();
+    await expectFocusOnPage();
+  });
+
+  it('in place of a reading the user waits for it fails as that one: no prices of another choice stay', async () => {
+    const held = holdAnswers('GET', PATH, ({ url }) => url.includes('from=1900'));
+    let isDown = false;
+    const { user } = await open({ arrange: (_state, server) => {
+      held.before(server);
+      const answer = server.handlerFor('GET', PATH);
+      server.on('GET', PATH, (request) => (isDown ? new Response(null, { status: 503 }) : answer(request)));
+    } });
+    await shown(4);
+    await user.click(screen.getByRole('radio', { name: 'Everything' }));
+    isDown = true;
+    stockChanged();
+    expect(await onPage(() => screen.queryByText('The prices could not be loaded.'))).toBeInTheDocument();
+    expect(screen.queryByText(OUTDATED)).toBeNull();
+    expect(screen.queryByRole('img')).toBeNull();
+    held.open();
   });
 });
