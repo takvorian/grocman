@@ -24,6 +24,8 @@ interface StateChangeLine extends AmountInput {
   locationId: string;
   dueDate: string;
   chillFrom: string;
+  /** An answer of the preview has shown what the day to chill from is, also that there is none (`ProposalOptions.answered`); no input. */
+  answered: boolean;
   confirmNotFreezable: boolean;
 }
 
@@ -34,7 +36,7 @@ export interface StateChangeValues extends ProductBookingValues {
 }
 
 const NO_AMOUNT: AmountInput = { amount: '', unit: '' };
-const NO_LINE: StateChangeLine = { ...NO_AMOUNT, stockEntryId: '', version: '', actionId: '', resultAmount: NO_AMOUNT, locationId: '', dueDate: '', chillFrom: '',
+const NO_LINE: StateChangeLine = { ...NO_AMOUNT, stockEntryId: '', version: '', actionId: '', resultAmount: NO_AMOUNT, locationId: '', dueDate: '', chillFrom: '', answered: false,
   confirmNotFreezable: false };
 const INITIAL: StateChangeValues = { ...EMPTY_HEAD, productId: '', lines: [NO_LINE], whole: true };
 const ENTRY = 'lines[0].stockEntryId';
@@ -43,6 +45,7 @@ const RESULT = 'lines[0].resultAmount.amount';
 const LOCATION = 'lines[0].locationId';
 const DUE_DATE = 'lines[0].dueDate';
 const CHILL_FROM = 'lines[0].chillFrom';
+const ANSWERED = 'lines[0].answered';
 
 /** What the freezer confirmation belongs to: there is one result only. */
 export const CHANGED_PART = 'changed';
@@ -86,9 +89,9 @@ export function useStateChange(start: Omit<BookingRequest<'stateChange'>, 'kind'
       }
     },
     request(values) {
-      const { version, locationId, confirmNotFreezable, dueDate, chillFrom, resultAmount } = lineIn(values);
+      const { version, locationId, confirmNotFreezable, dueDate, chillFrom, answered, resultAmount } = lineIn(values);
       return { ...headRequest(values), useDefaults: false, lines: [present<StateChangeLineRequest>({ ...changedPart(values), version: idOf(version), locationId: idOf(locationId),
-        dueDate: dateOf(dueDate), chillFrom: dateOf(chillFrom), ...leftEmpty(['chillFrom'], () => chillFrom === ''),
+        dueDate: dateOf(dueDate), chillFrom: dateOf(chillFrom), ...leftEmpty(['chillFrom'], () => answered && chillFrom === ''),
         resultAmount: amountRequest(resultAmount), confirmNotFreezable: confirmNotFreezable ? true : undefined })] };
     },
     send: (body, headers) => call(api.bookStateChange({ body, headers })),
@@ -157,6 +160,12 @@ export function useStateChange(start: Omit<BookingRequest<'stateChange'>, 'kind'
   });
 
   const about = computed(() => `${line.value.stockEntryId}/${line.value.actionId}`);
+  // what was said of another entry or action says nothing about this one; what the user emptied stays so
+  watch(about, () => {
+    if (!form.holdsInput(CHILL_FROM)) {
+      booking.propose(ANSWERED, false);
+    }
+  });
   /** How the action treats the due date; `undefined`: not known (now). */
   const dueMode = computed(() => effect.value.value?.dueMode ?? offered.value?.find(({ id }) => String(id) === line.value.actionId)?.dueMode);
   /** As known last: an answer goes when the next one is a refusal or fails, and the actions the page has handed over do not say it. */
@@ -192,6 +201,7 @@ export function useStateChange(start: Omit<BookingRequest<'stateChange'>, 'kind'
       { path: CHILL_FROM, value: answer.result.chillFrom ?? '' }]),
     fields: () => [RESULT, LOCATION, ...(hasDueDate.value ? [DUE_DATE] : []), CHILL_FROM],
     demanded: () => freezer.unconfirmed(),
+    answered: (answer) => (answer === undefined ? [] : [ANSWERED]),
   });
 
   const locations = useRecordField({ load: loadLocations, field: 'locationId', isRepeat: () => booking.isRepeat(),
@@ -223,7 +233,7 @@ export function useStateChange(start: Omit<BookingRequest<'stateChange'>, 'kind'
   const options = computed<readonly EntryOption[]>(() => (known.value ?? []).map((one) => ({ entry: one })));
 
   return {
-    ...subject, units, entry, actions, offered, effect, proposals, options, locations, freezer, line, hasDueDate,
+    ...subject, hasMoved: seenEntry.hasMoved, units, entry, actions, offered, effect, proposals, options, locations, freezer, line, hasDueDate,
     /** There is an action that can be booked, or one was chosen that a repetition is about: else nothing can be booked. */
     isComplete: computed(() => (offered.value ?? []).some(isUsable) || line.value.actionId !== ''),
     /** What the preview says, as long as it is about this input. */

@@ -8,7 +8,7 @@ import {
 import { useText } from '@/shared/i18n';
 import { ReferenceFailure } from '@/shared/record';
 import { ACTION_ICON_NAMES } from '@/shared/transitions';
-import { PREFILLED_FIELD_CLASS, UiCheckbox, UiDateField, UiIcon, UiRadioGroup, UiSelectField } from '@/shared/ui';
+import { PREFILLED_FIELD_CLASS, UiCheckbox, UiDateField, UiIcon, UiMessage, UiRadioGroup, UiSelectField } from '@/shared/ui';
 import type { StateAction } from './stateActions';
 import { CHANGED_PART, useStateChange } from './stateChange';
 import StateChangeEffect from './StateChangeEffect.vue';
@@ -23,7 +23,7 @@ const RESULT_UNIT = 'lines[0].resultAmount.unit';
 const { t } = useText();
 const canReach = useReachable();
 const choice = useTemplateRef('choice');
-const { booking, product, entries, entry, given, choose, units, actions, offered, effect, proposals, options, locations,
+const { booking, product, entries, entry, hasMoved, given, choose, units, actions, offered, effect, proposals, options, locations,
   freezer, line, hasDueDate, shown, isComplete } = useStateChange(
   props.start, { booked: (result) => emit('booked', result), changed: () => emit('changed') });
 const { form } = booking;
@@ -44,8 +44,13 @@ const locationMark = computed(() => mark('lines[0].locationId'));
 const resultMark = computed(() => mark('lines[0].resultAmount.amount'));
 /** An emptied due date is no proposal: the entry then keeps its own. */
 const dueMark = computed(() => (line.value.dueDate === '' && !proposals.isProposed('lines[0].dueDate') ? { hint: t('web.bookings.dueKept') } : mark('lines[0].dueDate')));
-/** Unlike the due date it is booked empty (D62). */
-const chillMark = computed(() => (line.value.chillFrom === '' ? { hint: t('web.bookings.correction.noChillFrom') } : mark('lines[0].chillFrom')));
+/** Unlike the due date it is booked empty (D62), once it is known to be. */
+const chillMark = computed(() => {
+  if (line.value.chillFrom !== '') {
+    return mark('lines[0].chillFrom');
+  }
+  return line.value.answered ? { hint: t('web.bookings.correction.noChillFrom') } : effect.failed.value ? { hint: t('web.booking.proposal.unknownDay') } : {};
+});
 
 defineExpose({ confirmDiscard: () => booking.confirmDiscard(), startAnew: () => choose(undefined) });
 </script>
@@ -60,6 +65,7 @@ defineExpose({ confirmDiscard: () => booking.confirmDiscard(), startAnew: () => 
       <EntryChoice v-if="options.length > 0" v-bind="form.bind('lines[0].stockEntryId')" :label="t('web.booking.entry.label')"
         :options="options" :due-type="details?.dueType" :outdated="effect.outdated.value" required />
       <p v-else-if="entries.value.value !== undefined">{{ t('web.booking.entry.none') }}</p>
+      <UiMessage v-if="hasMoved" tone="info" politeness="polite">{{ t('web.booking.entry.moved') }}</UiMessage>
       <ReferenceFailure :list="actions.list" :text="t('web.bookings.stateChange.actionsFailed')" :next-field="form.idOf('lines[0].actionId')" />
       <p v-if="offered !== undefined && offered.length === 0">
         {{ entry?.state === undefined ? t('web.bookings.stateChange.noneWithoutState') : t('web.bookings.stateChange.none', [entry.state.name]) }}{{ ' ' }}
@@ -67,10 +73,9 @@ defineExpose({ confirmDiscard: () => booking.confirmDiscard(), startAnew: () => 
         <template v-else>{{ t('web.bookings.stateChange.maintainedAt') }}</template>
       </p>
       <UiRadioGroup v-if="actionChoices.length > 0" v-bind="form.bind('lines[0].actionId')" :label="t('web.bookings.stateChange.action')" :options="actionChoices" required>
-        <template #option="{ option: { action, note } }">
+        <template #option="{ option: { action } }">
           <UiIcon :name="ACTION_ICON_NAMES[action.icon]" />{{ ' ' }}{{ action.toState === undefined ? action.name
             : t('web.bookings.stateChange.actionTo', [action.name, action.toState.name]) }}
-          <span v-if="note !== undefined" class="state-change__note">{{ note }}</span>
         </template>
       </UiRadioGroup>
     </template>
@@ -100,10 +105,3 @@ defineExpose({ confirmDiscard: () => booking.confirmDiscard(), startAnew: () => 
     </template>
   </BookingFields>
 </template>
-
-<style scoped>
-.state-change__note {
-  display: block;
-  font-size: 0.875rem;
-}
-</style>

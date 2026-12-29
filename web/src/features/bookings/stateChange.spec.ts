@@ -3,9 +3,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { StockEntryResponse } from '@/api';
 import { stockChanged } from '@/shared/booking';
 import {
-  chooseProduct, chooseWithKeys, confirmation, confirmed, deactivate, discardInput, effectOf, entryRadios, openFromMenu, pressButton, renderBooking, renderEntries, said, tabTo, UNDOER,
+  changeAndChangeBack, chooseProduct, chooseWithKeys, confirmation, confirmed, deactivate, discardInput, effectOf,
+  entryRadios, expectRepetition, openFromMenu, pressButton, renderBooking, renderEntries, said, tabTo, UNDOER,
 } from '@/test/booking/bookingPages';
-import { bookingsTo, ENTRIES, entriesOf, loseAnswers, reversalOf, useUp, type BookingState } from '@/test/booking/bookingServer';
+import { bookingsTo, ENTRIES, entriesOf, isBooking, loseAnswers, reversalOf, useUp, type BookingState } from '@/test/booking/bookingServer';
 import { holdBookings, type HeldRequests } from '@/test/booking/heldBookings';
 import { STATE_CHANGES, type StateChangesState } from '@/test/booking/stateChangeServer';
 import { onPage, pageBecomes, removed } from '@/test/events';
@@ -340,7 +341,10 @@ describe('the actions there are (FM-ST-3)', () => {
     expect(screen.queryByRole('radiogroup', { name: 'Action' })).toBeNull();
     await user.click(entryRadios()[0] as HTMLElement);
     await pageBecomes(() => expect(actions().map((radio) => radio.closest('label')?.textContent.replace(/\s+/g, ' ').trim())).toEqual(
-      ['Bless → cooked Not possible: the action is inactive', 'Cook → cooked', 'Pickle → pickled Not possible: the state "pickled" is inactive', 'Thaw → thawed']));
+      ['Bless → cooked', 'Cook → cooked', 'Pickle → pickled', 'Thaw → thawed']));
+    expect(action('Bless')).toHaveAccessibleDescription('Not possible: the action is inactive');
+    expect(action('Pickle')).toHaveAccessibleDescription('Not possible: the state "pickled" is inactive');
+    expect(action('Cook')).not.toHaveAccessibleDescription();
     expect(actions().map((radio) => (radio as HTMLInputElement).disabled)).toEqual([true, false, true, false]);
     expect(server.requestsTo('GET', '/api/v1/actions')).toHaveLength(0); // the transitions say it themselves
     expect(server.requestsTo('GET', '/api/v1/states')).toHaveLength(0);
@@ -564,6 +568,96 @@ describe('proposals and lost answers (FM-BK-6, D54, D66)', () => {
   });
 });
 
+describe('a lost answer, then another input or none (FM-BK-6, D54, D72)', () => {
+  it('FM-BK-6, D54, D72: the input changed and changed back: the same request again; an input that differs is another with the present version', async () => {
+    const { user, server, state } = await renderMilk((_state, fake) => { loseAnswers(fake, STATE_CHANGES); });
+    await proposed();
+    await user.click(whole());
+    await user.type(amount(), '400');
+    await pageBecomes(() => expect(result()).toHaveValue('380'));
+    await book(user);
+    await said('Nobody knows whether this was booked.');
+    await pageBecomes(() => expect(entryRadios()[0]?.closest('label')).toHaveTextContent(/600\sml/));
+    await changeAndChangeBack(user);
+    loseAnswers(server, STATE_CHANGES); // once more
+    await book(user);
+    await said('Nobody knows whether this was booked.');
+    await expectRepetition(server, STATE_CHANGES);
+    expect(await booked(server)).toMatchObject({ lines: [{ version: 3 }] });
+    expect(state.transactions).toHaveLength(1);
+    await replace(user, amount(), '200');
+    await pageBecomes(() => expect(result()).toHaveValue('190'));
+    await book(user);
+    await confirmation(/^State changed: /);
+    expect(await booked(server)).toMatchObject({ lines: [{ version: 4, amount: 200 }] });
+    expect(new Set(bookingsTo(server, STATE_CHANGES).map(({ headers }) => headers.get('Idempotency-Key'))).size).toBe(2);
+    expect(state.transactions).toHaveLength(2);
+  });
+});
+
+describe('the day to chill from nobody knows about (D62, D66)', () => {
+  it('D62, D66: the preview fails: the booking sets the day, which the field says; the day of the entry stays', async () => {
+    const { user, server, state } = await renderMilk((household, fake) => {
+      milk(household).chillFrom = '2026-12-19';
+      const answer = fake.handlerFor('POST', STATE_CHANGES);
+      fake.on('POST', STATE_CHANGES, (request) => (isBooking(request) ? answer(request) : problem(503, 'UNAVAILABLE')));
+    });
+    await said('What would be booked could not be determined.');
+    expect(chill()).toHaveValue('');
+    expect(chill()).toHaveAccessibleDescription('Empty: the booking sets the day');
+    await user.type(result(), '950');
+    await user.selectOptions(location(), 'Fridge');
+    await user.type(due(), '2026-12-20');
+    await book(user);
+    await said('whether the proposals fit your input could not be checked');
+    await book(user);
+    await confirmation(DONE);
+    expect(((await booked(server)) as { lines: object[] }).lines[0]).not.toHaveProperty('leaveEmpty');
+    expect(milk(state).chillFrom).toBe('2026-12-19');
+  });
+
+  it('D62: what an answer said of another entry is not said of this one: it is unknown again when the preview fails', async () => {
+    let isDown = false;
+    const { user, server } = await renderBooking(PAGE, { arrange: (state, fake) => {
+      Object.assign(entriesOf(state).find(({ id }) => id === 102) as StockEntryResponse, { chillFrom: '2026-12-19' });
+      state.details[1] = { ...state.details[1], chillMode: 'NONE' };
+      const answer = fake.handlerFor('POST', STATE_CHANGES);
+      fake.on('POST', STATE_CHANGES, (request) => (isDown && !isBooking(request) ? problem(503, 'UNAVAILABLE') : answer(request)));
+    } });
+    await chooseProduct(user, 'Milk');
+    await user.click(entryRadios()[0] as HTMLElement);
+    await pageBecomes(() => expect(chill()).toHaveAccessibleDescription('Empty: no day to chill from'));
+    isDown = true;
+    await user.click(entryRadios()[1] as HTMLElement);
+    await pageBecomes(() => expect(chill()).toHaveAccessibleDescription('Empty: the booking sets the day'));
+    await book(user);
+    await said('whether the proposals fit your input could not be checked');
+    await book(user);
+    await confirmation(/^State changed: /);
+    expect(((await booked(server)) as { lines: object[] }).lines[0]).not.toHaveProperty('leaveEmpty');
+  });
+
+  it('D62: a day the user has emptied is booked empty, also when the preview fails afterwards', async () => {
+    let isDown = false;
+    const { user, server } = await renderMilk((household, fake) => {
+      milk(household).chillFrom = '2026-12-19';
+      household.details[1] = { ...household.details[1], chillMode: 'NONE' };
+      const answer = fake.handlerFor('POST', STATE_CHANGES);
+      fake.on('POST', STATE_CHANGES, (request) => (isDown && !isBooking(request) ? problem(503, 'UNAVAILABLE') : answer(request)));
+    });
+    await pageBecomes(() => expect(chill()).toHaveValue('2026-12-19'));
+    isDown = true;
+    await user.clear(chill());
+    await said('What would be booked could not be determined.');
+    expect(chill()).toHaveAccessibleDescription('Empty: no day to chill from');
+    await book(user);
+    await said('whether the proposals fit your input could not be checked');
+    await book(user);
+    await confirmation(DONE);
+    expect(await booked(server)).toMatchObject({ lines: [{ leaveEmpty: ['CHILL_FROM'] }] });
+  });
+});
+
 describe('a lost answer, and the entry has its new state by then (FM-BK-6, D54, D35)', () => {
   /** What never expires; "Cook" gives a date to fresh Milk and keeps that of cooked Milk. */
   async function renderLost(typed?: string) {
@@ -631,6 +725,18 @@ describe('an entry somebody else changes (D59, D66)', () => {
     await book(user);
     await confirmation('State changed: 760 ml Milk');
     expect(await Promise.all(bookingsTo(server, STATE_CHANGES).map(sent))).toMatchObject([{ lines: [{ version: 3 }] }, { lines: [{ version: 4 }] }]);
+  });
+
+  it('D72: a preview about an entry that has changed reads it again, which is said once, politely', async () => {
+    const { user, server, state } = await renderMilk();
+    await proposed();
+    Object.assign(milk(state), { stockAmount: { ...milk(state).stockAmount, amount: 800 }, version: 4 });
+    await user.selectOptions(location(), 'Pantry');
+    await said('The stock entry has changed in the meantime. This is how it is now.');
+    await said('Changes the whole entry: 800 ml become 760 ml');
+    await book(user);
+    await confirmation('State changed: 760 ml Milk');
+    expect(bookingsTo(server, STATE_CHANGES)).toHaveLength(1);
   });
 
   it('D59: what was said of the entry before it changed is not shown, however long the server takes', async () => {

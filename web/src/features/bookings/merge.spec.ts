@@ -3,9 +3,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { StockEntryResponse } from '@/api';
 import { stockChanged } from '@/shared/booking';
 import {
-  chooseWithKeys, confirmation, confirmed, deactivate, discardInput, effectOf, findProduct, openedDialog, pressButton, renderBooking, renderEntries, said, tabTo, type BookingPageOptions,
+  type BookingPageOptions, changeAndChangeBack, chooseWithKeys, confirmation, confirmed, deactivate, discardInput,
+  effectOf, expectRepetition, findProduct, openedDialog, pressButton, renderBooking, renderEntries, said, tabTo,
 } from '@/test/booking/bookingPages';
-import { bookingsTo, ENTRIES, entriesOf, loseAnswers, reversalOf, useUp, type BookingState } from '@/test/booking/bookingServer';
+import { bookingsTo, ENTRIES, entriesOf, isBooking, loseAnswers, reversalOf, useUp, type BookingState } from '@/test/booking/bookingServer';
 import { holdBookings, type HeldRequests } from '@/test/booking/heldBookings';
 import { MERGES } from '@/test/booking/mergeServer';
 import { onPage, pageBecomes, removed } from '@/test/events';
@@ -55,6 +56,11 @@ async function renderMilk(arrange: NonNullable<BookingPageOptions['arrange']> = 
 const pantry = (state: BookingState, more: Partial<StockEntryResponse>): void => {
   state.stock.products[0]?.entries.push(stockedEntry(108, { id: 1, name: 'Milk' }, 'Pantry', { amount: 200, unit: entry(state, 101).stockAmount.unit }, more));
 };
+/** The server cannot be asked for a preview; it books nevertheless. */
+function failPreviews(fake: FakeServer): void {
+  const answer = fake.handlerFor('POST', MERGES);
+  fake.on('POST', MERGES, (request) => (isBooking(request) ? answer(request) : problem(503, 'UNAVAILABLE')));
+}
 const proposed = () => pageBecomes(() => expect(due()).toHaveValue('2026-12-20'));
 /** The dialog of the stock page for both entries of Milk. */
 async function openMerge(options: BookingPageOptions = {}) {
@@ -206,6 +212,47 @@ describe('the merge (W20.3, FM-BK-14)', () => {
     await book(user);
     await confirmation('Merged: 1,200 ml Milk');
     expect(await booked(server)).toMatchObject({ opened: false });
+  });
+
+  it('Q-UX-1, D61: an entry opened by somebody else fixes the box while it has the focus: the focus stays in the form; what was entered goes with the last opened entry', async () => {
+    const { user, state } = await renderMilk((household) => {
+      entry(household, 102).opened = false;
+      delete entry(household, 102).openedOn;
+    });
+    await proposed();
+    await user.click(openedBox());
+    await said('It counts as opened');
+    expect(openedBox()).toHaveFocus();
+    Object.assign(entry(state, 102), { opened: true, version: 4 });
+    stockChanged();
+    await pageBecomes(() => expect(openedBox()).toBeDisabled());
+    expect(openedBox()).toBeChecked();
+    await pageBecomes(() => expect(screen.getByRole('button', { name: 'Merge' }).closest('form')).toHaveFocus());
+    Object.assign(entry(state, 102), { opened: false, version: 5 });
+    stockChanged();
+    await pageBecomes(() => expect(openedBox()).toBeEnabled());
+    expect(openedBox()).not.toBeChecked();
+  });
+
+  it('FM-BK-14, D61: a tick taken away while the preview fails does not outlast the choice of an opened entry', async () => {
+    let isDown = false;
+    const { user } = await renderMilk((household, fake) => {
+      entry(household, 102).opened = false;
+      delete entry(household, 102).openedOn;
+      pantry(household, { value: 0.2, opened: true });
+      const answer = fake.handlerFor('POST', MERGES);
+      fake.on('POST', MERGES, (request) => (isDown ? problem(503, 'UNAVAILABLE') : answer(request)));
+    });
+    await proposed();
+    await user.click(openedBox());
+    await said('It counts as opened');
+    isDown = true;
+    await user.click(openedBox());
+    await said('What would be booked could not be determined.');
+    expect(openedBox()).not.toBeChecked();
+    await user.click(box(/Pantry/));
+    await pageBecomes(() => expect(openedBox()).toBeDisabled());
+    expect(openedBox()).toBeChecked();
   });
 
   it('W20.3, FM-BK-14: without an opened entry the user says that it was opened, which moves the proposals; an opened entry takes that over', async () => {
@@ -604,6 +651,72 @@ describe('proposals and lost answers (FM-BK-6, D54, D66)', () => {
     expect(state.transactions).toHaveLength(1);
   });
 
+  it('FM-BK-6, D54, D72: a lost answer, the input changed and changed back: the same request again, with the versions it was sent with', async () => {
+    const { user, server, state } = await renderMilk((_state, fake) => { loseAnswers(fake, MERGES); });
+    await proposed();
+    await book(user);
+    await said('Nobody knows whether this was booked.');
+    await pageBecomes(() => expect(box(/1,500\sml/)).toBeChecked());
+    await changeAndChangeBack(user);
+    await book(user);
+    await confirmation(DONE);
+    await expectRepetition(server, MERGES);
+    expect((await booked(server) as { entries: { stockEntryId: number; version: number }[] }).entries.sort(byId)).toEqual(seen());
+    expect(state.transactions).toHaveLength(1);
+  });
+
+  it('FM-BK-6, D54, D72: a lost answer, then an input that differs: a booking of its own with the present versions', async () => {
+    let isLost = true;
+    const { user, server, state } = await renderMilk((_state, fake) => {
+      const answer = fake.handlerFor('POST', MERGES);
+      fake.on('POST', MERGES, (request) => (isLost && isBooking(request) ? Promise.reject(new TypeError('no connection')) : answer(request)));
+    });
+    await proposed();
+    await book(user);
+    await said('Nobody knows whether this was booked.');
+    isLost = false;
+    Object.assign(entry(state, 102), { version: 4 });
+    stockChanged();
+    await user.selectOptions(location(), 'Pantry');
+    await said('Moves it from Fridge to Pantry');
+    await book(user);
+    await confirmation(DONE);
+    const [first, second] = bookingsTo(server, MERGES);
+    expect(second?.headers.get('Idempotency-Key')).not.toBe(first?.headers.get('Idempotency-Key'));
+    expect((await booked(server) as { entries: { stockEntryId: number; version: number }[] }).entries.sort(byId)).toEqual(seen(3, 4));
+  });
+
+  it('D62, D66: the preview fails: the booking sets the day to chill from, which the field says; the day of the entries stays', async () => {
+    const { user, server, state } = await renderMilk((household, fake) => {
+      entry(household, 101).chillFrom = '2026-12-18';
+      failPreviews(fake);
+    });
+    await said('What would be booked could not be determined.');
+    expect(chill()).toHaveValue('');
+    expect(chill()).toHaveAccessibleDescription('Empty: the booking sets the day');
+    await user.click(target(/ALDI/));
+    await user.selectOptions(location(), 'Fridge');
+    await book(user);
+    await said('whether the proposals fit your input could not be checked');
+    await book(user);
+    await confirmation(DONE);
+    expect(await booked(server)).not.toHaveProperty('leaveEmpty');
+    expect(entry(state, 101).chillFrom).toBe('2026-12-18');
+  });
+
+  it('D62: what an answer said of other entries is not said of these: it is unknown again when the preview fails', async () => {
+    let isDown = false;
+    const { user } = await renderMilk((household, fake) => {
+      pantry(household, { value: 0.2, chillFrom: '2026-12-18' });
+      const answer = fake.handlerFor('POST', MERGES);
+      fake.on('POST', MERGES, (request) => (isDown ? problem(503, 'UNAVAILABLE') : answer(request)));
+    });
+    await pageBecomes(() => expect(chill()).toHaveAccessibleDescription('Empty: no day to chill from'));
+    isDown = true;
+    await user.click(box(/Pantry/));
+    await pageBecomes(() => expect(chill()).toHaveAccessibleDescription('Empty: the booking sets the day'));
+  });
+
   it('FM-BK-6, D54, D35: a lost answer, then somebody takes the due date away: the choice stays, and the same press again books nothing twice', async () => {
     const { user, server, state } = await renderMilk((state, fake) => {
       state.details[1] = { ...state.details[1], neverExpires: true, chillMode: 'NONE' };
@@ -631,6 +744,21 @@ describe('proposals and lost answers (FM-BK-6, D54, D66)', () => {
 });
 
 describe('the dialog of the stock page (W03.4, W03.6)', () => {
+  it('FM-BK-14, D61: handed over with an opened entry while the preview fails: the box says what is booked', async () => {
+    const { user, server, dialog } = await openMerge({ arrange: (_state, fake) => { failPreviews(fake); } });
+    await said('What would be booked could not be determined.');
+    expect(openedBox()).toBeDisabled();
+    expect(openedBox()).toBeChecked();
+    await user.click(target(/ALDI/));
+    await user.selectOptions(location(), 'Fridge');
+    await book(user);
+    await said('whether the proposals fit your input could not be checked');
+    await book(user);
+    await removed(dialog);
+    await confirmation(DONE);
+    expect(await booked(server)).toMatchObject({ opened: true });
+  });
+
   it('W03.4, W00.8: opened with the marked entries; booked, the list is read again once, and undone', async () => {
     const { user, server, booking: state, dialog } = await openMerge();
     expect(entryBoxes().map((one) => (one as HTMLInputElement).checked)).toEqual([true, true]);

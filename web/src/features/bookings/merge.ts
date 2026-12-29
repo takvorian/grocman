@@ -17,12 +17,14 @@ export interface MergeValues extends ProductBookingValues, EntrySelectionValues,
   targetEntryId: string;
   locationId: string;
   chillFrom: string;
+  /** An answer of the preview has shown what the day to chill from is, also that there is none (`ProposalOptions.answered`); no input. */
+  answered: boolean;
   opened: boolean;
   confirmNotFreezable: boolean;
 }
 
 const INITIAL: MergeValues = { ...EMPTY_HEAD, productId: '', entryIds: [], versions: {}, targetEntryId: '', locationId: '', dueDateRule: 'EARLIEST', dueDate: '',
-  chillFrom: '', opened: false, confirmNotFreezable: false };
+  chillFrom: '', answered: false, opened: false, confirmNotFreezable: false };
 
 /** What the freezer confirmation belongs to: there is one result only. */
 export const MIXTURE = 'mixture';
@@ -63,7 +65,7 @@ export function useMerge(start: Pick<BookingRequest<'merge'>, 'entries'>, events
     },
     request: (values) => ({ ...headRequest(values), useDefaults: false, ...dueDatePart(values), ...present<MergeRequest>({ entries: seenEntries(values) ?? [],
       targetEntryId: idOf(values.targetEntryId), locationId: idOf(values.locationId), chillFrom: dateOf(values.chillFrom),
-      ...leftEmpty(['chillFrom'], () => values.chillFrom === ''), opened: values.opened, confirmNotFreezable: values.confirmNotFreezable ? true : undefined }) }),
+      ...leftEmpty(['chillFrom'], () => values.answered && values.chillFrom === ''), opened: values.opened, confirmNotFreezable: values.confirmNotFreezable ? true : undefined }) }),
     send: (body, headers) => call(api.bookMerge({ body, headers })),
   });
   const { booking, entries, product } = subject;
@@ -82,7 +84,12 @@ export function useMerge(start: Pick<BookingRequest<'merge'>, 'entries'>, events
   const hasOpened = whileOpen(booking, () => selection.chosen.value.some(({ opened }) => opened));
   watch(hasOpened, (has) => {
     booking.propose('opened', has); // at once: the preview may not be there to say it, and the server refuses anything else
-    withdrawInput(form, 'opened');
+  }, { immediate: true }); // entries handed over are chosen from the start
+  // what was said of other entries says nothing about these; what the user emptied stays so
+  watch(() => form.values.entryIds.join(), () => {
+    if (!form.holdsInput('chillFrom')) {
+      booking.propose('answered', false);
+    }
   });
 
   /** What the preview is asked: only what the user has entered or emptied; under a rule the date is the server's to say. */
@@ -129,6 +136,7 @@ export function useMerge(start: Pick<BookingRequest<'merge'>, 'entries'>, events
     demanded: () => freezer.unconfirmed(),
     // what becomes of the entries is said by the effect alone: the price that is lost (D61 e), opened, store and barcode emptied
     mustBeSeen: (answer) => answer !== undefined,
+    answered: (answer) => (answer === undefined ? [] : ['answered']),
   });
   useDueDateChoice(booking);
   // what is not on the page is not sent; the date first, or the values could be those of a request without an answer for a moment

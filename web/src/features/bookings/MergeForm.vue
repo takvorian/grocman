@@ -5,7 +5,6 @@ import type { BookingRequest, BookingResult } from '@/shared/booking';
 import {
   BookingFields, BookingHeadFields, DueDateChoice, EntriesChoice, EntryFacts, FreezerConfirmation, PreviewStatus, ProductChoice,
 } from '@/shared/booking/form';
-import { returnFocusWhenDisabled } from '@/shared/composables/focusReturn';
 import { useFormat } from '@/shared/format';
 import { useText } from '@/shared/i18n';
 import { ReferenceFailure } from '@/shared/record';
@@ -19,11 +18,9 @@ const emit = defineEmits<{ booked: [result: BookingResult]; changed: []; cancel:
 const { t } = useText();
 const format = useFormat();
 const choice = useTemplateRef('choice');
-const openedBox = useTemplateRef('openedBox');
 const { booking, product, entries, given, choose, selection, neverExpires, hasDueDate, hasOpened, effect, proposals, locations, freezer, shown } = useMerge(props.start,
   { booked: (result) => emit('booked', result), changed: () => emit('changed') });
 const { form } = booking;
-returnFocusWhenDisabled(() => openedBox.value, () => hasOpened.value); // an entry read again is opened by now
 const details = computed(() => product.details.value.value);
 const { chosen, options, isPossible } = selection;
 const targets = computed(() => chosen.value.map((entry) => ({ value: String(entry.id), entry, container: containerOf(entry) })));
@@ -33,7 +30,13 @@ const locationMark = computed(() => mark('locationId'));
 /** An own date is no proposal, even one taken over from a rule; without any date the mixture never expires. */
 const dueMark = computed(() => (form.values.dueDateRule === 'OWN' ? {}
   : form.values.dueDate === '' && shown.value !== undefined ? { hint: t('web.bookings.merge.noDueDate') } : mark('dueDate')));
-const chillMark = computed(() => (form.values.chillFrom === '' ? { hint: t('web.bookings.correction.noChillFrom') } : mark('chillFrom')));
+const chillMark = computed(() => {
+  if (form.values.chillFrom !== '') {
+    return mark('chillFrom');
+  }
+  // D62: said to be empty only when it is booked so
+  return form.values.answered ? { hint: t('web.bookings.correction.noChillFrom') } : effect.failed.value ? { hint: t('web.booking.proposal.unknownDay') } : {};
+});
 
 /** FM-CT-4: the container is what the choice of the target is about. */
 function containerOf({ containerType, tareWeight }: StockEntryResponse): string | undefined {
@@ -71,10 +74,9 @@ defineExpose({ confirmDiscard: () => booking.confirmDiscard(), startAnew: () => 
       <DueDateChoice v-if="hasDueDate" :rule="form.bind('dueDateRule')"
         :date="{ ...form.bind('dueDate'), ...dueMark }" :earliest="shown?.dueDateEarliest" :latest="shown?.dueDateLatest" :without-own="neverExpires" />
       <UiDateField v-bind="{ ...form.bind('chillFrom'), ...chillMark }" :label="t('web.booking.date.chillFrom')" />
-      <div ref="openedBox">
-        <UiCheckbox v-bind="form.bind<boolean>('opened')" :label="t('web.bookings.split.opened')" :disabled="hasOpened"
-          :hint="hasOpened ? t('web.bookings.merge.openedShare') : undefined" />
-      </div>
+      <!-- fixed when an entry read again is opened by now: like everything that goes with the entries it hands the focus to the form (useProductBooking) -->
+      <UiCheckbox v-bind="form.bind<boolean>('opened')" :label="t('web.bookings.split.opened')" :disabled="hasOpened"
+        :hint="hasOpened ? t('web.bookings.merge.openedShare') : undefined" />
       <PreviewStatus :preview="effect" :next-field="form.idOf('locationId')" />
       <MergeEffect :preview="shown" :entries="chosen" />
       <BookingHeadFields :booking="booking" />
