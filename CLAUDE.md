@@ -555,7 +555,8 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   `confirmNotFreezable` (400 `NOT_FREEZABLE` on it). A preview refuses whatever the booking refuses, except this
   confirmation (shown as `notFreezable`), a missing key (`keyRequired`), for withdrawals only stock that is not there
   (shown as data, D58), and for found stock of a correction a missing amount, unit or location (it gets the proposals of
-  a purchase, D59): integration tests send refused requests through `DivisionClient.refused`, which checks both.
+  a purchase, D59), and for a purchase or found stock a line without unit whose purchase unit does not convert (shown in
+  the stock unit, D62): integration tests send refused requests through `DivisionClient.refused`, which checks both.
 - Withdrawals (`stock`, FM-BK-8, FM-BK-9, D58): consumption and spoilage are one `WithdrawalService`. The order "use
   first" (FM-S-4) exists once, in `StockChoice.USE_FIRST` (an unknown purchase date comes last). A line for a product
   takes only stock without a state unless it names one, wherever it is stored; a line for an entry never goes on with
@@ -577,6 +578,24 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   like a line of a purchase (same rules, proposals and freezer confirmation) but writes no price entry. Refusals come in
   the order of every booking: `Idempotency-Key` and the form of the single values, then closed entries
   (`EntryBookings.requireNoneUsedUp`), then the shape of the lines, then everything else.
+- What a booking request says beyond its values (D57, D62, D66, D72): a request that names entries may carry the
+  `version` the user has seen: `EntryBookings` compares it (`requireUnchanged`: 409 on `….version`, after closed entries
+  and before every other rule; absent: the entry is taken as it is). A correction uses the same comparison
+  (`EntryBookings.outdated`) but reports it after its 400s (D59); never compare versions of entries by hand.
+  `leaveEmpty` names the fields the user has left empty on purpose (`EmptyField`, `EmptyFields.check` with the fields
+  possible at that place), never JSON `null` or a `clear…` flag: they get no proposal, absent ones do; a field that is
+  given as well, or cannot be left empty there, is `NOT_APPLICABLE` on `leaveEmpty[i]`, a field named twice is accepted,
+  and an empty list says nothing. What counts from an empty field is not proposed either (without `PURCHASED_ON` no date
+  that counts from the purchase, without `DUE_DATE` no `chillFrom` counted back from it, without `CONTAINER_TYPE` no
+  tare); opening and freezing have a day of their own, that of the booking, so their due dates are proposed without a
+  purchase date too. Dates of divided, merged and changed stock are `EnteredDates`: a given `chillFrom` wins over
+  `ChillDates.following`. The preview of a purchase or of found stock proposes the purchase unit only if it converts for
+  the line (`PurchasePlanner.withUsableUnits`), else the stock unit; the booking of a line without unit is then
+  `CONVERSION_NOT_FOUND` on `unit`, and an amount too large for the purchase unit stays `CONVERSION_OUT_OF_RANGE` in
+  both (`DivisionClient.refused` is not for this case: such a test asks for each answer). Statuses of a content that is
+  not booked yet come from `StatusRules.of(EntryContent, DueType)`. A client that went away while its answer was written
+  is recognised only by `common.error.LostConnections`, by the types of the causes: one DEBUG line, no answer; other
+  answers that cannot be written stay ERROR and 500.
 - Several stock entries at once (`stock`, W06.6, FM-BK-11, FM-BK-16, D76): `PATCH /stock-entries`
   (`StockEntryBulkService`, at most `MAX_ENTRIES` = 500, all or nothing) changes entries by the rules of the single
   bookings, never by a second way: moves become one `TRANSFER` transaction, corrections of amounts and dates one
@@ -1228,6 +1247,42 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   names is decided in `features/bookings/outcome.ts`, by the dialog, before it reports `booked`. Tests: `mergeServer.ts`
   and `stateChangeServer.ts` answer like the backend (`mixingServers.spec.ts`), and `confirmed()` is the whole text of
   the confirmation.
+- The table of stock entries (W06.6, D51, D54, D66, D76, D78): `features/stock/entryTable`, on the editable table of
+  `@/shared/list/grid`; at most 500 entries a save. Nothing is sent before `<SaveEntriesDialog>` has shown the preview
+  of exactly this input; only the repetition of a request without an answer is exempt, and while it is possible the
+  fields are fixed and the preview is not asked. A save makes up to two transactions, reported once as
+  `bookingDone('entries', { transaction, later, detailsChanged })`; undo reverses the last one first, and "still booked"
+  is said only when it is known. Each key is sent only with a booking of its kind. A save without an answer whose
+  entries hold everything that was sent needs no repetition (`arrived`); the page says only that, never who did it,
+  because somebody else may have made the same change. While it is sent again the view stays open and the table locked;
+  a refused repetition ends the memory of the lost save. Only `isUndone` (`ownReversal.ts`) tells an undo of the user.
+  More of the editable table: `type: 'date'` (typed in the user's language; outside 1900 to 9999 it is
+  `DATE_OUT_OF_RANGE`), `readonly: true` for a column that is only shown, `goneTexts` for records that are used up,
+  `detail(row)` of the naming column, which tells rows of the same name apart below the name, wraps and is never cut
+  off. What the user changed in another way goes through `edits.follow(rows)`, never `rebase`, which would call it
+  someone else's. A page that keeps input on stock entries listens with `onOwnReversal` (`@/shared/booking`), told
+  before `stockChanged()`; `entries` is `undefined` when the answer was lost, and then no text names anybody.
+  `useRecordPanel` with a question at saving: `form.ready` may ask before the request, `failureText` words a refusal
+  that is no conflict of the form, together with `offersReload: () => false`; `stockEntriesFollow` of a container type
+  is sent only through `useTareQuestion` (`features/locations/tareQuestion.ts`, W08.4, FM-CT-2; tests use
+  `installContainerTares`). `<BookingFields>`: `foundOut` replaces the warning "nobody knows" once the page has found
+  that the records hold everything that was sent; `booking.beforeSending` may also answer `shownNow` (the view has only
+  now been determined) and `undetermined` (nothing is sent). Tests: `renderEntryTable`, `installEntriesServer`.
+- Lists of the stock and the journal, and the tabs of a product (W04.1, W04.2, W04.6, D79): the lists live in
+  `@/shared/stock` (`StockList`) and `@/shared/journal` (`JournalList`); the pages and the tabs of a product show the
+  same component (`product` / `productId`; filters are then not remembered); never write a second one. Shared code knows
+  neither session nor navigation: the page passes `usePageAccess()` as `access`. The `head` slot of `StockList` gives
+  `actions`, `presetActive`, `filters` and `search` (what the list is narrowed by now). `sortFields.spec.ts` follows a
+  conditional `defaultSort`; its fields stay literals. Units of an amount (FM-U-4, FM-U-5) come only from
+  `useEnterableUnits` / `useUnitsOfEntry` (`@/shared/booking/form`): `choices(field)` for the field, `available` as its
+  rule, `refused(error)` after a refusal, `:units-loading="units.isLoading(field)"` at `<AmountFields>`, and
+  `<ReferenceFailure :list="units.list">` in every form. Until the list is known only the stock unit is offered. A
+  repetition after a lost answer is excepted by `useBookingForm`, never by a rule. What was in stock when a code was
+  scanned is `ChosenProduct.stock`; it goes with the next change of the stock. The number of the stock tab comes only
+  from `useOpenEntries`: every change of the stock ends it, and only an unfiltered, current answer asked for afterwards
+  sets it (a filtered 0 after a change is "not known"); `usage.stockEntries` counts used-up entries too and never
+  decides an action. A tab offers no booking the server would refuse and says why instead (not tracked, inactive; a dish
+  can be bought). Key figures are shown only by `ProductKeyFigures.vue`.
 - The first stock of a product and another stock unit (W05.4, W04.2, FM-P-6, FM-U-6, D68, D74): the first stock is part
   of the creation (`initialStock.ts`, `useInitialStock.ts`) and has no `Idempotency-Key`: after a lost answer
   `stockOfCreation.ts` says "booked" only when the first rows of the product's journal are this very request (user,
