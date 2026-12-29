@@ -5,6 +5,7 @@ import {
   chooseAnother, chooseProduct, confirmation, entryRadios, findProduct, openFromMenu, pressButton, renderBooking, renderEntries, said, UNDOER,
 } from '@/test/booking/bookingPages';
 import { stockChanged } from '@/shared/booking';
+import { PREVIEW_DELAY_MS } from '@/shared/booking/form';
 import { bookingsTo, CONSUMPTIONS, PACK, SPOILAGES, UNITS, type BookingState } from '@/test/booking/bookingServer';
 import { CORRECTIONS } from '@/test/booking/entryServer';
 import { PURCHASES } from '@/test/booking/stockInServer';
@@ -164,12 +165,12 @@ describe('the units an amount can be entered in (FM-U-4, FM-U-5)', () => {
       await findProduct(user, 'Flour');
       await user.type(amount(), '3');
       await pageBecomes(() => expect(unitFields()[0]).toHaveAccessibleDescription(LOADING));
+      await new Promise((resolve) => { setTimeout(resolve, 2 * PREVIEW_DELAY_MS); }); // the input has rested: a preview would be asked now
       expect(unitFields()[0]).toHaveDisplayValue([]);
       expect(optionsOf(unitFields()[0] as HTMLElement)).toContain('g');
       await pressButton(user, 'Book purchase');
       await said('The units of the product are still being loaded. Nothing is booked until they are there.');
       expect(document.body).not.toHaveTextContent(NO_CONVERSION);
-      expect(server.requestsTo('POST', PURCHASES)).toEqual([]); // no preview either: it would propose the package
       held.open();
       await pageBecomes(() => expect(unitFields()[0]).toHaveDisplayValue('g'));
       await said('This time nothing was booked');
@@ -177,6 +178,9 @@ describe('the units an amount can be entered in (FM-U-4, FM-U-5)', () => {
       expect(bookingsTo(server, PURCHASES)).toEqual([]);
       await pressButton(user, 'Book purchase');
       await confirmation('Purchased: 3 g Flour');
+      const asked = await Promise.all(server.requestsTo('POST', PURCHASES).map(sent)) as { lines: { unit?: string }[] }[];
+      // never without a unit, the previews included: the server would propose the package it then refuses
+      expect(asked.flatMap(({ lines }) => lines.map(({ unit }) => unit))).toEqual(asked.map(() => '1'));
     });
 
     it('D62: a proposed unit that is refused when it is booked stays beside its amount until the user chooses another', async () => {
