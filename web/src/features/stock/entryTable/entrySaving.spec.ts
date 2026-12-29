@@ -34,13 +34,14 @@ const elsewhere = (state: BookingState, id: number, changes: object): void => {
   const found = state.stock.products.flatMap(({ entries }) => entries).find(({ entry }) => entry.id === id);
   Object.assign(found!.entry, changes, { version: found!.entry.version + 1 });
 };
-/** The first save never reaches the server. */
-function loseRequest(server: FakeServer): void {
+/** The first save never reaches the server; `meanwhile` happens before the page reads its entries again. */
+function loseRequest(server: FakeServer, meanwhile: () => void = () => undefined): void {
   const answer = server.handlerFor('PATCH', ENTRIES);
   let isLost = false;
   server.on('PATCH', ENTRIES, (request) => {
     if (isBooking(request) && !isLost) {
       isLost = true;
+      meanwhile();
       throw new TypeError('never arrived');
     }
     return answer(request);
@@ -141,16 +142,7 @@ describe('a save of the table whose answer is lost (W06.6, FM-BK-6, D51, D54)', 
 
   it('D51: somebody else has made the same change, and the save never arrived: sending again says that nothing is missing', async () => {
     const { user, enter, review, server, state, entry } = await renderEntryTable();
-    loseRequest(server);
-    const answer = server.handlerFor('PATCH', ENTRIES);
-    server.on('PATCH', ENTRIES, async (request) => {
-      try {
-        return await answer(request);
-      } catch (error) {
-        elsewhere(state, 103, { location: { id: 2, name: 'Freezer' } });
-        throw error;
-      }
-    });
+    loseRequest(server, () => elsewhere(state, 103, { location: { id: 2, name: 'Freezer' } }));
     await enter(ROWS.flour, 'Location', 'Freezer');
     const dialog = await review();
     await press(user, 'Save and book');
@@ -165,15 +157,15 @@ describe('a save of the table whose answer is lost (W06.6, FM-BK-6, D51, D54)', 
 
   it('D51: a refused repetition ends the memory of the lost save: what others do afterwards is not taken for it', async () => {
     const { user, enter, review, server, state } = await renderEntryTable();
-    loseRequest(server);
+    loseRequest(server, () => elsewhere(state, 103, { note: 'theirs' }));
     await enter(ROWS.flour, 'Location', 'Freezer');
     const dialog = await review();
     await press(user, 'Save and book');
     await said('Nobody knows whether this was booked.');
-    elsewhere(state, 103, { note: 'theirs' });
+    await pageBecomes(() => expect(shown(ROWS.flour, 'Note')).toBe('theirs'));
     await press(user, 'Save and book');
     await removed(dialog);
-    await pageBecomes(() => expect(problems()).toContain('Someone else has changed or used up stock entries in the meantime: 1'));
+    await pageBecomes(() => expect(problems()).toContain('it is not known who has changed stock entries since: 1'));
     expect(problems()).not.toContain('You have undone');
     elsewhere(state, 103, { location: { id: 2, name: 'Freezer' } });
     await pressButton(user, 'Check and save');
