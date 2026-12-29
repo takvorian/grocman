@@ -33,8 +33,14 @@ const LABELS = {
 /** W04.6: what links from other pages call the filters by these records; every other filter is called by its key. */
 export const ADDRESS_NAMES = { product: 'productId', location: 'locationId' } as const;
 
-/** W21.1, FM-BK-18. @param transactionId the list shows this booking alone: it has one time, no period. */
-export function useJournalFilters(access: PageAccess, transactionId: number | undefined) {
+/** What the list is about besides its filters: one booking (`?transactionId=`), or one product (W04.6). */
+export interface JournalSubject {
+  readonly transactionId?: number | undefined;
+  readonly productId?: number | undefined;
+}
+
+/** W21.1, FM-BK-18. One booking has one time, so there is no period; where the product is fixed it is no filter. */
+export function useJournalFilters(access: PageAccess, subject: JournalSubject) {
   const { t } = useText();
   /** Q-SEC-7, D63: what the contract asks for locations and products; without it none can be chosen and nothing is read. */
   const readsRecords = (): boolean => access.holdsAny(['MASTERDATA_READ', 'STOCK_READ']);
@@ -53,10 +59,11 @@ export function useJournalFilters(access: PageAccess, transactionId: number | un
     .map(({ id, name }) => ({ value: String(id), label: name ?? t('web.journal.deletedUser', [String(id)]) }));
 
   const filters = {
-    period: { ...dateRangeFilter(textKey('web.journal.period')), offered: () => transactionId === undefined },
+    period: { ...dateRangeFilter(textKey('web.journal.period')), offered: () => subject.transactionId === undefined },
     type: multiChoiceFilter(textKey('web.journal.type'),
       () => BOOKING_TYPES.map((type) => ({ value: type, label: t(enumKey('BookingType', type)) }))),
-    product: { ...recordFilter(textKey('web.journal.product'), { search: findProducts, nameOf: nameOfProduct }), choosable: readsRecords },
+    product: { ...recordFilter(textKey('web.journal.product'), { search: findProducts, nameOf: nameOfProduct }), choosable: readsRecords,
+      offered: () => subject.productId === undefined },
     key: { ...choiceFilter(LABELS.key, keyOptions), complete: () => lists.key.records.value !== undefined },
     location: { ...choiceFilter(LABELS.location, locationOptions), complete: () => lists.location.records.value !== undefined,
       choosable: readsRecords },
@@ -85,12 +92,12 @@ const idOf = (value: string): number | undefined => (value === '' ? undefined : 
 
 /** The filter parameters of the list, its sums and its export: one and the same for all three. */
 export function journalParams({ period, type, product, key, location, user, source, reversals }: JournalFilterValues,
-  transactionId: number | undefined) {
+  { transactionId, productId }: JournalSubject) {
   const types = BOOKING_TYPES.filter((name) => type.includes(name));
   return {
     ...dayRangeInstants(installationTimeZone.value, period.from, period.to),
     type: types.length === 0 ? undefined : types,
-    keyId: idOf(key), productId: idOf(product), locationId: idOf(location), userId: idOf(user), transactionId,
+    keyId: idOf(key), productId: productId ?? idOf(product), locationId: idOf(location), userId: idOf(user), transactionId,
     source: BOOKING_SOURCES.find((name) => name === source),
     ...(isReversals(reversals) ? REVERSALS[reversals] : {}),
   };

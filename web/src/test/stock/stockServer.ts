@@ -110,7 +110,7 @@ interface Found {
 
 const isOfProduct = (status: Status): boolean => status === 'BELOW_MIN' || status === 'OUT_OF_STOCK';
 
-/** What every filter but the status leaves; one of entries leaves out products without stock (D60 f). */
+/** What every filter but the status leaves (StockOverviewFilter: `productId` is one of products, `stockEntryId` one of entries); one of entries leaves out products without stock (D60 f). */
 function matching(state: StockState, params: URLSearchParams): Found[] {
   const ids = (name: string): number[] => params.getAll(name).map(Number);
   const [q, group, location, type, store] = ['q', 'productGroupId', 'locationId', 'locationType', 'storeId']
@@ -118,13 +118,16 @@ function matching(state: StockState, params: URLSearchParams): Found[] {
   const states = ids('stateId');
   const withoutState = params.get('withoutState') === 'true';
   const keys = ids('keyId');
-  const filtersEntries = [location, type, store].some((value) => value !== null) || withoutState || states.length > 0;
+  const [productId, stockEntryId] = ['productId', 'stockEntryId'].map((name) => params.get(name));
+  const filtersEntries = [location, type, store, stockEntryId].some((value) => value !== null) || withoutState || states.length > 0;
   return state.products
     .filter((of) => ((q ?? '') === '' || comparisonKey(of.product.name).includes(comparisonKey(q ?? '')) || of.barcodes.includes(q ?? ''))
+      && (productId === null || of.product.id === Number(productId))
       && (group === null || of.productGroup?.id === Number(group))
       && (keys.length === 0 || of.tags.some(({ id }) => keys.includes(id))))
     .map((of) => ({ of, entries: of.entries.filter(({ entry, locationType }) =>
-      (location === null || entry.location.id === Number(location)) && (type === null || locationType === type)
+      (stockEntryId === null || entry.id === Number(stockEntryId))
+      && (location === null || entry.location.id === Number(location)) && (type === null || locationType === type)
       && (store === null || entry.store?.id === Number(store))
       && ((!withoutState && states.length === 0) || (entry.state === undefined ? withoutState : states.includes(entry.state.id)))) }))
     .filter(({ entries }) => entries.length > 0 || !filtersEntries);

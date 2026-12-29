@@ -4,7 +4,7 @@ import { useRouter } from 'vue-router';
 import { isApiError, type ApiError } from '@/api';
 import BlockingBookings from '@/shared/booking/BlockingBookings.vue';
 import { BookingFields, BookingHeadFields, EMPTY_HEAD, headRequest, useBookingForm } from '@/shared/booking/form';
-import { journalOf, reversalOf, type BlockingBooking } from '@/shared/booking/reversal';
+import { JOURNAL_ROUTE, journalOf, reversalOf, type BlockingBooking } from '@/shared/booking/reversal';
 import { isRefusal } from '@/shared/composables/lostAnswer';
 import type { PageAccess } from '@/shared/composables/pageAccess';
 import { stayCount, TRY_AGAIN, type StoredText } from '@/shared/form';
@@ -134,7 +134,7 @@ async function follow(transactionId: number): Promise<void> {
       <BookingHeadFields :booking="booking" :key-label="t('web.journal.reversal.reason')" without-time />
       <div v-if="blockedBy.length > 0">
         <p class="reversal__text" aria-hidden="true">{{ t('web.booking.undo.blockedBy') }}</p>
-        <BlockingBookings :bookings="blockedBy" leads @follow="follow" />
+        <BlockingBookings :bookings="blockedBy" :leads="access.leadsTo(JOURNAL_ROUTE)" @follow="follow" />
       </div>
     </BookingFields>
   </UiDialog>

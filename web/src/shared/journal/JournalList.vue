@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, nextTick, shallowRef, watch } from 'vue';
-import { onBeforeRouteUpdate } from 'vue-router';
 import { api, call, callForFile, requestTimeout } from '@/api';
 import { stockChanged, useStockBooking } from '@/shared/booking';
+import { JOURNAL_ROUTE } from '@/shared/booking/reversal';
 import { isFocusLost, rememberFocus } from '@/shared/composables/focusReturn';
 import type { PageAccess } from '@/shared/composables/pageAccess';
 import { confirmLeave } from '@/shared/form';
@@ -27,9 +27,10 @@ import { TYPE_ICONS } from './typeIcons';
 
 /**
  * W21, FM-BK-18, FM-BK-3: the bookings of the stock, a line per row, with their sums. List, sums and file ask the server with the same
- * filters; nothing is added up here. One instance per booking shown alone (`JournalView`).
+ * filters; nothing is added up here. One instance per booking shown alone (`JournalView`). W04.6: with `productId` the bookings of
+ * this product; its filters are not remembered.
  */
-const props = defineProps<{ access: PageAccess; preset: PresetSource; transactionId?: number | undefined }>();
+const props = defineProps<{ access: PageAccess; preset?: PresetSource; transactionId?: number | undefined; productId?: number }>();
 const emit = defineEmits<{
   /** FM-BK-4: there is no booking `transactionId`. */
   missing: [];
@@ -41,10 +42,12 @@ const format = useFormat();
 const texts = useJournalTexts();
 const sums = useJournalSums();
 const sayElsewhere = useLeftNotice(props.access);
-const { filters, choices } = useJournalFilters(props.access, props.transactionId);
+const { filters, choices } = useJournalFilters(props.access, props);
 
 /** W21.4: the pages of the products can be opened. */
 const leadsToProducts = (): boolean => props.access.leadsTo(PRODUCT_ROUTE, { id: 1 });
+/** W04.6: who sees the journal of a product need not be allowed to open the journal itself. */
+const leadsToJournal = (): boolean => props.access.leadsTo(JOURNAL_ROUTE);
 
 /** W21.2: stands below the user, where it takes no width, unless it has its own column. */
 const sourceOf = ({ source }: JournalLine): string => t(enumKey('BookingSource', source));
@@ -69,7 +72,7 @@ const columns = listColumns<JournalLine>()([
 ]);
 
 const journal = useListView({
-  viewKey: 'journal.list',
+  viewKey: props.productId === undefined ? 'journal.list' : 'products.journal',
   title: textKey('web.journal.title'),
   columns,
   compact: true,
@@ -86,10 +89,11 @@ const journal = useListView({
     ? [{ kind: 'action', id: 'reverse', label: t('web.journal.reversal.action'), icon: 'undo', select: () => open(line) }] : []),
   showRowActions: () => props.access.holdsAny(['STOCK_REVERSE']),
   filters,
-  preset: () => props.preset,
+  rememberFilters: props.productId === undefined,
+  preset: () => props.preset ?? {},
   presetNames: ADDRESS_NAMES,
   async load(query, signal) {
-    const params = journalParams(query.filters, props.transactionId);
+    const params = journalParams(query.filters, props);
     sums.follow(params);
     const page = await call(api.listStockJournal({ query: { ...pageParams(query), sort: inLatestFirst(query.sort), ...params }, signal,
       headers: listHeaders(query) }));
@@ -102,7 +106,7 @@ const journal = useListView({
     return { ...page, content: page.content.map(lineOf) };
   },
   exportFile: async (query, signal) => (await callForFile(api.exportStockJournal({
-    query: { sort: inLatestFirst(query.sort), ...journalParams(query.filters, props.transactionId) }, parseAs: 'blob', signal,
+    query: { sort: inLatestFirst(query.sort), ...journalParams(query.filters, props) }, parseAs: 'blob', signal,
     headers: requestTimeout(EXPORT_REQUEST_TIMEOUT_MS) }), CSV)).file,
 });
 
@@ -173,10 +177,10 @@ async function done(line: JournalLine, isLeaving: boolean): Promise<void> {
 }
 
 /**
- * W00.7: another address of the journal (Back, a link) shows another list and takes an open dialog along: only after a reversal
- * under way has its answer and what was entered may go, as when the page is left.
+ * W00.7: another address of the page (Back, a link) shows another list and takes an open dialog along: only after a reversal
+ * under way has its answer and what was entered may go, as when the page is left. The page asks (`onBeforeRouteUpdate`).
  */
-onBeforeRouteUpdate(async () => {
+async function confirmDiscard(): Promise<boolean> {
   if (reversing.value === undefined) {
     return true;
   }
@@ -185,7 +189,8 @@ onBeforeRouteUpdate(async () => {
     reversing.value = undefined;
   }
   return goes;
-});
+}
+defineExpose({ confirmDiscard });
 
 const isWanted = ({ transactionId, isPart }: JournalLine): boolean => !isPart && transactionId === props.transactionId;
 const isReversed = ({ reversedByTransactionId }: JournalLine): boolean => reversedByTransactionId !== undefined;
@@ -248,7 +253,7 @@ const isReversed = ({ reversedByTransactionId }: JournalLine): boolean => revers
         {{ text }}
         <div v-if="sourceBelowUser" class="journal__muted">{{ sourceOf(row) }}</div>
       </template>
-      <template #cell-reference="{ row }"><JournalReference :line="row" /></template>
+      <template #cell-reference="{ row }"><JournalReference :line="row" :leads="leadsToJournal()" /></template>
       <template #summary><JournalSummary :sums="sums" :next-field="LIST_ID" /></template>
     </DataTable>
     <ReversalDialog v-if="reversing !== undefined" :key="reversing.lineKey" :access="access" :line="reversing" :reversed="done"

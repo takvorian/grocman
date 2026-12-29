@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, nextTick, shallowRef, watch } from 'vue';
-import { useRoute } from 'vue-router';
+import { computed, nextTick, shallowRef, useTemplateRef, watch } from 'vue';
+import { onBeforeRouteUpdate, useRoute } from 'vue-router';
 import { usePageAccess } from '@/app/navigation/pageAccess';
 import { rememberFocus } from '@/shared/composables/focusReturn';
 import { useText } from '@/shared/i18n';
@@ -37,6 +37,9 @@ const preset = computed(() => {
   return isMissing.value ? {} : 'unfiltered';
 });
 
+const list = useTemplateRef<{ confirmDiscard(): Promise<boolean> }>('list');
+onBeforeRouteUpdate(() => list.value?.confirmDiscard() ?? true);
+
 watch([wanted, shown], async () => {
   const restore = rememberFocus();
   await nextTick();
@@ -50,7 +53,7 @@ watch([wanted, shown], async () => {
     {{ isMissing ? t('web.journal.one.missing') : t('web.journal.one.shown') }}
     <RouterLink :to="{ name: 'journal' }">{{ t('web.journal.one.showAll') }}</RouterLink>
   </UiMessage>
-  <JournalList :key="shown" :access="access" :preset="preset" :transaction-id="shown" @missing="unknown = wanted" />
+  <JournalList :key="shown" ref="list" :access="access" :preset="preset" :transaction-id="shown" @missing="unknown = wanted" />
 </template>
 
 <style scoped>

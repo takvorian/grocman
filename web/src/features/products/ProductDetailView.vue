@@ -2,6 +2,7 @@
 import { computed, ref, shallowRef, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useSessionStore } from '@/app/stores/session';
+import { useStockRevision } from '@/shared/booking';
 import { isFocusLost } from '@/shared/composables/focusReturn';
 import { useRecordTitle } from '@/shared/composables/pageState';
 import { revealHeading } from '@/shared/composables/revealHeading';
@@ -37,7 +38,8 @@ const router = useRouter();
 /** The order of the tags is no change. */
 const UNORDERED: ReadonlySet<string> = new Set(['keyIds']);
 /** Fixed while the page is open: input is not thrown away because a permission changed; the server refuses it. */
-const canWrite = useSessionStore().holdsAny(['MASTERDATA_WRITE']);
+const session = useSessionStore();
+const canWrite = session.holdsAny(['MASTERDATA_WRITE']);
 
 const revision = ref(0);
 /** Everything that shows the product reads it again. */
@@ -106,6 +108,17 @@ watch(() => current.value?.version, (version) => {
   }
 });
 
+/**
+ * A booking, wherever it was made: `usage` tells how many there are, and whether the product can still be deleted. The form keeps
+ * its input. The open entries are counted anew by the tab that shows them, if it is there.
+ */
+watch(useStockRevision(), () => {
+  if (tab.value.name !== ProductTabName.STOCK) {
+    entries.openEntries.value = undefined;
+  }
+  void refresh();
+});
+
 /** The product was changed beside the form, which keeps its input. */
 function takeOwnChange(before: Product, saved: Product): void {
   newest.value = saved;
@@ -155,9 +168,11 @@ const retire = computed<MenuAction | undefined>(() => {
   return offered.find(({ id }) => id === 'delete') ?? offered.find(({ id }) => id === 'deactivate');
 });
 
-const tab = computed(() => PRODUCT_TABS.find(({ name }) => name === route.query.tab) ?? PRODUCT_TABS[0]);
-const tabs = computed(() => PRODUCT_TABS.map(({ name, label, count }) => {
-  const number = product.value === undefined ? undefined : count?.(product.value, entries);
+/** Q-SEC-7: a tab the user may not read is not there, and its address shows what one without a tab does. */
+const offeredTabs = computed(() => PRODUCT_TABS.filter(({ permissions }) => permissions === undefined || session.holdsAny(permissions)));
+const tab = computed(() => offeredTabs.value.find(({ name }) => name === route.query.tab) ?? PRODUCT_TABS[0]);
+const tabs = computed(() => offeredTabs.value.map(({ name, label, count }) => {
+  const number = newest.value === undefined ? undefined : count?.(newest.value, entries);
   return { value: name, label: t(label), count: number === undefined ? undefined : format.number(number) };
 }));
 
@@ -173,6 +188,9 @@ watch(tab, (now) => {
 const page: ProductPage = {
   panel, canWrite, choices, stockUnitChange, labelText, refresh,
   entriesChanged: () => void entries.load(),
+  stockCounted(openEntries) {
+    entries.openEntries.value = openEntries;
+  },
   productChanged: () => void refresh(),
   arrived(target) {
     if (changedTab && isFocusLost()) {
