@@ -123,7 +123,7 @@ describe('the tare of a container type and the stock entries (W08.4, FM-CT-2)', 
     await save();
     const reads = server.requestsTo('GET', JAR).length;
     await user.click(within(await question()).getByRole('button', { name: 'Change entries too' }));
-    await onPage(() => region.queryByText(/^Nothing was saved: In the meantime further stock entries have got the old empty weight/));
+    await onPage(() => region.queryByText(/^Nothing was saved: The stock entries could not be changed together with the container type, because they have changed in the meantime or were in use just now/));
     expect(region.queryByRole('button', { name: 'Reload' })).toBeNull();
     expect(server.requestsTo('GET', JAR).length).toBe(reads + 1);
     expect(tare).toHaveValue('360');
@@ -144,7 +144,7 @@ describe('the tare of a container type and the stock entries (W08.4, FM-CT-2)', 
     await save();
     await user.click(within(await question()).getByRole('button', { name: 'Change entries too' }));
     await onPage(() => region.queryByRole('button', { name: 'Reload' }));
-    expect(region.queryByText(/further stock entries/)).toBeNull();
+    expect(region.queryByText(/could not be changed together/)).toBeNull();
     expect(tare).toHaveValue('360');
   });
 

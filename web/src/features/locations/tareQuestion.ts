@@ -71,7 +71,7 @@ export function useTareQuestion(mayBook: () => boolean): TareQuestion {
       if (isFollowed && isAnswerLost(error)) {
         stockChanged(); // they may have followed
       } else if (isFollowed && isApiError(error, ErrorCode.CONCURRENT_MODIFICATION)) {
-        // the type is as it was: an entry with its tare turned up, and the next press asks again
+        // the type is as it was: an entry with its tare turned up, or a lock on one was waited for in vain; the next press asks again
         moreEntries = await loadContainerType(id).then((type) => type.version === version, () => false);
       }
       throw error;
