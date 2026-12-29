@@ -30,12 +30,20 @@ class ReadablePriceUnitsTest {
     }
 
     private void convert(Unit from, Unit to, String factor) {
+        stored(conversion(from, to, factor));
+    }
+
+    private static UnitConversion conversion(Unit from, Unit to, String factor) {
         UnitConversion conversion = mock(UnitConversion.class);
         when(conversion.getFromUnit()).thenReturn(from);
         when(conversion.getToUnit()).thenReturn(to);
         when(conversion.getFactor()).thenReturn(new BigDecimal(factor));
+        return conversion;
+    }
+
+    private void stored(UnitConversion... all) {
         when(conversions.findByScopeTypeAndScopeOwnerId(ConversionScope.GLOBAL, UnitConversion.GLOBAL_OWNER))
-                .thenReturn(List.of(conversion));
+                .thenReturn(List.of(all));
     }
 
     /** @param prices {@code null}: not comparable */
@@ -58,6 +66,18 @@ class ReadablePriceUnitsTest {
         convert(gram, kilogram, "0.001000");
 
         assertThat(readable.largerFor(history(gram, "0.01"))).contains(kilogram);
+    }
+
+    @Test // W04.9, D46: the web takes the first of its units, which it reads by name
+    void ofSeveral_theFirstByNameIsTaken() {
+        Unit other = unit(3, UnitKind.WEIGHT, true);
+        when(kilogram.getNormalizedName()).thenReturn("kilogram");
+        when(other.getNormalizedName()).thenReturn("big gram");
+        UnitConversion ofOther = conversion(gram, other, "0.001");
+        UnitConversion ofKilogram = conversion(kilogram, gram, "1000");
+        stored(ofKilogram, ofOther);
+
+        assertThat(readable.largerFor(history(gram, "0.01"))).contains(other);
     }
 
     @Test // D46: only 1,000 times as large, active, and of the same kind

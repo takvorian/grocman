@@ -12,7 +12,8 @@ import org.springframework.stereotype.Component;
 
 /**
  * In which unit prices can be read (W04.2, D46): 0.0028 per gram tells nothing, 2.80 per kilogram does. The price tab
- * of the web follows the same rule.
+ * of the web ({@code web/src/features/products/priceUnit.ts}) follows the same rule, or two figures of one product
+ * would stand in different units: change both together.
  */
 @Component
 class ReadablePriceUnits {
@@ -31,7 +32,8 @@ class ReadablePriceUnits {
 
     /**
      * The unit 1,000 times as large, when a price of the history, counted or excluded, is too small to be told from
-     * others in its own: an active measure of the same kind that a global conversion makes exactly that large.
+     * others in its own: an active measure of the same kind that a global conversion makes exactly that large;
+     * the first by name when there are several, as in the list of units the web chooses from.
      *
      * @return empty when the prices can be read as they are, or there is no such unit
      */
@@ -42,7 +44,7 @@ class ReadablePriceUnits {
         }
         return globalConversions().stream().flatMap(conversion -> thousandfold(conversion, history.unit()).stream())
                 .filter(unit -> unit.isActive() && unit.getKind() == history.unit().kind())
-                .min(Comparator.comparing(Unit::getId));
+                .min(Comparator.comparing(Unit::getNormalizedName));
     }
 
     /** A price of 0 is the same in every unit. */
