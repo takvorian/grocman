@@ -1,36 +1,32 @@
 <script setup lang="ts">
-import { computed, onMounted, useId, watch } from 'vue';
-import { api, call, type ProductFiguresResponse } from '@/api';
+import { computed, useId } from 'vue';
 import { usePageAccess } from '@/app/navigation/pageAccess';
-import { useStockRevision } from '@/shared/booking';
 import { JOURNAL_ROUTE, journalOf } from '@/shared/booking/reversal';
-import { useReading } from '@/shared/composables/useReading';
+import type { Reading } from '@/shared/composables/useReading';
 import { useFormat } from '@/shared/format';
 import { useText } from '@/shared/i18n';
 import { ReferenceFailure } from '@/shared/record';
 import { useStockTexts } from '@/shared/stock/stockTexts';
+import { useValueKnown } from '@/shared/stock/valueKnown';
+import type { ProductFigures } from './productFigures';
 import type { Product } from './productsApi';
 import ProductSection from './ProductSection.vue';
 import { ProductTabName } from './routeNames';
 
 /**
  * W04.2, D73: what the server says of the stock, the prices and the usage of the product; nothing is calculated here,
- * and what the server could not compute is said as such. Read apart from the product: neither its loading nor its
- * failure touches the form.
+ * and what the server could not compute is said as such. Read by the page apart from the product: neither its
+ * loading nor its failure touches the form.
  */
-const props = defineProps<{ product: Product }>();
+const props = defineProps<{ product: Product; reading: Reading<ProductFigures> }>();
 const { t } = useText();
 const format = useFormat();
 const texts = useStockTexts();
+const valueKnown = useValueKnown();
 const access = usePageAccess();
 const figuresId = useId();
 
-const reading = useReading((signal) => call(api.getProductFigures({ path: { productId: props.product.id }, signal })));
-onMounted(() => reading.load());
-// a booking, or another stock unit
-watch([useStockRevision(), () => props.product.version], () => void reading.load());
-
-type Figures = ProductFiguresResponse;
+type Figures = ProductFigures;
 type Usage = Figures['usage']['consumption'];
 interface Figure {
   name: string;
@@ -48,8 +44,20 @@ function stock({ stock: { stockAmount, amountsByState } }: Figures): Figure {
       state?.name ?? t('web.products.figures.withoutState')])) : [] };
 }
 
+/** W04.2, FM-S-5: with how far the value is known, in the words of the stock page. A dish has no prices (FM-PR-8). */
+function worth({ stockFigures }: Figures): Figure {
+  return { name: t('web.stock.totals.value'), 
+    value: stockFigures.value === undefined ? t('web.products.figures.average.none') : format.price(stockFigures.value),
+    details: valueKnown(stockFigures) };
+}
+
+/**
+ * D46: a price too small to be told apart is said as the server puts it: in a larger unit (`readable`), never calculated here.
+ */
 function averagePrice(average: NonNullable<Figures['averagePrice']>): Figure {
-  const { price, unit, count, notComparable, from, to } = average;
+  const { from, to } = average;
+  const { price, unit, count } = average.readable ?? average;
+  const notComparable = average.count + average.notComparable - count; // the larger unit can show prices the stock unit cannot
   const period = from === undefined ? t('web.products.figures.average.until', [format.date(to)])
     : t('web.products.figures.average.period', [format.date(from), format.date(to)]);
   return {
@@ -87,9 +95,11 @@ function used(name: string, { amount, notConverted }: Usage): Figure {
  * known. One that was bought all the same, which the server allows, says so, without a word about its price.
  */
 const figures = computed<Figure[]>(() => {
-  const read = reading.value.value;
+  const read = props.reading.value.value;
   return read === undefined ? [] : [
     stock(read),
+    { name: t('web.products.figures.opened'), value: texts.single(read.stockFigures.openedAmount) },
+    ...(isDish.value ? [] : [worth(read)]),
     ...(read.averagePrice === undefined || isDish.value ? [] : [averagePrice(read.averagePrice)]),
     ...(read.lastPurchase === undefined && isDish.value ? [] : [lastPurchase(read.lastPurchase)]),
     used(t('web.products.figures.usage.consumption'), read.usage.consumption),
@@ -97,12 +107,12 @@ const figures = computed<Figure[]>(() => {
   ];
 });
 const usagePeriod = computed(() => {
-  const usage = reading.value.value?.usage;
+  const usage = props.reading.value.value?.usage;
   return usage === undefined ? undefined
     : t('web.products.figures.usage.period', [format.date(usage.from), format.date(usage.to)]);
 });
 const lastBooking = computed(() => {
-  const id = reading.value.value?.lastPurchase?.transactionId;
+  const id = props.reading.value.value?.lastPurchase?.transactionId;
   return id === undefined || !access.leadsTo(JOURNAL_ROUTE) ? undefined : journalOf(id);
 });
 </script>

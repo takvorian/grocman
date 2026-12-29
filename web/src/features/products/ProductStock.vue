@@ -60,7 +60,6 @@ function counted(entries: number, isFiltered: boolean): void {
   if (!isFiltered) {
     isOutdated = false;
     hasStock.value = entries > 0;
-    props.page.stockCounted(entries);
   } else if (entries > 0 || isOutdated) {
     hasStock.value = true;
   }

@@ -2,6 +2,7 @@ import type { LabelledProduct } from '@/shared/labels';
 import type { InlineEditing } from '@/shared/list';
 import type { RecordPanelState } from '@/shared/record';
 import type { ProductChoices } from './productChoices';
+import type { ProductFiguresReading } from './productFigures';
 import type { ProductForm } from './productForm';
 import type { Product } from './productsApi';
 import type { StockUnitChange } from './stockUnitChange';
@@ -19,15 +20,12 @@ export interface ProductPage {
   readonly stockUnitChange: StockUnitChange | undefined;
   /** W04.8: the label text while it is edited. */
   readonly labelText: InlineEditing<LabelledProduct, LabelledProduct>;
+  /** W04.2: the key figures, which the page reads. */
+  readonly figures: ProductFiguresReading;
   /** The product is read again. */
   refresh(): Promise<void>;
   /** A tab changed its entries (conversions, barcodes, state changes): the numbers in the tabs are read again. */
   entriesChanged(): void;
-  /**
-   * W04.1: how many open entries the product has now: an answer without filters, asked for after the last change of the
-   * stock.
-   */
-  stockCounted(openEntries: number): void;
   /** The server told a tab that someone else changed the product: it is read again. */
   productChanged(): void;
   /**

@@ -3,8 +3,15 @@ import { textKey, type TextKey } from '@/shared/i18n';
 import ProductMasterData from './ProductMasterData.vue';
 import type { Permission } from '@/api';
 import type { ProductEntries } from './productEntries';
+import type { ProductFiguresReading } from './productFigures';
 import type { Product } from './productsApi';
 import { ProductTabName } from './routeNames';
+
+/** W04.1: what the numbers in the tabs are taken from. */
+export interface TabEntries extends ProductEntries {
+  /** The open entries of the stock, from the key figures. */
+  readonly openEntries: ProductFiguresReading['openEntries'];
+}
 
 /**
  * A tab of a product: its component gets the props `product: Product` and `page: ProductPage`. The product is the newest
@@ -18,7 +25,7 @@ export interface ProductTab {
   permissions?: readonly Permission[];
   component: Component;
   /** The number of its entries, shown in the tab; `undefined` while it is not known. */
-  count?: (product: Product, entries: ProductEntries) => number | undefined;
+  count?: (product: Product, entries: TabEntries) => number | undefined;
 }
 
 /** W04.1: the tabs in their order; a tab appears by its entry here. Load further ones with `defineAsyncComponent`. */

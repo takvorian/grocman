@@ -62,6 +62,8 @@ const columns = listColumns<Product>()([
     value: (product) => product.stockTracked, sortField: 'stockTracked', hiddenByDefault: true },
   { key: 'active', label: textKey('web.products.active'), type: 'boolean', value: (product) => product.active,
     sortField: 'active' },
+  { key: 'createdAt', label: textKey('web.products.createdAt'), type: 'dateTime', value: (product) => product.createdAt,
+    sortField: 'createdAt', hiddenByDefault: true },
 ]);
 
 function rowActions(product: Product): MenuEntry[] {

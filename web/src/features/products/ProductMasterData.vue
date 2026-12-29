@@ -40,7 +40,7 @@ onMounted(() => props.page.arrived((route.hash === PURCHASE_UNIT_HASH
     <ProductFacts v-else :product="product" />
     <div class="product-data__beside">
       <ProductPictureField :product="product" :page="page" />
-      <ProductKeyFigures v-if="mayReadStock" :product="product" />
+      <ProductKeyFigures v-if="mayReadStock" :product="product" :reading="page.figures.reading" />
     </div>
     <ProductSources :product="product" />
   </div>

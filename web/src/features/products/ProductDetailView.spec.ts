@@ -250,6 +250,7 @@ describe('the master data of a product (W04.2)', () => {
     expect(screen.getByText(/^You can view the products\./)).toBeInTheDocument();
     const facts = (name: string) => plain(screen.getByRole('region', { name }).textContent).replace(/\s+/g, ' ');
     expect(facts('General')).toMatch(/Name ?Milk.*Description ?Whole milk/);
+    expect(facts('General')).toMatch(/Created ?\d+\/\d+\/\d{4}, /);
     expect(facts('Quantities & purchase')).toMatch(/Minimum stock ?1,000 ml/);
     expect(facts('Shelf life')).toMatch(/Days after opening ?3/);
     expect(facts('Nutrition')).toMatch(/Values for ?100 ml.*Energy \(kJ\) ?268/);
