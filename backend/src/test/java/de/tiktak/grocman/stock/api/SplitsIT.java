@@ -204,6 +204,24 @@ class SplitsIT {
         assertThat(amount(stock.entry(id(entry)))).isEqualTo("500");
     }
 
+    @Test // FM-BK-13, D72, API-C-6: the version seen, before every other rule; without one the entry as it is
+    void changedEntry_isNamedByItsVersion() throws Exception {
+        JsonNode entry = client.entry(stock.product());
+        Map<String, Object> request = split(entry, null, List.of(body("amount", 100, "unit", "g")));
+        request.put("version", entry.get("version"));
+        client.book(SPLITS, request);
+
+        request.put("parts", List.of(body("amount", 600, "unit", "g", "locationId", Long.MAX_VALUE)));
+        JsonNode problem = stock.assertProblem(client.refused(SPLITS, request), 409, "CONCURRENT_MODIFICATION");
+        assertThat(problem.get("errors")).hasSize(1);
+        assertThat(problem.at("/errors/0/field").asString()).isEqualTo("version");
+
+        request.put("parts", List.of(body("amount", 100, "unit", "g")));
+        request.remove("version");
+        client.book(SPLITS, request);
+        assertThat(amount(stock.entry(id(entry)))).isEqualTo("300");
+    }
+
     @Test // FM-BK-13: every violated rule at its part
     void violations_areNamedPerPart() throws Exception {
         JsonNode entry = client.entry(stock.product("neverExpires", true));

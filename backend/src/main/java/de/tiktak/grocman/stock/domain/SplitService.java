@@ -57,7 +57,7 @@ public class SplitService {
 
     private static EntryBookings.Command command(SplitDraft draft) {
         return new EntryBookings.Command(BookingType.SPLIT, draft.head(), draft.useDefaults(),
-                List.of(new EntryBookings.Named("", draft.stockEntryId())));
+                List.of(new EntryBookings.Named("", draft.stockEntryId(), draft.version())));
     }
 
     private EntryBookings.Planner<List<EntryDivision>> planner(SplitDraft draft) {

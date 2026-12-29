@@ -13,6 +13,7 @@ import org.jspecify.annotations.Nullable;
 /** A stock entry or a part of it that gets another state (FM-BK-15). */
 public record StateChangeLineRequest(
         @NotNull Long stockEntryId,
+        @Schema(description = StockApi.SEEN_VERSION) @Nullable Long version,
         @Schema(description = "An active action the product has in the present state of the entry "
                 + "(STATE_CHANGE_NOT_POSSIBLE): its transition gives the new state and the proposals.")
         @NotNull Long actionId,

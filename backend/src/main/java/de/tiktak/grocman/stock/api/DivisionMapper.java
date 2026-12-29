@@ -28,8 +28,8 @@ public class DivisionMapper {
 
     public TransferDraft toDraft(TransferRequest request, BookingSource source) {
         return new TransferDraft(new BookingHead(request.keyId(), request.occurredAt(), request.note(), source),
-                request.lines().stream().map(line -> new TransferDraft.Line(line.stockEntryId(), line.amount(),
-                        line.unit(), line.locationId(), line.dueDate(),
+                request.lines().stream().map(line -> new TransferDraft.Line(line.stockEntryId(), line.version(),
+                        line.amount(), line.unit(), line.locationId(), line.dueDate(),
                         Boolean.TRUE.equals(line.confirmNotFreezable()))).toList(),
                 isOn(request.useDefaults()));
     }
@@ -43,8 +43,9 @@ public class DivisionMapper {
     public SplitDraft toDraft(SplitRequest request, BookingSource source) {
         SplitRestRequest rest = request.rest();
         return new SplitDraft(new BookingHead(request.keyId(), request.occurredAt(), request.note(), source),
-                request.stockEntryId(), request.parts().stream().map(part -> new SplitDraft.Part(part.amount(),
-                        part.unit(), new SplitDraft.Changes(part.locationId(), part.opened(),
+                request.stockEntryId(), request.version(),
+                request.parts().stream().map(part -> new SplitDraft.Part(part.amount(), part.unit(),
+                        new SplitDraft.Changes(part.locationId(), part.opened(),
                                 toContainer(part.container()), part.dueDate(),
                                 Boolean.TRUE.equals(part.confirmNotFreezable())))).toList(),
                 rest == null ? null : new SplitDraft.Changes(rest.locationId(), rest.opened(),

@@ -26,8 +26,8 @@ public class StateChangeMapper {
 
     private static StateChangeDraft.Line toLine(StateChangeLineRequest line) {
         StateChangeResultRequest result = line.resultAmount();
-        return new StateChangeDraft.Line(line.stockEntryId(), line.actionId(), line.amount(), line.unit(),
-                result == null ? null : new StateChangeDraft.Result(result.amount(), result.unit()), line.dueDate(),
+        return new StateChangeDraft.Line(line.stockEntryId(), line.version(), line.actionId(), line.amount(),
+                line.unit(), result == null ? null : new StateChangeDraft.Result(result.amount(), result.unit()), line.dueDate(),
                 line.locationId(), Boolean.TRUE.equals(line.confirmNotFreezable()));
     }
 

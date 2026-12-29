@@ -345,6 +345,38 @@ class TransfersIT {
         assertThat(closed.at("/errors/0/field").asString()).isEqualTo("lines[0].stockEntryId");
     }
 
+    @Test // FM-BK-11, D72, API-C-6: the version seen, right after closed entries and before every other rule
+    void changedEntry_isNamedByItsVersion() throws Exception {
+        JsonNode product = stock.product();
+        JsonNode entry = client.entry(product);
+        JsonNode other = client.entry(product);
+        long version = entry.get("version").asLong();
+        long shelf = id(stock.location());
+        Map<String, Object> seen = body("stockEntryId", id(entry), "version", version, "amount", 100, "unit", "g",
+                "locationId", shelf);
+        client.book(TRANSFERS, at("lines", List.of(seen)));
+
+        Map<String, Object> request = at("lines", List.of(
+                body("stockEntryId", id(other), "version", other.get("version"), "locationId", Long.MAX_VALUE), seen));
+        JsonNode problem = stock.assertProblem(client.refused(TRANSFERS, request), 409, "CONCURRENT_MODIFICATION");
+        assertThat(problem.get("errors")).hasSize(1);
+        assertThat(problem.at("/errors/0/field").asString()).isEqualTo("lines[1].version");
+        assertThat(problem.at("/errors/0/code").asString()).isEqualTo("CONCURRENT_MODIFICATION");
+
+        seen.remove("version");
+        client.book(TRANSFERS, at("lines", List.of(seen)));
+        assertThat(amount(stock.entry(id(entry)))).isEqualTo("300");
+        seen.putAll(body("version", version, "amount", 300));
+        long current = stock.entry(id(entry)).get("version").asLong();
+        client.book(TRANSFERS, transfer("stockEntryId", id(other), "version", other.get("version"), "locationId",
+                shelf));
+        client.book(DivisionClient.SPLITS, at("stockEntryId", id(entry), "version", current, "parts",
+                List.of(body("amount", 1, "unit", "g"))));
+        stock.expect(stock.post("/api/v1/stock/consumptions", body("lines", List.of(body("stockEntryId", id(entry)))),
+                newKey(), stock.user()), 200);
+        stock.assertProblem(client.refused(TRANSFERS, at("lines", List.of(seen))), 422, "STOCK_ENTRY_CLOSED");
+    }
+
     @Test // API-STOCK: the preview shows part and rest and books nothing; key and time are those of the booking
     void preview_showsPartAndRest() throws Exception {
         long reason = keys.create(bookingTypes.setup(BookingType.TRANSFER).keyType().id(),

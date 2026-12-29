@@ -2,6 +2,7 @@ package de.tiktak.grocman.stock.domain;
 
 import de.tiktak.grocman.common.domain.BookingType;
 import de.tiktak.grocman.common.error.BusinessRuleException;
+import de.tiktak.grocman.common.error.ConflictException;
 import de.tiktak.grocman.common.error.ErrorCodes;
 import de.tiktak.grocman.common.error.FieldViolation;
 import de.tiktak.grocman.masterdata.domain.InstallationCalendar;
@@ -31,6 +32,7 @@ import org.springframework.transaction.annotation.Transactional;
 class EntryBookings {
 
     static final String ENTRY_FIELD = "stockEntryId";
+    private static final String VERSION_FIELD = "version";
 
     private final StockLedger ledger;
     private final StockEntryRepository entries;
@@ -62,8 +64,17 @@ class EntryBookings {
      * An entry a request names.
      *
      * @param path what stands before the names of its fields, e.g. {@code lines[2].}
+     * @param version of the entry as the user has seen it; {@code null}: the request does not say
      */
-    record Named(String path, long entryId) {
+    record Named(String path, long entryId, @Nullable Long version) {
+
+        Named(String path, long entryId) {
+            this(path, entryId, null);
+        }
+
+        private boolean isOutdated(Map<Long, StockEntry> found) {
+            return version != null && found.containsKey(entryId) && !version.equals(found.get(entryId).getVersion());
+        }
     }
 
     /**
@@ -125,6 +136,7 @@ class EntryBookings {
             Planner<P> planner, List<FieldViolation> violations) {
         Map<Long, StockEntry> found = read.stream().collect(Collectors.toMap(StockEntry::getId, Function.identity()));
         requireNoneUsedUp(command.named(), found);
+        requireUnchanged(command.named(), found);
         Set<Long> seen = new HashSet<>();
         for (Named named : command.named()) {
             String refusal = refusal(named.entryId(), found, seen);
@@ -155,6 +167,19 @@ class EntryBookings {
                 .map(next -> new FieldViolation(next.path() + ENTRY_FIELD, ErrorCodes.STOCK_ENTRY_CLOSED)).toList();
         if (!closed.isEmpty()) {
             throw BusinessRuleException.onFields(ErrorCodes.STOCK_ENTRY_CLOSED, closed);
+        }
+    }
+
+    /**
+     * API-C-6: what the user decided on is no longer there, so nothing else about the request is checked. An entry that
+     * is named without a version is taken as it is.
+     */
+    static void requireUnchanged(List<Named> named, Map<Long, StockEntry> found) {
+        List<FieldViolation> outdated = named.stream().filter(next -> next.isOutdated(found))
+                .map(next -> new FieldViolation(next.path() + VERSION_FIELD, ErrorCodes.CONCURRENT_MODIFICATION))
+                .toList();
+        if (!outdated.isEmpty()) {
+            throw ConflictException.onFields(ErrorCodes.CONCURRENT_MODIFICATION, outdated);
         }
     }
 

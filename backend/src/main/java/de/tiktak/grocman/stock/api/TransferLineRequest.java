@@ -12,6 +12,7 @@ import org.jspecify.annotations.Nullable;
 /** A stock entry or a part of it that goes to another location (FM-BK-11). */
 public record TransferLineRequest(
         @NotNull Long stockEntryId,
+        @Schema(description = StockApi.SEEN_VERSION) @Nullable Long version,
         @Schema(description = StockApi.WHOLE_AMOUNT) @Nullable @Positive @Amount BigDecimal amount,
         @Schema(description = StockApi.UNIT_RULE)
         @Nullable @Size(max = PurchaseLineRequest.UNIT_MAX_LENGTH) String unit,

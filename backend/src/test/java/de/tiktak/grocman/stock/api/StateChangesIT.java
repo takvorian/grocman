@@ -395,6 +395,26 @@ class StateChangesIT {
                 "STATE_CHANGE_NOT_POSSIBLE");
     }
 
+    @Test // FM-BK-15, D61, D72, API-C-6: an outdated version comes before a transition that does not exist
+    void changedEntry_isNamedByItsVersion() throws Exception {
+        JsonNode product = stock.product();
+        JsonNode transition = transitions.transition(product);
+        JsonNode entry = client.entry(product);
+        Map<String, Object> seen = line(entry, transition, "version", entry.get("version"), "amount", 100, "unit",
+                "g");
+        client.book(STATE_CHANGES, request(List.of(seen)));
+
+        seen.put("actionId", Long.MAX_VALUE);
+        JsonNode problem = stock.assertProblem(client.refused(STATE_CHANGES, request(List.of(
+                line(client.entry(product), transition, "locationId", Long.MAX_VALUE), seen), "keyId",
+                Long.MAX_VALUE)), 409, "CONCURRENT_MODIFICATION");
+        assertThat(problem.get("errors")).hasSize(1);
+        assertThat(problem.at("/errors/0/field").asString()).isEqualTo("lines[1].version");
+
+        client.book(STATE_CHANGES, request(List.of(line(entry, transition, "amount", 100, "unit", "g"))));
+        assertThat(amount(stock.entry(id(entry)))).isEqualTo("300");
+    }
+
     @Test // FM-ST-3: one action does something else to each product
     void sameActionOnTwoProducts_followsTheTransitionOfEach() throws Exception {
         long action = id(transitions.action());

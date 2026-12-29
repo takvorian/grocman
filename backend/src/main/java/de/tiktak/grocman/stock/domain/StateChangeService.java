@@ -129,7 +129,8 @@ public class StateChangeService {
      * @throws BusinessRuleException 422 {@code STOCK_ENTRY_CLOSED}; {@code STATE_CHANGE_NOT_POSSIBLE} on each action
      *     that does not exist for the product in the state of the entry; {@code STOCK_AMOUNT_EXCEEDED}
      * @throws ValidationException 400 with every violated rule
-     * @throws de.tiktak.grocman.common.error.ConflictException 409 {@code CONCURRENT_MODIFICATION}
+     * @throws de.tiktak.grocman.common.error.ConflictException 409 {@code CONCURRENT_MODIFICATION}, also when an entry
+     *     is not as the user has seen it
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public BookingView book(StateChangeDraft draft) {
@@ -148,7 +149,8 @@ public class StateChangeService {
     private static EntryBookings.Command command(StateChangeDraft draft) {
         List<EntryBookings.Named> named = new ArrayList<>();
         for (StateChangeDraft.Line line : draft.lines()) {
-            named.add(new EntryBookings.Named(FieldPaths.line(named.size()), line.stockEntryId()));
+            named.add(new EntryBookings.Named(FieldPaths.line(named.size()), line.stockEntryId(),
+                    line.version()));
         }
         return new EntryBookings.Command(BookingType.STATE_CHANGE, draft.head(), draft.useDefaults(), named);
     }

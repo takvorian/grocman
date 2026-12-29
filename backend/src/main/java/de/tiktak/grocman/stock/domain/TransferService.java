@@ -49,7 +49,8 @@ public class TransferService {
     private static EntryBookings.Command command(TransferDraft draft) {
         List<EntryBookings.Named> named = new ArrayList<>();
         for (TransferDraft.Line line : draft.lines()) {
-            named.add(new EntryBookings.Named(FieldPaths.line(named.size()), line.stockEntryId()));
+            named.add(new EntryBookings.Named(FieldPaths.line(named.size()), line.stockEntryId(),
+                    line.version()));
         }
         return new EntryBookings.Command(BookingType.TRANSFER, draft.head(), draft.useDefaults(), named);
     }

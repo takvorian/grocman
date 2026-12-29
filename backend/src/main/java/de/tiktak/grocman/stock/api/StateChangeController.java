@@ -47,7 +47,8 @@ public class StateChangeController {
     @Operation(operationId = "bookStateChange", summary = "Give stock entries or parts of them another state",
             description = "All lines or none. A part becomes an entry of its own; the value stays, whatever the "
                     + "amount that comes out. 422 STATE_CHANGE_NOT_POSSIBLE on actionId when the product has no such "
-                    + "action in the present state of the entry, after STOCK_ENTRY_CLOSED and before everything else. "
+                    + "action in the present state of the entry, after STOCK_ENTRY_CLOSED and an outdated version and "
+                    + "before everything else. "
                     + StockApi.DIVISION_ERRORS + "Besides, 400 DUPLICATE on stockEntryId (an entry may be named once), "
                     + "REFERENCE_INACTIVE on actionId, TARGET_STATE_INACTIVE there (the new state is inactive), "
                     + "and on resultAmount RESULT_AMOUNT_OUT_OF_RANGE (0 after rounding, or too large) "

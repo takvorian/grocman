@@ -146,6 +146,22 @@ class DivisionsIT {
                         ErrorCodes.FIELD_SAME_LOCATION));
     }
 
+    @Test // FM-BK-11, FM-BK-13, D72, API-C-6: a change between reading and booking is refused, never booked over
+    void entryChangedMeanwhile_isRefusedByItsVersion() throws Exception {
+        long there = id(stock.location());
+        long seen = stock.entry(entry).get("version").asLong();
+        held.race(() -> move(entry, "100", there), () -> assertRefused(() -> transfers.book(new TransferDraft(HEAD,
+                List.of(new TransferDraft.Line(entry, seen, BigDecimal.TEN, "g", there, null, false)), true)),
+                ErrorCodes.CONCURRENT_MODIFICATION));
+        assertThat(amount()).isEqualTo("400");
+
+        long seenNext = stock.entry(entry).get("version").asLong();
+        held.race(() -> open(null), () -> assertRefused(() -> splits.book(new SplitDraft(HEAD, entry, seenNext,
+                List.of(new SplitDraft.Part(BigDecimal.TEN, "g", new SplitDraft.Changes(null, null, null, null, false))),
+                null, true)), ErrorCodes.CONCURRENT_MODIFICATION));
+        assertThat(amount()).isEqualTo("400");
+    }
+
     /**
      * FM-BK-11, Q-NF-2: locks are taken in the order of the ids, not of the lines. One transfer against one transaction
      * that takes the second entry once the transfer waits for it: more transfers in a queue could reach the lock limit

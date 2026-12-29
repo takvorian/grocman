@@ -143,6 +143,16 @@ class MergeAndStateChangeRacesIT {
                 () -> change(line(one, transition, "500")), ErrorCodes.STATE_CHANGE_NOT_POSSIBLE));
     }
 
+    @Test // FM-BK-15, D72, API-C-6: a change between reading and booking is refused, never booked over
+    void entryChangedMeanwhile_isRefusedByItsVersion() throws Exception {
+        long seen = one.get("version").asLong();
+        long there = id(stock.location());
+        held.race(() -> move(one, "100", there), () -> assertRefused(
+                () -> change(new StateChangeDraft.Line(id(one), seen, TransitionClient.actionOf(transition),
+                        BigDecimal.TEN, "g", null, null, null, false)), ErrorCodes.CONCURRENT_MODIFICATION));
+        assertThat(amount(one)).isEqualTo("400");
+    }
+
     @Test // FM-BK-14, FM-BK-15: poured away meanwhile
     void stateChangeAfterAMerge_isRefusedAsClosed() throws Exception {
         held.race(() -> merge(one, other), () -> assertRefused(() -> change(line(other, transition, "1")),
