@@ -9,15 +9,15 @@ import { completeProducts } from '@/test/products/productsServer';
 import { household as statesHousehold, installStatesServer, type StatesState } from '@/test/states/statesServer';
 import { householdTransitions, installTransitionsServer, type StoredTransition } from '@/test/states/transitionsServer';
 import { entriesOf, headViolations, refusal, replaceContent, type BookingState } from './bookingServer';
-import { chillFollowing, contentOf, found, previewed, refusedClosed, take, withContent, type Part, type Taken } from './entryServer';
+import { chillFollowing, contentOf, found, previewed, refusedClosed, refusedStale, take, withContent, type Part, type Taken } from './entryServer';
 import {
-  bookingInstaller, converted, dayOf, dueProposal, earlier, find, isKeyRequired, isStorableAmount, isStorablePrice, nextEntryId, passageOf, plusDays, putEntry, refOf, round, transactionOf,
+  bookingInstaller, converted, dayOf, dueProposal, earlier, find, isKeyRequired, isStorableAmount, isStorablePrice, leftEmpty, nextEntryId, passageOf, plusDays, priced, putEntry, refOf, round, transactionOf,
   unitNamed, without, withoutUndefined, type Records,
 } from './stockInServer';
 
 /**
  * Test support only: state changes as the backend answers them (StateChangeService, StateChange), beside `installEntryServer`, by the transitions
- * maintained: closed entries first, then actions that do not exist for an entry, every 400 together, then stock that is not there.
+ * maintained: closed entries first, then stale versions, then actions that do not exist for an entry, every 400 together, then stock that is not there.
  */
 export const STATE_CHANGES = '/api/v1/stock/state-changes';
 
@@ -42,6 +42,7 @@ function applied(path: string, line: StateChangeLineRequest, entry: StockEntryRe
   const product = records.products.get(entry.product.id) as ProductResponse;
   const useDefaults = body.useDefaults !== false;
   const { dueMode, dueDays = 0, targetLocationId } = transition;
+  const isEmpty = leftEmpty(line, ['CHILL_FROM'], path, violations);
   const from = records.locations.find(({ id }) => id === entry.location.id);
   const proposed = records.locations.find(({ id, active }) => id === targetLocationId && active);
   const location = (line.locationId === undefined ? (useDefaults ? proposed : undefined)
@@ -59,17 +60,18 @@ function applied(path: string, line: StateChangeLineRequest, entry: StockEntryRe
   const isFrozenByUser = passage === 'FREEZING' && location?.id !== targetLocationId;
   const dueDate = line.dueDate ?? (!useDefaults ? entry.dueDate
     : dueMode === 'KEEP' || isFrozenByUser ? dueProposal(product, byTransition, passage, false, undefined, day) : byTransition);
+  const chillFrom = line.chillFrom ?? (isEmpty('CHILL_FROM') ? undefined : chillFollowing(product, entry, dueDate));
   return { notFreezable, freezing: passage === 'FREEZING', thawing: passage === 'THAWING', content: { location: location === undefined ? entry.location : refOf(location), opened: false,
-    ...withoutUndefined({ dueDate, chillFrom: chillFollowing(product, entry, dueDate), containerType: entry.containerType, tareWeight: entry.tareWeight,
+    ...withoutUndefined({ dueDate, chillFrom, containerType: entry.containerType, tareWeight: entry.tareWeight,
       frozenOn: passage === 'FREEZING' ? day : passage === 'THAWING' ? undefined : entry.frozenOn }) } };
 }
 
 /** StateChangeService.plan */
 function planned(state: BookingState, { states, transitions }: StateChangesState, records: Records, body: StateChangeRequest, isPreview: boolean): Response | Planned[] {
-  const named = body.lines.map(({ stockEntryId }, index) => ({ path: `lines[${index}].`, id: stockEntryId }));
-  const closed = refusedClosed(state, named);
-  if (closed !== undefined) {
-    return closed;
+  const named = body.lines.map(({ stockEntryId, version }, index) => ({ path: `lines[${index}].`, id: stockEntryId, version }));
+  const refused = refusedClosed(state, named) ?? refusedStale(state, named);
+  if (refused !== undefined) {
+    return refused;
   }
   const violations = headViolations(state, 'STATE_CHANGE', body, isPreview);
   const impossible: FieldError[] = [];
@@ -143,7 +145,8 @@ function change(state: BookingState, changes: StateChangesState, records: Record
         return { stockEntryId: entry.id, product: entry.product, action: refOf(action), dueMode, yieldFactor, stateTo: toState(plan),
           takenAmount: { amount: taken.stockAmount, unit: entry.stockAmount.unit }, priceMissing: entry.value === undefined,
           ...withoutUndefined({ dueDays, stateFrom: entry.state }),
-          result: { ...without(previewed(entry, { ...plan.part, stockAmount: amount }, rest.stockAmount > 0), 'value'), ...valueOfTaken(plan) },
+          result: { ...without(previewed(entry, { ...plan.part, stockAmount: amount }, rest.stockAmount > 0), 'value', 'pricePerUnit'),
+            ...priced(valueOfTaken(plan).value, amount) },
           ...(rest.stockAmount === 0 ? {} : { rest: previewed(entry, rest, false) }) };
       }) } } satisfies StateChangeResponse);
   }

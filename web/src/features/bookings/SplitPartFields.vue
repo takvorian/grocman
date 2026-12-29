@@ -27,7 +27,11 @@ const shown = computed(() => props.split.partShown(props.index));
 /** What differs from the entry although the user did not enter it. */
 const dueMark = computed(() => {
   if (part.value?.dueDate === '') {
-    return { hint: t('web.bookings.dueKept') };
+    if (form.values.stockEntryId === '') {
+      return {}; // there is no entry yet to say anything about
+    }
+    // an entry without due date whose preview failed: the part may get one where it goes, and only the server knows
+    return { hint: props.split.proposals.isUnknown(at.value.dueDate) ? t('web.booking.proposal.unknownDay') : t('web.bookings.correction.noDueDate') };
   }
   const isChanged = props.split.proposals.isProposed(at.value.dueDate) && shown.value !== undefined && shown.value.dueDate !== shown.value.dueDateOld;
   return isChanged ? { class: PREFILLED_FIELD_CLASS, hint: t('web.booking.proposal.hint') } : {};

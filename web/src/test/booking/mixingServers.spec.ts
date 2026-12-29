@@ -86,6 +86,23 @@ describe('the test server of merges (FM-BK-14, FM-CT-4, D61)', () => {
     expect(await refused(MERGES, merge([103, 104]))).toEqual([422, 'MERGE_NOT_POSSIBLE', 'entries[1].stockEntryId MERGE_STATE_DIFFERS']);
   });
 
+  // MergesIT.chillFrom_canBeGivenOrLeftEmpty
+  it('FM-CH-1, D61: "chill from" can be given or left empty, nothing else', async () => {
+    expect((await mixture(merge([105, 106])))?.result.chillFrom).toBe('2026-12-26');
+    expect((await mixture(merge([105, 106], { chillFrom: '2027-01-05' })))?.result.chillFrom).toBe('2027-01-05');
+    expect((await mixture(merge([105, 106], { leaveEmpty: ['CHILL_FROM'] })))?.result).not.toHaveProperty('chillFrom');
+    expect(await refused(MERGES, merge([105, 106], { chillFrom: '2027-01-05', leaveEmpty: ['DUE_DATE', 'CHILL_FROM'] })))
+      .toEqual([400, 'VALIDATION_FAILED', 'leaveEmpty[0] NOT_APPLICABLE', 'leaveEmpty[1] NOT_APPLICABLE']);
+  });
+
+  // MergesIT.opened_canBeChosenWhereNothingIsOpened, openedShare_opensTheMixture
+  it('FM-BK-14, D61: a mixture can be opened by the merge; an opened share opens it whatever is asked for', async () => {
+    state.details[3] = { ...state.details[3], dueDaysAfterOpen: 3 };
+    expect((await mixture(merge([105, 106], { opened: true })))?.result).toMatchObject({ opened: true, openedOn: '2026-12-26', dueDate: '2026-12-29' });
+    expect((await mixture(merge([105, 106], { opened: false })))?.result).toMatchObject({ opened: false });
+    expect(await refused(MERGES, merge([101, 102], { opened: false }), true)).toEqual([400, 'VALIDATION_FAILED', 'opened MERGE_HAS_OPENED']);
+  });
+
   it('FM-BK-12: a freezer needs the confirmation, which a preview does not ask for', async () => {
     state.details[1] = { ...state.details[1], freezable: false };
     expect((await mixture(merge([101, 102], { locationId: 2 })))?.result).toMatchObject({ freezing: true, notFreezable: true, frozenOn: '2026-12-26' });
@@ -140,6 +157,25 @@ describe('the test server of state changes (FM-BK-15, FM-ST-3, FM-ST-4, D61)', (
       .toEqual([400, 'VALIDATION_FAILED', 'lines[0].resultAmount.unit CONVERSION_NOT_FOUND']);
     expect(await refused(STATE_CHANGES, lines({ stockEntryId: 101, actionId: 1, amount: 2000, unit: '3' }), true))
       .toEqual([422, 'STOCK_AMOUNT_EXCEEDED', 'lines[0].amount STOCK_AMOUNT_EXCEEDED']);
+  });
+
+  // StateChangesIT.changedEntry_isNamedByItsVersion
+  it('D72: a stale version goes before an action that is not possible', async () => {
+    expect(await refused(STATE_CHANGES, lines({ stockEntryId: 101, version: 2, actionId: 2 }), true))
+      .toEqual([409, 'CONCURRENT_MODIFICATION', 'lines[0].version CONCURRENT_MODIFICATION']);
+  });
+
+  // StateChangesIT.chillFrom_canBeGivenOrLeftEmpty, preview_showsPriceAndValueOfResultAndRest
+  it('FM-CH-1, FM-ST-4: "chill from" follows the due date, can be given or left empty; the price per unit of the result is said', async () => {
+    const chillOf = async (more: Partial<StateChangeLineRequest>) => (await changed({ stockEntryId: 101, actionId: 1, ...more }))?.result.chillFrom;
+    expect(await chillOf({})).toBe('2026-12-27');
+    expect(await chillOf({ chillFrom: '2026-12-28' })).toBe('2026-12-28');
+    expect(await chillOf({ leaveEmpty: ['CHILL_FROM'] })).toBeUndefined();
+    expect(await refused(STATE_CHANGES, lines({ stockEntryId: 101, actionId: 1, leaveEmpty: ['DUE_DATE'] })))
+      .toEqual([400, 'VALIDATION_FAILED', 'lines[0].leaveEmpty[0] NOT_APPLICABLE']);
+    expect(await changed({ stockEntryId: 101, actionId: 1 })).toMatchObject({ priceMissing: false, result: { value: 1.19, pricePerUnit: 0.0013 } });
+    delete entry(101).value;
+    expect(await changed({ stockEntryId: 101, actionId: 1 })).toMatchObject({ priceMissing: true });
   });
 
   it('D61 (m): a product that never expires takes a date only where the transition has days of its own', async () => {

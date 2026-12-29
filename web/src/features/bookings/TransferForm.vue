@@ -8,7 +8,7 @@ import {
 } from '@/shared/booking/form';
 import { useText } from '@/shared/i18n';
 import { ReferenceFailure } from '@/shared/record';
-import { PREFILLED_FIELD_CLASS, UiCheckbox, UiDateField, UiSelectField } from '@/shared/ui';
+import { PREFILLED_FIELD_CLASS, UiCheckbox, UiDateField, UiMessage, UiSelectField } from '@/shared/ui';
 import { MOVED_PART, useTransfer } from './transfer';
 import TransferEffect from './TransferEffect.vue';
 
@@ -21,7 +21,7 @@ const session = useSessionStore();
 /** W05, D45: as on every other page that offers it. */
 const mayCreate = computed(() => session.holdsAny(['MASTERDATA_WRITE']));
 const choice = useTemplateRef('choice');
-const { booking, product, entries, given, choose, units, effect, proposals, options, locations, freezer, line, shown,
+const { booking, product, entries, hasMoved, given, choose, units, effect, proposals, options, locations, freezer, line, shown,
   isComplete } = useTransfer(props.start,
   { booked: (result) => emit('booked', result), changed: () => emit('changed') });
 const { form } = booking;
@@ -48,6 +48,7 @@ defineExpose({ confirmDiscard: () => booking.confirmDiscard(), startAnew: () => 
       <EntryChoice v-if="options.length > 0" v-bind="form.bind('lines[0].stockEntryId')" :label="t('web.booking.entry.label')"
         :options="options" :due-type="details?.dueType" :outdated="effect.outdated.value" required />
       <p v-else-if="entries.value.value !== undefined">{{ t('web.booking.entry.none') }}</p>
+      <UiMessage v-if="hasMoved" tone="info" politeness="polite">{{ t('web.booking.entry.moved') }}</UiMessage>
     </template>
     <template v-if="product.chosen.value !== undefined && isComplete">
       <UiCheckbox v-bind="form.bind<boolean>('whole')" :label="t('web.bookings.transfer.whole')" />

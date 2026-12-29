@@ -92,6 +92,17 @@ describe('sending a booking once (FM-BK-6, D54)', () => {
       expect(third).not.toBe(first);
     });
 
+  it('D72, FM-BK-6: a conflict that names the version of an entry is an answer of the booking: the next one is new', async () => {
+    const stale = new ApiError(409, 'CONCURRENT_MODIFICATION', '', [{ field: 'lines[0].version', code: 'CONCURRENT_MODIFICATION', message: '' }]);
+    const { send, keys } = sending(LOST, stale);
+    await send('milk');
+    await send('milk');
+    await send('milk');
+    const [first, second, third] = keys();
+    expect(second).toBe(first);
+    expect(third).not.toBe(first);
+  });
+
   it('FM-BK-6: what is refused at once leaves no key, whatever the answer', async () => {
     const { sender, send } = sending(failure(403, 'FORBIDDEN'));
     await send('milk');

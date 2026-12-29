@@ -2,7 +2,7 @@ import { computed, shallowRef, watch } from 'vue';
 import { api, call, type StateChangeLineRequest, type StateChangePreviewLineResponse, type StateChangeRequest } from '@/api';
 import type { BookingRequest, BookingResult } from '@/shared/booking';
 import {
-  AMOUNT_RULES, amountRequest, dateOf, EMPTY_HEAD, FREEZER_RULE, headRequest, idOf, isEmptied, isEntered, loadLocations, present, useBookingPreview,
+  AMOUNT_RULES, amountRequest, dateOf, EMPTY_HEAD, FREEZER_RULE, headRequest, idOf, isEmptied, isEntered, leftEmpty, loadLocations, present, useBookingPreview,
   useFreezerConfirmations, useProductBooking, useProposals, useRecordField, useSeenEntry, useUnitsOfEntry, whileOpen,
   withdrawInput, type AmountInput,
   type BookingPreview, type EnterableUnits, type EntryOption,
@@ -17,10 +17,13 @@ import { useStateActions, type StateAction } from './stateActions';
 
 interface StateChangeLine extends AmountInput {
   stockEntryId: string;
+  /** D72: that of the entry as shown; no input. */
+  version: string;
   actionId: string;
   resultAmount: AmountInput;
   locationId: string;
   dueDate: string;
+  chillFrom: string;
   confirmNotFreezable: boolean;
 }
 
@@ -31,13 +34,15 @@ export interface StateChangeValues extends ProductBookingValues {
 }
 
 const NO_AMOUNT: AmountInput = { amount: '', unit: '' };
-const NO_LINE: StateChangeLine = { ...NO_AMOUNT, stockEntryId: '', actionId: '', resultAmount: NO_AMOUNT, locationId: '', dueDate: '', confirmNotFreezable: false };
+const NO_LINE: StateChangeLine = { ...NO_AMOUNT, stockEntryId: '', version: '', actionId: '', resultAmount: NO_AMOUNT, locationId: '', dueDate: '', chillFrom: '',
+  confirmNotFreezable: false };
 const INITIAL: StateChangeValues = { ...EMPTY_HEAD, productId: '', lines: [NO_LINE], whole: true };
 const ENTRY = 'lines[0].stockEntryId';
 const ACTION = 'lines[0].actionId';
 const RESULT = 'lines[0].resultAmount.amount';
 const LOCATION = 'lines[0].locationId';
 const DUE_DATE = 'lines[0].dueDate';
+const CHILL_FROM = 'lines[0].chillFrom';
 
 /** What the freezer confirmation belongs to: there is one result only. */
 export const CHANGED_PART = 'changed';
@@ -58,7 +63,7 @@ export function useStateChange(start: Omit<BookingRequest<'stateChange'>, 'kind'
         'lines[].unit': [required(), (value, context) => units.available(value, context)],
       'lines[].resultAmount.amount': AMOUNT_RULES,
         'lines[].resultAmount.unit': [required(), (value, context) => units.available(value, context)],
-        'lines[].dueDate': [calendarDate()],
+        'lines[].dueDate': [calendarDate()], 'lines[].chillFrom': [calendarDate()],
       'lines[].locationId': [required(), (value, context) => (String(entry.value?.location.id) === value ? undefined : locations.available(value, context))],
       'lines[].confirmNotFreezable': [FREEZER_RULE],
     },
@@ -69,6 +74,7 @@ export function useStateChange(start: Omit<BookingRequest<'stateChange'>, 'kind'
       'lines[].amount': textKey('web.booking.amount.amount'), 'lines[].unit': textKey('web.booking.amount.unit'),
       'lines[].resultAmount.amount': textKey('web.bookings.stateChange.result'), 'lines[].resultAmount.unit': textKey('web.booking.amount.unit'),
       'lines[].locationId': textKey('web.booking.record.location'), 'lines[].dueDate': textKey('web.booking.date.due'),
+      'lines[].chillFrom': textKey('web.booking.date.chillFrom'),
       'lines[].confirmNotFreezable': textKey('web.booking.freezer.confirm'),
     },
     fieldOf: (field) => (field.endsWith('.resultAmount') ? `${field}.amount` : field), // amount or price out of range
@@ -80,9 +86,11 @@ export function useStateChange(start: Omit<BookingRequest<'stateChange'>, 'kind'
       }
     },
     request(values) {
-      const { confirmNotFreezable, dueDate, resultAmount } = lineIn(values);
-      return { ...headRequest(values), useDefaults: false, lines: [present<StateChangeLineRequest>({ ...changedPart(values), locationId: idOf(lineIn(values).locationId),
-        dueDate: dateOf(dueDate), resultAmount: amountRequest(resultAmount), confirmNotFreezable: confirmNotFreezable ? true : undefined })] };
+      rememberSent();
+      const { version, locationId, confirmNotFreezable, dueDate, chillFrom, resultAmount } = lineIn(values);
+      return { ...headRequest(values), useDefaults: false, lines: [present<StateChangeLineRequest>({ ...changedPart(values), version: idOf(version), locationId: idOf(locationId),
+        dueDate: dateOf(dueDate), chillFrom: dateOf(chillFrom), ...leftEmpty(['chillFrom'], () => proposals.isLeftEmpty(CHILL_FROM)),
+        resultAmount: amountRequest(resultAmount), confirmNotFreezable: confirmNotFreezable ? true : undefined })] };
     },
     send: (body, headers) => call(api.bookStateChange({ body, headers })),
   });
@@ -97,8 +105,30 @@ export function useStateChange(start: Omit<BookingRequest<'stateChange'>, 'kind'
     fields: () => ['lines[0].unit', 'lines[0].resultAmount.unit'], entry: () => entry.value });
 
   const actions = useStateActions(() => product.chosen.value?.id, start.entry);
+  /**
+   * What the form showed of the entries that were sent, by their id: the booking without an answer may have put one into the new state, for which
+   * other actions are maintained, or none. While it can be repeated that stays, whatever else is entered, or the input could not be the one that
+   * was sent again.
+   */
+  interface Sent { readonly offered: readonly StateAction[] | undefined; readonly actionId: string; readonly hasDueDate: boolean }
+  const sentEntries = shallowRef<ReadonlyMap<string, Sent>>(new Map());
+  const sentEntry = (): Sent | undefined => (booking.hasUnanswered.value ? sentEntries.value.get(line.value.stockEntryId) : undefined);
   /** FM-ST-3: those for the chosen entry; `undefined`: none is chosen, or they are not known. */
-  const offered = whileOpen(booking, (): readonly StateAction[] | undefined => (entry.value === undefined ? undefined : actions.of(entry.value)));
+  const offered = whileOpen(booking, (): readonly StateAction[] | undefined => {
+    const before = sentEntry();
+    if (before !== undefined) {
+      return before.offered;
+    }
+    return entry.value === undefined ? undefined : actions.of(entry.value);
+  });
+
+  /** At the press of a new booking, once nothing objects to it: what is sent first stays. */
+  function rememberSent(): void {
+    const now: Sent = { offered: offered.value, actionId: line.value.actionId, hasDueDate: hasDueDate.value };
+    sentEntries.value = new Map([[line.value.stockEntryId, now], ...(booking.hasUnanswered.value ? sentEntries.value : [])]);
+  }
+
+  const isUsable = ({ inactive }: StateAction): boolean => inactive === undefined;
 
   function lineIn({ lines }: StateChangeValues): StateChangeLine {
     return lines[0] ?? NO_LINE;
@@ -109,13 +139,14 @@ export function useStateChange(start: Omit<BookingRequest<'stateChange'>, 'kind'
     return { stockEntryId: Number(stockEntryId), actionId: Number(actionId), ...(values.whole ? {} : amountRequest({ amount, unit })) };
   }
 
-  /** What the preview is asked: only what the user entered. An emptied due date stays that of the entry (D57). */
+  /** What the preview is asked: only what the user entered or emptied. An emptied due date cannot be booked as such: it stays that of the entry (D57). */
   function asked(): StateChangeRequest {
     const { values } = form;
-    const { locationId, dueDate, resultAmount } = line.value;
+    const { locationId, dueDate, chillFrom, resultAmount } = line.value;
     return { ...headRequest({ keyId: '', note: '', occurredAt: isLocalDateTime(values.occurredAt) ? values.occurredAt : '' }), useDefaults: !isEmptied(form, DUE_DATE),
-      lines: [present<StateChangeLineRequest>({ ...changedPart(values), locationId: isEntered(form, LOCATION) ? idOf(locationId) : undefined,
-        dueDate: isEntered(form, DUE_DATE) ? dateOf(dueDate) : undefined, resultAmount: isEntered(form, RESULT) ? amountRequest(resultAmount) : undefined })] };
+      lines: [present<StateChangeLineRequest>({ ...changedPart(values), version: entry.value?.version, locationId: isEntered(form, LOCATION) ? idOf(locationId) : undefined,
+        dueDate: isEntered(form, DUE_DATE) ? dateOf(dueDate) : undefined, chillFrom: isEntered(form, CHILL_FROM) ? dateOf(chillFrom) : undefined,
+        ...leftEmpty(['chillFrom'], () => isEmptied(form, CHILL_FROM)), resultAmount: isEntered(form, RESULT) ? amountRequest(resultAmount) : undefined })] };
   }
 
   const previewOf = async (body: StateChangeRequest, signal: AbortSignal): Promise<StateChangePreviewLineResponse | undefined> =>
@@ -135,12 +166,15 @@ export function useStateChange(start: Omit<BookingRequest<'stateChange'>, 'kind'
     return previewOf({ ...question, lines: [present<StateChangeLineRequest>({ ...of, locationId: proposed?.result.location.id })] }, signal);
   }
 
+  const seenEntry = useSeenEntry(booking, { entry: () => entry.value, entryField: ENTRY, versionField: 'lines[0].version',
+    refresh: () => entries.load(), changed: events.changed });
+
   const effect: BookingPreview<StateChangePreviewLineResponse | undefined> = useBookingPreview<StateChangePreviewLineResponse | undefined>({
     subject: () => (line.value.stockEntryId === '' || line.value.actionId === '' || (!form.values.whole && amountRequest(line.value) === undefined) ? undefined
       : `${line.value.stockEntryId}/${line.value.actionId}`),
-    // another state of the entry is another question: what was said of the one before is outdated
-    input: () => JSON.stringify([asked(), entry.value?.version]),
-    read,
+    // with the version shown: another state of the entry is another question, and what was said of the one before is outdated
+    input: () => JSON.stringify(asked()),
+    read: (signal) => seenEntry.watched(() => read(signal)),
   });
 
   const about = computed(() => `${line.value.stockEntryId}/${line.value.actionId}`);
@@ -155,6 +189,10 @@ export function useStateChange(start: Omit<BookingRequest<'stateChange'>, 'kind'
   }, { immediate: true, flush: 'sync' });
   /** D35, D61 (m): what never expires can still get a date by a state change that has days of its own. */
   const hasDueDate = whileOpen(booking, () => {
+    const before = sentEntry();
+    if (before?.actionId === line.value.actionId) {
+      return before.hasDueDate;
+    }
     const mode = lastDueMode.value?.about === about.value ? lastDueMode.value.mode : 'KEEP';
     return product.details.value.value?.neverExpires !== true || mode !== 'KEEP';
   });
@@ -172,15 +210,23 @@ export function useStateChange(start: Omit<BookingRequest<'stateChange'>, 'kind'
   function resultProposal({ result: { stockAmount: { amount, unit } } }: StateChangePreviewLineResponse): string {
     return String(unit.id) === line.value.resultAmount.unit ? fromApiNumber(amount) : '';
   }
+  // D66: what the form kept of an entry that was sent says nothing about its state now ("cooked" may be "thawed"): only the server knows what
+  // another input would do, so without its answer on the page nothing is booked, however often the button is pressed. Not asked for a repetition
+  booking.beforeSending(async () => {
+    if (sentEntry() === undefined || (!effect.pending.value && effect.value.value !== undefined)) {
+      return undefined;
+    }
+    const { state } = await effect.answer();
+    return { reason: state === 'answered' ? 'shownNow' : 'undetermined', fields: [] };
+  });
   // no `mustBeSeen`, as for a transfer and a split: amount, location and due date of the result are fields with proposals, which are checked at the press
   const proposals: Proposals = useProposals<StateChangeValues, StateChangePreviewLineResponse | undefined>(booking, effect, {
     proposed: (answer) => (answer === undefined ? [] : [{ path: RESULT, value: resultProposal(answer) },
-      { path: LOCATION, value: String(answer.result.location.id) }, ...(hasDueDate.value ? [{ path: DUE_DATE, value: answer.result.dueDate ?? '' }] : [])]),
-    fields: () => [RESULT, LOCATION, ...(hasDueDate.value ? [DUE_DATE] : [])],
+      { path: LOCATION, value: String(answer.result.location.id) }, ...(hasDueDate.value ? [{ path: DUE_DATE, value: answer.result.dueDate ?? '' }] : []),
+      { path: CHILL_FROM, value: answer.result.chillFrom ?? '' }]),
+    fields: () => [RESULT, LOCATION, ...(hasDueDate.value ? [DUE_DATE] : []), CHILL_FROM],
     demanded: () => freezer.unconfirmed(),
   });
-  useSeenEntry(booking, { seen: () => (line.value.stockEntryId === '' ? undefined
-    : { id: Number(line.value.stockEntryId), version: entry.value?.version }), refresh: () => entries.load(), changed: events.changed });
 
   const locations = useRecordField({ load: loadLocations, field: 'locationId', isRepeat: () => booking.isRepeat(),
     named: () => (entry.value === undefined ? [] : [entry.value.location]), chosen: () => [line.value.locationId] });
@@ -199,7 +245,8 @@ export function useStateChange(start: Omit<BookingRequest<'stateChange'>, 'kind'
     }
   });
   // nor does an entry with one action; an action that is none for the entry (any more) is not kept
-  watch(offered, (now) => {
+  watch(offered, (offer) => {
+    const now = offer?.filter(isUsable);
     const [only] = now ?? [];
     if (now !== undefined && !now.some(({ id }) => String(id) === line.value.actionId)) {
       withdrawInput(form, ACTION);
@@ -210,9 +257,9 @@ export function useStateChange(start: Omit<BookingRequest<'stateChange'>, 'kind'
   const options = computed<readonly EntryOption[]>(() => (known.value ?? []).map((one) => ({ entry: one })));
 
   return {
-    ...subject, units, entry, actions, offered, effect, proposals, options, locations, freezer, line, hasDueDate,
-    /** There is an action to choose, or one was chosen that a repetition is about: else nothing can be booked. */
-    isComplete: computed(() => (offered.value ?? []).length > 0 || line.value.actionId !== ''),
+    ...subject, hasMoved: seenEntry.hasMoved, units, entry, actions, offered, effect, proposals, options, locations, freezer, line, hasDueDate,
+    /** There is an action that can be booked, or one was chosen that a repetition is about: else nothing can be booked. */
+    isComplete: computed(() => (offered.value ?? []).some(isUsable) || line.value.actionId !== ''),
     /** What the preview says, as long as it is about this input. */
     shown: computed(() => (effect.outdated.value ? undefined : effect.value.value)),
   };

@@ -8,7 +8,7 @@ import {
 import { useFormat } from '@/shared/format';
 import { useText } from '@/shared/i18n';
 import { ReferenceFailure } from '@/shared/record';
-import { PREFILLED_FIELD_CLASS, UiRadioGroup, UiSelectField } from '@/shared/ui';
+import { PREFILLED_FIELD_CLASS, UiCheckbox, UiDateField, UiRadioGroup, UiSelectField } from '@/shared/ui';
 import { MIXTURE, useMerge } from './merge';
 import MergeEffect from './MergeEffect.vue';
 
@@ -18,7 +18,7 @@ const emit = defineEmits<{ booked: [result: BookingResult]; changed: []; cancel:
 const { t } = useText();
 const format = useFormat();
 const choice = useTemplateRef('choice');
-const { booking, product, entries, given, choose, selection, neverExpires, hasDueDate, effect, proposals, locations, freezer, shown } = useMerge(props.start,
+const { booking, product, entries, given, choose, selection, neverExpires, hasDueDate, hasOpened, effect, proposals, locations, freezer, shown } = useMerge(props.start,
   { booked: (result) => emit('booked', result), changed: () => emit('changed') });
 const { form } = booking;
 const details = computed(() => product.details.value.value);
@@ -30,6 +30,14 @@ const locationMark = computed(() => mark('locationId'));
 /** An own date is no proposal, even one taken over from a rule; without any date the mixture never expires. */
 const dueMark = computed(() => (form.values.dueDateRule === 'OWN' ? {}
   : form.values.dueDate === '' && shown.value !== undefined ? { hint: t('web.bookings.merge.noDueDate') } : mark('dueDate')));
+const chillMark = computed(() => {
+  if (form.values.chillFrom !== '') {
+    return mark('chillFrom');
+  }
+  // D62: said to be empty only when it is booked so
+  return proposals.isUnknown('chillFrom') ? { hint: t('web.booking.proposal.unknownDay') }
+    : proposals.isLeftEmpty('chillFrom') || effect.outdated.value ? { hint: t('web.bookings.correction.noChillFrom') } : {};
+});
 
 /** FM-CT-4: the container is what the choice of the target is about. */
 function containerOf({ containerType, tareWeight }: StockEntryResponse): string | undefined {
@@ -66,6 +74,10 @@ defineExpose({ confirmDiscard: () => booking.confirmDiscard(), startAnew: () => 
       <FreezerConfirmation v-if="freezer.isAsked(MIXTURE)" :confirmation="form.bind<boolean>('confirmNotFreezable')" :product="product.chosen.value.name" />
       <DueDateChoice v-if="hasDueDate" :rule="form.bind('dueDateRule')"
         :date="{ ...form.bind('dueDate'), ...dueMark }" :earliest="shown?.dueDateEarliest" :latest="shown?.dueDateLatest" :without-own="neverExpires" />
+      <UiDateField v-bind="{ ...form.bind('chillFrom'), ...chillMark }" :label="t('web.booking.date.chillFrom')" />
+      <!-- fixed when an entry read again is opened by now: like everything that goes with the entries it hands the focus to the form (useProductBooking) -->
+      <UiCheckbox v-bind="form.bind<boolean>('opened')" :label="t('web.bookings.split.opened')" :disabled="hasOpened"
+        :hint="hasOpened ? t('web.bookings.merge.openedShare') : undefined" />
       <PreviewStatus :preview="effect" :next-field="form.idOf('locationId')" />
       <MergeEffect :preview="shown" :entries="chosen" />
       <BookingHeadFields :booking="booking" />

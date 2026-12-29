@@ -47,7 +47,7 @@ export function useStockEntry(handedOver: StockEntryResponse): FollowedEntry {
   };
 }
 
-export interface EntryBookingOptions<V extends BookingHeadValues, Body> extends Omit<BookingFormOptions<V, Body>, 'refresh'> {
+export interface EntryBookingOptions<V extends BookingHeadValues, Body> extends Omit<BookingFormOptions<V, Body>, 'refresh' | 'isAgainstVersion'> {
   /** The entry the page handed over. */
   entry: StockEntryResponse;
   /**
@@ -66,42 +66,55 @@ export interface EntryBooking<V extends BookingHeadValues> {
   readonly entry: FollowedEntry;
   /** The entry is there with something to book about it, or something was sent that can still be repeated. Else the form shows no fields. */
   readonly isBookable: ComputedRef<boolean>;
-  /** The state the values of the form were taken from, and how it is taken anew: for `useSeenEntry`, if the request names no version. */
-  readonly seen: () => StockEntryResponse;
-  readonly refresh: () => Promise<void>;
 }
 
 /**
- * W03.7, FM-BK-16, D59: a booking form about one entry the page hands over, against the version the user has seen. A form without
- * input follows the entry. One with input keeps the version it was entered against, so that the server refuses it
- * (409) when someone else has changed the entry since; "reload" then takes the present state and keeps the input. After a lost
- * answer nothing changes the version by itself: the same input is the same booking (FM-BK-6).
+ * W03.7, FM-BK-16, D59: a booking form about one entry the page hands over, against the newest state of it the page has read: that is what
+ * `<EntrySummary>` shows, so what is shown and the version sent always agree. A newer state is taken at once, also beside input, which stays,
+ * and while a booking has no answer; the input was made for another state then, so the next press books nothing, once, and says so, unless the
+ * user has asked for the newer state ("reload"). The server refuses (409) what was entered against a state the page has not read again yet.
+ * After a lost answer the same input is the same booking (FM-BK-6) only while the newest state is the one it was sent against, however often
+ * it was changed and changed back; against another state it is a booking of its own.
  */
 export function useEntryBooking<V extends BookingHeadValues, Body>({ entry: handedOver, taken, firstField, isApplicable = () => true, ...options }:
   EntryBookingOptions<V, Body>): EntryBooking<V> {
   const entry = useStockEntry(handedOver);
-  let seen = handedOver;
+  /** The state the form holds; taken once, or a proposal would clear what the server has said at a field. */
+  let held: StockEntryResponse | undefined;
+  /** D59: a newer state has come beside input, and no press has stopped for it yet. */
+  let isInputOlder = false;
   function take(): void {
-    seen = entry.current.value;
-    taken(seen).forEach(({ path, value }) => booking.form.propose(path, value));
-  }
-  async function refresh(): Promise<void> {
-    await entry.reading.load();
-    take();
+    if (held !== undefined && held.version !== entry.current.value.version && booking.form.dirty.value) {
+      isInputOlder = true;
+    }
+    held = entry.current.value;
+    taken(entry.current.value).forEach(({ path, value }) => booking.form.propose(path, value));
   }
   const booking: BookingForm<V> = useBookingForm<V, Body>({
-    ...options,
+    ...options, isAgainstVersion: true,
     refresh: async () => {
-      await refresh();
+      await entry.reading.load();
+      take();
+      isInputOlder = false; // the user has asked for it
       return undefined;
     },
   });
   const { form } = booking;
-  watch(() => (booking.isOpen() && !form.dirty.value ? entry.current.value : undefined), (now) => {
-    if (now !== undefined) {
+  watch(form.dirty, (hasInput) => {
+    isInputOlder &&= hasInput;
+  }, { flush: 'sync' });
+  booking.beforeSending(() => {
+    const isStopped = isInputOlder;
+    isInputOlder = false;
+    return Promise.resolve(isStopped ? { reason: 'entryChanged', fields: [] } : undefined);
+  });
+  // not between a press and its answer. After the page has drawn what was typed: a value put in its place before that would never reach the
+  // field, which would go on showing the typed one
+  watch(() => (form.busy.value ? undefined : entry.current.value), (now) => {
+    if (now !== undefined && now !== held) {
       take();
     }
-  }, { immediate: true });
+  }, { immediate: true, flush: 'post' });
 
   const isBookable = computed(() => (entry.state.value === 'open' && isApplicable(entry.current.value)) || form.busy.value
     || booking.hasUnanswered.value);
@@ -124,5 +137,5 @@ export function useEntryBooking<V extends BookingHeadValues, Body>({ entry: hand
       }
     }
   });
-  return { booking, entry, isBookable, seen: () => seen, refresh };
+  return { booking, entry, isBookable };
 }

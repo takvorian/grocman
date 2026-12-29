@@ -1,7 +1,8 @@
 <script setup lang="ts" generic="Option extends { readonly value: string; readonly disabled?: boolean }">
-import { computed, onBeforeUpdate, onUpdated, useTemplateRef } from 'vue';
-import { isFocusLost, rememberFocus } from '@/shared/composables/focusReturn';
+import { computed, useTemplateRef } from 'vue';
+import { rememberFocus } from '@/shared/composables/focusReturn';
 import FieldErrors, { type FieldMessage } from './FieldErrors.vue';
+import { useFocusHandOver } from './focusHandOver';
 import { usePassedAttributes } from './passedAttributes';
 
 /**
@@ -26,19 +27,7 @@ const invalid = computed(() => props.errors.length > 0);
 const entrance = computed(() => props.options.find(({ disabled }) => disabled !== true)?.value);
 
 const root = useTemplateRef<HTMLElement>('root');
-const boxes = (): HTMLInputElement[] => [...root.value?.querySelectorAll<HTMLInputElement>('input[type="checkbox"]') ?? []];
-/** The place of the box with the focus before the options change; -1: it is elsewhere. */
-let place = -1;
-onBeforeUpdate(() => {
-  place = boxes().findIndex((box) => box === document.activeElement);
-});
-onUpdated(() => {
-  if (place >= 0 && isFocusLost()) {
-    const usable = (box: HTMLInputElement): boolean => !box.disabled;
-    const [before, after] = [boxes().slice(0, place), boxes().slice(place)];
-    (after.find(usable) ?? before.reverse().find(usable))?.focus();
-  }
-});
+useFocusHandOver(() => root.value, 'input[type="checkbox"]');
 
 function choose(value: string, isChosen: boolean): void {
   const returnFocus = rememberFocus(); // the whole group may go with its last box

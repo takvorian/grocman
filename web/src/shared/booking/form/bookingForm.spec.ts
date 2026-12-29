@@ -119,7 +119,11 @@ describe('the form of every booking (W19, W20)', () => {
     await made.submit();
     expect(made.unanswered.value).toBeUndefined(); // the message of the form says it
     made.form.set('text', 'bread');
-    expect(made.form.message.value?.text).toContain('Before you book anything else, please look in the stock.');
+    expect([made.form.message.value, made.unanswered.value]).toEqual([undefined, 'another']); // it promises nothing about another input
+    made.form.set('text', 'milk');
+    expect(made.form.message.value?.text).toContain('it is not booked twice');
+    expect(made.unanswered.value).toBeUndefined();
+    made.form.set('text', 'bread');
     for (const reason of ['changed', 'unchecked'] as const) {
       objection.mockResolvedValueOnce({ reason, fields: [] });
       await made.submit();
@@ -151,6 +155,38 @@ describe('the form of every booking (W19, W20)', () => {
       await end(made);
       expect(made.unanswered.value).toBeUndefined();
     });
+
+  it('FM-BK-6, D54, D72: what the page has read is no input: the version stays that of the request without answer, and a refusal is explained with it', async () => {
+    setUpApp({ before: (fake) => fake.on('GET', '/api/v1/booking-types', () => jsonResponse({ content: TYPES })) });
+    const initial = { ...EMPTY_HEAD, text: '', versions: { 1: '3' }, lines: [{ version: '3' }] };
+    const bodies: string[] = [];
+    const send = vi.fn<(body: string, headers: Record<string, string>) => Promise<BookingResult>>().mockRejectedValue(refusal(0, ErrorCode.NETWORK));
+    const { form, submit, isRepeat, explainRefusal } = withSetup(() => useBookingForm<typeof initial, string>({ kind: 'transfer', type: 'MERGE', initial,
+      request: ({ text, versions, lines }) => JSON.stringify({ text, versions, lines }), refresh: () => Promise.resolve(undefined),
+      send: (body, headers) => {
+        bodies.push(body);
+        return send(body, headers);
+      }, events: { booked: vi.fn(), changed: vi.fn() } }));
+    const explain = vi.fn<(error: ApiError, sent: typeof initial) => Promise<undefined>>().mockResolvedValue(undefined);
+    explainRefusal(explain);
+    await flushPromises();
+    form.set('text', 'a');
+    await submit();
+    form.set('text', 'b');
+    form.propose('lines[0].version', '4');
+    form.propose('versions', { 1: '4' });
+    expect(isRepeat()).toBe(false);
+    form.set('text', 'a');
+    expect(isRepeat()).toBe(true);
+    send.mockRejectedValueOnce(refusal(409, 'CONCURRENT_MODIFICATION'));
+    await submit();
+    expect(bodies).toEqual([bodies[0], bodies[0]]);
+    expect(send.mock.calls[1]?.[1]).toEqual(send.mock.calls[0]?.[1]); // the same Idempotency-Key
+    expect(explain.mock.calls[0]?.[1]).toMatchObject({ text: 'a', versions: { 1: '3' }, lines: [{ version: '3' }] });
+    form.set('text', 'b');
+    await submit();
+    expect(bodies[2]).toBe('{"text":"b","versions":{"1":"4"},"lines":[{"version":"4"}]}');
+  });
 
   it('D62: what was said of a press goes at the next one, also if that stops at a rule', async () => {
     const { booking: made, send } = await booking();

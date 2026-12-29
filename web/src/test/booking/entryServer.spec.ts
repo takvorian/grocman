@@ -64,6 +64,27 @@ describe('the test server of transfers (FM-BK-11, FM-BK-12, D57)', () => {
     expect(entriesOf(state)).toHaveLength(7);
   });
 
+  // TransfersIT.changedEntry_isNamedByItsVersion
+  it('D72: a stale version goes before every 400, in the preview too; without a version nothing is claimed', async () => {
+    const lines = [{ stockEntryId: 103, version: 3, locationId: 99 }, { stockEntryId: 101, version: 2, locationId: 3 }];
+    expect(await refused(TRANSFERS, { lines })).toEqual([409, 'lines[1].version CONCURRENT_MODIFICATION']);
+    expect(await refused(TRANSFERS, { lines }, true)).toEqual([409, 'lines[1].version CONCURRENT_MODIFICATION']);
+    expect((await book(TRANSFERS, transfer({ stockEntryId: 101, locationId: 3 }))).status).toBe(200);
+    await book(CORRECTIONS, correction({ stockEntryId: 102, version: 3, amount: 0, unit: '3' }));
+    expect(await refused(TRANSFERS, transfer({ stockEntryId: 102, version: 1, locationId: 3 }))).toEqual([422, 'lines[0].stockEntryId STOCK_ENTRY_CLOSED']);
+  });
+
+  // TransfersIT.chillFrom_canBeGivenOrLeftEmpty, fieldsThatCannotBeLeftEmpty_areNamed
+  it('FM-CH-1, D57: "chill from" can be given or left empty, nothing else; the price per unit of the part is said', async () => {
+    const chillOf = async (more: Partial<TransferLineRequest>) => (await moved({ stockEntryId: 105, locationId: 1, ...more }))?.parts[0]?.chillFrom;
+    expect(await chillOf({})).toBe('2026-12-26');
+    expect(await chillOf({ chillFrom: '2027-01-05' })).toBe('2027-01-05');
+    expect(await chillOf({ leaveEmpty: ['CHILL_FROM'] })).toBeUndefined();
+    expect(await refused(TRANSFERS, transfer({ stockEntryId: 105, locationId: 1, chillFrom: '2027-01-05', leaveEmpty: ['CHILL_FROM', 'DUE_DATE'] }), true))
+      .toEqual([400, 'lines[0].leaveEmpty[0] NOT_APPLICABLE', 'lines[0].leaveEmpty[1] NOT_APPLICABLE']);
+    expect(await moved({ stockEntryId: 101, locationId: 3, amount: 400, unit: '3' })).toMatchObject({ parts: [{ value: 0.476, pricePerUnit: 0.0012 }], rest: { pricePerUnit: 0.0012 } });
+  });
+
   it('D57: closed entries first, then every 400 together, then what is not there; a preview does not ask for the confirmation', async () => {
     await book(CORRECTIONS, correction({ stockEntryId: 102, version: 3, amount: 0, unit: '3' }));
     expect(await refused(TRANSFERS, { lines: [{ stockEntryId: 102, locationId: 9 }], keyId: 1 })).toEqual([422, 'lines[0].stockEntryId STOCK_ENTRY_CLOSED']);
@@ -103,6 +124,25 @@ describe('the test server of splits (FM-BK-13, D57)', () => {
       .toEqual([[101, 700], [102, 500], [201, 100], [202, 200]]);
     await book(reversalOf(501), {});
     expect(entry(101).stockAmount.amount).toBe(1000);
+  });
+
+  // SplitsIT.changedEntry_isNamedByItsVersion
+  it('D72: a stale version goes before every 400', async () => {
+    expect(await refused(SPLITS, split([{ amount: 1, unit: '3', locationId: 9 }], { version: 2 }))).toEqual([409, 'version CONCURRENT_MODIFICATION']);
+    expect((await book(SPLITS, split([{ amount: 1, unit: '3' }], { version: 3 }))).status).toBe(200);
+  });
+
+  // SplitsIT.dates_canBeGivenOrLeftEmpty
+  it('FM-CH-1, D57: parts and rest have dates of their own, or none', async () => {
+    const unit = '3';
+    const { body } = await preview<DivisionResponse>(SPLITS, split([{ amount: 1, unit, opened: true, leaveEmpty: ['DUE_DATE'] },
+      { amount: 1, unit, leaveEmpty: ['DUE_DATE'], chillFrom: '2026-12-28' }, { amount: 1, unit, dueDate: '2027-02-01', leaveEmpty: ['CHILL_FROM'] }],
+    { rest: { dueDate: '2027-01-10' } }));
+    const [line] = body.preview?.lines ?? [];
+    expect([...line?.parts ?? [], line?.rest].map((part) => [part?.dueDate, part?.chillFrom]))
+      .toEqual([[undefined, undefined], [undefined, '2026-12-28'], ['2027-02-01', undefined], ['2027-01-10', '2027-01-08']]);
+    expect(await refused(SPLITS, split([{ amount: 1, unit, leaveEmpty: ['CONTAINER_TYPE'] }], { rest: { dueDate: '2027-01-10', leaveEmpty: ['DUE_DATE'] } })))
+      .toEqual([400, 'parts[0].leaveEmpty[0] NOT_APPLICABLE', 'rest.leaveEmpty[0] NOT_APPLICABLE']);
   });
 
   it('D57: what is not there is named at its part; parts that add up to everything leave nothing', async () => {

@@ -4,7 +4,7 @@ import {
 } from '@/api';
 import type { BookingResult, BookingStart } from '@/shared/booking';
 import {
-  AMOUNT_RULES, EMPTY_HEAD, fieldOfLine, FREEZER_RULE, headRequest, isEmptied, loadContainerTypes, loadLocations, useBookingPreview,
+  AMOUNT_RULES, EMPTY_HEAD, fieldOfLine, FREEZER_RULE, headRequest, idOf, isEmptied, loadContainerTypes, loadLocations, present, useBookingPreview,
   useFreezerConfirmations, useProductBooking, useProposals, useRecordField, useSeenEntry, useUnitsOfEntry,
   type BookingPreview, type EnterableUnits, type EntryOption, type ProductBooking,
   type Proposals, type RecordField,
@@ -16,13 +16,16 @@ import {
   bookedPart, CONTENT_FIELDS, contentOf, fieldOf, NO_PART, partAt, previewedPart, proposalsOf, TARE_RULE, type SplitPart, type SplitValues,
 } from './splitRequest';
 
+const splitEntry = (stockEntryId: string, version: number | undefined): Pick<SplitRequest, 'stockEntryId' | 'version'> =>
+  ({ stockEntryId: Number(stockEntryId), ...present({ version }) });
+
 /** The answer of a preview with the parts it is about: those that have an amount; they come and go while the server is asked. */
 interface SplitPreview {
   readonly keys: readonly number[];
   readonly line: DivisionPreviewLineResponse | undefined;
 }
 
-const INITIAL: SplitValues = { ...EMPTY_HEAD, productId: '', stockEntryId: '', parts: [NO_PART] };
+const INITIAL: SplitValues = { ...EMPTY_HEAD, productId: '', stockEntryId: '', version: '', parts: [NO_PART] };
 
 /**
  * W20.2, FM-BK-13: the form of a split: parts taken out of one entry, each an entry of its own afterwards. What stays is the rest: it has no
@@ -51,7 +54,8 @@ export function useSplit(start: BookingStart, events: { booked: (result: Booking
     },
     fieldOf,
     refused: (error) => [locations, containerTypes, units].forEach((field) => field.refused(error)),
-    request: (values) => ({ ...headRequest(values), useDefaults: false, stockEntryId: Number(values.stockEntryId), parts: values.parts.map(bookedPart) }),
+    request: (values) => ({ ...headRequest(values), ...splitEntry(values.stockEntryId, idOf(values.version)),
+      parts: values.parts.map((part, index) => bookedPart(part, proposals.isLeftEmpty(fieldOfLine(partAt(index), 'dueDate')))) }),
     send: (body, headers) => call(api.bookSplit({ body, headers })),
   });
   const { booking, entries, known, product } = subject;
@@ -73,20 +77,24 @@ export function useSplit(start: BookingStart, events: { booked: (result: Booking
 
   /** The parts the preview can be asked about, by their row. */
   const asked = () => rows.items.flatMap((_part, index) => {
-    const request = previewedPart(form, index, entry.value);
+    const request = previewedPart(form, index);
     return request === undefined ? [] : [{ key: rows.key(index), request }];
   });
   const previewRequest = (): SplitRequest => ({
     ...headRequest({ keyId: '', note: '', occurredAt: isLocalDateTime(form.values.occurredAt) ? form.values.occurredAt : '' }),
-    stockEntryId: Number(form.values.stockEntryId), parts: asked().map(({ request }) => request) });
+    ...splitEntry(form.values.stockEntryId, entry.value?.version), parts: asked().map(({ request }) => request) });
+
+  const seenEntry = useSeenEntry(booking, { entry: () => entry.value, entryField: 'stockEntryId', versionField: 'version',
+    refresh: () => entries.load(), changed: events.changed });
 
   const effect: BookingPreview<SplitPreview> = useBookingPreview<SplitPreview>({
     subject: () => (form.values.stockEntryId === '' || asked().length === 0 ? undefined : form.values.stockEntryId),
-    // another state of the entry is another question: what was said of the one before is outdated
-    input: () => JSON.stringify([previewRequest(), asked().map(({ key }) => key), entry.value?.version]),
+    // with the version shown: another state of the entry is another question, and what was said of the one before is outdated
+    input: () => JSON.stringify([previewRequest(), asked().map(({ key }) => key)]),
     read: async (signal) => {
       const keys = asked().map(({ key }) => key);
-      return { keys, line: (await call(api.bookSplit({ query: { preview: true }, body: previewRequest(), signal }))).preview?.lines[0] };
+      return { keys, line: await seenEntry.watched(async () =>
+        (await call(api.bookSplit({ query: { preview: true }, body: previewRequest(), signal }))).preview?.lines[0]) };
     },
   });
   const partOf = ({ keys, line }: SplitPreview, key: number): DivisionPreviewPartResponse | undefined => line?.parts[keys.indexOf(key)];
@@ -99,8 +107,6 @@ export function useSplit(start: BookingStart, events: { booked: (result: Booking
     fields: () => rows.items.flatMap((_part, index) => CONTENT_FIELDS.map((field) => fieldOfLine(partAt(index), field))),
     demanded: () => freezer.unconfirmed(),
   });
-  useSeenEntry(booking, { seen: () => (form.values.stockEntryId === '' ? undefined
-    : { id: Number(form.values.stockEntryId), version: entry.value?.version }), refresh: () => entries.load(), changed: events.changed });
 
   const ownRecord = (of: (own: StockEntryResponse) => RecordRef | undefined) => (): RecordRef[] =>
     [entry.value === undefined ? undefined : of(entry.value)].filter((record) => record !== undefined);
@@ -119,7 +125,10 @@ export function useSplit(start: BookingStart, events: { booked: (result: Booking
   // what the entry has, until the preview knows more (it is asked for parts with an amount only)
   watch(entry, (now) => {
     if (now !== undefined) {
-      rows.items.forEach((_part, index) => proposalsOf(index, contentOf(now)).forEach(({ path, value }) => booking.propose(path, value)));
+      rows.items.forEach((_part, index) => {
+        // what the user has emptied stays so, also when this entry has nothing there
+        proposalsOf(index, contentOf(now)).filter(({ path }) => !isEmptied(form, path)).forEach(({ path, value }) => booking.propose(path, value));
+      });
     }
   });
   /** What the server takes for a container that is chosen without a tare; the entry's own container keeps its own. */
@@ -154,21 +163,13 @@ export function useSplit(start: BookingStart, events: { booked: (result: Booking
   const options = computed<readonly EntryOption[]>(() => (known.value ?? []).map((one) => ({ entry: one })));
 
   return {
-    ...subject, units, effect, proposals, options, locations, containerTypes, freezer, rows,
+    ...subject, hasMoved: seenEntry.hasMoved, units, effect, proposals, options, locations, containerTypes, freezer, rows,
     isComplete: computed(() => options.value.length > 0 || form.values.stockEntryId !== ''),
     /** What the preview says of the rest, as long as it is about this input. */
     rest: computed(() => (effect.outdated.value ? undefined : effect.value.value?.line?.rest)),
-    /** What it says of a part. One whose due date was emptied keeps that of the entry (D57), and with it the day to chill from. */
-    partShown(index: number): DivisionPreviewPartResponse | undefined {
-      const part = effect.outdated.value || effect.value.value === undefined ? undefined : partOf(effect.value.value, rows.key(index));
-      if (part === undefined || part.dueDateOld !== undefined || !isEmptied(form, `${partAt(index)}.dueDate`)) {
-        return part;
-      }
-      const kept = { ...part };
-      delete kept.dueDate;
-      delete kept.chillFrom;
-      return part.chillFromOld === undefined ? kept : { ...kept, chillFrom: part.chillFromOld };
-    },
+    /** What it says of a part. */
+    partShown: (index: number): DivisionPreviewPartResponse | undefined => (effect.outdated.value || effect.value.value === undefined ? undefined
+      : partOf(effect.value.value, rows.key(index))),
     async addPart(): Promise<void> {
       rows.add({ ...NO_PART, unit: rows.items.at(-1)?.unit ?? '', ...(entry.value === undefined ? {} : contentOf(entry.value)) });
       await focusAmount(rows.items.length - 1);

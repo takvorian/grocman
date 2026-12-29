@@ -1,14 +1,16 @@
-import { screen, within } from '@testing-library/vue';
+import { fireEvent, screen, within } from '@testing-library/vue';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { StockEntryResponse } from '@/api';
 import { stockChanged } from '@/shared/booking';
 import {
-  chooseWithKeys, confirmation, discardInput, effectOf, openedDialog, openFromMenu, renderEntries, renderStockForBooking, said, tabTo,
+  changeAndChangeBack, chooseWithKeys, confirmation, discardInput, effectOf, expectRepetition, openedDialog,
+  openFromMenu, renderEntries, renderStockForBooking, said, tabTo,
 } from '@/test/booking/bookingPages';
-import { bookingsTo, entriesOf, isBooking, loseAnswers, reversalOf, useUp, type BookingState } from '@/test/booking/bookingServer';
-import { CORRECTIONS } from '@/test/booking/entryServer';
+import { bookingsTo, ENTRIES, entriesOf, isBooking, loseAnswers, reversalOf, useUp, type BookingState } from '@/test/booking/bookingServer';
+import { CORRECTIONS, entryPath } from '@/test/booking/entryServer';
 import { holdBookings, type HeldRequests } from '@/test/booking/heldBookings';
 import { onPage, pageBecomes, removed } from '@/test/events';
+import type { FakeServer } from '@/test/fakeServer';
 import { problem } from '@/test/masterData/masterDataServer';
 import { chooseFrom, sent, type User } from '@/test/pageActions';
 import { simulateKeys } from '@/test/products/scannerKeys';
@@ -27,6 +29,23 @@ const chill = () => dialog().getByLabelText('Chill from');
 const correct = (user: User) => user.click(dialog().getByRole('button', { name: 'Correct' }));
 const effect = () => effectOf('What the correction changes');
 const entry = (state: BookingState, id: number) => entriesOf(state).find((one) => one.id === id) as StockEntryResponse;
+/** The entry itself cannot be read (again): the page goes on with what it knows. */
+const unreadable = (server: FakeServer) => server.on('GET', new RegExp(`^${ENTRIES}/\\d+$`), () => problem(500, 'INTERNAL_ERROR'));
+/** Everything the region of the statuses says from now on, empty in between. */
+function statusesAnnounced(box: HTMLElement): string[] {
+  const announced: string[] = [];
+  const observer = new MutationObserver(() => {
+    const now = [...box.querySelectorAll('[aria-live]')].map(({ textContent }) => textContent).find((text) => text.startsWith('Status before:')) ?? '';
+    if (now !== (announced.at(-1) ?? '')) {
+      announced.push(now);
+    }
+  });
+  observer.observe(box, { childList: true, characterData: true, subtree: true });
+  onTestFinished(() => observer.disconnect());
+  return announced;
+}
+const readsOf = (server: FakeServer) => server.requestsTo('GET', entryPath(101)).length + server.requestsTo('GET', entryPath(105)).length;
+const CHANGED = 'This time nothing was booked: the stock entry has changed in the meantime.';
 const because = async (user: User) => {
   await onPage(() => within(reason()).queryByRole('option', { name: 'Counted' }));
   await user.selectOptions(reason(), 'Counted');
@@ -85,6 +104,7 @@ describe('correcting the amount (W03.7, FM-BK-16, D59)', () => {
     const box = await openFromMenu(user, MILK, 'Correct amount');
     await user.type(counted(), '0');
     await said('The entry is used up by this and leaves the stock');
+    expect(screen.queryByText('Status afterwards')).toBeNull(); // what is used up has none
     await because(user);
     await correct(user);
     await removed(box);
@@ -138,6 +158,24 @@ describe('an entry that changes meanwhile (D59)', () => {
     await said('100 ml less than recorded');
     expect(counted()).toHaveValue('800');
     expect(document.body).not.toHaveFocus();
+    await correct(user);
+    await confirmation('Amount corrected: 800 ml Milk');
+    expect(await sent(bookingsTo(server, CORRECTIONS).at(-1))).toMatchObject({ lines: [{ version: 4, amount: 800 }] });
+  });
+
+  it('D59: a newer state the page has read beside the count: the first press books nothing and says so, the second books what is shown', async () => {
+    const { user, server, booking: state } = await renderEntries();
+    const box = await openFromMenu(user, MILK, 'Correct amount');
+    await user.type(counted(), '800');
+    await because(user);
+    changedByOthers(state);
+    stockChanged();
+    await pageBecomes(() => expect(box).toHaveTextContent(/900\sml/));
+    await said('100 ml less than recorded');
+    await correct(user);
+    await said(CHANGED);
+    expect(bookingsTo(server, CORRECTIONS)).toHaveLength(0);
+    expect(counted()).toHaveValue('800');
     await correct(user);
     await confirmation('Amount corrected: 800 ml Milk');
     expect(await sent(bookingsTo(server, CORRECTIONS).at(-1))).toMatchObject({ lines: [{ version: 4, amount: 800 }] });
@@ -227,6 +265,43 @@ describe('correcting dates (W03.7, FM-BK-16)', () => {
     await removed(box);
     await confirmation('Due date changed: 1,000 ml Milk');
     expect(await sent(bookingsTo(server, CORRECTIONS).at(-1))).toEqual({ keyId: 85, lines: [{ stockEntryId: 101, version: 3, dueDate: '2027-01-10' }] });
+  });
+
+  it('W03.7, D59, FM-S-3: the statuses before and after, as the server says them', async () => {
+    const { user } = await renderEntries();
+    await openFromMenu(user, MILK, 'Change due date');
+    expect(screen.queryByText('Status before')).toBeNull(); // nothing entered, nothing asked
+    await user.clear(due());
+    await user.type(due(), '2026-12-28');
+    await said('Status before: Expired. Status afterwards: Expiring soon.');
+    const statuses = (label: string) => within(screen.getByText(label).parentElement as HTMLElement).getAllByRole('definition').map((of) => of.textContent);
+    expect([statuses('Status before'), statuses('Status afterwards')]).toEqual([['Expired'], ['Expiring soon']]);
+    await user.clear(due());
+    await user.type(due(), '2027-06-01');
+    await pageBecomes(() => expect(statuses('Status afterwards')).toEqual(['None']));
+  });
+
+  it('Q-UX-1, FM-S-3: only a status the correction changes is announced, and only when it is another one than said last', async () => {
+    const { user } = await renderEntries();
+    const box = await openFromMenu(user, MILK, 'Change due date');
+    const announced = statusesAnnounced(box);
+    const dated = async (date: string, text: string) => {
+      await fireEvent.update(due(), date);
+      await said(`Due date: 12/20/2026 before, ${text} afterwards`);
+    };
+    await dated('2026-12-21', '12/21/2026');
+    expect(within(box).getAllByText('Expired')).toHaveLength(2); // before and after: nothing to announce
+    await dated('2026-12-28', '12/28/2026');
+    await said('Status before: Expired. Status afterwards: Expiring soon.');
+    await dated('2026-12-27', '12/27/2026');
+    await dated('2026-12-21', '12/21/2026'); // as before again
+    await said('Status before: Expired. Status afterwards: Expired.');
+    await dated('2026-12-22', '12/22/2026');
+    await dated('2027-06-01', '06/01/2027');
+    await said('Status before: Expired. Status afterwards: None.');
+    await fireEvent.update(due(), '2026-12-20'); // nothing is corrected any more
+    await said('Status before: Expired. Status afterwards: Expired.');
+    expect(announced.filter((text) => text !== '')).toEqual(['Expiring soon', 'Expired', 'None', 'Expired'].map((after) => `Status before: Expired. Status afterwards: ${after}.`));
   });
 
   it('FM-BK-16: an emptied due date is none', async () => {
@@ -398,7 +473,7 @@ describe('what a correction does beyond the input (FM-BK-16, D59, D66)', () => {
 });
 
 describe('sending a correction (FM-BK-6, D54, D66)', () => {
-  it('FM-BK-6: a counted 0 without an answer has closed the entry: the form stays, and the same is repeated, not booked again', async () => {
+  it('FM-BK-6: a counted 0 without an answer has closed the entry: the form stays, and the same is refused, not booked again', async () => {
     const { user, server, booking: state } = await renderEntries();
     loseAnswers(server, CORRECTIONS);
     const box = await openFromMenu(user, MILK, 'Correct amount');
@@ -416,9 +491,8 @@ describe('sending a correction (FM-BK-6, D54, D66)', () => {
     await user.clear(counted());
     await user.type(counted(), '0');
     await correct(user);
-    await confirmation('Amount corrected: 0 ml Milk');
-    const [first, second] = bookingsTo(server, CORRECTIONS);
-    expect(second?.headers.get('Idempotency-Key')).toBe(first?.headers.get('Idempotency-Key'));
+    await said('used up'); // D59: the page has read it as used up, so that is what counts
+    expect(bookingsTo(server, CORRECTIONS)).toHaveLength(1);
     expect(state.transactions).toHaveLength(1);
   });
 
@@ -485,9 +559,10 @@ describe('sending a correction (FM-BK-6, D54, D66)', () => {
     expect(await sent(bookingsTo(server, CORRECTIONS).at(-1))).toMatchObject({ lines: [line] });
   });
 
-  it('FM-BK-6, D54: after a lost answer the same input repeats the same request; corrected once', async () => {
+  it('FM-BK-6, D54: after a lost answer the same input repeats the same request while the entry has not been read again; corrected once', async () => {
     const { user, server, booking: state } = await renderEntries();
     loseAnswers(server, CORRECTIONS);
+    unreadable(server);
     await openFromMenu(user, MILK, 'Correct amount');
     await user.type(counted(), '800');
     await because(user);
@@ -499,6 +574,183 @@ describe('sending a correction (FM-BK-6, D54, D66)', () => {
     expect(second?.headers.get('Idempotency-Key')).toBe(first?.headers.get('Idempotency-Key'));
     expect(await sent(second)).toEqual(await sent(first));
     expect(state.transactions).toHaveLength(1);
+  });
+
+  it.each([
+    ['Correct amount', MILK, counted, '800', '700'], ['Change due date', MILK, due, '2027-01-10', '2027-01-11'],
+    ['Change "chill from"', CHEESE, chill, '2027-01-10', '2027-01-11'],
+  ] as const)('FM-BK-6, D54, D59: "%s", a lost answer, the entry not read again, the input changed and changed back: the same request again; an input that differs is refused, for its version is old', async (item, of, field, value, other) => {
+    const { user, server, booking: state } = await renderEntries();
+    loseAnswers(server, CORRECTIONS);
+    unreadable(server);
+    await openFromMenu(user, of, item);
+    await user.clear(field());
+    await user.type(field(), value);
+    await pageBecomes(() => expect(effect()).not.toEqual([]));
+    await because(user);
+    await correct(user);
+    await said('Nobody knows whether this was booked.');
+    await user.clear(field());
+    await user.type(field(), other);
+    await correct(user);
+    await said('The stock has changed in the meantime.');
+    expect(state.transactions).toHaveLength(1); // D59: counted or read off the entry as it was before
+    await user.clear(field());
+    await user.type(field(), value);
+    await changeAndChangeBack(user);
+    await correct(user);
+    await confirmation(/corrected|changed/);
+    expect(bookingsTo(server, CORRECTIONS)).toHaveLength(2); // the other input was refused by its preview already
+    await expectRepetition(server, CORRECTIONS);
+    expect(state.transactions).toHaveLength(1);
+  });
+
+  it.each([
+    ['Correct amount', MILK, counted, '800'], ['Change due date', MILK, due, '2027-01-10'], ['Change "chill from"', CHEESE, chill, '2027-01-10'],
+  ] as const)('FM-BK-6, D54, D59: "%s", a request that never arrived, the entry read again as it was: changed and changed back repeats it', async (item, of, field, value) => {
+    const { user, server, booking: state } = await renderEntries();
+    let isLost = true;
+    const answer = server.handlerFor('POST', CORRECTIONS);
+    server.on('POST', CORRECTIONS, (request) => (isLost && isBooking(request) ? Promise.reject(new TypeError('no connection')) : answer(request)));
+    await openFromMenu(user, of, item);
+    await fireEvent.update(field(), value);
+    await pageBecomes(() => expect(effect()).not.toEqual([]));
+    await because(user);
+    const reads = readsOf(server);
+    await correct(user);
+    await said('Nobody knows whether this was booked.');
+    await pageBecomes(() => expect(readsOf(server)).toBeGreaterThan(reads));
+    isLost = false;
+    await changeAndChangeBack(user);
+    await correct(user);
+    await confirmation(/corrected|changed/);
+    await expectRepetition(server, CORRECTIONS);
+    expect(state.transactions).toHaveLength(1);
+  });
+
+  it.each([
+    ['Correct amount', MILK, counted, '800', 1, /800\sml/], ['Change due date', MILK, due, '2027-01-10', 2, /01\/10\/2027/],
+    ['Change "chill from"', CHEESE, chill, '2027-01-10', 2, /chill from 01\/10\/2027/],
+  ] as const)('D59, D66: "%s", a lost correction that did arrive: the entry is shown as corrected, and the same value again is "already the case"', async (item, of, field, value, requests, shown) => {
+    const { user, server, booking: state } = await renderEntries();
+    loseAnswers(server, CORRECTIONS);
+    const box = await openFromMenu(user, of, item);
+    await fireEvent.update(field(), value);
+    await pageBecomes(() => expect(effect()).not.toEqual([]));
+    await because(user);
+    await correct(user);
+    await said('Nobody knows whether this was booked.');
+    await pageBecomes(() => expect(within(box).getByRole('group', { name: 'Stock entry' })).toHaveTextContent(shown));
+    await said('nobody knows whether it was booked. What you have entered now');
+    expect(field()).toHaveValue(value);
+    await correct(user);
+    await said(CHANGED);
+    expect(bookingsTo(server, CORRECTIONS)).toHaveLength(1);
+    await correct(user);
+    await said('This is already the case, so there is nothing to correct.');
+    expect(bookingsTo(server, CORRECTIONS)).toHaveLength(requests);
+    expect(state.transactions).toHaveLength(1);
+  });
+
+  it('Q-UX-1, FM-S-3, D59: what was announced of the statuses goes with the state of the entry it was said of', async () => {
+    const { user, server } = await renderEntries();
+    loseAnswers(server, CORRECTIONS);
+    const box = await openFromMenu(user, MILK, 'Change due date');
+    await fireEvent.update(due(), '2026-12-28');
+    await said('Status before: Expired. Status afterwards: Expiring soon.');
+    const announced = statusesAnnounced(box);
+    await because(user);
+    await correct(user);
+    await pageBecomes(() => expect(within(box).getByRole('group', { name: 'Stock entry' })).toHaveTextContent('12/28/2026'));
+    await user.type(dialog().getByRole('textbox', { name: 'Note' }), 'typing that lasts longer than an announcement waits');
+    await fireEvent.update(due(), '2027-06-01');
+    await said('Status before: Expiring soon. Status afterwards: None.');
+    expect(announced.filter((text) => text !== '')).toEqual([
+      'Status before: Expired. Status afterwards: Expiring soon.', // still there from before the press
+      'Status before: Expiring soon. Status afterwards: None.']);
+  });
+
+  /** The menu entry, the entry of the stock, the field with the value sent, another one and that of before; what others do to the entry. */
+  type Again = [item: string, of: string, field: () => HTMLElement, value: string, other: string, before: string, change: (of: StockEntryResponse) => void];
+  const AGAIN: Again[] = [
+    ['Correct amount', MILK, counted, '800', '700', '', (one) => { one.stockAmount.amount = 400; }],
+    ['Change due date', MILK, due, '2027-01-10', '2027-01-11', '2026-12-20', (one) => { one.dueDate = '2027-03-01'; }],
+    ['Change "chill from"', CHEESE, chill, '2027-01-10', '2027-01-11', '2026-12-26', (one) => { one.chillFrom = '2027-01-20'; }],
+  ];
+  /** A correction whose answer was lost, and the entry changed by somebody else since. */
+  async function lostAndChanged([item, of, field, value, , , change]: Again) {
+    const app = await renderEntries();
+    loseAnswers(app.server, CORRECTIONS);
+    await openFromMenu(app.user, of, item);
+    await fireEvent.update(field(), value);
+    await pageBecomes(() => expect(effect()).not.toEqual([]));
+    await because(app.user);
+    await correct(app.user);
+    await said('Nobody knows whether this was booked.');
+    const one = entry(app.booking, of === MILK ? 101 : 105);
+    change(one);
+    one.version = 9;
+    stockChanged();
+    return app;
+  }
+  /** The same number once more: a correction of its own against the present state. `isStopped`: that state came beside input, so one press is stopped first. */
+  async function correctAgain({ user, server, booking: state }: Awaited<ReturnType<typeof lostAndChanged>>, [, , field, value]: Again, isStopped: boolean) {
+    await fireEvent.update(field(), value);
+    await pageBecomes(() => expect(effect()).not.toEqual([]));
+    await said('What you have entered now would be booked in addition.');
+    await because(user);
+    if (isStopped) {
+      await correct(user);
+      await said(CHANGED);
+      expect(bookingsTo(server, CORRECTIONS)).toHaveLength(1);
+    }
+    await correct(user);
+    await confirmation(/corrected|changed/);
+    const [first, last] = [bookingsTo(server, CORRECTIONS)[0], bookingsTo(server, CORRECTIONS).at(-1)];
+    expect(last?.headers.get('Idempotency-Key')).not.toBe(first?.headers.get('Idempotency-Key'));
+    expect(await sent(last)).toMatchObject({ lines: [{ version: 9 }] });
+    expect(state.transactions).toHaveLength(2);
+  }
+
+  it.each(AGAIN)('D59, D66: "%s" after a lost answer and a change by others that the page has read, another value and the same one again: a correction of its own against the state shown', async (...one) => {
+    const app = await lostAndChanged(one);
+    const [, , field, , other] = one;
+    await said('What you have entered now would be booked in addition.');
+    await fireEvent.update(field(), other);
+    await pageBecomes(() => expect(effect()).not.toEqual([]));
+    await correctAgain(app, one, true);
+  });
+
+  it.each(AGAIN)('D59, D66: "%s" after a lost answer and a change by others, everything taken back: the form takes the present state by itself, the same value is a correction of its own', async (...one) => {
+    const app = await lostAndChanged(one);
+    const [, , field, , , before] = one;
+    await app.user.selectOptions(reason(), 'Please choose');
+    await fireEvent.update(field(), before);
+    await said('What you have entered now would be booked in addition.');
+    await correctAgain(app, one, false);
+  });
+
+  it('D54, D59, FM-CH-1: a lost due date that has moved "chill from" along, then the date of before: the form holds what is there now, and a press is a correction of its own against that', async () => {
+    const { user, server, booking: state } = await renderEntries();
+    loseAnswers(server, CORRECTIONS);
+    await openFromMenu(user, MILK, 'Change due date');
+    await fireEvent.update(due(), '2027-01-10');
+    await pageBecomes(() => expect(effect().join()).toContain('Chill from'));
+    await because(user);
+    await correct(user);
+    await said('Nobody knows whether this was booked.');
+    expect(entry(state, 101).chillFrom).toBe('2027-01-08');
+    await said('What you have entered now would be booked in addition.');
+    await fireEvent.update(due(), '2026-12-20');
+    await said('Due date: 01/10/2027 before, 12/20/2026 afterwards');
+    await correct(user);
+    await said(CHANGED);
+    await correct(user);
+    await confirmation(/^Due date changed: /);
+    expect(state.transactions).toHaveLength(2);
+    const [first, second] = bookingsTo(server, CORRECTIONS);
+    expect(second?.headers.get('Idempotency-Key')).not.toBe(first?.headers.get('Idempotency-Key'));
+    expect(await sent(second)).toMatchObject({ lines: [{ version: 4, dueDate: '2026-12-20' }] });
   });
 
   it('D59: what was said of an input before is not shown while the server is asked; a failure can be tried again', async () => {
