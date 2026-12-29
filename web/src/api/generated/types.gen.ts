@@ -32,6 +32,10 @@ export type ActionCreateRequest = {
 };
 
 export type ActionRef = {
+    /**
+     * false: no state change with this transition is booked (REFERENCE_INACTIVE on actionId).
+     */
+    active: boolean;
     icon: 'COOK' | 'BAKE' | 'FRY' | 'GRILL' | 'STEAM' | 'BLANCH' | 'FREEZE' | 'THAW' | 'SOAK' | 'CUT' | 'PEEL' | 'GRATE' | 'MIX' | 'PORTION' | 'MARINATE' | 'PICKLE' | 'FERMENT' | 'DRY' | 'OPEN' | 'OTHER';
     id: number;
     name: string;
@@ -454,6 +458,10 @@ export type CorrectedContentResponse = {
      */
     state?: StockStateRef;
     /**
+     * Computed for today in the time zone of the installation, as in the stock overview: EXPIRED, EXPIRING (never both), TO_CHILL, OPENED. Empty once nothing is left.
+     */
+    statuses: Array<'EXPIRED' | 'EXPIRING' | 'TO_CHILL' | 'OPENED' | 'BELOW_MIN' | 'OUT_OF_STOCK'>;
+    /**
      * Absent as long as stock that was found has no amount.
      */
     stockAmount?: StockAmountResponse;
@@ -493,6 +501,10 @@ export type CorrectionLineRequest = {
      * With stockEntryId absent means unchanged; for stock that was found the proposal is that of a purchase. NEVER_EXPIRES for a product without due date.
      */
     dueDate?: string;
+    /**
+     * Fields the user has left empty on purpose: they get no proposal, while absent ones do. Only stock that was found; an entry that is set right has clearDueDate and clearChillFrom. None that is given (NOT_APPLICABLE on leaveEmpty[i]). Nothing is proposed from what is empty: no due date without PURCHASED_ON, no day to chill from that counts from an empty date, no tare without CONTAINER_TYPE.
+     */
+    leaveEmpty?: Array<'DUE_DATE' | 'CHILL_FROM' | 'PURCHASED_ON' | 'CONTAINER_TYPE' | 'TARE_WEIGHT'>;
     /**
      * Proposal: the default location of the product.
      */
@@ -695,6 +707,10 @@ export type DivisionPreviewPartResponse = {
     notFreezable: boolean;
     opened: boolean;
     openedOn?: string;
+    /**
+     * Price of one stock unit, rounded for display. Absent: the entry has none.
+     */
+    pricePerUnit?: number;
     stockAmount: StockAmountResponse;
     tareWeight?: number;
     /**
@@ -1478,6 +1494,10 @@ export type MergePreviewResultResponse = {
 
 export type MergeRequest = {
     /**
+     * Absent: the earliest of the entries; with the chill mode DAYS_BEFORE_DUE it follows a due date other than their earliest one.
+     */
+    chillFrom?: string;
+    /**
      * true: the product goes into a freezer although it is not freezable. Without it such a booking is refused with NOT_FREEZABLE on this property (FM-BK-12); a preview shows notFreezable. Ignored where nothing gets into a freezer.
      */
     confirmNotFreezable?: boolean;
@@ -1492,6 +1512,10 @@ export type MergeRequest = {
     entries: Array<MergeEntryRequest>;
     keyId?: number;
     /**
+     * Fields the user has left empty on purpose: they get no proposal, while absent ones do. Only CHILL_FROM, and not beside chillFrom (NOT_APPLICABLE on leaveEmpty[i]).
+     */
+    leaveEmpty?: Array<'DUE_DATE' | 'CHILL_FROM' | 'PURCHASED_ON' | 'CONTAINER_TYPE' | 'TARE_WEIGHT'>;
+    /**
      * Absent: where the target is.
      */
     locationId?: number;
@@ -1500,6 +1524,10 @@ export type MergeRequest = {
      * When it happened; absent: now. Up to 5 minutes ahead (a fast clock) counts as now, later is DATE_IN_FUTURE.
      */
     occurredAt?: string;
+    /**
+     * Absent: opened as soon as one of the entries is. true: opened in any case; if none of them is, on the day of the booking, with the due dates of an opening (POST /stock/openings). false: MERGE_HAS_OPENED if one of them is opened.
+     */
+    opened?: boolean;
     /**
      * One of entries: it takes up the others, which are used up, and keeps its container type, tare and note. Absent: the one with the largest amount, of equal ones the oldest.
      */
@@ -2601,6 +2629,10 @@ export type PurchaseLineRequest = {
      */
     dueDate?: string;
     /**
+     * Fields the user has left empty on purpose: they get no proposal, while absent ones do. None that is given (NOT_APPLICABLE on leaveEmpty[i]). Nothing is proposed from what is empty: no due date without PURCHASED_ON, no day to chill from that counts from an empty date, no tare without CONTAINER_TYPE.
+     */
+    leaveEmpty?: Array<'DUE_DATE' | 'CHILL_FROM' | 'PURCHASED_ON' | 'CONTAINER_TYPE' | 'TARE_WEIGHT'>;
+    /**
      * Proposal: the default location of the product.
      */
     locationId?: number;
@@ -2643,7 +2675,7 @@ export type PurchaseLineRequest = {
      */
     tareWeight?: number;
     /**
-     * Id (digits only) or abbreviation. Proposal: the purchase unit of the product, else its stock unit.
+     * Id (digits only) or abbreviation. Proposal: the purchase unit of the product, else its stock unit; the preview proposes the purchase unit only if it converts for this line, and a booking without a unit is CONVERSION_NOT_FOUND where it does not.
      */
     unit?: string;
     /**
@@ -2671,7 +2703,7 @@ export type PurchasePreviewLineResponse = {
     openedOn?: string;
     price?: number;
     /**
-     * Price of one stock unit, rounded for display.
+     * Price of one stock unit, rounded for display. Absent without price: what a proposed price comes to is proposedPricePerUnit.
      */
     pricePerUnit?: number;
     /**
@@ -2680,6 +2712,10 @@ export type PurchasePreviewLineResponse = {
     priceProposal?: PriceProposalResponse;
     product: Ref;
     productBarcodeId?: number;
+    /**
+     * What priceProposal comes to for one stock unit, rounded for display; like it, never booked by itself. Absent without priceProposal.
+     */
+    proposedPricePerUnit?: number;
     purchasedOn?: string;
     /**
      * Absent as long as no amount is given.
@@ -2923,6 +2959,10 @@ export type SplitContainerRequest = {
 export type SplitPartRequest = {
     amount: number;
     /**
+     * Absent: with the chill mode DAYS_BEFORE_DUE it follows a due date that changes; otherwise it stays.
+     */
+    chillFrom?: string;
+    /**
      * true: the product goes into a freezer although it is not freezable. Without it such a booking is refused with NOT_FREEZABLE on this property (FM-BK-12); a preview shows notFreezable. Ignored where nothing gets into a freezer.
      */
     confirmNotFreezable?: boolean;
@@ -2934,6 +2974,10 @@ export type SplitPartRequest = {
      * Proposal: as for an opening when it is opened, as for a transfer when it gets into or out of a freezer; otherwise that of the entry.
      */
     dueDate?: string;
+    /**
+     * Fields the user has left empty on purpose: they get no proposal, while absent ones do. Only DUE_DATE and CHILL_FROM, and none that is given (NOT_APPLICABLE on leaveEmpty[i]).
+     */
+    leaveEmpty?: Array<'DUE_DATE' | 'CHILL_FROM' | 'PURCHASED_ON' | 'CONTAINER_TYPE' | 'TARE_WEIGHT'>;
     /**
      * Absent: it stays where it is.
      */
@@ -2968,9 +3012,17 @@ export type SplitRequest = {
      * Absent or true: a due date that is left out gets the proposal the preview shows. false: it stays as it is, for a form that has shown the proposals already.
      */
     useDefaults?: boolean;
+    /**
+     * The version of the entry the user has seen. Another one is 409 CONCURRENT_MODIFICATION on this property, right after STOCK_ENTRY_CLOSED and before every other rule, also with preview=true. Absent: the entry is taken as it is now.
+     */
+    version?: number;
 };
 
 export type SplitRestRequest = {
+    /**
+     * Absent: with the chill mode DAYS_BEFORE_DUE it follows a due date that changes; otherwise it stays.
+     */
+    chillFrom?: string;
     /**
      * true: the product goes into a freezer although it is not freezable. Without it such a booking is refused with NOT_FREEZABLE on this property (FM-BK-12); a preview shows notFreezable. Ignored where nothing gets into a freezer.
      */
@@ -2983,6 +3035,10 @@ export type SplitRestRequest = {
      * Proposal: as for an opening when it is opened, as for a transfer when it gets into or out of a freezer; otherwise that of the entry.
      */
     dueDate?: string;
+    /**
+     * Fields the user has left empty on purpose: they get no proposal, while absent ones do. Only DUE_DATE and CHILL_FROM, and none that is given (NOT_APPLICABLE on leaveEmpty[i]).
+     */
+    leaveEmpty?: Array<'DUE_DATE' | 'CHILL_FROM' | 'PURCHASED_ON' | 'CONTAINER_TYPE' | 'TARE_WEIGHT'>;
     /**
      * Absent: it stays where it is.
      */
@@ -3047,6 +3103,10 @@ export type StateChangeLineRequest = {
      */
     amount?: number;
     /**
+     * Absent: with the chill mode DAYS_BEFORE_DUE it follows a due date that changes; otherwise it stays.
+     */
+    chillFrom?: string;
+    /**
      * true: the product goes into a freezer although it is not freezable. Without it such a booking is refused with NOT_FREEZABLE on this property (FM-BK-12); a preview shows notFreezable. Ignored where nothing gets into a freezer.
      */
     confirmNotFreezable?: boolean;
@@ -3054,6 +3114,10 @@ export type StateChangeLineRequest = {
      * Proposal by the transition: KEEP the present one, REPLACE the day of the booking + dueDays, EARLIEST the earlier of the two. The days of the product for freezing and thawing count with KEEP, and for freezing also when locationId is a freezer the transition does not name.
      */
     dueDate?: string;
+    /**
+     * Fields the user has left empty on purpose: they get no proposal, while absent ones do. Only CHILL_FROM, and not beside chillFrom (NOT_APPLICABLE on leaveEmpty[i]).
+     */
+    leaveEmpty?: Array<'DUE_DATE' | 'CHILL_FROM' | 'PURCHASED_ON' | 'CONTAINER_TYPE' | 'TARE_WEIGHT'>;
     /**
      * Proposal: the target location of the transition if it is active, else unchanged.
      */
@@ -3067,6 +3131,10 @@ export type StateChangeLineRequest = {
      * Id (digits only) or abbreviation; every unit that converts for the product.
      */
     unit?: string;
+    /**
+     * The version of the entry the user has seen. Another one is 409 CONCURRENT_MODIFICATION on this property, right after STOCK_ENTRY_CLOSED and before every other rule, also with preview=true. Absent: the entry is taken as it is now.
+     */
+    version?: number;
 };
 
 export type StateChangePreviewLineResponse = {
@@ -3079,6 +3147,10 @@ export type StateChangePreviewLineResponse = {
      * Of the transition.
      */
     dueMode: 'KEEP' | 'REPLACE' | 'EARLIEST';
+    /**
+     * The entry has no price, so neither result nor rest has pricePerUnit and value. A state change itself never loses a price.
+     */
+    priceMissing: boolean;
     product: Ref;
     /**
      * What stays in the entry. Absent: it changes as a whole.
@@ -3167,6 +3239,10 @@ export type StateCreateRequest = {
 };
 
 export type StateRef = {
+    /**
+     * false as toState: no state change with this transition is booked (TARGET_STATE_INACTIVE on actionId).
+     */
+    active: boolean;
     color: string;
     id: number;
     name: string;
@@ -3740,6 +3816,15 @@ export type SystemInfoResponse = {
     version: string;
 };
 
+export type TargetLocationRef = {
+    /**
+     * false: a state change does not propose it, the stock stays where it is.
+     */
+    active: boolean;
+    id: number;
+    name: string;
+};
+
 export type TestMailResponse = {
     address: string;
 };
@@ -3846,6 +3931,10 @@ export type TransferLineRequest = {
      */
     amount?: number;
     /**
+     * Absent: with the chill mode DAYS_BEFORE_DUE it follows a due date that changes; otherwise it stays.
+     */
+    chillFrom?: string;
+    /**
      * true: the product goes into a freezer although it is not freezable. Without it such a booking is refused with NOT_FREEZABLE on this property (FM-BK-12); a preview shows notFreezable. Ignored where nothing gets into a freezer.
      */
     confirmNotFreezable?: boolean;
@@ -3853,6 +3942,10 @@ export type TransferLineRequest = {
      * Proposal: into a freezer the day of the booking + dueDaysAfterFreezing, out of one + dueDaysAfterThawing, opened stock at most + dueDaysAfterOpen; otherwise, and without these days, unchanged.
      */
     dueDate?: string;
+    /**
+     * Fields the user has left empty on purpose: they get no proposal, while absent ones do. Only CHILL_FROM, and not beside chillFrom (NOT_APPLICABLE on leaveEmpty[i]).
+     */
+    leaveEmpty?: Array<'DUE_DATE' | 'CHILL_FROM' | 'PURCHASED_ON' | 'CONTAINER_TYPE' | 'TARE_WEIGHT'>;
     /**
      * An active location other than that of the entry (SAME_LOCATION).
      */
@@ -3862,6 +3955,10 @@ export type TransferLineRequest = {
      * Id (digits only) or abbreviation; every unit that converts for the product.
      */
     unit?: string;
+    /**
+     * The version of the entry the user has seen. Another one is 409 CONCURRENT_MODIFICATION on this property, right after STOCK_ENTRY_CLOSED and before every other rule, also with preview=true. Absent: the entry is taken as it is now.
+     */
+    version?: number;
 };
 
 export type TransferRequest = {
@@ -3916,7 +4013,7 @@ export type TransitionResponse = {
     fromState?: StateRef;
     id: number;
     product: Ref;
-    targetLocation?: Ref;
+    targetLocation?: TargetLocationRef;
     toState: StateRef;
     version: number;
     yieldFactor: number;

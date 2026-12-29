@@ -9,7 +9,7 @@ import {
   ENTRIES, entriesOf, factorOf, headViolations, refusal, replaceContent, setAmount, type BookingState,
 } from './bookingServer';
 import {
-  bookingInstaller, chillDay, converted, dayOf, dueProposal, find, isKeyRequired, nextEntryId, passageOf, putEntry, recordsReader, refOf, round,
+  bookingInstaller, chillDay, converted, dayOf, dueProposal, find, isKeyRequired, nextEntryId, passageOf, plusDays, putEntry, recordsReader, refOf, round,
   transactionOf, unitNamed, without, withoutUndefined, type Records,
 } from './stockInServer';
 
@@ -327,7 +327,7 @@ function correct(state: BookingState, records: Records, body: CorrectionRequest,
   if (stale.length > 0) {
     return refusal(409, 'CONCURRENT_MODIFICATION', [], { errors: stale });
   }
-  return isPreview ? previewCorrection(state, body, changes) : carryOutCorrection(state, body, changes);
+  return isPreview ? previewCorrection(state, records, body, changes) : carryOutCorrection(state, body, changes);
 }
 
 interface Corrected {
@@ -338,17 +338,35 @@ interface Corrected {
   entered: { amount: number; unit: UnitRef } | undefined;
 }
 
+/** StatusRules.of for today, with the shipped lead times of StatusSettings. */
+function statusesOf(content: Omit<CorrectedContentResponse, 'statuses'>, records: Records, productId: number): CorrectedContentResponse['statuses'] {
+  if (content.stockAmount?.amount === 0) {
+    return [];
+  }
+  const day = dayOf(undefined);
+  const { dueDate, chillFrom, opened, location } = content;
+  const isUncooled = records.locations.find(({ id }) => id === location?.id)?.type === 'NORMAL';
+  const leadDays = records.products.get(productId)?.dueType === 'USE_BY' ? 2 : 5;
+  return [
+    ...(dueDate !== undefined && dueDate < day ? ['EXPIRED' as const] : []),
+    ...(dueDate !== undefined && dueDate >= day && dueDate <= plusDays(day, leadDays) ? ['EXPIRING' as const] : []),
+    ...(isUncooled && chillFrom !== undefined && chillFrom <= plusDays(day, 2) ? ['TO_CHILL' as const] : []),
+    ...(opened ? ['OPENED' as const] : []),
+  ];
+}
+
 /** CorrectionPreviews.of */
-function previewCorrection(state: BookingState, body: CorrectionRequest, changes: readonly Corrected[]): Response {
+function previewCorrection(state: BookingState, records: Records, body: CorrectionRequest, changes: readonly Corrected[]): Response {
   return jsonResponse({ entries: [], preview: { keyRequired: isKeyRequired(state, 'INVENTORY'), occurredAt: body.occurredAt ?? new Date().toISOString(),
     lines: changes.map(({ entry, amount, dueDate, chillFrom, entered }) => {
       const { unit } = entry.stockAmount;
       const difference = round(amount - entry.stockAmount.amount);
       const { id, product, purchasedOn } = entry;
       const same = { ...contentOf(entry), ...withoutUndefined({ state: entry.state, purchasedOn }) };
-      const before: CorrectedContentResponse = { ...same, stockAmount: entry.stockAmount, ...valueOf(entry, entry.stockAmount.amount) };
-      const after: CorrectedContentResponse = { ...without(same, 'dueDate', 'chillFrom'), ...withoutUndefined({ dueDate, chillFrom }), stockAmount: { amount, unit }, ...valueOf(entry, amount) };
-      return { stockEntryId: id, product, before, after, difference, unit, ...valueOf(entry, difference), notFreezable: false,
+      const before = { ...same, stockAmount: entry.stockAmount, ...valueOf(entry, entry.stockAmount.amount) };
+      const after = { ...without(same, 'dueDate', 'chillFrom'), ...withoutUndefined({ dueDate, chillFrom }), stockAmount: { amount, unit }, ...valueOf(entry, amount) };
+      return { stockEntryId: id, product, before: { ...before, statuses: statusesOf(before, records, product.id) },
+        after: { ...after, statuses: statusesOf(after, records, product.id) }, difference, unit, ...valueOf(entry, difference), notFreezable: false,
         ...(entered === undefined ? {} : { enteredUnit: entered.unit, enteredDifference: round(difference / (factorOf(unit, entered.unit) ?? 1)) }),
         warnings: amount === 0 ? ['CLOSES_ENTRY' as const] : [] };
     }) } } satisfies CorrectionResponse);

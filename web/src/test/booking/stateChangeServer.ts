@@ -141,7 +141,8 @@ function change(state: BookingState, changes: StateChangesState, records: Record
         const rest = restOf(plan);
         const action = changes.states.actions.find(({ id }) => id === actionId) as { id: number; name: string };
         return { stockEntryId: entry.id, product: entry.product, action: refOf(action), dueMode, yieldFactor, stateTo: toState(plan),
-          takenAmount: { amount: taken.stockAmount, unit: entry.stockAmount.unit }, ...withoutUndefined({ dueDays, stateFrom: entry.state }),
+          takenAmount: { amount: taken.stockAmount, unit: entry.stockAmount.unit }, priceMissing: entry.value === undefined,
+          ...withoutUndefined({ dueDays, stateFrom: entry.state }),
           result: { ...without(previewed(entry, { ...plan.part, stockAmount: amount }, rest.stockAmount > 0), 'value'), ...valueOfTaken(plan) },
           ...(rest.stockAmount === 0 ? {} : { rest: previewed(entry, rest, false) }) };
       }) } } satisfies StateChangeResponse);

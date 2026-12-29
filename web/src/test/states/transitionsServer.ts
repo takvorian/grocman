@@ -92,10 +92,11 @@ export function installTransitionsServer(server: FakeServer, states: StatesState
       throw new Error(`transition ${id} names a record that does not exist`);
     }
     return { id, version, dueMode, yieldFactor, ...(dueDays === undefined ? {} : { dueDays }),
-      product: { id: product.id, name: product.name }, action: { id: action.id, name: action.name, icon: action.icon },
-      toState: { id: toState.id, name: toState.name, color: toState.color },
-      ...(fromState === undefined ? {} : { fromState: { id: fromState.id, name: fromState.name, color: fromState.color } }),
-      ...(location === undefined ? {} : { targetLocation: { id: location.id, name: location.name } }) };
+      product: { id: product.id, name: product.name }, action: { id: action.id, name: action.name, icon: action.icon, active: action.active },
+      toState: { id: toState.id, name: toState.name, color: toState.color, active: toState.active },
+      ...(fromState === undefined ? {}
+        : { fromState: { id: fromState.id, name: fromState.name, color: fromState.color, active: fromState.active } }),
+      ...(location === undefined ? {} : { targetLocation: { id: location.id, name: location.name, active: location.active } }) };
   }
 
   /** A record chosen anew exists and is active; one the transition has already may be inactive. */
