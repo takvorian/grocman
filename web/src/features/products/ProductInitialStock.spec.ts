@@ -240,7 +240,7 @@ describe('refusals of the first stock (W05.4, FM-P-6)', () => {
 
   it('FM-P-6: a key type without a usable key is refused at the key', async () => {
     const { user } = await open(booker({ arrange: (state) => {
-      state.keys.keys.filter(({ id }) => state.initialStockKeys.includes(id)).forEach((key) => Object.assign(key, { active: false }));
+      state.keys.keys.filter(({ id }) => [13, 44].includes(id)).forEach((key) => Object.assign(key, { active: false }));
     } }));
     await user.type(name(), 'Barley');
     await add(user, 1, '1');

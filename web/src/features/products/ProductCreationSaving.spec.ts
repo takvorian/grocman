@@ -54,7 +54,7 @@ function connection() {
 /** Another product of the name "Rice", created earlier today. */
 const olderRice = (state: ProductsState) => {
   state.products.push({ ...state.products[1]!, id: 50, name: 'Rice', description: 'From the shop' });
-  state.createdOn = { 50: '9999-12-31' };
+  state.createdAt = { 50: new Date().toISOString() };
 };
 
 describe('a save whose answer is lost (W05.5)', () => {

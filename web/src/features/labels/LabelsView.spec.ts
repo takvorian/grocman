@@ -514,7 +514,7 @@ describe('"add by …" (W27.1, FM-QR-4)', () => {
   it('W27.1: product group, tag, "without barcode" and "new since" are filters of the server; only active products',
     async () => {
       const { user, dialog, server } = await openDialog({ arrange: ({ products }) => {
-        products.createdOn = { 3: '2026-12-01' };
+        products.createdAt = { 3: '2026-12-01T09:00:00Z' };
       } });
       await user.click(dialog.getByRole('checkbox', { name: 'Only without barcode' }));
       await dialog.findByText('Matching products: 4'); // not Milk, not the inactive Crème
