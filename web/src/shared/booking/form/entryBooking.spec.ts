@@ -43,7 +43,7 @@ async function renderForm({ answer = () => jsonResponse(JAM), isApplicable, whol
     .on('GET', '/api/v1/booking-types', () => jsonResponse({ content: [] }))
     .on('GET', '/api/v1/stock-entries/9', () => answers()) });
   appI18n.global.setLocaleMessage('en', Object.fromEntries(shippedTexts('en')));
-  const send = vi.fn<(body: object) => Promise<BookingResult>>().mockResolvedValue({});
+  const send = vi.fn<(body: object, headers: object) => Promise<BookingResult>>().mockResolvedValue({});
   let subject: EntryBooking<Values> | undefined;
   render(defineComponent({ setup() {
     const made = useEntryBooking<Values, object>({ kind: 'merge', type: 'MERGE', entry: JAM, firstField: 'entries[0].amount',
@@ -79,14 +79,15 @@ describe('a booking about one entry (W03.7, FM-BK-16, D59)', () => {
     expect(subject.booking.form.dirty.value).toBe(false);
   });
 
-  it('D59: without input the form follows the entry; with input it keeps the version it was entered against', async () => {
+  it('D59, D66: the form always holds the version of the state that is shown, with input, too, and the input stays', async () => {
     const { user, subject, answerWith } = await renderForm();
     answerWith(() => jsonResponse({ ...JAM, version: 4 }));
     await pageBecomes(() => expect(versionOf(subject)).toBe('4'));
     await user.type(amount() as HTMLElement, '5');
     answerWith(() => jsonResponse({ ...JAM, version: 5, note: 'moved' }));
     await onPage(() => screen.queryByText(/moved/));
-    expect(versionOf(subject)).toBe('4');
+    await pageBecomes(() => expect(versionOf(subject)).toBe('5'));
+    expect(amount()).toHaveValue('5');
   });
 
   it('D59, Q-UX-1: an entry used up or gone leaves nothing to fill in, and the frame has the focus', async () => {
@@ -99,16 +100,26 @@ describe('a booking about one entry (W03.7, FM-BK-16, D59)', () => {
     await onPage(() => screen.queryByText('This stock entry no longer exists.'));
   });
 
-  it('FM-BK-6: what was sent without an answer keeps its version, also when nothing was entered and the entry has changed', async () => {
+  it('FM-BK-6, D59: what was sent without an answer is repeated while the state it was sent against is the newest read; against another one it is a booking of its own', async () => {
     const { user, send, subject, answerWith } = await renderForm({ whole: true });
     send.mockRejectedValueOnce(new ApiError(0, ErrorCode.NETWORK, '', []));
     await user.click(screen.getByRole('button', { name: 'Book' }));
     await onPage(() => screen.queryByText(/Nobody knows whether this was booked/));
-    answerWith(() => jsonResponse({ ...JAM, version: 4, note: 'moved' }));
-    await onPage(() => screen.queryByText(/moved/));
+    answerWith(() => jsonResponse({ ...JAM, note: 'as before' }));
+    await onPage(() => screen.queryByText(/as before/));
+    expect(subject.booking.isRepeat()).toBe(true);
+    send.mockRejectedValueOnce(new ApiError(0, ErrorCode.NETWORK, '', []));
     await user.click(screen.getByRole('button', { name: 'Book' }));
     await pageBecomes(() => expect(send).toHaveBeenCalledTimes(2));
-    expect(send.mock.calls[1]?.[0]).toEqual(send.mock.calls[0]?.[0]);
+    expect(send.mock.calls[1]).toEqual(send.mock.calls[0]); // body and key
+    answerWith(() => jsonResponse({ ...JAM, version: 4, note: 'moved' }));
+    await onPage(() => screen.queryByText(/moved/));
+    await pageBecomes(() => expect(subject.booking.isRepeat()).toBe(false));
+    expect(subject.booking.unanswered.value).toBe('another');
+    await user.click(screen.getByRole('button', { name: 'Book' }));
+    await pageBecomes(() => expect(send).toHaveBeenCalledTimes(3));
+    expect(send.mock.calls[2]?.[0]).toMatchObject({ entries: [{ version: '4' }] });
+    expect(send.mock.calls[2]?.[1]).not.toEqual(send.mock.calls[0]?.[1]);
     expect(subject.booking.form.dirty.value).toBe(false);
   });
 

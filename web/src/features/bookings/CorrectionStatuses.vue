@@ -8,9 +8,10 @@ import { UiLiveRegion, useAnnouncer } from '@/shared/ui';
 /**
  * D59, FM-S-3: the statuses of the entry before and after a correction, as the preview says them; `undefined`: not known yet. They change while
  * the user is elsewhere in the form, so they are announced, too, but only when the correction changes them, and when it no longer does. An entry used up has none.
- * `untouched`: nothing is corrected any more, so everything is as before.
+ * `untouched`: nothing is corrected any more, so everything is as before. `version`: that of the entry; what was said of another state of it
+ * says nothing about this one.
  */
-const props = defineProps<{ line: CorrectionPreviewLineResponse | undefined; untouched: boolean }>();
+const props = defineProps<{ line: CorrectionPreviewLineResponse | undefined; untouched: boolean; version: string }>();
 const { t } = useText();
 const announcer = useAnnouncer();
 
@@ -30,7 +31,11 @@ function announce(before: Statuses, after: string): void {
     announcer.announce(`${t('web.bookings.correction.statusBefore')}: ${words(before)}. ${t('web.bookings.correction.statusAfter')}: ${after}.`);
   }
 }
-watch([() => props.line, () => props.untouched], ([line, isUntouched]) => {
+watch([() => props.line, () => props.untouched, () => props.version], ([line, isUntouched, version], [, , before]) => {
+  if (version !== before) {
+    said = undefined;
+    announcer.clear();
+  }
   if (isUntouched) {
     if (said !== undefined) {
       announce(said.before, words(said.before));

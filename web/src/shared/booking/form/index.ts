@@ -5,7 +5,7 @@
  * would book, `<ShortageNote>` says what is missing. `useProposals` puts what the preview proposes into the fields without
  * input, `useRecordField` offers locations, stores and container types, `useFreezerConfirmations` with `<FreezerConfirmation>` asks
  * what must be confirmed before something not freezable goes into a freezer.
- * A booking about one entry the page hands over, against the version the user has seen, is `useEntryBooking` with `<EntrySummary>`
+ * A booking about one entry the page hands over, against its newest state the page has read, is `useEntryBooking` with `<EntrySummary>`
  * (`useStockEntry` alone follows an entry). What the preview changes is worded with `useChangeTexts` and drawn with `<EffectList>`.
  * A booking about one entry chosen in the form names the version shown with `useSeenEntry`, which says what a refusal because of it means.
  * A booking about several entries, each with the version shown, is `useEntrySelection` with `<EntriesChoice>`; which due date a mixture gets

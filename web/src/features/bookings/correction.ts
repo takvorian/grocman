@@ -113,7 +113,7 @@ export function useCorrection(field: CorrectedField, handedOver: BookedEntry, ev
   });
 
   return {
-    ...subject, product, units, effect,
+    ...subject, product, units, effect, line,
     /** Nothing is corrected (any more), so there is nothing to ask. */
     isUntouched: computed(() => !form.holdsInput(`lines[0].${field}`)),
     /** What the preview says, as long as it is about this input and the entry as it is now. */

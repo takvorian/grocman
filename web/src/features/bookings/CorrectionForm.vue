@@ -14,7 +14,7 @@ const props = defineProps<{ field: CorrectedField; entry: BookedEntry }>();
 const emit = defineEmits<{ booked: [result: BookingResult]; changed: []; cancel: [] }>();
 const UNIT = 'lines[0].unit';
 const { t } = useText();
-const { booking, entry, isBookable, product, units, effect, shown, isUntouched, hasNoDueDate } =
+const { booking, entry, isBookable, product, units, effect, shown, isUntouched, line, hasNoDueDate } =
   useCorrection(props.field, props.entry,
   { booked: (result) => emit('booked', result), changed: () => emit('changed') });
 const { form } = booking;
@@ -42,7 +42,7 @@ defineExpose({ confirmDiscard: () => booking.confirmDiscard() });
         :hint="field === 'dueDate' ? t('web.bookings.correction.noDueDate') : t('web.bookings.correction.noChillFrom')" />
       <PreviewStatus :preview="effect" :next-field="booking.frameId" />
       <CorrectionEffect :line="shown" />
-      <CorrectionStatuses :line="shown" :untouched="isUntouched" />
+      <CorrectionStatuses :line="shown" :untouched="isUntouched" :version="line.version" />
       <BookingHeadFields :booking="booking" :key-label="t('web.bookings.correction.reason')" />
     </template>
   </BookingFields>
