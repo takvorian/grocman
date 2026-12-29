@@ -165,10 +165,16 @@ public class ProductController {
             description = "For the page that creates a product with initial stock: the proposals of each line and the "
                     + "units an amount can be entered in, by the units, barcodes and conversions the request would "
                     + "create. Nothing is saved and nothing is booked. The body and the permissions are those of "
-                    + "createProduct, and so are the errors, with these exceptions: a line without amount, unit or "
-                    + "location is shown without it, a missing key is keyRequired without key, and a missing "
-                    + "confirmNotFreezable is notFreezable. An accepted preview reserves nothing: the creation can "
-                    + "still be refused for what others changed meanwhile.")
+                    + "createProduct, and so are the errors: it needs a complete request with a free name, so there "
+                    + "are no units before a name is there (400 REQUIRED on name; 409 NAME_NOT_UNIQUE for a taken "
+                    + "one). Exceptions: a line without amount, unit or location is shown without it, a missing key "
+                    + "is keyRequired without key (the default key is never proposed, because the creation does not "
+                    + "take it), and a missing confirmNotFreezable is notFreezable. A line without a unit whose "
+                    + "purchase unit does not convert is shown in the stock unit but refused by the creation with "
+                    + "CONVERSION_NOT_FOUND on unit: send the unit the preview has shown. Previews can run side by "
+                    + "side, also while the product is being created: they never make a creation fail. An accepted "
+                    + "preview reserves nothing: the creation can still be refused for what others changed "
+                    + "meanwhile.")
     public ProductPreviewResponse preview(@Valid @RequestBody ProductCreateRequest request) {
         return previewMapper.toResponse(products.preview(mapper.toDraft(request),
                 barcodeMapper.toDrafts(request.barcodes()), mapper.toInitialStock(request, null),

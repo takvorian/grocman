@@ -2,6 +2,7 @@ package de.tiktak.grocman.key.api;
 
 import de.tiktak.grocman.common.api.Ref;
 import de.tiktak.grocman.common.domain.BookingType;
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
 
@@ -15,5 +16,8 @@ import org.jspecify.annotations.Nullable;
  *     booking type it is never booked as
  */
 public record BookingTypeResponse(BookingType bookingType, @Nullable Ref keyType, Boolean required,
-        List<BookingTypeKeyResponse> keys, @Nullable InitialStockKeyResponse initialStockKey) {
+        List<BookingTypeKeyResponse> keys,
+        @Schema(description = "The key the initial stock of a new product gets by itself when it is booked as this "
+                + "type without keyId, and whether it can. Absent: initial stock is never booked as this type.")
+        @Nullable InitialStockKeyResponse initialStockKey) {
 }

@@ -39,7 +39,7 @@ public record ProductResponse(Long id, Long version, String name, @Nullable Stri
         @Nullable Integer defaultDueDays, @Nullable Integer dueDaysAfterOpen, @Nullable Integer dueDaysAfterFreezing,
         @Nullable Integer dueDaysAfterThawing, ChillMode chillMode, @Nullable Integer chillDays,
         @Nullable NutritionResponse nutrition, List<ProductKeyResponse> keys, ProductUsageResponse usage,
-        Instant createdAt,
+        @Schema(description = "When the product was created. Set by the server, never changed.") Instant createdAt,
         @Schema(description = "Only in the answer of createProduct, and only when it booked initial stock.")
         @Nullable BookedInitialStockResponse initialStockBooking) {
 }

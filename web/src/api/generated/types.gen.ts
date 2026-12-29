@@ -288,11 +288,17 @@ export type BookingTypeKeyResponse = {
     id: number;
     isDefault: boolean;
     name: string;
+    /**
+     * Which of the keys shipped with the application it is, whatever it is called now. Absent: a key the user made.
+     */
     shippedKey?: 'PURCHASE_KIND_WEEKLY_SHOPPING' | 'PURCHASE_KIND_SINGLE_PURCHASE' | 'PURCHASE_KIND_GIFT' | 'PURCHASE_KIND_INITIAL_STOCK' | 'CONSUMPTION_REASON_COOKING' | 'CONSUMPTION_REASON_SNACK' | 'CONSUMPTION_REASON_GIVEN_AWAY' | 'CONSUMPTION_REASON_OTHER' | 'SPOILAGE_REASON_EXPIRED' | 'SPOILAGE_REASON_MOULD' | 'SPOILAGE_REASON_DROPPED' | 'SPOILAGE_REASON_TASTES_BAD' | 'SPOILAGE_REASON_OTHER' | 'INVENTORY_REASON_COUNT_CORRECTION' | 'INVENTORY_REASON_SHRINKAGE' | 'INVENTORY_REASON_FOUND' | 'INVENTORY_REASON_INITIAL_STOCK' | 'REVERSAL_REASON_WRONG_ENTRY' | 'REVERSAL_REASON_BOOKED_TWICE' | 'REVERSAL_REASON_OTHER' | 'PRODUCT_TAGS_BASIC_SUPPLY' | 'PRODUCT_TAGS_EMERGENCY_SUPPLY' | 'PRODUCT_TAGS_ORGANIC';
 };
 
 export type BookingTypeResponse = {
     bookingType: 'PURCHASE' | 'CONSUME' | 'SPOIL' | 'OPEN' | 'TRANSFER' | 'SPLIT' | 'MERGE' | 'STATE_CHANGE' | 'INVENTORY' | 'PRODUCE' | 'REVERSAL';
+    /**
+     * The key the initial stock of a new product gets by itself when it is booked as this type without keyId, and whether it can. Absent: initial stock is never booked as this type.
+     */
     initialStockKey?: InitialStockKeyResponse;
     keyType?: Ref;
     keys: Array<BookingTypeKeyResponse>;
@@ -2582,6 +2588,9 @@ export type ProductResponse = {
     chillMode: 'NONE' | 'DAYS_BEFORE_DUE' | 'DAYS_AFTER_PURCHASE';
     consumeLocation?: Ref;
     consumeUnit?: UnitRef;
+    /**
+     * When the product was created. Set by the server, never changed.
+     */
     createdAt: string;
     defaultContainerType?: Ref;
     defaultDueDays?: number;

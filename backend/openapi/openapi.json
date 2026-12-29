@@ -606,6 +606,7 @@
             "type" : "string"
           },
           "shippedKey" : {
+            "description" : "Which of the keys shipped with the application it is, whatever it is called now. Absent: a key the user made.",
             "enum" : [ "PURCHASE_KIND_WEEKLY_SHOPPING", "PURCHASE_KIND_SINGLE_PURCHASE", "PURCHASE_KIND_GIFT", "PURCHASE_KIND_INITIAL_STOCK", "CONSUMPTION_REASON_COOKING", "CONSUMPTION_REASON_SNACK", "CONSUMPTION_REASON_GIVEN_AWAY", "CONSUMPTION_REASON_OTHER", "SPOILAGE_REASON_EXPIRED", "SPOILAGE_REASON_MOULD", "SPOILAGE_REASON_DROPPED", "SPOILAGE_REASON_TASTES_BAD", "SPOILAGE_REASON_OTHER", "INVENTORY_REASON_COUNT_CORRECTION", "INVENTORY_REASON_SHRINKAGE", "INVENTORY_REASON_FOUND", "INVENTORY_REASON_INITIAL_STOCK", "REVERSAL_REASON_WRONG_ENTRY", "REVERSAL_REASON_BOOKED_TWICE", "REVERSAL_REASON_OTHER", "PRODUCT_TAGS_BASIC_SUPPLY", "PRODUCT_TAGS_EMERGENCY_SUPPLY", "PRODUCT_TAGS_ORGANIC" ],
             "type" : "string"
           }
@@ -620,7 +621,8 @@
             "type" : "string"
           },
           "initialStockKey" : {
-            "$ref" : "#/components/schemas/InitialStockKeyResponse"
+            "$ref" : "#/components/schemas/InitialStockKeyResponse",
+            "description" : "The key the initial stock of a new product gets by itself when it is booked as this type without keyId, and whether it can. Absent: initial stock is never booked as this type."
           },
           "keyType" : {
             "$ref" : "#/components/schemas/Ref"
@@ -5592,6 +5594,7 @@
             "$ref" : "#/components/schemas/UnitRef"
           },
           "createdAt" : {
+            "description" : "When the product was created. Set by the server, never changed.",
             "format" : "date-time",
             "type" : "string"
           },
@@ -15706,7 +15709,7 @@
     },
     "/api/v1/products/preview" : {
       "post" : {
-        "description" : "For the page that creates a product with initial stock: the proposals of each line and the units an amount can be entered in, by the units, barcodes and conversions the request would create. Nothing is saved and nothing is booked. The body and the permissions are those of createProduct, and so are the errors, with these exceptions: a line without amount, unit or location is shown without it, a missing key is keyRequired without key, and a missing confirmNotFreezable is notFreezable. An accepted preview reserves nothing: the creation can still be refused for what others changed meanwhile.",
+        "description" : "For the page that creates a product with initial stock: the proposals of each line and the units an amount can be entered in, by the units, barcodes and conversions the request would create. Nothing is saved and nothing is booked. The body and the permissions are those of createProduct, and so are the errors: it needs a complete request with a free name, so there are no units before a name is there (400 REQUIRED on name; 409 NAME_NOT_UNIQUE for a taken one). Exceptions: a line without amount, unit or location is shown without it, a missing key is keyRequired without key (the default key is never proposed, because the creation does not take it), and a missing confirmNotFreezable is notFreezable. A line without a unit whose purchase unit does not convert is shown in the stock unit but refused by the creation with CONVERSION_NOT_FOUND on unit: send the unit the preview has shown. Previews can run side by side, also while the product is being created: they never make a creation fail. An accepted preview reserves nothing: the creation can still be refused for what others changed meanwhile.",
         "operationId" : "previewProduct",
         "requestBody" : {
           "content" : {
