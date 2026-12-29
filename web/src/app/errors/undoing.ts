@@ -1,7 +1,8 @@
 import { computed, readonly, ref, shallowRef, type ComputedRef, type Ref, type ShallowRef } from 'vue';
-import { api, call, ErrorCode, isApiError, type ApiError, type BlockingRecord, type ReversalRequest } from '@/api';
+import { api, call, ErrorCode, isApiError, type ApiError, type BlockingRecord, type ReversalRequest, type StockTransactionResponse } from '@/api';
 import { stockChanged } from '@/shared/booking';
 import { createBookingSender } from '@/shared/booking/idempotency';
+import { reversedByUser } from '@/shared/booking/ownReversals';
 import { reversalOf } from '@/shared/booking/reversal';
 import { isAnswerLost, isSessionAnswer } from '@/shared/composables/lostAnswer';
 import type { StoredText } from '@/shared/form/storedMessages';
@@ -34,6 +35,8 @@ export interface Undoing {
   readonly offered: ComputedRef<boolean>;
   /** How many of the bookings are undone. */
   readonly undone: Readonly<Ref<number>>;
+  /** The reversal of the next one was sent without an answer: nobody knows whether that one is undone. */
+  readonly isUnknown: Readonly<Ref<boolean>>;
   undo(): Promise<void>;
 }
 
@@ -50,11 +53,15 @@ async function keyOfReversal(): Promise<{ keyId?: number; isMissing: boolean }> 
  * sent and the user is led to the journal. Of several bookings made at once each has a request of its own, in the order given
  * (the last booked first, FM-BK-3); it stops at the first that is not undone, and "undo" then goes on with that one. Every answer that says that the stock is not what the pages show makes them read it again.
  */
-export function useUndoing(transactionIds: readonly number[]): Undoing {
+export function useUndoing(transactions: readonly StockTransactionResponse[]): Undoing {
   const { locale } = useText();
   const state = shallowRef<UndoState>({ is: 'offered' });
   const undone = ref(0);
-  const senders = transactionIds.map((id) => createBookingSender({ post: reversalOf(id), lost: stockChanged }));
+  const isUnknown = ref(false);
+  const senders = transactions.map((transaction) => createBookingSender({ post: reversalOf(transaction.id), lost: () => {
+    reversedByUser({ undone: transaction, entries: undefined });
+    stockChanged();
+  } }));
 
   /** A key that is refused, or wanted after all: the setup has changed since it was read, so trying again reads the new one. */
   const refusal = (error: ApiError, language: string): UndoState => (error.errorsOf('keyId').length > 0
@@ -88,14 +95,15 @@ export function useUndoing(transactionIds: readonly number[]): Undoing {
     state.value = { is: 'running' };
     const language = locale.value;
     try {
-      for (const sender of senders.slice(undone.value)) {
+      for (const [index, sender] of [...senders.entries()].slice(undone.value)) {
         const request = await prepared(sender.isRepeat(INPUT));
         if ('is' in request) {
           state.value = request;
           return;
         }
-        await sender.send(INPUT, () => request);
+        const { entries } = await sender.send(INPUT, () => request);
         undone.value += 1;
+        reversedByUser({ undone: transactions[index] as StockTransactionResponse, entries });
         stockChanged();
       }
       state.value = { is: 'done' };
@@ -108,11 +116,13 @@ export function useUndoing(transactionIds: readonly number[]): Undoing {
       if (!isAnswerLost(error) && error.status !== BAD_REQUEST) {
         stockChanged();
       }
+    } finally {
+      isUnknown.value = senders[undone.value]?.hasUnanswered() === true;
     }
   }
 
   return {
-    state: readonly(state), undone: readonly(undone), undo,
+    state: readonly(state), undone: readonly(undone), isUnknown: readonly(isUnknown), undo,
     offered: computed(() => state.value.is !== 'done' && !(state.value.is === 'refused' && !state.value.again)),
   };
 }

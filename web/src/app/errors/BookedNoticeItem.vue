@@ -36,7 +36,7 @@ const root = useTemplateRef<HTMLElement>('root');
 const { transaction, later = [], detailsChanged = false } = props.notice.result;
 /** The bookings, the last one first: this is the order in which they can be undone. */
 const transactions = transaction === undefined ? [] : [transaction, ...later].reverse();
-const undoing = useUndoing(transactions.map(({ id }) => id));
+const undoing = useUndoing(transactions);
 const mayUndo = computed(() => transactions.length > 0 && undoing.offered.value && session.holdsAny(['STOCK_REVERSE']));
 const router = useRouter();
 /** FM-BK-4: the booking in the journal, where it can be reversed with a reason. */
@@ -45,11 +45,19 @@ const inJournal = computed(() => journalOf(transactions[undoing.undone.value]?.i
 const leadsToJournal = computed(() => router.hasRoute(inJournal.value.name)
   && routePermitted(router.resolve(inJournal.value), (permissions) => session.holdsAny(permissions)));
 
-/** Some of the bookings are undone, others are not: what is still booked. */
-const stillBooked = computed(() => {
-  const [first, ...others] = transactions.slice(undoing.undone.value).reverse();
-  return undoing.undone.value === 0 || first === undefined ? undefined
-    : booked({ ...props.notice, result: { transaction: first, later: others } });
+/** Names some of the bookings, in the order they were booked. */
+function namesOf(some: typeof transactions): string {
+  const [first, ...others] = [...some].reverse();
+  return first === undefined ? '' : booked({ ...props.notice, result: { transaction: first, later: others } });
+}
+/** Some of the bookings are undone, others are not, or nobody knows; nothing is said of it while the undoing goes on. */
+const partly = computed(() => {
+  const count = undoing.undone.value;
+  if (count === 0 || count === transactions.length || undoing.state.value.is === 'running') {
+    return undefined;
+  }
+  const [undone, others] = [namesOf(transactions.slice(0, count)), namesOf(transactions.slice(count))];
+  return undoing.isUnknown.value ? t('web.booking.undo.partlyLost', [undone, others]) : t('web.booking.undo.partly', [others]);
 });
 
 const hasPointer = ref(false);
@@ -117,8 +125,8 @@ const tone = computed(() => (undoing.state.value.is === 'refused' || undoing.sta
         <span>
           {{ undoing.state.value.is === 'done' ? t('web.booking.undo.done', [booked(notice)]) : booked(notice) }}
         </span>
-        <span v-if="stillBooked !== undefined">{{ t('web.booking.undo.partly', [stillBooked]) }}</span>
-        <span v-if="undoing.state.value.is === 'lost'">{{ t('web.booking.undo.lost') }}</span>
+        <span v-if="partly !== undefined">{{ partly }}</span>
+        <span v-else-if="undoing.state.value.is === 'lost'">{{ t('web.booking.undo.lost') }}</span>
         <template v-if="undoing.state.value.is === 'refused'">
           <span>{{ messages.text(undoing.state.value.reason, undoing.state.value.again ? TRY_AGAIN : REFUSED) }}</span>
           <template v-if="undoing.state.value.inJournal && leadsToJournal">
