@@ -89,10 +89,14 @@ springBoot {
 val testDatabaseProperty = "grocman.test.database"
 
 tasks.withType<Test>().configureEach {
-    // Gradle's default of 512 MB no longer holds the cached Spring contexts plus the 10 MiB uploads of the file tests.
-    maxHeapSize = "1g"
-    // Each cached Spring context holds about 30 MB. Spring's default of 32 contexts fills the heap; most of them serve
-    // one test class only, and the shared one stays, because it is the one used most recently.
+    // The cached Spring contexts stay alive for the whole run. Measured on 2026-12-29 (H2 run, 4,224 tests): about
+    // 870 MB of live objects from the sixth minute on, of which the shared in-memory database held about 35 MB at the
+    // end; most of the rest are the 12 contexts (roughly 55 MB each, growing with every module) and what ArchUnit
+    // imported. With 1 GB the larger tests (40,000 journal rows, the 10 MiB uploads) ran out of memory in two runs of
+    // three.
+    maxHeapSize = "1536m"
+    // Spring's default of 32 contexts fills any heap; most of them serve one test class only, and the shared one stays,
+    // because it is the one used most recently.
     systemProperty("spring.test.context.cache.maxSize", "12")
     // The application must not depend on the JVM time zone; CI runs in UTC, so tests run in a zone with DST.
     systemProperty("user.timezone", "Europe/Berlin")

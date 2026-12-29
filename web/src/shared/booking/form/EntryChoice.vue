@@ -3,6 +3,7 @@ import { computed } from 'vue';
 import { useText } from '@/shared/i18n';
 import { UiRadioGroup, type FieldMessage } from '@/shared/ui';
 import type { EntryOption } from './entries';
+import EntryFacts from './EntryFacts.vue';
 import { useStockTexts, type DueType } from './stockTexts';
 
 /**
@@ -34,7 +35,6 @@ interface Choice {
 }
 const choices = computed<Choice[]>(() => [...(props.suggestion === undefined ? [] : [{ value: '' }]),
   ...props.options.map((of) => ({ value: String(of.entry.id), of }))]);
-const expired = computed(() => (props.dueType === 'USE_BY' ? t('web.booking.stock.pastUseBy') : t('web.booking.stock.pastDate')));
 </script>
 
 <template>
@@ -42,38 +42,15 @@ const expired = computed(() => (props.dueType === 'USE_BY' ? t('web.booking.stoc
     @blur="emit('blur')">
     <template #option="{ option: { of } }">
       <template v-if="of === undefined">{{ suggestion }}</template>
-      <span v-else class="entry-choice">
-        <span class="entry-choice__place">{{ texts.place(of.entry) }}</span>{{ ' ' }}
-        <span class="entry-choice__amount">{{ texts.amount(of.entry.stockAmount) }}</span>{{ ' ' }}
-        <span class="entry-choice__due">{{ texts.due(of.entry) }}<strong v-if="texts.isExpired(of.entry)"
-          class="entry-choice__expired">{{ ' ' }}{{ expired }}</strong></span>{{ ' ' }}
+      <EntryFacts v-else :entry="of.entry" :due-type="dueType">
         <span v-if="of.taken !== undefined && of.rest !== undefined" class="entry-choice__taken">
           {{ outdated ? t('web.booking.entry.updating') : t('web.booking.entry.taken', [texts.single(of.taken), texts.single(of.rest)]) }}</span>
-      </span>
+      </EntryFacts>
     </template>
   </UiRadioGroup>
 </template>
 
 <style scoped>
-.entry-choice {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 var(--app-space-3);
-}
-
-.entry-choice__place {
-  flex: 1 1 12rem;
-  overflow-wrap: anywhere;
-}
-
-.entry-choice__amount {
-  font-weight: 600;
-}
-
-.entry-choice__expired {
-  color: var(--app-danger);
-}
-
 .entry-choice__taken {
   flex: 1 1 100%;
   font-size: 0.875rem;

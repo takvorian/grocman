@@ -1,13 +1,13 @@
 # GrocMan - stack of the end-to-end tests (Q-QA-5): the application image, a MariaDB, a stand-in for a barcode service on
-# the internet, and the way to the application. Used by scripts/e2e.sh, which starts it, runs the tests of e2e/ and
-# removes it. Every start is a fresh installation: the database lives in memory. The image is never built or pulled here;
-# GROCMAN_E2E_IMAGE names it (default grocman:local).
+# the internet, a mail catcher, and the way to application and mails. Used by scripts/e2e.sh, which starts it, runs the
+# tests of e2e/ and removes it. Every start is a fresh installation: the database lives in memory. The image is never
+# built or pulled here; GROCMAN_E2E_IMAGE names it (default grocman:local).
 #
-# No request leaves this machine: application, database and stand-in are in a network without a way out, so no test can
-# ask a real barcode service, whatever the application is set to. Docker publishes no port of such a network, hence the
-# gateway.
+# No request and no mail leaves this machine: application, database, stand-in and mail catcher are in a network without a
+# way out, so no test can ask a real barcode service or reach a real mail server, whatever the application is set to.
+# Docker publishes no port of such a network, hence the gateway.
 #
-# Project, containers, network and port are its own, so it runs beside the test stack (docker-compose.dev.yml).
+# Project, containers, network and ports are its own, so it runs beside the test stack (docker-compose.dev.yml).
 # The credentials below are throw-away values of these tests, used nowhere else; e2e/support/stack.ts knows the
 # administrator's. Never use this file in production.
 
@@ -23,6 +23,8 @@ services:
         condition: service_healthy
       product-service:
         condition: service_healthy
+      mailpit:
+        condition: service_healthy
     environment:
       GROCMAN_DB_URL: jdbc:mariadb://db:3306/grocman
       GROCMAN_DB_USER: grocman
@@ -32,6 +34,14 @@ services:
       GROCMAN_INSTALL_LANGUAGE: en
       GROCMAN_FORWARD_HEADERS_STRATEGY: none
       GROCMAN_SECRET_KEY: grocman-e2e-secret-key-not-for-production
+      # Every mail goes to the mail catcher; no mail is sent before the tests set a sender (notifications.setup.ts).
+      GROCMAN_SMTP_HOST: mailpit
+      GROCMAN_SMTP_PORT: "1025"
+      GROCMAN_SMTP_SECURITY: NONE
+      # How often the application looks for mails that are due (application.yaml: after 2 minutes, then every minute):
+      # nothing else about the mails differs from an installation, and no test waits for minutes.
+      GROCMAN_NOTIFICATION_MAIL_FIRST_DELAY: 5s
+      GROCMAN_NOTIFICATION_MAIL_INTERVAL: 2s
     mem_limit: 1g
     networks:
       - grocman-e2e
@@ -76,21 +86,42 @@ services:
     networks:
       - grocman-e2e
 
-  # The only container that is in a network with a way out, and the only one with a port; it knows no other address than
-  # that of the application.
+  # Takes every mail of the application (e2e/support/mail.ts reads them) and passes none on: it is in no network with a way
+  # out, has no server configured to relay or forward to, and refuses every recipient outside example.org. It neither
+  # looks for new versions of itself nor asks a name server who connects. Health check: defined in the image.
+  mailpit:
+    image: axllent/mailpit:v1.35.1
+    container_name: grocman-e2e-mailpit
+    environment:
+      MP_DISABLE_VERSION_CHECK: "true"
+      MP_SMTP_DISABLE_RDNS: "true"
+      MP_SMTP_ALLOWED_RECIPIENTS: '@example\.org$$'
+    mem_limit: 128m
+    networks:
+      - grocman-e2e
+
+  # The only container that is in a network with a way out, and the only one with ports; it knows no other addresses than
+  # those of the application and of the interface of the mail catcher.
   gateway:
     image: nginx:1.30-alpine
     container_name: grocman-e2e-gateway
     depends_on:
       app:
         condition: service_healthy
+      mailpit:
+        condition: service_healthy
     ports:
       - "127.0.0.1:${GROCMAN_E2E_HTTP_PORT:-18090}:8080"
+      - "127.0.0.1:${GROCMAN_E2E_MAIL_PORT:-18091}:8025"
     volumes:
       - ../e2e/gateway.conf:/etc/nginx/nginx.conf:ro
     mem_limit: 128m
     healthcheck:
-      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/actuator/health"]
+      test:
+        - CMD-SHELL
+        - >-
+          wget -q -O /dev/null http://127.0.0.1:8080/actuator/health
+          && wget -q -O /dev/null http://127.0.0.1:8025/readyz
       interval: 3s
       timeout: 5s
       retries: 20

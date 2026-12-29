@@ -15,6 +15,10 @@ import { installNamedRecords, refusedName } from '@/test/masterData/recordsServe
 import { household as shops, installStoresServer, type StoresState } from '@/test/stores/storesServer';
 import { installBulkChange } from './bulkChangeServer';
 import { installProductFile } from './importServer';
+import {
+  bookedRows, initialStockOf, installCreation, installEntries, installFirstBookings, stockFormViolations, type CreationExtras, type InitialBooking,
+} from './initialStock';
+import { refusedStockUnit, stockUnitsOf, type StoredStock } from './stockUnits';
 import { contextOf, follow, pathBetween, storedAmount } from '@/test/units/resolution';
 import { installUnitsServer, type ConversionOwners, type StoredUnit } from '@/test/units/unitsServer';
 import {
@@ -39,6 +43,12 @@ export interface ProductsState {
   locations: LocationsState;
   stores: StoresState;
   keys: KeysState;
+  /** The stock entries of the products (FM-U-6, FM-P-6). */
+  stock: StoredStock[];
+  /** What was booked with new products. */
+  initialBookings: InitialBooking[];
+  /** The ids of the shipped keys "initial stock". */
+  initialStockKeys: readonly number[];
   /** The day a product was created on, by its id (`createdSince`); the others are old. */
   createdOn?: Record<number, string>;
   nextId: number;
@@ -69,6 +79,18 @@ function storageWithConversions(): LocationsState {
   ] } };
 }
 
+/** The shipped keys with those of stocktakings and the kinds of "initial stock" (FM-K-2, FM-P-6). */
+function keysWithInitialStock(): KeysState {
+  const state = shippedKeys();
+  const inventory: KeysState['types'][number] = { id: 4, version: 0, name: 'Stocktaking reason', usage: 'BOOKING', system: true,
+    required: true, bookingTypes: ['INVENTORY'], keyCount: 0, usageCount: 0 };
+  const key = (type: { id: number; name: string }, id: number, name: string): KeysState['keys'][number] => ({ id, version: 0,
+    keyType: { id: type.id, name: type.name }, name, color: '#6B7280', sortOrder: id % 10, isDefault: false, active: true, usageCount: 0 });
+  return { ...state, types: [...state.types, inventory], keys: [...state.keys,
+    key({ id: 1, name: 'Purchase kind' }, 13, 'Initial purchase'), { ...key(inventory, 41, 'Count correction'), isDefault: true },
+    key(inventory, 44, 'Initial stock')] };
+}
+
 /** Milk (1, in use), Flour (2, unused), Cheese (3) with its child Gouda (4), Salt (5) and the inactive Crème (6). */
 export function household(): ProductsState {
   return {
@@ -89,7 +111,12 @@ export function household(): ProductsState {
         lastPrice: 1.19 },
       { id: 12, version: 0, productId: 1, barcode: 'MILK-2', note: 'From the farm' },
     ],
-    locations: storageWithConversions(), stores: shops(), keys: shippedKeys(), nextId: 100,
+    locations: storageWithConversions(), stores: shops(), keys: keysWithInitialStock(), nextId: 100,
+    stock: [
+      { id: 51, productId: 1, amount: 2000, locationId: 1, barcodeId: 11 },
+      { id: 52, productId: 1, amount: 500, locationId: 1, barcodeId: 11 },
+    ],
+    initialBookings: [], initialStockKeys: [13, 44],
   };
 }
 
@@ -233,6 +260,7 @@ export function installProductsServer(server: FakeServer, state: ProductsState):
     const { productGroupId, parentProductId, stockUnitId, purchaseUnitId, consumeUnitId, defaultContainerTypeId,
       defaultLocationId, consumeLocationId, defaultStoreId, keyIds, stockEntries, ...own } = entry;
     const children = childrenOf(entry.id).length;
+    const bookings = bookedRows(state, entry.id);
     return {
       ...own, nutrition: nutritionOf(entry, withWarnings),
       keys: state.keys.keys.filter(({ id }) => keyIds.includes(id))
@@ -244,7 +272,7 @@ export function installProductsServer(server: FakeServer, state: ProductsState):
       defaultLocation: ref(state.locations.locations, defaultLocationId),
       consumeLocation: ref(state.locations.locations, consumeLocationId),
       defaultStore: ref(state.stores.stores, defaultStoreId),
-      usage: { bookings: 0, children, recipes: 0, shoppingItems: 0, stockEntries, total: children + stockEntries },
+      usage: { bookings, children, recipes: 0, shoppingItems: 0, stockEntries, total: bookings + children + stockEntries },
     };
   }
 
@@ -319,8 +347,15 @@ export function installProductsServer(server: FakeServer, state: ProductsState):
   }
 
   function refusedAfterName(body: Body, current: StoredProduct | undefined): Response | undefined {
-    const found = violationsAfterName(body, current);
-    return found.length === 0 ? undefined : invalid(...found);
+    const found = [...stockUnits.violations(current, body), ...violationsAfterName(body, current),
+      ...(current === undefined ? initialStock.check(body, body as CreationExtras) : [])];
+    if (found.length > 0) {
+      return refusedStockUnit(found) ?? invalid(...found);
+    }
+    if (current !== undefined) { // the last check before it is saved: with the conversions there are until then
+      stockUnits.restate(current, body.stockUnitId);
+    }
+    return undefined;
   }
 
   /** What a request stores: every property but the picture; a table without reference gets it (FM-NU-2). */
@@ -340,6 +375,8 @@ export function installProductsServer(server: FakeServer, state: ProductsState):
     barcode: (id) => state.barcodes.find((entry) => entry.id === id),
     barcodeWithCode: (code) => state.barcodes.find(({ barcode }) => barcodeKey(barcode) === barcodeKey(code)),
   };
+  const stockUnits = stockUnitsOf(state.locations.units, owners, state.stock);
+  const initialStock = initialStockOf(state, owners);
   installUnitsServer(server, state.locations.units, owners); // again, now that products and barcodes are known
   const barcodes: BarcodesOptions = { barcodes: state.barcodes, units: state.locations.units,
     products: () => state.products, stores: () => state.stores.stores, unitRef, nextId };
@@ -347,20 +384,26 @@ export function installProductsServer(server: FakeServer, state: ProductsState):
   installNutrition(server, state, owners, unitRef);
   installList(server, state, (entry) => response(entry, false));
   installNamedRecords<StoredProduct, Body>(server, {
-    path: PRODUCTS_PATH, records: () => state.products, inUseCode: 'PRODUCT_IN_USE', violations,
+    path: PRODUCTS_PATH, records: () => state.products, inUseCode: 'PRODUCT_IN_USE',
+    violations: (body) => [...violations(body), ...stockFormViolations(body as CreationExtras)],
     changed: ({ id }) => followProduct(barcodes, id),
     refused: ({ name }) => refusedName(name), refusedAfterName, store: stored,
     uses: ({ id, stockEntries }) => stockEntries + childrenOf(id).length, response, nextId,
     created: (id, body) => {
       const values: ProductCreateRequest & Body = { ...stored(body) };
-      delete values.useDefaults; // tells how to create the product, not what it is
+      (['useDefaults', 'barcodes', 'initialStock', 'initialStockBooking'] as const) // what goes with the product, not what it is
+        .forEach((field) => delete values[field]);
       return { ...values, id, version: 0, stockEntries: 0 };
     },
   });
+  installCreation(server, PRODUCTS_PATH, state, initialStock.book);
+  installEntries(server, state);
+  installFirstBookings(server, state);
   installPictures(server, state, response, nextId);
-  installProductFile(server, PRODUCTS_PATH, state, { defaults: DEFAULTS, violations, violationsAfterName, store: stored, warningsOf, nextId });
+  installProductFile(server, PRODUCTS_PATH, state, { defaults: DEFAULTS, violations, violationsAfterName, store: stored, warningsOf, nextId,
+    stockUnits, changed: (id) => followProduct(barcodes, id) });
   installBulkChange(server, PRODUCTS_PATH, { products: () => state.products, violations, violationsAfterName, store: stored,
-    changed: (id) => followProduct(barcodes, id), response });
+    changed: (id) => followProduct(barcodes, id), response, stockUnits });
   return state;
 }
 

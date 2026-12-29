@@ -5,6 +5,7 @@ import {
   invalid, NAME_LENGTH, nameViolation, replaceProperties, serverText, type Violation,
 } from '@/test/masterData/masterDataServer';
 import type { StoredProduct } from './productsServer';
+import { refusedStockUnit, type StockUnits } from './stockUnits';
 
 type Body = Omit<StoredProduct, 'id' | 'version' | 'pictureFileId' | 'stockEntries'>;
 type Change = Record<string, unknown> & { id?: number; version?: number; nutrition?: NutritionRequest | null };
@@ -17,6 +18,7 @@ export interface BulkChangeOptions {
   store: (body: Body) => Body;
   changed: (id: number) => void;
   response: (entry: StoredProduct) => ProductResponse;
+  stockUnits: StockUnits;
 }
 
 const MAX_PRODUCTS = 500;
@@ -59,7 +61,7 @@ function textViolations({ labelText }: Body): Violation[] {
  * itself, then ids, versions, names and the rules of every row together; all of it or nothing is saved.
  */
 export function installBulkChange(server: FakeServer, path: string, options: BulkChangeOptions): void {
-  const { products } = options;
+  const { products, stockUnits } = options;
   const at = (index: number) => (violation: Violation): Violation =>
     ({ ...violation, field: `products[${index}].${violation.field}` });
 
@@ -117,9 +119,15 @@ export function installBulkChange(server: FakeServer, path: string, options: Bul
       return invalid(...values);
     }
     const currentOf = ({ id }: Change) => products().find((entry) => entry.id === id);
-    const bodies = changes.map((change) => {
+    const unconverted: Violation[] = [];
+    const bodies = changes.map((change, index) => {
       const current = currentOf(change);
-      return current === undefined ? undefined : applied(change, current);
+      if (current === undefined) {
+        return undefined;
+      }
+      const converted = stockUnits.converted(current, applied(change, current), (field) => Object.hasOwn(change, field));
+      unconverted.push(...converted.violations.map(at(index)));
+      return converted.after;
     });
     const after = products().map((entry) => {
       const index = changes.findIndex(({ id }) => id === entry.id);
@@ -132,19 +140,21 @@ export function installBulkChange(server: FakeServer, path: string, options: Bul
         return current === undefined ? [at(index)({ field: 'id', code: 'UNKNOWN_ID' })]
           : current.version === change.version ? [] : [at(index)({ field: 'version', code: 'CONCURRENT_MODIFICATION' })];
       }),
-      ...nameViolations(changes, after),
+      ...unconverted, ...nameViolations(changes, after),
       ...changes.flatMap((change, index) => {
         const [current, body] = [currentOf(change), bodies[index]];
         return current === undefined || body === undefined ? []
-          : [...textViolations(body), ...options.violationsAfterName(body, current, after)].map(at(index));
+          : [...stockUnits.violations(current, body), ...textViolations(body), ...options.violationsAfterName(body, current, after)].map(at(index));
       }),
     ];
     if (found.length > 0) {
-      return refusal(found);
+      return refusedStockUnit(found) ?? refusal(found);
     }
     releaseNames(changes);
     changes.forEach((change, index) => {
-      replaceProperties(currentOf(change) as StoredProduct, options.store(bodies[index] as Body));
+      const current = currentOf(change) as StoredProduct;
+      stockUnits.restate(current, (bodies[index] as Body).stockUnitId);
+      replaceProperties(current, options.store(bodies[index] as Body));
       options.changed(change.id as number);
     });
     return jsonResponse({ products: changes.map((change) => options.response(currentOf(change) as StoredProduct)) });

@@ -2,7 +2,9 @@ package de.tiktak.grocman.stock.persistence;
 
 import de.tiktak.grocman.stock.domain.StockEntry;
 import de.tiktak.grocman.stock.domain.StockEntryFilter;
+import jakarta.persistence.criteria.Path;
 import jakarta.persistence.criteria.Predicate;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import org.springframework.data.jpa.domain.Specification;
@@ -30,6 +32,20 @@ public final class StockEntrySpecifications {
             }
             if (filter.stateId() != null) {
                 predicates.add(builder.equal(entry.get(CONTENT).get("state").get(ID), filter.stateId()));
+            }
+            if (filter.containerTypeId() != null) {
+                predicates.add(builder.equal(entry.get(CONTENT).get("containerType").get(ID),
+                        filter.containerTypeId()));
+            }
+            if (filter.opened() != null) {
+                predicates.add(builder.equal(entry.get(CONTENT).get("opened"), filter.opened()));
+            }
+            Path<LocalDate> dueDate = entry.get(CONTENT).get("dueDate");
+            if (filter.dueFrom() != null) {
+                predicates.add(builder.greaterThanOrEqualTo(dueDate, filter.dueFrom()));
+            }
+            if (filter.dueTo() != null) {
+                predicates.add(builder.lessThanOrEqualTo(dueDate, filter.dueTo()));
             }
             return builder.and(predicates.toArray(Predicate[]::new));
         };

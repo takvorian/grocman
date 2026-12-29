@@ -683,6 +683,22 @@
         "required" : [ "lines" ],
         "type" : "object"
       },
+      "ContainerTareUseResponse" : {
+        "properties" : {
+          "following" : {
+            "description" : "Entries with the present tare of the container type: they get the new one with stockEntriesFollow.",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "ownTare" : {
+            "description" : "Entries with another tare, or none: typed by hand, or left out of an earlier change, booked or changed at the very moment of one, or used up then and back in stock since (an undone booking). They keep it.",
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "following", "ownTare" ],
+        "type" : "object"
+      },
       "ContainerTypeCreateRequest" : {
         "properties" : {
           "active" : {
@@ -803,6 +819,10 @@
             "maxLength" : 500,
             "minLength" : 0,
             "type" : "string"
+          },
+          "stockEntriesFollow" : {
+            "description" : "What happens when tareWeight changes. true: the entries in stock with the present tare of this container type get the new one (getContainerTypeTareUse counts them); it needs the permission STOCK_BOOK as well (else 403 and no change). Absent or false: only new assignments get it. Entries with another tare keep it in any case. 409 CONCURRENT_MODIFICATION and no change when an entry with the present tare turned up meanwhile: send it again. An entry booked or changed at the very same moment may keep the present tare.",
+            "type" : "boolean"
           },
           "tareWeight" : {
             "minimum" : 0,
@@ -7101,6 +7121,158 @@
         "required" : [ "amount", "amountNew", "entryCreated", "id", "locationTo", "openedNew", "product", "stockEntryId", "unit" ],
         "type" : "object"
       },
+      "StockEntriesPatchRequest" : {
+        "properties" : {
+          "correctionKeyId" : {
+            "description" : "The key of the INVENTORY transaction (FM-BK-4); required as shipped. Ignored when no date is set right.",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "entries" : {
+            "items" : {
+              "$ref" : "#/components/schemas/StockEntryEditRequest"
+            },
+            "maxItems" : 500,
+            "minItems" : 0,
+            "type" : "array"
+          },
+          "note" : {
+            "description" : "Of the transactions, not of the entries.",
+            "maxLength" : 500,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "occurredAt" : {
+            "description" : "When it happened; absent: now. Up to 5 minutes ahead (a fast clock) counts as now, later is DATE_IN_FUTURE.",
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "transferKeyId" : {
+            "description" : "The key of the TRANSFER transaction (FM-BK-4). Ignored when nothing is moved.",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "useDefaults" : {
+            "description" : "Absent or true: a due date that is left out gets the proposal the preview shows. false: it stays as it is, for a form that has shown the proposals already.",
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "entries" ],
+        "type" : "object"
+      },
+      "StockEntriesPatchResponse" : {
+        "properties" : {
+          "entries" : {
+            "description" : "The entries as they are now, in the order of the request. Empty in a preview.",
+            "items" : {
+              "$ref" : "#/components/schemas/StockEntryResponse"
+            },
+            "type" : "array"
+          },
+          "preview" : {
+            "$ref" : "#/components/schemas/StockEntriesPreviewResponse",
+            "description" : "Only with preview=true."
+          },
+          "transactions" : {
+            "description" : "What was booked, in this order: the TRANSFER, then the INVENTORY transaction; empty when nothing was a booking, and in a preview. Reverse them in the opposite order: the correction of an entry blocks the reversal of its transfer. A reversal leaves container type, tare and note as they are.",
+            "items" : {
+              "$ref" : "#/components/schemas/StockTransactionResponse"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [ "entries", "transactions" ],
+        "type" : "object"
+      },
+      "StockEntriesPreviewBookingResponse" : {
+        "properties" : {
+          "key" : {
+            "$ref" : "#/components/schemas/BookingKeyRef",
+            "description" : "The key asked for, else the default key (FM-BK-4). Only a proposal: without transferKeyId or correctionKeyId the transaction gets no key."
+          },
+          "keyRequired" : {
+            "description" : "The booking is refused without a key.",
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "keyRequired" ],
+        "type" : "object"
+      },
+      "StockEntriesPreviewResponse" : {
+        "properties" : {
+          "correction" : {
+            "$ref" : "#/components/schemas/StockEntriesPreviewBookingResponse",
+            "description" : "Absent: no date is set right."
+          },
+          "entries" : {
+            "description" : "One per entry of the request, in their order.",
+            "items" : {
+              "$ref" : "#/components/schemas/StockEntryPreviewResponse"
+            },
+            "type" : "array"
+          },
+          "occurredAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "transfer" : {
+            "$ref" : "#/components/schemas/StockEntriesPreviewBookingResponse",
+            "description" : "Absent: nothing is moved."
+          }
+        },
+        "required" : [ "entries", "occurredAt" ],
+        "type" : "object"
+      },
+      "StockEntryEditRequest" : {
+        "properties" : {
+          "chillFrom" : {
+            "description" : "Always a correction. Absent: it follows a changed due date if the product is chilled some days before it.",
+            "format" : "date",
+            "type" : [ "string", "null" ]
+          },
+          "confirmNotFreezable" : {
+            "description" : "true: the product goes into a freezer although it is not freezable. Without it such a booking is refused with NOT_FREEZABLE on this property (FM-BK-12); a preview shows notFreezable. Ignored where nothing gets into a freezer.",
+            "type" : "boolean"
+          },
+          "containerTypeId" : {
+            "description" : "No booking. Choosing one sets tareWeight to its tare, unless tareWeight is sent along; null leaves the tare.",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "dueDate" : {
+            "description" : "Beside locationId it is the due date of the transfer and wins over its proposal; otherwise a correction. null, never expires, is always a correction. NEVER_EXPIRES for a product without due date.",
+            "format" : "date",
+            "type" : [ "string", "null" ]
+          },
+          "locationId" : {
+            "description" : "The whole entry is transferred: an active location other than its own (SAME_LOCATION).",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "note" : {
+            "description" : "No booking.",
+            "maxLength" : 500,
+            "minLength" : 0,
+            "type" : [ "string", "null" ]
+          },
+          "stockEntryId" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "tareWeight" : {
+            "description" : "No booking. In grams.",
+            "minimum" : 0,
+            "type" : [ "number", "null" ]
+          },
+          "version" : {
+            "description" : "Of the stock entry as the user has seen it (CONCURRENT_MODIFICATION).",
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "stockEntryId", "version" ],
+        "type" : "object"
+      },
       "StockEntryPatchRequest" : {
         "properties" : {
           "containerTypeId" : {
@@ -7123,6 +7295,78 @@
             "type" : "integer"
           }
         },
+        "type" : "object"
+      },
+      "StockEntryPreviewResponse" : {
+        "properties" : {
+          "chillFrom" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "chillFromOld" : {
+            "description" : "The present one.",
+            "format" : "date",
+            "type" : "string"
+          },
+          "containerType" : {
+            "$ref" : "#/components/schemas/Ref"
+          },
+          "corrected" : {
+            "description" : "It has a row in the correction.",
+            "type" : "boolean"
+          },
+          "dueDate" : {
+            "description" : "The one given, else the proposal of the transfer.",
+            "format" : "date",
+            "type" : "string"
+          },
+          "dueDateOld" : {
+            "description" : "The present one.",
+            "format" : "date",
+            "type" : "string"
+          },
+          "freezing" : {
+            "description" : "It gets into a freezer (FM-BK-12).",
+            "type" : "boolean"
+          },
+          "frozenOn" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "location" : {
+            "$ref" : "#/components/schemas/Ref"
+          },
+          "locationFrom" : {
+            "$ref" : "#/components/schemas/Ref",
+            "description" : "Where it is now."
+          },
+          "notFreezable" : {
+            "description" : "It gets into a freezer although the product is not freezable: the booking needs confirmNotFreezable.",
+            "type" : "boolean"
+          },
+          "note" : {
+            "type" : "string"
+          },
+          "product" : {
+            "$ref" : "#/components/schemas/Ref"
+          },
+          "stockEntryId" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "tareWeight" : {
+            "type" : "number"
+          },
+          "thawing" : {
+            "description" : "It comes out of a freezer (FM-BK-12).",
+            "type" : "boolean"
+          },
+          "transferred" : {
+            "description" : "It has a row in the transfer.",
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "corrected", "freezing", "location", "locationFrom", "notFreezable", "product", "stockEntryId", "thawing", "transferred" ],
         "type" : "object"
       },
       "StockEntryResponse" : {
@@ -9974,7 +10218,7 @@
         "x-required-any-permission" : [ "MASTERDATA_READ", "STOCK_READ" ]
       },
       "put" : {
-        "description" : "Deactivate a container type that is in use instead of deleting it. 400 CAPACITY_INCOMPLETE, UNIT_UNKNOWN; 409 NAME_NOT_UNIQUE, CONCURRENT_MODIFICATION.",
+        "description" : "Deactivate a container type that is in use instead of deleting it. 400 CAPACITY_INCOMPLETE, UNIT_UNKNOWN; 409 NAME_NOT_UNIQUE, CONCURRENT_MODIFICATION. A changed tareWeight counts for new assignments, with stockEntriesFollow for stock entries, too; that is no booking. Everything changes together or nothing does.",
         "operationId" : "updateContainerType",
         "parameters" : [ {
           "in" : "path",
@@ -10034,6 +10278,52 @@
         "tags" : [ "container-types" ],
         "x-access" : "permission",
         "x-required-permission" : "MASTERDATA_WRITE"
+      }
+    },
+    "/api/v1/container-types/{id}/tare-use" : {
+      "get" : {
+        "description" : "To be asked before updateContainerType is sent with stockEntriesFollow (W08.4).",
+        "operationId" : "getContainerTypeTareUse",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ContainerTareUseResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Error as RFC 9457 problem details (API-C-5)."
+          }
+        },
+        "security" : [ {
+          "sessionCookie" : [ ]
+        }, {
+          "bearerToken" : [ ]
+        } ],
+        "summary" : "How many stock entries follow a changed tare",
+        "tags" : [ "container-types" ],
+        "x-access" : "permission",
+        "x-required-permission" : "MASTERDATA_READ"
       }
     },
     "/api/v1/files" : {
@@ -17296,7 +17586,7 @@
             "type" : "integer"
           }
         }, {
-          "description" : "Sort order field,asc|desc; repeatable. Sortable by: product, location, state, amount, dueDate, chillFrom, purchasedOn, createdAt, closedAt, id.",
+          "description" : "Sort order field,asc|desc; repeatable. Sortable by: product, location, state, amount, dueDate, chillFrom, purchasedOn, createdAt, closedAt, containerType, tareWeight, opened, id.",
           "example" : "product,asc",
           "in" : "query",
           "name" : "sort",
@@ -17309,7 +17599,7 @@
             },
             "type" : "array"
           },
-          "x-sortable-fields" : [ "product", "location", "state", "amount", "dueDate", "chillFrom", "purchasedOn", "createdAt", "closedAt", "id" ]
+          "x-sortable-fields" : [ "product", "location", "state", "amount", "dueDate", "chillFrom", "purchasedOn", "createdAt", "closedAt", "containerType", "tareWeight", "opened", "id" ]
         }, {
           "in" : "query",
           "name" : "productId",
@@ -17333,6 +17623,41 @@
           "schema" : {
             "format" : "int64",
             "type" : [ "integer", "null" ]
+          }
+        }, {
+          "description" : "Only entries in a container of this type.",
+          "in" : "query",
+          "name" : "containerTypeId",
+          "required" : false,
+          "schema" : {
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          }
+        }, {
+          "description" : "Only entries that are (true) or are not (false) opened.",
+          "in" : "query",
+          "name" : "opened",
+          "required" : false,
+          "schema" : {
+            "type" : [ "boolean", "null" ]
+          }
+        }, {
+          "description" : "First due date, inclusive. With it or dueTo, entries without due date are left out.",
+          "in" : "query",
+          "name" : "dueFrom",
+          "required" : false,
+          "schema" : {
+            "format" : "date",
+            "type" : [ "string", "null" ]
+          }
+        }, {
+          "description" : "Last due date, inclusive; 400 PERIOD_REVERSED when it lies before dueFrom.",
+          "in" : "query",
+          "name" : "dueTo",
+          "required" : false,
+          "schema" : {
+            "format" : "date",
+            "type" : [ "string", "null" ]
           }
         }, {
           "description" : "true: entries in stock; false: closed ones, whose amount is 0. Not to be confused with opened.",
@@ -17375,7 +17700,80 @@
         "tags" : [ "stock-entries" ],
         "x-access" : "permission",
         "x-required-permission" : "STOCK_READ",
-        "x-sortable-fields" : [ "product", "location", "state", "amount", "dueDate", "chillFrom", "purchasedOn", "createdAt", "closedAt", "id" ]
+        "x-sortable-fields" : [ "product", "location", "state", "amount", "dueDate", "chillFrom", "purchasedOn", "createdAt", "closedAt", "containerType", "tareWeight", "opened", "id" ]
+      },
+      "patch" : {
+        "description" : "Absent = unchanged, null = cleared. New locations are booked as one TRANSFER, dates that are set right as one INVENTORY transaction after it; note, container type and tare are no booking (as in patchStockEntry). An entry with a new location and a due date has the due date in the transfer; it is corrected besides only when its due date is cleared or chillFrom is not what the transfer makes of it. 422 STOCK_ENTRY_CLOSED on entries[i].stockEntryId, then 409 CONCURRENT_MODIFICATION on entries[i].version when an entry is not as the user has seen it, then 400 with every other violated rule on entries[i].…: UNKNOWN_ID, DUPLICATE, REFERENCE_INACTIVE, SAME_LOCATION, NEVER_EXPIRES, NOTHING_CHANGED (a date of an entry that is not moved is what it was), NOT_FREEZABLE on confirmNotFreezable; REQUIRED, UNKNOWN_ID, REFERENCE_INACTIVE on transferKeyId and correctionKeyId; DATE_IN_FUTURE on occurredAt. With preview=true the answer has only preview, and the same is refused but a missing confirmNotFreezable (shown as notFreezable) and a missing key (keyRequired). 409 CONCURRENT_MODIFICATION when a record involved was changed or deleted meanwhile.",
+        "operationId" : "patchStockEntries",
+        "parameters" : [ {
+          "description" : "true: only show what would be booked, with all proposals; nothing is booked and Idempotency-Key is not needed.",
+          "in" : "query",
+          "name" : "preview",
+          "required" : false,
+          "schema" : {
+            "default" : false,
+            "type" : "boolean"
+          }
+        }, {
+          "description" : "Not needed with preview=true. A UUID the client makes for this action (FM-BK-6); required, 400 REQUIRED or INVALID on Idempotency-Key otherwise. The same request with the same key by the same user returns the first answer and books nothing; another request with it is refused with 409 IDEMPOTENCY_KEY_REUSED. Keys are kept for 30 days; a refused request leaves none behind, so it can be repeated.",
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : false,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "ANDROID: the booking gets the source ANDROID (FM-BK-1). Sent by the app; it counts only together with an access token, any other value is ignored. Without it the source of a token is API; a web session is always WEB.",
+          "in" : "header",
+          "name" : "X-Grocman-Client",
+          "required" : false,
+          "schema" : {
+            "type" : [ "string", "null" ]
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/StockEntriesPatchRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StockEntriesPatchResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Error as RFC 9457 problem details (API-C-5)."
+          }
+        },
+        "security" : [ {
+          "csrfHeader" : [ ],
+          "sessionCookie" : [ ]
+        }, {
+          "bearerToken" : [ ]
+        } ],
+        "summary" : "Change up to 500 stock entries together, all or nothing",
+        "tags" : [ "stock-entries" ],
+        "x-access" : "permission",
+        "x-required-permission" : "STOCK_BOOK"
       }
     },
     "/api/v1/stock-entries/{id}" : {

@@ -487,4 +487,47 @@ class StockStatementCountsIT {
         assertThat(entityManagerFactory.unwrap(SessionFactory.class).getStatistics()
                 .getEntityStatistics(Store.class.getName()).getFetchCount()).isZero();
     }
+
+    /** By turns moved and corrected, both, and changed without a booking; everything named is different. */
+    private Map<String, Object> editsOf(int count) throws Exception {
+        List<Map<String, Object>> edits = new ArrayList<>();
+        for (JsonNode entry : stock.purchaseLines(lines(count, 0)).get("entries")) {
+            Map<String, Object> edit = body("stockEntryId", id(entry), "version", entry.get("version"), "note", "n",
+                    "containerTypeId", id(stock.containerType(edits.size())), "chillFrom", "2027-01-01");
+            if (edits.size() % 2 == 0) {
+                edit.put("locationId", id(stock.location()));
+            }
+            edits.add(edit);
+        }
+        return body("entries", edits, "correctionKeyId",
+                keys.findShipped(ShippedKey.INVENTORY_REASON_COUNT_CORRECTION).orElseThrow().id());
+    }
+
+    private long statementsOfEdits(int count, boolean preview) throws Exception {
+        Map<String, Object> edits = editsOf(count);
+        return statementsOf(() -> stock.expect(stock.patchWithKey(ENTRIES + "?preview=" + preview, edits, newKey(),
+                stock.user()), 200));
+    }
+
+    @Test // Q-NF-1, W06.6
+    void tableOfEntries_loadsNothingPerEntry() throws Exception {
+        assertNothingPerLine(count -> statementsOfEdits(count, false));
+        assertThat(statementsOfEdits(MANY, true)).isEqualTo(statementsOfEdits(FEW, true));
+    }
+
+    private long statementsOfChangedTare(int count) throws Exception {
+        JsonNode tin = stock.containerType(100);
+        List<Map<String, Object>> lines = lines(count, 0);
+        lines.forEach(line -> line.put("containerTypeId", id(tin)));
+        stock.purchaseLines(lines);
+        Map<String, Object> change = body("name", tin.get("name"), "tareWeight", 200, "active", true, "version", 0,
+                "stockEntriesFollow", true);
+        return statementsOf(() -> stock.expect(stock.putAs("/api/v1/container-types/" + id(tin), change,
+                stock.userWith(Permission.MASTERDATA_WRITE, Permission.STOCK_BOOK)), 200));
+    }
+
+    @Test // Q-NF-1, W08.4: entries of different products follow a changed tare in one batch
+    void changedTare_loadsNothingPerEntry() throws Exception {
+        assertThat(statementsOfChangedTare(MANY)).isEqualTo(statementsOfChangedTare(FEW));
+    }
 }

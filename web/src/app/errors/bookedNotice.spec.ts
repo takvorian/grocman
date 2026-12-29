@@ -25,9 +25,9 @@ const transaction = (id = 501, rows = [row()], type: StockTransactionResponse['t
 /** The stock page after a booking that the server knows. */
 async function afterBooking(options: BookingPageOptions = {}, others: StockTransactionResponse[] = []) {
   const booked = transaction();
-  const app = await renderStockForBooking({ ...options, arrange: (state: BookingState, server) => {
+  const app = await renderStockForBooking({ ...options, arrange: (state: BookingState, server, changes) => {
     state.transactions.push(booked, ...others);
-    options.arrange?.(state, server);
+    options.arrange?.(state, server, changes);
   } });
   bookingDone('consumption', { transaction: booked });
   const notice = await confirmation('Consumed: 100 ml Milk');

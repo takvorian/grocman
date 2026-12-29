@@ -98,8 +98,8 @@ for `linux/amd64` only, for `main` and version tags; see [Images and CI](docs/en
 
 ### End-to-end tests
 
-The tests in `e2e/` drive the application in a real browser against a stack of their own (port 18090), which the script
-starts from an existing image and removes afterwards:
+The tests in `e2e/` drive the application in a real browser against a stack of their own (ports 18090 and 18091), which
+the script starts from an existing image and removes afterwards:
 
 ```sh
 (cd web && npm ci && npm run build)

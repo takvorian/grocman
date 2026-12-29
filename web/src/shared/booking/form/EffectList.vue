@@ -8,7 +8,9 @@ import { UiLiveRegion, useAnnouncer } from '@/shared/ui';
  */
 const props = defineProps<{ sentences: readonly string[]; label: string }>();
 const announcer = useAnnouncer();
-watch(() => props.sentences.join('. '), (text) => {
+/** Some texts end with a full stop, others with none. */
+const ended = (sentence: string): string => (/[.!?]$/.test(sentence) ? sentence : `${sentence}.`);
+watch(() => props.sentences.map(ended).join(' '), (text) => {
   if (text === '') {
     announcer.clear(); // what is no longer known is not left behind for whoever reads the page with a screen reader
   } else {

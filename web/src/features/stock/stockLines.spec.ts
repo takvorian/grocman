@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { COOKED, GRAM, stockedEntry } from '@/test/stock/stockServer';
 import type { StockedEntry, StockRow } from './stockApi';
-import { Arranged, chillFromOf, linesOf, locationsOf, mergeableOf, partsOf, productsOf, type StockLine } from './stockLines';
+import { Arranged, chillFromOf, isUnmergeable, linesOf, locationsOf, mergeableOf, partsOf, productsOf, type StockLine } from './stockLines';
 
 const RICE = { id: 21, name: 'Rice' };
 const OATS = { id: 22, name: 'Oats' };
@@ -35,6 +35,13 @@ describe('the lines of the overview (W03.2)', () => {
 });
 
 describe('what marked lines can be used for', () => {
+  it('W03.4, W20.3: marked entries of which no two go together are told from too few', () => {
+    expect(isUnmergeable(marked(row(RICE, entry(1))))).toBe(false);
+    expect(isUnmergeable(marked(row(RICE, entry(1), entry(2, RICE, { state: COOKED }))))).toBe(true);
+    expect(isUnmergeable(marked(row(RICE, entry(1), entry(2), entry(3, RICE, { state: COOKED }))))).toBe(false);
+    expect(isUnmergeable(linesOf([row(RICE), row(OATS)], Arranged.BY_PRODUCT))).toBe(false); // products, not entries
+  });
+
   it('W03.4: at least two marked entries of one product in one state can be merged', () => {
     const cooked = { state: COOKED };
     const groups = mergeableOf([...marked(row(RICE, entry(1), entry(2, RICE, cooked), entry(3), entry(4, RICE, cooked))),

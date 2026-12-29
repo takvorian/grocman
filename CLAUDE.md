@@ -666,8 +666,9 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
 - No test asks a name server or an outside address: connections go to a loopback address or `localhost`, other names
   appear only as stored values, and validation never resolves a name. Liquibase's usage analytics stay off
   (`spring.liquibase.analytics-enabled: false`); a new library is checked for calls home before it is added.
-- The test JVMs of the backend run with 1 GB of heap (`backend/build.gradle.kts`); a test that needs more is wrong. They
-  keep at most 12 Spring contexts (`spring.test.context.cache.maxSize`): a test that needs another clock imports
+- The test JVMs of the backend run with 1.5 GB of heap (`backend/build.gradle.kts`: about 870 MB stay alive for the
+  whole run, most of it the cached Spring contexts; measured there); a test that needs much memory of its own is wrong.
+  They keep at most 12 Spring contexts (`spring.test.context.cache.maxSize`): a test that needs another clock imports
   `testsupport.MutableClockConfiguration` (one shared context; set the time absolutely before every test) instead of a
   nested configuration, which would be a context of its own.
 - `backend/openapi/openapi.json` is the committed API contract. Whoever changes it runs `npm run generate:api` in `web/`
@@ -1176,6 +1177,32 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   `useEntryDetails`) is a record dialog registered as a booking kind: no confirmation with "undo", afterwards the stock
   page is told. Tests: `entryServer.ts`, `renderEntries`, `openFromButton`, `openFromMenu`, `tabTo`, `chooseWithKeys`,
   `deactivate`, `useUp` (`test/booking`).
+- Merges and state changes (W20.3, W20.4, D61, D66, D75): a booking about several entries with versions uses
+  `useEntrySelection` with `<EntriesChoice>`: it says why an entry cannot be chosen, sends the version shown last, keeps
+  an entry that is gone until the user takes it out, and marks what a 409 names (`conflictText` of `useBookingForm`; for
+  a refused preview `refused(error, sent)` gets the ids of the request that was sent). What tells an entry apart in a
+  choice is drawn only by `<EntryFacts>`; a choice between earliest, latest and own due date is `useDueDateChoice` with
+  `<DueDateChoice>`; several of a few records, each with details, are `UiCheckboxGroup`, where a box that goes or can no
+  longer be used hands the focus on. Which fields a form shows or what they offer, when it follows from what was read
+  (the entry, its actions, the product), goes through `whileOpen(booking, source)`: after a lost answer the entry is
+  read again as the booking left it, and a field that went then would make the repetition another booking. It never
+  depends on the latest preview alone, which is unknown after a refusal or a failure. What leaves the page is withdrawn:
+  first `booking.propose(path, '')`, then `withdrawInput(form, path)`, and the focus is returned. A merge passes
+  everything its effects say beyond the input through `mustBeSeen`. What the confirmation of a merge or a state change
+  names is decided in `features/bookings/outcome.ts`, by the dialog, before it reports `booked`. Tests: `mergeServer.ts`
+  and `stateChangeServer.ts` answer like the backend (`mixingServers.spec.ts`), and `confirmed()` is the whole text of
+  the confirmation.
+- The first stock of a product and another stock unit (W05.4, W04.2, FM-P-6, FM-U-6, D68, D74): the first stock is part
+  of the creation (`initialStock.ts`, `useInitialStock.ts`) and has no `Idempotency-Key`: after a lost answer
+  `stockOfCreation.ts` says "booked" only when the first rows of the product's journal are this very request (user,
+  type, key, note, every line sent, recorded at most 5 minutes before the press by the browser's clock) and "not booked"
+  only for a product without any booking; everything else, a journal that cannot be read included, is "not known", and
+  nothing is sent again by itself. A new field of a line that a journal row carries is compared there too. The head of a
+  booking that is part of another form uses `useBookingHead(() => type)` and `<BookingHeadFields :booking
+  :automatic-key>`; `automaticKey` says what no key means where the server chooses one. Another stock unit in the
+  product form goes only through `useStockUnitChange` (`features/products/stockUnitChange.ts`): amounts are converted by
+  the server or demanded again, and the package unit is proposed as the purchase unit; a new amount in the stock unit is
+  added to `STOCK_UNIT_AMOUNTS`.
 - Notifications, start page and journal (W02, W00.5, W21, D70, D71): open notifications come only from
   `app/notifications/source.ts` (`useNotifications()` for bell and start page, one source; never read `/notifications`
   elsewhere), their words from `words.ts`, their quick actions from `quickActions.ts`; a new `NotificationType` is added

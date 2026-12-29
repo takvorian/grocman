@@ -3,7 +3,7 @@
  * Written is every string, template or regular expression with letters, also inside an array, a concatenation, a
  * condition, `new RegExp(…)` or a method call on it, and behind a constant of the same file. A constant that is
  * composed with a value (`Lentils ${mark}`) is data of the test's own and accepted.
- * The arguments that a helper of support/app.ts puts into the text of its key are part of the accessible name as well,
+ * The arguments that a helper of support/ puts into the text of its key are part of the accessible name as well,
  * but often what the test itself has typed or created: refused is only one written out there, nothing but literals.
  * Such data comes from where the test made it, in a constant or a property. The array of the arguments is also found
  * behind a constant of the same file and in a condition.
@@ -16,9 +16,11 @@ const FIRST_ARGUMENT = new Set([
   'toHaveText', 'toContainText', 'toHaveTitle',
   'toHaveAccessibleName', 'toHaveAccessibleDescription', 'toHaveAccessibleErrorMessage',
   'heading', 'expectPicture', 'row', 'chooseRowAction', // of support/app.ts
+  'expectChoices', 'book', // of support/booking.ts
+  'expectSums', // of support/journalPage.ts
 ]);
-/** The helpers of support/app.ts that take a key, and the place of the arguments (`args`) of its text. */
-const KEY_ARGUMENTS = { field: 2, button: 2, dialog: 1, region: 1 };
+/** The helpers of support/ that take a key, and the place of the arguments (`args`) of its text. */
+const KEY_ARGUMENTS = { field: 2, button: 2, dialog: 1, region: 1, input: 1, effects: 1 };
 /** Options whose value is a text of the page, by the methods that take them. */
 const OPTIONS = {
   getByRole: ['name', 'description'],

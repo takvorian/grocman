@@ -1,16 +1,8 @@
 import type { Locator } from '@playwright/test';
-import { dateIn, priceIn } from '../support/formats';
+import { dateIn, daysAgo, priceIn } from '../support/formats';
 import type { NamedRecord } from '../support/masterData';
 import { expect, test } from '../support/test';
 import { uniqueName } from '../support/unique';
-
-const DAY_IN_MILLISECONDS = 86_400_000;
-const ISO_DATE_LENGTH = 10;
-
-/** `YYYY-MM-DD`; from two days on in the past in every time zone. */
-function daysAgo(days: number): string {
-  return new Date(Date.now() - days * DAY_IN_MILLISECONDS).toISOString().slice(0, ISO_DATE_LENGTH);
-}
 
 test('Q-QA-5 W04.9 FM-PR-4 FM-PR-6: prices of two stores give key figures, and an outlier no longer counts', async ({
   app, masterData, page, users,
