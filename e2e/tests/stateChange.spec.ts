@@ -85,11 +85,11 @@ test('Q-QA-5 W20.4 W03.2 W03.7 W00.8 W21.2 FM-BK-3 FM-BK-15 FM-ST-1 FM-ST-3 FM-S
     await stockBeside.openByAddress();
     await stockBeside.expectEntries([rest, result]);
     await beside.page.goto(`/journal?productId=${product.id}`);
-    // Below the amount of the part the journal says today that these 8 "went in", where 4 did (reported, M2-E3).
+    // What went in is said only of the entry it was taken from.
     await journal.expectRows('STATE_CHANGE', product, [
       { amount: -taken, before: raw.amount, wentIn: taken, unit: portion, location: pantry, states: [],
         value: -value },
-      { amount: result.amount, isAmountAlone: true, unit: portion, location: pantry, movedTo: fridge,
+      { amount: result.amount, unit: portion, location: pantry, movedTo: fridge,
         states: [fresh, cooked.name], dueDates: [DUE, result.dueDate], value }]);
   });
 

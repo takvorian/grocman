@@ -28,8 +28,8 @@ export interface ShownBooking {
   states?: readonly string[];
   /** What the user entered as going into a state change. */
   wentIn?: number;
-  /** What the line says below the amount is not looked at. */
-  isAmountAlone?: boolean;
+  /** What the user entered as counted, where another unit or amount was booked for it. */
+  counted?: { amount: number; unit: Unit };
   /** The due date before and afterwards, where the booking changed it. */
   dueDates?: readonly [string, string];
   /** The name of its key (FM-K). */
@@ -87,11 +87,11 @@ export class JournalPage {
     const { amount, before, location, movedTo, dueDates, states } = booking;
     const change = before === undefined ? []
       : [t('web.journal.change', [amountOf(before), amountOf(before + amount)])];
+    const counted = booking.counted === undefined ? [] : [t('web.journal.counted',
+      [`${numberIn(this.language, booking.counted.amount)} ${booking.counted.unit.abbreviation}`])];
     const wentIn = booking.wentIn === undefined ? [] : [t('web.journal.wentIn', [amountOf(booking.wentIn)])];
-    const moved = [amountOf(amount), ...wentIn, ...change].join(' ');
-    const cell = page.getByRole('cell', { name: booking.isAmountAlone === true ? beginningWith(`${moved} `) : moved,
-      exact: true });
-    const row = rows.filter({ has: cell });
+    const moved = [amountOf(amount), ...counted, ...wentIn, ...change].join(' ');
+    const row = rows.filter({ has: page.getByRole('cell', { name: moved, exact: true }) });
     await expect(row).toHaveCount(1);
     // Not anywhere in it: a booking of another day also names the time it was recorded.
     await expect(row.getByRole('rowheader', { name: beginningWith(booking.time ?? '') })).toBeVisible();
