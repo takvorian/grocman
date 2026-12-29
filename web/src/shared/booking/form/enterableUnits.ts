@@ -36,6 +36,8 @@ export interface EnterableUnits {
   choices(field: string): UnitChoice[];
   /** The server is known to take the unit there. */
   offers(field: string, unitId: string): boolean;
+  /** The server is known not to take it: nothing is said while its list is not there. */
+  refuses(field: string, unitId: string): boolean;
   /** Rule of the field: refuses a unit the server does not name; nothing while its list is not known. */
   readonly available: Validator;
   /** The units for a package, read if need be; `undefined`: they could not be read, or the product is another one by now. */
@@ -137,6 +139,10 @@ export function useEnterableUnits({ product, booking, fields, packageOf, named =
     const of = packageOf(field);
     return of === undefined || about !== productId() ? undefined : lists.get(of);
   }
+  function refuses(field: string, unitId: string): boolean {
+    const units = listOf(field);
+    return units !== undefined && !has(units, unitId);
+  }
   const has = (units: readonly UnitRef[], unitId: string): boolean => units.some(({ id }) => String(id) === unitId);
   const nameOf = (unitId: string): UnitRef | undefined => known().find((unit) => String(unit?.id) === unitId) ?? seen.get(Number(unitId));
 
@@ -150,9 +156,9 @@ export function useEnterableUnits({ product, booking, fields, packageOf, named =
       return [...units ?? [], ...(own === undefined ? [] : [units === undefined ? own : { ...own, notOffered: true }])];
     },
     offers: (field, unitId) => has(listOf(field) ?? [], unitId),
+    refuses,
     available(value, { path = '' }) {
-      const units = listOf(path);
-      return booking.isRepeat() || value === '' || units === undefined || has(units, String(value)) ? undefined
+      return booking.isRepeat() || value === '' || !refuses(path, String(value)) ? undefined
         : { code: 'CONVERSION_NOT_FOUND', key: textKey('web.booking.amount.unitNotOffered') };
     },
     read,

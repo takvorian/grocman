@@ -1,5 +1,5 @@
-import { nextTick, shallowReactive, watch } from 'vue';
-import { api, call, isApiError, type PurchasePreviewLineResponse, type PurchaseRequest, type Ref as RecordRef } from '@/api';
+import { nextTick, shallowReactive, shallowRef, watch } from 'vue';
+import { api, call, isApiError, type PurchasePreviewLineResponse, type PurchaseRequest, type Ref as RecordRef, type UnitRef } from '@/api';
 import type { BookingRequest, BookingResult } from '@/shared/booking';
 import {
   AMOUNT_RULES, EMPTY_HEAD, fieldOfLine, FREEZER_RULE, isEmptied, isEntered, lineAt, loadContainerTypes, loadLocations, loadStores, NOTE_MAX_LENGTH, resolveCode,
@@ -77,13 +77,34 @@ export function usePurchase(start: Pick<BookingRequest<'purchase'>, 'product'>, 
   const rows = form.rows<PurchaseLine>('lines');
   const keysNow = (): number[] => rows.items.map((_line, index) => rows.key(index));
 
-  const asked = () => previewRequest(form.values, (path) => isEntered(form, path));
+  /** The units the server has named with its proposals. */
+  const previewed = shallowRef<(UnitRef | undefined)[]>([]);
+  /** FM-U-5: each entry has its own package. */
+  const units: EnterableUnits = useEnterableUnits({
+    product: () => product.chosen.value, booking, fields: () => rows.items.map((_line, index) => `${lineAt(index)}.unit`),
+    packageOf: (field) => String(valueAt(form.values, field.replace(/unit$/, 'productBarcodeId'))),
+    named: () => [...[...packages.values()].map(({ unit }) => unit), ...previewed.value],
+  });
+  /**
+   * FM-U-5: the server proposes the purchase unit also where it does not convert, as without the barcode its conversion belongs to:
+   * it would refuse its own proposal. Then it is asked with the stock unit, which always can be entered.
+   */
+  function isProposalUnusable(index: number): boolean {
+    const unit = product.details.value.value?.purchaseUnit;
+    return unit !== undefined && units.refuses(`${lineAt(index)}.unit`, String(unit.id));
+  }
+  function asked(): PurchaseRequest {
+    const request = previewRequest(form.values, (path) => isEntered(form, path));
+    return { ...request, lines: request.lines.map((line, index) => (line.unit === undefined && isProposalUnusable(index)
+      ? { ...line, unit: String(product.chosen.value?.stockUnit.id) } : line)) };
+  }
   const effect: BookingPreview<PurchasePreview> = useBookingPreview<PurchasePreview>({
     subject: () => (form.values.productId === '' ? undefined : form.values.productId),
     input: () => JSON.stringify([keysNow(), asked()]),
     read: async (signal) => {
       const keys = keysNow();
       const { preview } = await call(api.bookPurchase({ query: { preview: true }, body: asked(), signal }));
+      previewed.value = (preview?.lines ?? []).map(({ unit }) => unit);
       return { keys, lines: preview?.lines ?? [] };
     },
   });
@@ -128,12 +149,6 @@ export function usePurchase(start: Pick<BookingRequest<'purchase'>, 'product'>, 
     }
   }));
 
-  /** FM-U-5: each entry has its own package. */
-  const units: EnterableUnits = useEnterableUnits({
-    product: () => product.chosen.value, booking, fields: () => rows.items.map((_line, index) => `${lineAt(index)}.unit`),
-    packageOf: (field) => String(valueAt(form.values, field.replace(/unit$/, 'productBarcodeId'))),
-    named: () => [...[...packages.values()].map(({ unit }) => unit), ...(effect.value.value?.lines ?? []).map(({ unit }) => unit)],
-  });
   /** One package as an amount, in the units that can be entered for it. */
   const packageAmount = async (of: ChosenProduct, scanned: ScannedPackage): Promise<AmountInput | undefined> =>
     onePackage(of.id, scanned, await units.read(String(scanned.barcodeId)));

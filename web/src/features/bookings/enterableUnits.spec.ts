@@ -6,10 +6,11 @@ import {
 } from '@/test/booking/bookingPages';
 import { bookingsTo, CONSUMPTIONS, PACK, SPOILAGES, UNITS, type BookingState } from '@/test/booking/bookingServer';
 import { CORRECTIONS } from '@/test/booking/entryServer';
+import { PURCHASES } from '@/test/booking/stockInServer';
 import { pageBecomes, pageHas } from '@/test/events';
 import { jsonResponse, type FakeServer } from '@/test/fakeServer';
 import { invalid, problem } from '@/test/masterData/masterDataServer';
-import { holdAnswers, type User } from '@/test/pageActions';
+import { holdAnswers, sent, type User } from '@/test/pageActions';
 import { simulateKeys } from '@/test/products/scannerKeys';
 import { MILLILITRE, removeEntry } from '@/test/stock/stockServer';
 
@@ -88,6 +89,23 @@ describe('the units an amount can be entered in (FM-U-4, FM-U-5)', () => {
     await scan(user, '4001234567893');
     await pageBecomes(() => expect(screen.getAllByRole('textbox', { name: 'Amount' })[0]).toHaveValue('2'));
     expect(asked(server).filter((query) => query !== '').sort()).toEqual(['?productBarcodeId=11', '?productBarcodeId=12']);
+  });
+
+  it('FM-U-5, W19.5: a purchase unit that converts by its barcode only is proposed with the package; without it the stock unit is', async () => {
+    const { user, server } = await renderBooking('/bookings/purchase', { arrange: ({ barcodes, details }) => {
+      details[2] = { ...details[2], purchaseUnit: PACK };
+      barcodes.push({ id: 12, productId: 2, code: 'FLOUR-500', content: 500 });
+    } });
+    await findProduct(user, 'Flour');
+    await pageBecomes(() => expect(unitFields()[0]).toHaveDisplayValue('g'));
+    expect(optionsOf(unitFields()[0] as HTMLElement)).toEqual(['g']);
+    await user.type(amount(), '250');
+    await said('Goes into the stock as 250 g');
+    await pressButton(user, 'Book purchase');
+    await confirmation('Purchased: 250 g Flour');
+    expect(await sent(bookingsTo(server, PURCHASES)[0])).toMatchObject({ lines: [{ productId: 2, amount: 250, unit: '1' }] });
+    await scan(user, 'FLOUR-500');
+    await pageBecomes(() => expect(unitFields()[0]).toHaveDisplayValue('Package (pack)'));
   });
 
   it('FM-U-4: a unit that no longer converts when it is booked is read again, stays named and is refused until another is chosen', async () => {
