@@ -319,6 +319,20 @@ class ContainerAndTableRacesIT {
         assertThat(tares(product)).containsExactly("200");
     }
 
+    /** W08.4: the known limit everywhere: a change of the tare alone does not lock the type, not even on MariaDB. */
+    @Test
+    void presentTareTypedButNotYetCommitted_isKept() throws Exception {
+        JsonNode another = stock.product();
+        JsonNode typed = stock.purchase("productId", id(another), "amount", 1, "unit", "g", "containerTypeId", id(tin),
+                "tareWeight", 150).at("/entries/0");
+
+        changeTareBetween(() -> details.change(id(typed), typed.get("version").asLong(), new StockEntryChanges(
+                Patch.absent(), Patch.absent(), Patch.of(new BigDecimal("100")))), () -> { });
+
+        assertThat(tares(another)).containsExactly("100");
+        assertThat(tares(product)).containsExactly("200");
+    }
+
     private static void assertRefused(Runnable action, String code) {
         assertThatThrownBy(action::run).isInstanceOfSatisfying(GrocmanException.class,
                 refused -> assertThat(refused.getCode()).isEqualTo(code));

@@ -8,7 +8,7 @@ public record ContainerTareUseResponse(
                 + "stockEntriesFollow.")
         Long following,
         @Schema(description = "Entries with another tare, or none: typed by hand, or left out of an earlier change, "
-                + "booked at the very moment of one, or used up then and back in stock since (an undone booking). They "
-                + "keep it.")
+                + "booked or changed at the very moment of one, or used up then and back in stock since (an undone "
+                + "booking). They keep it.")
         Long ownTare) {
 }

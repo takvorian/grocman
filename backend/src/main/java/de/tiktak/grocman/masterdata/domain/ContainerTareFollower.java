@@ -21,10 +21,12 @@ public interface ContainerTareFollower {
      * {@code READ_COMMITTED} transaction.
      *
      * <p>Afterwards the caller writes the type and looks once more with {@link #count}, so that no entry committed by
-     * then is left out. One can still be missed: a booking under way that has read the old tare and commits after that
-     * look keeps it. On MariaDB only until it writes its entry, which locks the type it refers to; on PostgreSQL until
-     * it commits, because the lock of a foreign key does not conflict with a change of the tare there. Closing this
-     * would take a lock of the container type in every booking.
+     * then is left out. One can still be missed: an entry that another transaction gives the present tare and commits
+     * only after that look keeps it. On MariaDB the caller waits for such a transaction, and sees its entry, only if
+     * that has already written the reference to the type (a new entry, or one put into the container): this locks the
+     * type. A change of the tare alone locks nothing there, and on PostgreSQL no lock of a foreign key conflicts with
+     * a change of the tare. Closing this would take a lock of the container type in every booking and every change of
+     * a tare.
      *
      * @param type not yet changed
      */
