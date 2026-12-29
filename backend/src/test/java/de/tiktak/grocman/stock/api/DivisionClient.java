@@ -66,7 +66,8 @@ public final class DivisionClient {
 
     /**
      * Books what must be refused; the preview refuses the same, with the same status, code and fields (API-STOCK). The
-     * amounts that are missing are the same, too (FM-BK-8).
+     * amounts that are missing are the same, too (FM-BK-8). Not for a purchase or found stock without a unit: where the
+     * purchase unit does not convert, the preview shows the stock unit (D62), so a test asks for both answers itself.
      */
     public ResultActions refused(String path, Map<String, Object> request) throws Exception {
         ResultActions booking = send(path, request);

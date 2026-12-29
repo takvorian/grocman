@@ -46,8 +46,9 @@ public class TransferController {
     @RequiresPermission(Permission.STOCK_BOOK)
     @Operation(operationId = "bookTransfer", summary = "Move stock entries or parts of them to another location",
             description = "All lines or none. A part becomes an entry of its own; nothing is merged with stock that is "
-                    + "there already. " + StockApi.DIVISION_ERRORS + "Besides, 400 SAME_LOCATION on locationId and "
-                    + "DUPLICATE on stockEntryId (an entry may be named once)." + StockApi.CONFLICT_RULE)
+                    + "there already. " + StockApi.DIVISION_ERRORS + "Besides, 400 " + StockApi.EMPTY_FIELD_ERROR
+                    + ", SAME_LOCATION on locationId and DUPLICATE on stockEntryId (an entry may be named once)."
+                    + StockApi.CONFLICT_RULE)
     @ApiResponse(responseCode = StockApi.OK, description = StockApi.BOOKED,
             content = @Content(schema = @Schema(implementation = DivisionResponse.class)))
     public BookingAnswer<DivisionResponse> book(@Valid @RequestBody TransferRequest request,

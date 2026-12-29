@@ -138,6 +138,45 @@ class SplitsIT {
         assertThat(entries.getFirst().get("dueDate").asString()).isEqualTo("2026-06-01");
     }
 
+    private static String text(JsonNode entry, String property) {
+        return entry.has(property) ? entry.get(property).asString() : "none";
+    }
+
+    @Test // FM-BK-13, FM-CH-1, D57, D66: dates of its own for each part and the rest, or none on purpose
+    void dates_canBeGivenOrLeftEmpty() throws Exception {
+        JsonNode product = stock.product("dueDaysAfterOpen", 3, "chillMode", "DAYS_BEFORE_DUE", "chillDays", 2);
+        JsonNode entry = client.entry(product, "dueDate", "2026-06-01", "chillFrom", "2026-05-01");
+        List<String> dueDate = List.of("DUE_DATE");
+        List<String> chillFrom = List.of("CHILL_FROM");
+
+        List<JsonNode> entries = after(entry, split(entry, body("leaveEmpty", chillFrom), List.of(
+                body("amount", 1, "unit", "g", "opened", true, "leaveEmpty", dueDate),
+                body("amount", 1, "unit", "g", "leaveEmpty", dueDate, "chillFrom", "2026-04-01"),
+                body("amount", 1, "unit", "g", "dueDate", "2026-07-01", "leaveEmpty", chillFrom),
+                body("amount", 1, "unit", "g", "opened", true, "chillFrom", "2026-03-20"))));
+
+        assertThat(entries).extracting(after -> text(after, "dueDate")).containsExactly("2026-06-01", "none", "none",
+                "2026-07-01", "2026-03-14");
+        assertThat(entries).extracting(after -> text(after, "chillFrom")).containsExactly("none", "none",
+                "2026-04-01", "none", "2026-03-20"); // it does not come back from a date that is not there
+
+        stock.assertViolations(client.refused(SPLITS, split(entry, body("leaveEmpty", dueDate, "dueDate",
+                "2026-07-01"), List.of(body("amount", 1, "unit", "g", "leaveEmpty", List.of("CONTAINER_TYPE"))))),
+                "rest.leaveEmpty[0]:NOT_APPLICABLE", "parts[0].leaveEmpty[0]:NOT_APPLICABLE");
+    }
+
+    @Test // FM-BK-13, FM-CT-2, FM-CT-4: also the rest gets the tare of the container type it is poured into
+    void rest_getsTheTareOfItsContainerType() throws Exception {
+        JsonNode entry = client.entry(stock.product());
+        JsonNode jar = stock.containerType(410);
+
+        List<JsonNode> entries = after(entry, split(entry, body("container", body("containerTypeId", id(jar))),
+                List.of(body("amount", 1, "unit", "g", "container", body("containerTypeId", id(jar))))));
+
+        assertThat(entries).allSatisfy(after -> assertThat(decimal(after.get("tareWeight")))
+                .isEqualByComparingTo("410"));
+    }
+
     @Test // FM-BK-13, FM-BK-10, FM-BK-12: a date given wins, useDefaults=false keeps it, and so does a freezer
     void openedPart_canKeepItsDueDate() throws Exception {
         JsonNode product = stock.product("dueDaysAfterOpen", 3);
@@ -202,6 +241,24 @@ class SplitsIT {
         assertThat(problem.at("/shortages/0/field").asString()).isEqualTo("parts[2].amount");
         assertThat(decimal(problem.at("/shortages/0/available/amount"))).isZero(); // the other parts have it all
         assertThat(amount(stock.entry(id(entry)))).isEqualTo("500");
+    }
+
+    @Test // FM-BK-13, D72, API-C-6: the version seen, before every other rule; without one the entry as it is
+    void changedEntry_isNamedByItsVersion() throws Exception {
+        JsonNode entry = client.entry(stock.product());
+        Map<String, Object> request = split(entry, null, List.of(body("amount", 100, "unit", "g")));
+        request.put("version", entry.get("version"));
+        client.book(SPLITS, request);
+
+        request.put("parts", List.of(body("amount", 600, "unit", "g", "locationId", Long.MAX_VALUE)));
+        JsonNode problem = stock.assertProblem(client.refused(SPLITS, request), 409, "CONCURRENT_MODIFICATION");
+        assertThat(problem.get("errors")).hasSize(1);
+        assertThat(problem.at("/errors/0/field").asString()).isEqualTo("version");
+
+        request.put("parts", List.of(body("amount", 100, "unit", "g")));
+        request.remove("version");
+        client.book(SPLITS, request);
+        assertThat(amount(stock.entry(id(entry)))).isEqualTo("300");
     }
 
     @Test // FM-BK-13: every violated rule at its part

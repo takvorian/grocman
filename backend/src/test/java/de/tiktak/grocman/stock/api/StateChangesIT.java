@@ -285,6 +285,21 @@ class StateChangesIT {
                 .isEqualTo("2026-06-01");
     }
 
+    @Test // FM-BK-15, FM-ST-4, FM-CH-1, D61: the day of the user's own, or none, whatever the due date does to it
+    void chillFrom_canBeGivenOrLeftEmpty() throws Exception {
+        JsonNode product = stock.product("chillMode", "DAYS_BEFORE_DUE", "chillDays", 2);
+        JsonNode transition = transitions.transition(product, "dueMode", "REPLACE", "dueDays", 5);
+
+        assertThat(text(result(client.entry(product), transition), "chillFrom"))
+                .isEqualTo(DAY.plusDays(3).toString());
+        assertThat(text(result(client.entry(product), transition, "chillFrom", "2026-03-30"), "chillFrom"))
+                .isEqualTo("2026-03-30");
+        assertThat(text(result(client.entry(product), transition, "amount", 100, "unit", "g", "leaveEmpty",
+                List.of("CHILL_FROM")), "chillFrom")).isEqualTo("none");
+        stock.assertViolations(client.refused(STATE_CHANGES, request(List.of(line(client.entry(product), transition,
+                "leaveEmpty", List.of("DUE_DATE"))))), "lines[0].leaveEmpty[0]:NOT_APPLICABLE");
+    }
+
     @Test // FM-ST-1, D35: what never expires may well expire in another state, but not by an action that keeps the date
     void productThatNeverExpires_expiresByItsTransition() throws Exception {
         JsonNode product = stock.product("neverExpires", true);
@@ -395,6 +410,26 @@ class StateChangesIT {
                 "STATE_CHANGE_NOT_POSSIBLE");
     }
 
+    @Test // FM-BK-15, D61, D72, API-C-6: an outdated version comes before a transition that does not exist
+    void changedEntry_isNamedByItsVersion() throws Exception {
+        JsonNode product = stock.product();
+        JsonNode transition = transitions.transition(product);
+        JsonNode entry = client.entry(product);
+        Map<String, Object> seen = line(entry, transition, "version", entry.get("version"), "amount", 100, "unit",
+                "g");
+        client.book(STATE_CHANGES, request(List.of(seen)));
+
+        seen.put("actionId", Long.MAX_VALUE);
+        JsonNode problem = stock.assertProblem(client.refused(STATE_CHANGES, request(List.of(
+                line(client.entry(product), transition, "locationId", Long.MAX_VALUE), seen), "keyId",
+                Long.MAX_VALUE)), 409, "CONCURRENT_MODIFICATION");
+        assertThat(problem.get("errors")).hasSize(1);
+        assertThat(problem.at("/errors/0/field").asString()).isEqualTo("lines[1].version");
+
+        client.book(STATE_CHANGES, request(List.of(line(entry, transition, "amount", 100, "unit", "g"))));
+        assertThat(amount(stock.entry(id(entry)))).isEqualTo("300");
+    }
+
     @Test // FM-ST-3: one action does something else to each product
     void sameActionOnTwoProducts_followsTheTransitionOfEach() throws Exception {
         long action = id(transitions.action());
@@ -467,6 +502,30 @@ class StateChangesIT {
     }
 
     // --- what every booking has in common ---------------------------------------------------------------------------
+
+    @Test // W20.4, D50, D61, FM-ST-4: what one unit costs before and after; no price is said, not hidden
+    void preview_showsPriceAndValueOfResultAndRest() throws Exception {
+        JsonNode product = stock.product();
+        JsonNode transition = transitions.transition(product, "yieldFactor", 2);
+        JsonNode bought = stock.entryOf(product, 500, 5);
+        JsonNode unpriced = stock.entryOf(product, 500, null);
+
+        JsonNode lines = stock.expect(client.sendPreview(STATE_CHANGES, request(List.of(
+                line(bought, transition, "amount", 100, "unit", "g"),
+                line(unpriced, transition, "amount", 100, "unit", "g")))), 200).at("/preview/lines");
+
+        JsonNode priced = lines.get(0);
+        assertThat(priced.get("priceMissing").asBoolean()).isFalse();
+        assertThat(decimal(priced.at("/result/pricePerUnit"))).isEqualByComparingTo("0.005");
+        assertThat(decimal(priced.at("/result/value"))).isEqualByComparingTo("1");
+        assertThat(decimal(priced.at("/rest/pricePerUnit"))).isEqualByComparingTo("0.01");
+        assertThat(decimal(priced.at("/rest/value"))).isEqualByComparingTo("4");
+        assertThat(lines.get(1).get("priceMissing").asBoolean()).isTrue();
+        for (String part : List.of("result", "rest")) {
+            assertThat(lines.get(1).get(part).has("pricePerUnit")).isFalse();
+            assertThat(lines.get(1).get(part).has("value")).isFalse();
+        }
+    }
 
     @Test // API-STOCK, W20.4: action, factor, rule and both sides of every line; nothing is booked
     void preview_showsTheProposalsPerLine() throws Exception {

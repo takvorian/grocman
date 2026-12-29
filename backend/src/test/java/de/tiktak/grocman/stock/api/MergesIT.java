@@ -253,6 +253,51 @@ class MergesIT {
         assertThat(text(target, "chillFrom")).isEqualTo("2026-05-20"); // no date has changed: not 22 May
     }
 
+    @Test // FM-BK-14, FM-CH-1, D61: the day of the user's own, or none, whatever the due date does to it
+    void chillFrom_canBeGivenOrLeftEmpty() throws Exception {
+        JsonNode product = stock.product("chillMode", "DAYS_BEFORE_DUE", "chillDays", 10);
+        JsonNode one = client.entry(product, "dueDate", "2026-06-01", "chillFrom", "2026-05-01");
+        JsonNode other = client.entry(product, "dueDate", "2026-07-01");
+
+        assertThat(text(merged(with(merge(one, other), "chillFrom", "2026-05-05", "dueDateRule", "LATEST"), one,
+                other), "chillFrom")).isEqualTo("2026-05-05");
+        assertThat(text(merged(with(merge(current(one, other)), "leaveEmpty", List.of("CHILL_FROM")), one, other),
+                "chillFrom")).isEqualTo("none");
+        stock.assertViolations(client.refused(MERGES, with(merge(current(one, other)), "chillFrom", "2026-05-05",
+                "leaveEmpty", List.of("DUE_DATE", "CHILL_FROM"))), "leaveEmpty[0]:NOT_APPLICABLE",
+                "leaveEmpty[1]:NOT_APPLICABLE");
+    }
+
+    @Test // FM-BK-14, FM-BK-10, D61: opened by being poured together is what an opening gives; else as the entries are
+    void opened_canBeChosenWhereNothingIsOpened() throws Exception {
+        JsonNode product = stock.product("dueDaysAfterOpen", 3);
+        JsonNode one = client.entry(product, "dueDate", "2026-06-01");
+        JsonNode other = client.entry(product, "dueDate", "2026-07-01");
+
+        JsonNode opened = merged(with(merge(one, other), "opened", true), one, other);
+        assertThat(opened.get("opened").asBoolean()).isTrue();
+        assertThat(text(opened, "openedOn")).isEqualTo(DAY.toString());
+        assertThat(text(opened, "dueDate")).isEqualTo(DAY.plusDays(3).toString());
+        JsonNode kept = merged(with(merge(current(one, other)), "opened", true, "useDefaults", false), one, other);
+        assertThat(text(kept, "dueDate")).isEqualTo("2026-06-01");
+        JsonNode closed = merged(with(merge(current(one, other)), "opened", false), one, other);
+        assertThat(closed.get("opened").asBoolean()).isFalse();
+        assertThat(closed.has("openedOn")).isFalse();
+    }
+
+    @Test // FM-BK-14, D61: a mixture with an opened share is opened, whatever is asked for
+    void openedShare_opensTheMixture() throws Exception {
+        JsonNode product = stock.product("dueDaysAfterOpen", 3);
+        JsonNode one = client.entry(product, "dueDate", "2026-06-01");
+        JsonNode open = client.entry(product, "dueDate", "2026-07-01", "opened", true);
+
+        JsonNode merged = merged(with(merge(one, open), "opened", true), one, open);
+        assertThat(text(merged, "openedOn")).isEqualTo("2026-01-15"); // not opened again
+        assertThat(text(merged, "dueDate")).isEqualTo("2026-06-01");
+        stock.assertViolations(client.refused(MERGES, with(merge(current(one, open)), "opened", false, "locationId",
+                Long.MAX_VALUE)), "opened:MERGE_HAS_OPENED", "locationId:UNKNOWN_ID");
+    }
+
     @Test // FM-BK-14, D35: no due date means it never expires, which a mixture must not claim
     void missingDueDate_neverDisplacesOne() throws Exception {
         JsonNode product = stock.product();

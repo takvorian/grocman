@@ -29,12 +29,13 @@ public record DivisionPreview(Instant occurredAt, @Nullable KeyTag key, boolean 
      * A part with its proposals.
      *
      * @param newEntry it becomes an entry of its own; {@code false}: it is the entry itself
+     * @param pricePerUnit of one stock unit, rounded for display; {@code null}: the entry has none
      * @param notFreezable the product is not meant for the freezer it gets into: the booking needs the confirmation
      */
-    public record Part(boolean newEntry, StockAmount amount, @Nullable BigDecimal value, RecordRef locationFrom,
-            RecordRef location, @Nullable LocalDate dueDateOld, @Nullable LocalDate dueDate,
-            @Nullable LocalDate chillFromOld, @Nullable LocalDate chillFrom, boolean opened,
-            @Nullable LocalDate openedOn, @Nullable LocalDate frozenOn,
+    public record Part(boolean newEntry, StockAmount amount, @Nullable BigDecimal pricePerUnit,
+            @Nullable BigDecimal value, RecordRef locationFrom, RecordRef location, @Nullable LocalDate dueDateOld,
+            @Nullable LocalDate dueDate, @Nullable LocalDate chillFromOld, @Nullable LocalDate chillFrom,
+            boolean opened, @Nullable LocalDate openedOn, @Nullable LocalDate frozenOn,
             @Nullable RecordRef containerType, @Nullable BigDecimal tareWeight, boolean freezing, boolean thawing,
             boolean notFreezable) {
     }

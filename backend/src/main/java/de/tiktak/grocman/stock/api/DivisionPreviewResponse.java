@@ -30,6 +30,8 @@ public record DivisionPreviewResponse(Instant occurredAt,
     public record DivisionPreviewPartResponse(
             @Schema(description = "It becomes an entry of its own; false: it is the entry itself.") Boolean newEntry,
             StockAmountResponse stockAmount,
+            @Schema(description = "Price of one stock unit, rounded for display. Absent: the entry has none.")
+            @Nullable BigDecimal pricePerUnit,
             @Schema(description = "What it is worth, rounded once to 4 places.") @Nullable BigDecimal value,
             @Schema(description = "Where it is now.") Ref locationFrom, Ref location,
             @Schema(description = "The present one.") @Nullable LocalDate dueDateOld,

@@ -2,7 +2,6 @@ package de.tiktak.grocman.stock.domain;
 
 import de.tiktak.grocman.common.domain.BookingType;
 import de.tiktak.grocman.common.error.BusinessRuleException;
-import de.tiktak.grocman.common.error.ConflictException;
 import de.tiktak.grocman.common.error.ErrorCodes;
 import de.tiktak.grocman.common.error.FieldViolation;
 import de.tiktak.grocman.common.error.ValidationException;
@@ -30,6 +29,7 @@ public class MergeService {
     private static final String TARGET_FIELD = "targetEntryId";
     private static final String ENTRIES_FIELD = "entries";
     private static final String DUE_DATE_FIELD = "dueDate";
+    private static final String OPENED_FIELD = "opened";
 
     private final EntryBookings bookings;
     private final PartLocations locations;
@@ -50,7 +50,7 @@ public class MergeService {
     }
 
     /** An entry together with where the request names it. */
-    private record Named(String path, long version, StockEntry entry) {
+    private record Named(String path, StockEntry entry) {
 
         EntryContent content() {
             return entry.getContent();
@@ -64,7 +64,8 @@ public class MergeService {
      *
      * @throws BusinessRuleException 422 {@code STOCK_ENTRY_CLOSED}; {@code MERGE_NOT_POSSIBLE} when the entries differ
      *     in product or state
-     * @throws ConflictException 409 {@code CONCURRENT_MODIFICATION} naming the entries that have changed
+     * @throws de.tiktak.grocman.common.error.ConflictException 409 {@code CONCURRENT_MODIFICATION} naming the
+     *     entries that have changed
      * @throws ValidationException 400 with every other rule violated
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -87,7 +88,7 @@ public class MergeService {
     private static EntryBookings.Command command(MergeDraft draft) {
         List<EntryBookings.Named> named = new ArrayList<>();
         for (MergeDraft.Entry entry : draft.entries()) {
-            named.add(new EntryBookings.Named(path(named.size()), entry.stockEntryId()));
+            named.add(new EntryBookings.Named(path(named.size()), entry.stockEntryId(), entry.version()));
         }
         return new EntryBookings.Command(BookingType.MERGE, draft.head(), draft.useDefaults(), named);
     }
@@ -105,7 +106,6 @@ public class MergeService {
     private Plan plan(MergeDraft draft, Map<Long, StockEntry> found, PartChange.Rules rules,
             List<FieldViolation> violations) {
         List<Named> named = named(draft.entries(), found);
-        requireUnchanged(named);
         List<StockEntry> entries = named.stream().map(Named::entry).distinct().toList();
         if (entries.isEmpty()) {
             throw new ValidationException(violations);
@@ -115,7 +115,8 @@ public class MergeService {
         Location location = draft.locationId() == null ? null
                 : locations.find("locationId", draft.locationId(), target, violations);
         EntryMerge merge = new EntryMerge(target, entries,
-                location == null ? target.getContent().location() : location, rules);
+                location == null ? target.getContent().location() : location, draft.opened(),
+                draft.dates().chill(), rules);
         LocalDate dueDate = dueDate(draft, merge, violations);
         check(draft, merge, rules, violations);
         if (!violations.isEmpty()) {
@@ -129,19 +130,10 @@ public class MergeService {
         for (int index = 0; index < entries.size(); index++) {
             MergeDraft.Entry entry = entries.get(index);
             if (found.containsKey(entry.stockEntryId())) {
-                named.add(new Named(path(index), entry.version(), found.get(entry.stockEntryId())));
+                named.add(new Named(path(index), found.get(entry.stockEntryId())));
             }
         }
         return named;
-    }
-
-    /** What the user decided on: the amounts, dates and containers of all entries. */
-    private static void requireUnchanged(List<Named> named) {
-        List<FieldViolation> stale = named.stream().filter(next -> next.version() != next.entry().getVersion())
-                .map(next -> new FieldViolation(next.path() + "version", ErrorCodes.CONCURRENT_MODIFICATION)).toList();
-        if (!stale.isEmpty()) {
-            throw ConflictException.onFields(ErrorCodes.CONCURRENT_MODIFICATION, stale);
-        }
     }
 
     /** The one asked for, else the largest, of equal ones the oldest. */
@@ -174,7 +166,7 @@ public class MergeService {
     }
 
     private static @Nullable LocalDate dueDate(MergeDraft draft, EntryMerge merge, List<FieldViolation> violations) {
-        LocalDate own = draft.dueDate();
+        LocalDate own = draft.dates().dueDate();
         if (own == null) {
             return merge.dueDate(draft.dueDateRule() == null ? MergeDueDateRule.EARLIEST : draft.dueDateRule());
         }
@@ -189,6 +181,10 @@ public class MergeService {
 
     private static void check(MergeDraft draft, EntryMerge merge, PartChange.Rules rules,
             List<FieldViolation> violations) {
+        draft.dates().checkKeepingDueDate("", violations);
+        if (Boolean.FALSE.equals(draft.opened()) && merge.hasOpened()) {
+            violations.add(new FieldViolation(OPENED_FIELD, ErrorCodes.FIELD_MERGE_HAS_OPENED));
+        }
         if (!merge.isStorable()) {
             violations.add(new FieldViolation(ENTRIES_FIELD, ErrorCodes.FIELD_RESULT_AMOUNT_OUT_OF_RANGE));
         }

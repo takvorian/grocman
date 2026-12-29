@@ -49,7 +49,8 @@ public class TransferService {
     private static EntryBookings.Command command(TransferDraft draft) {
         List<EntryBookings.Named> named = new ArrayList<>();
         for (TransferDraft.Line line : draft.lines()) {
-            named.add(new EntryBookings.Named(FieldPaths.line(named.size()), line.stockEntryId()));
+            named.add(new EntryBookings.Named(FieldPaths.line(named.size()), line.stockEntryId(),
+                    line.version()));
         }
         return new EntryBookings.Command(BookingType.TRANSFER, draft.head(), draft.useDefaults(), named);
     }
@@ -68,9 +69,10 @@ public class TransferService {
             StockEntry entry = found.get(line.stockEntryId());
             if (entry != null) {
                 String path = FieldPaths.line(index);
+                line.dates().checkKeepingDueDate(path, violations);
                 asked.add(new EntryAmounts.Asked(path, entry, line.amount(), line.unit()));
                 contents.add(new PartChange(path, locations.findOther(path + PartLocations.LOCATION_FIELD,
-                        line.locationId(), entry, violations), null, null, line.dueDate(),
+                        line.locationId(), entry, violations), null, null, line.dates(),
                         line.freezingConfirmed()).appliedTo(entry, rules, violations));
             }
         }

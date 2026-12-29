@@ -47,7 +47,8 @@ public class SplitController {
     @Operation(operationId = "bookSplit", summary = "Split a stock entry",
             description = "Every part becomes an entry of its own, the rest stays in the entry. Parts inherit "
                     + "everything they do not name, the note included. " + StockApi.DIVISION_ERRORS
-                    + "Besides, 422 SPLIT_NOTHING_LEFT." + StockApi.CONFLICT_RULE)
+                    + "Besides, 400 " + StockApi.EMPTY_FIELD_ERROR + " and 422 SPLIT_NOTHING_LEFT."
+                    + StockApi.CONFLICT_RULE)
     @ApiResponse(responseCode = StockApi.OK, description = StockApi.BOOKED,
             content = @Content(schema = @Schema(implementation = DivisionResponse.class)))
     public BookingAnswer<DivisionResponse> book(@Valid @RequestBody SplitRequest request,

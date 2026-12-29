@@ -26,8 +26,9 @@ public class StateChangeMapper {
 
     private static StateChangeDraft.Line toLine(StateChangeLineRequest line) {
         StateChangeResultRequest result = line.resultAmount();
-        return new StateChangeDraft.Line(line.stockEntryId(), line.actionId(), line.amount(), line.unit(),
-                result == null ? null : new StateChangeDraft.Result(result.amount(), result.unit()), line.dueDate(),
+        return new StateChangeDraft.Line(line.stockEntryId(), line.version(), line.actionId(), line.amount(),
+                line.unit(), result == null ? null : new StateChangeDraft.Result(result.amount(), result.unit()),
+                DivisionMapper.toDates(line.dueDate(), line.chillFrom(), line.leaveEmpty()),
                 line.locationId(), Boolean.TRUE.equals(line.confirmNotFreezable()));
     }
 
@@ -47,6 +48,7 @@ public class StateChangeMapper {
                 StockMapper.toRef(line.product()), StockMapper.toRef(line.action()), line.yieldFactor(),
                 line.dueMode(), line.dueDays(), StockMapper.toRef(line.stateFrom()),
                 StockMapper.toRef(line.stateTo()), StockMapper.toResponse(line.taken()),
+                line.priceMissing(),
                 DivisionMapper.toResponse(line.result()),
                 line.rest() == null ? null : DivisionMapper.toResponse(line.rest()));
     }

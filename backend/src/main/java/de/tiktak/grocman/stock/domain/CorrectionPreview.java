@@ -41,12 +41,13 @@ public record CorrectionPreview(Instant occurredAt, @Nullable KeyTag key, boolea
      * The entry at one moment.
      *
      * @param amount {@code null} as long as a found entry has none
+     * @param statuses for the present day ({@link StatusRules}); none once nothing is left
      * @param location {@code null}: none given for a found entry and none to propose, the booking needs one
      */
     public record Content(@Nullable StockAmount amount, @Nullable StateView state, @Nullable RecordRef location,
             @Nullable LocalDate dueDate, @Nullable LocalDate chillFrom, @Nullable LocalDate purchasedOn,
             @Nullable BigDecimal pricePerUnit, @Nullable BigDecimal value, boolean opened,
             @Nullable LocalDate openedOn, @Nullable LocalDate frozenOn, @Nullable RecordRef containerType,
-            @Nullable BigDecimal tareWeight) {
+            @Nullable BigDecimal tareWeight, List<StockStatus> statuses) {
     }
 }

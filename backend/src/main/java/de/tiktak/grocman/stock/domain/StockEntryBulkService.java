@@ -2,7 +2,6 @@ package de.tiktak.grocman.stock.domain;
 
 import de.tiktak.grocman.common.api.Patch;
 import de.tiktak.grocman.common.domain.BookingType;
-import de.tiktak.grocman.common.error.ConflictException;
 import de.tiktak.grocman.common.error.ErrorCodes;
 import de.tiktak.grocman.common.error.FieldViolation;
 import de.tiktak.grocman.common.error.ValidationException;
@@ -91,8 +90,8 @@ public class StockEntryBulkService {
      * Changes the entries.
      *
      * @throws de.tiktak.grocman.common.error.BusinessRuleException 422 {@code STOCK_ENTRY_CLOSED}
-     * @throws ConflictException 409 {@code CONCURRENT_MODIFICATION}, naming {@code entries[i].version} of the entries
-     *     that are not as the user has seen them
+     * @throws de.tiktak.grocman.common.error.ConflictException 409 {@code CONCURRENT_MODIFICATION}, naming
+     *     {@code entries[i].version} of the entries that are not as the user has seen them
      * @throws ValidationException 400 with every violated rule
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -156,22 +155,16 @@ public class StockEntryBulkService {
         Map<Long, StockEntry> found = read.stream().collect(Collectors.toMap(StockEntry::getId, Function.identity()));
         List<EntryBookings.Named> asked = new ArrayList<>();
         List<Named> named = new ArrayList<>();
-        List<FieldViolation> stale = new ArrayList<>();
         for (StockEntryEdits.Line line : edits.lines()) {
             String path = path(asked.size());
-            asked.add(new EntryBookings.Named(path, line.stockEntryId()));
+            asked.add(new EntryBookings.Named(path, line.stockEntryId(), line.version()));
             StockEntry entry = found.get(line.stockEntryId());
             if (entry != null) {
                 named.add(new Named(path, line, entry));
-                if (line.version() != entry.getVersion()) {
-                    stale.add(new FieldViolation(path + "version", ErrorCodes.CONCURRENT_MODIFICATION));
-                }
             }
         }
         EntryBookings.requireNoneUsedUp(asked, found);
-        if (!stale.isEmpty()) {
-            throw ConflictException.onFields(ErrorCodes.CONCURRENT_MODIFICATION, stale);
-        }
+        EntryBookings.requireUnchanged(asked, found);
         return named;
     }
 
@@ -218,7 +211,7 @@ public class StockEntryBulkService {
         }
         EntryContent moved = new PartChange(named.path(), locations.findOther(
                 named.path() + PartLocations.LOCATION_FIELD, named.line().locationId(), entry, violations), null, null,
-                named.line().dueDate().orElse(null), named.line().freezingConfirmed())
+                EnteredDates.ofDueDate(named.line().dueDate().orElse(null)), named.line().freezingConfirmed())
                 .appliedTo(entry, rules, violations);
         return new Planned(entry, moved, correctedAfterTransfer(named, moved), changed);
     }

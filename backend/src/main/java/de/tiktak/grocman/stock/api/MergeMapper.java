@@ -22,7 +22,8 @@ public class MergeMapper {
         return new MergeDraft(new BookingHead(request.keyId(), request.occurredAt(), request.note(), source),
                 request.targetEntryId(), request.entries().stream()
                         .map(entry -> new MergeDraft.Entry(entry.stockEntryId(), entry.version())).toList(),
-                request.locationId(), request.dueDateRule(), request.dueDate(),
+                request.locationId(), request.dueDateRule(),
+                DivisionMapper.toDates(request.dueDate(), request.chillFrom(), request.leaveEmpty()), request.opened(),
                 Boolean.TRUE.equals(request.confirmNotFreezable()), !Boolean.FALSE.equals(request.useDefaults()));
     }
 

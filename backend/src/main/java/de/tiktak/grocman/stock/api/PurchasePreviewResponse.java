@@ -24,7 +24,9 @@ public record PurchasePreviewResponse(Instant occurredAt,
             @Schema(description = "Absent: the booking needs one.") @Nullable Ref location,
             @Nullable LocalDate dueDate, @Nullable LocalDate chillFrom, @Nullable LocalDate purchasedOn,
             @Nullable BigDecimal price,
-            @Schema(description = "Price of one stock unit, rounded for display.") @Nullable BigDecimal pricePerUnit,
+            @Schema(description = "Price of one stock unit, rounded for display. Absent without price: what a proposed "
+                    + "price comes to is proposedPricePerUnit.")
+            @Nullable BigDecimal pricePerUnit,
             @Nullable Ref store, Boolean opened, @Nullable Ref containerType, @Nullable BigDecimal tareWeight,
             @Nullable String note, @Nullable LocalDate openedOn, @Nullable LocalDate frozenOn,
             @Schema(description = StockApi.NOT_FREEZABLE) Boolean notFreezable,
@@ -33,7 +35,10 @@ public record PurchasePreviewResponse(Instant occurredAt,
                     + "the store of the line; that of the product at this store; for whole packages of the barcode "
                     + "its last price; the last price of the product at any store. A booking does not take it by "
                     + "itself: send it as price.")
-            @Nullable PriceProposalResponse priceProposal) {
+            @Nullable PriceProposalResponse priceProposal,
+            @Schema(description = "What priceProposal comes to for one stock unit, rounded for display; like it, never "
+                    + "booked by itself. Absent without priceProposal.")
+            @Nullable BigDecimal proposedPricePerUnit) {
     }
 
     /** A price that is proposed, not one that would be booked. */

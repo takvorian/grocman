@@ -1,6 +1,7 @@
 package de.tiktak.grocman.stock.api;
 
 import de.tiktak.grocman.common.validation.StorableText;
+import de.tiktak.grocman.stock.domain.EmptyField;
 import de.tiktak.grocman.stock.domain.MergeDueDateRule;
 import de.tiktak.grocman.stock.domain.StockTransaction;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -31,6 +32,16 @@ public record MergeRequest(
         @Nullable MergeDueDateRule dueDateRule,
         @Schema(description = "A date of the user's own instead of dueDateRule; both together are INVALID.")
         @Nullable LocalDate dueDate,
+        @Schema(description = "Absent: the earliest of the entries; with the chill mode DAYS_BEFORE_DUE it follows a "
+                + "due date other than their earliest one.")
+        @Nullable LocalDate chillFrom,
+        @Schema(description = StockApi.LEAVE_EMPTY + "Only CHILL_FROM, and not beside chillFrom "
+                + StockApi.NOT_TO_LEAVE_EMPTY)
+        @Nullable List<@NotNull EmptyField> leaveEmpty,
+        @Schema(description = "Absent: opened as soon as one of the entries is. true: opened in any case; if none of "
+                + "them is, on the day of the booking, with the due dates of an opening (POST /stock/openings). "
+                + "false: MERGE_HAS_OPENED if one of them is opened.")
+        @Nullable Boolean opened,
         @Schema(description = StockApi.FREEZER_RULE) @Nullable Boolean confirmNotFreezable,
         @Nullable Long keyId,
         @Schema(description = StockApi.OCCURRED_AT_RULE)

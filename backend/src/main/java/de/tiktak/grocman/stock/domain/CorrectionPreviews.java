@@ -22,10 +22,12 @@ class CorrectionPreviews {
 
     private final StockAmounts amounts;
     private final UnitConversionResolver resolver;
+    private final StatusCalendar calendar;
 
-    CorrectionPreviews(StockAmounts amounts, UnitConversionResolver resolver) {
+    CorrectionPreviews(StockAmounts amounts, UnitConversionResolver resolver, StatusCalendar calendar) {
         this.amounts = amounts;
         this.resolver = resolver;
+        this.calendar = calendar;
     }
 
     /** What is the same for a corrected and a found entry. */
@@ -73,11 +75,14 @@ class CorrectionPreviews {
         Iterator<StockAmount> described = amounts.describe(planned.stream().flatMap(Planned::amounts).toList())
                 .iterator();
         Iterator<Resolution> differences = differences(planned.stream().filter(Planned::isEntered).toList());
+        StatusRules rules = calendar.rules();
         List<CorrectionPreview.Line> lines = new ArrayList<>();
         for (Planned next : planned) {
-            CorrectionPreview.Content before = next.before() == null ? null : content(next.before(), described);
+            CorrectionPreview.Content before = next.before() == null ? null
+                    : content(next.product(), next.before(), described, rules);
             lines.add(new CorrectionPreview.Line(next.entry() == null ? null : next.entry().getId(),
-                    RecordRef.of(next.product()), before, content(next.after(), described), next.difference(),
+                    RecordRef.of(next.product()), before,
+                    content(next.product(), next.after(), described, rules), next.difference(),
                     UnitSummary.of(next.product().getStockUnit()),
                     next.isEntered() ? enteredDifference(differences.next()) : null,
                     next.enteredUnit() == null ? null : UnitSummary.of(next.enteredUnit()), next.value(),
@@ -100,14 +105,15 @@ class CorrectionPreviews {
         return resolution instanceof Resolution.Resolved resolved ? resolved.result().result() : null;
     }
 
-    private static CorrectionPreview.Content content(EntryContent content, Iterator<StockAmount> described) {
+    private static CorrectionPreview.Content content(Product product, EntryContent content,
+            Iterator<StockAmount> described, StatusRules rules) {
         BigDecimal amount = content.amount();
         return new CorrectionPreview.Content(amount == null ? null : described.next(), StateView.of(content.state()),
                 StockViews.location(content.location()), content.dueDate(), content.chillFrom(), content.purchasedOn(),
                 EntryPrice.shown(content.pricePerUnit()),
                 amount == null ? null : EntryPrice.value(content.pricePerUnit(), amount), content.opened(),
                 content.openedOn(), content.frozenOn(), StockViews.containerType(content.containerType()),
-                content.tareWeight());
+                content.tareWeight(), List.copyOf(rules.of(content, product.getShelfLife().dueType())));
     }
 
     private static List<CorrectionWarning> warnings(Planned planned) {

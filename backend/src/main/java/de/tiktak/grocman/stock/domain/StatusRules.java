@@ -20,16 +20,33 @@ record StatusRules(LocalDate today, long bestBeforeLeadDays, long useByLeadDays,
 
     /** Every status of the entry; an entry that has expired is not expiring any more. */
     Set<StockStatus> of(OpenEntry entry, DueType dueType) {
+        return of(entry.dueDate(), entry.chillFrom(), entry.opened(), entry.locationType(), dueType);
+    }
+
+    /**
+     * The same for a content that is not booked yet: none once nothing is left; without a location nobody can say
+     * whether it is to be chilled.
+     */
+    Set<StockStatus> of(EntryContent content, DueType dueType) {
+        if (content.amount() != null && content.amount().signum() == 0) {
+            return Set.of();
+        }
+        return of(content.dueDate(), content.chillFrom(), content.opened(),
+                content.location() == null ? null : content.location().getType(), dueType);
+    }
+
+    private Set<StockStatus> of(@Nullable LocalDate dueDate, @Nullable LocalDate chillFrom, boolean opened,
+            @Nullable LocationType locationType, DueType dueType) {
         Set<StockStatus> statuses = EnumSet.noneOf(StockStatus.class);
-        if (isExpired(entry.dueDate())) {
+        if (isExpired(dueDate)) {
             statuses.add(StockStatus.EXPIRED);
-        } else if (isReached(entry.dueDate(), leadDays(dueType))) {
+        } else if (isReached(dueDate, leadDays(dueType))) {
             statuses.add(StockStatus.EXPIRING);
         }
-        if (isUncooled(entry) && isReached(entry.chillFrom(), chillLeadDays)) {
+        if (isUncooled(locationType) && isReached(chillFrom, chillLeadDays)) {
             statuses.add(StockStatus.TO_CHILL);
         }
-        if (entry.opened()) {
+        if (opened) {
             statuses.add(StockStatus.OPENED);
         }
         return Collections.unmodifiableSet(statuses);
@@ -42,7 +59,11 @@ record StatusRules(LocalDate today, long bestBeforeLeadDays, long useByLeadDays,
 
     /** FM-CH-2, FM-CH-3: only what lies in a normal location can still be to be chilled. */
     static boolean isUncooled(OpenEntry entry) {
-        return entry.locationType() == LocationType.NORMAL;
+        return isUncooled(entry.locationType());
+    }
+
+    private static boolean isUncooled(@Nullable LocationType locationType) {
+        return locationType == LocationType.NORMAL;
     }
 
     /** D35: without a date it never expires. */
