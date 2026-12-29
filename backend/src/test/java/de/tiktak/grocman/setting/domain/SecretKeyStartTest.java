@@ -54,7 +54,7 @@ class SecretKeyStartTest {
 
     private static String[] commonArguments() {
         return new String[] {"--server.port=0",
-            "--spring.datasource.url=jdbc:h2:mem:secret-key-" + UUID.randomUUID(),
+            "--spring.datasource.url=jdbc:h2:mem:secret-key-" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1",
             "--spring.datasource.username=sa",
             "--spring.datasource.password=",
             "--grocman.admin.password=first-password"};
