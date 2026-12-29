@@ -14,6 +14,7 @@ import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -175,9 +176,18 @@ class EntryBookings {
      * is named without a version is taken as it is.
      */
     static void requireUnchanged(List<Named> named, Map<Long, StockEntry> found) {
-        List<FieldViolation> outdated = named.stream().filter(next -> next.isOutdated(found))
-                .map(next -> new FieldViolation(next.path() + VERSION_FIELD, ErrorCodes.CONCURRENT_MODIFICATION))
-                .toList();
+        requireNoneOutdated(named.stream().flatMap(next -> outdated(next, found).stream()).toList());
+    }
+
+    /** That the entry, if it is there, is not as the user has seen it. */
+    static Optional<FieldViolation> outdated(Named named, Map<Long, StockEntry> found) {
+        return named.isOutdated(found)
+                ? Optional.of(new FieldViolation(named.path() + VERSION_FIELD, ErrorCodes.CONCURRENT_MODIFICATION))
+                : Optional.empty();
+    }
+
+    /** @param outdated as {@link #outdated} names them */
+    static void requireNoneOutdated(List<FieldViolation> outdated) {
         if (!outdated.isEmpty()) {
             throw ConflictException.onFields(ErrorCodes.CONCURRENT_MODIFICATION, outdated);
         }
