@@ -35,8 +35,11 @@ const emit = defineEmits<{
   counted: [entries: number, isFiltered: boolean];
 }>();
 defineSlots<{
-  /** What stands above the list; `presetActive`: the list shows the filters of the address. */
-  head?(scope: { actions: StockActions; presetActive: boolean }): unknown;
+  /**
+   * What stands above the list; `presetActive`: the list shows the filters of the address. `filters`, `search`: what the list is
+   * narrowed by now, wherever that comes from, for a page that hands it on.
+   */
+  head?(scope: { actions: StockActions; presetActive: boolean; filters: typeof stock.filters; search: string }): unknown;
 }>();
 const LIST_ID = 'stock-list';
 const LABELS_MESSAGE_ID = 'stock-labels-message';
@@ -101,6 +104,7 @@ const stock = useListView({
   rememberFilters: props.product === undefined,
   preset: () => props.preset ?? {},
   async load(query, signal) {
+    const isFiltered = stock.filtersSet.value; // as asked
     const answer = await call(api.getStockOverview({
       query: { ...pageParams(query), ...stockFilterParams(query), productId: props.product?.id,
         grouped: props.product === undefined && query.arrangement !== Arranged.BY_ENTRY },
@@ -108,7 +112,7 @@ const stock = useListView({
     }));
     if (!query.exporting && !signal.aborted) {
       overview.value = answer;
-      emit('counted', answer.totals.entries, stock.filtersSet.value);
+      emit('counted', answer.totals.entries, isFiltered);
     }
     return { ...answer, content: props.product === undefined ? linesOf(answer.content, query.arrangement)
       : answer.content.flatMap((row) => partsOf({ key: '', row, isPart: false })) };
@@ -117,7 +121,8 @@ const stock = useListView({
 </script>
 
 <template>
-  <slot name="head" :actions="actions" :preset-active="stock.presetActive.value" />
+  <slot name="head" :actions="actions" :preset-active="stock.presetActive.value" :filters="stock.filters"
+    :search="stock.search.value" />
   <div class="stock">
     <div v-if="labels.failure.value !== undefined" :id="LABELS_MESSAGE_ID" tabindex="-1">
       <UiMessage :dismiss-label="t('web.list.dismiss')" @dismiss="labels.dismiss()">
