@@ -1,5 +1,5 @@
 import {
-  api, call, type ContainerTypeCreateRequest, type ContainerTypeResponse, type ContainerTypeUpdateRequest,
+  api, call, type ContainerTareUseResponse, type ContainerTypeCreateRequest, type ContainerTypeResponse, type ContainerTypeUpdateRequest,
   type LocationCreateRequest, type LocationResponse, type LocationUpdateRequest,
 } from '@/api';
 import { loadAllPages } from '@/shared/list';
@@ -51,6 +51,11 @@ export function loadAllContainerTypes(signal?: AbortSignal, headers?: Record<str
 
 export function createContainerType(body: ContainerTypeCreateRequest): Promise<ContainerType> {
   return call(api.createContainerType({ body }));
+}
+
+/** FM-CT-2: how many stock entries have the present tare of the type, and how many one of their own. */
+export function loadTareUse(id: number): Promise<ContainerTareUseResponse> {
+  return call(api.getContainerTypeTareUse({ path: { id } }));
 }
 
 export function updateContainerType(id: number, body: ContainerTypeUpdateRequest): Promise<ContainerType> {
