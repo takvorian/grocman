@@ -52,14 +52,20 @@ Mails go to the mail catcher `grocman-e2e-mailpit` in the same network (`GROCMAN
 http://127.0.0.1:18091 and passes none on: no server to relay or forward to is configured, a recipient outside `example.org` is
 refused, and it neither looks for new versions nor asks a name server. `e2e/tests/notifications.setup.ts` sets the
 sender once, which the application needs before it sends anything, and the time of the daily mail at 23:59, so that during
-the tests only mails "at once" go out (a test about mails can fail in that very minute). The stack looks for due mails every 2
+the tests only mails "at once" go out. One round a day is different, the first after 23:59:00: a mail a test waits for just then
+has the subject of the daily mail, and the test fails. The set-up also takes users of killed runs out of the list of
+recipients; it knows them by user name and address (`e2e-<mark>@example.org`) and leaves everybody else on it. The stack looks for due mails every 2
 seconds instead of every minute (`GROCMAN_NOTIFICATION_MAIL_INTERVAL`); nothing else differs from an installation.
 
 Notifications are about the stock of all tests, and who gets mails is one list for the whole installation. Tests that run at
 the same time, or before on a kept stack, stay apart like this: every user of a test has an address of its own, the
 fixture `mailRecipients` adds the users of a test to the list and takes them out at its end, one test at a time, and a
-test looks only at mails to its own users that name its own product. All other tests give stock a due date far away
-or none, so that nothing of it is reported.
+test looks only at mails to its own users that name its own product. All other tests give stock a due date far away or
+none, so that it is never reported as expiring. Products with a minimum stock (`bulkEditing`, `languageSwitch`) are
+reported as below it by the comparison one minute after the start and then every hour, and stay open: they cause no mail
+to a test, but they count at the bell and take places in the lists (the start page shows the 6 newest first, the bell the
+8 newest). `Notifications` therefore opens the whole list of the start page and expects of the bell only what is certain:
+at least the own ones unread, fewer once the panel has shown them.
 
 ## Debugging a failure
 
@@ -105,6 +111,7 @@ reruns need no registration.
 | `stock` | Stock booked through the API: `purchase`, `consume`, `spoil` |
 | `mails` | The mails caught: `mailsTo(user)` with sender, subject and lines; wait for one with `expect.poll` |
 | `mailRecipients` | `add(user)` makes users of the test recipients of mails until its end |
+| `clock` | Day and time in the time zone of the installation, which the server names: `today()`, `at(instant)` |
 | `administrator` | The API with the administrator's session, to prepare data and to read it back |
 
 - The name of a test starts with its identifiers: `Q-QA-5 W04.4: …`.
@@ -126,11 +133,11 @@ reruns need no registration.
   another product a different one. It does not decode the codes, nor check the quiet zone, the font or a printout.
 - Bookings are made through their dialogs with `BookingDialog` (`e2e/support/booking.ts`: `input`, `effects`, `expectChoices`,
   `book`), usually opened from a line with `StockPage` (`e2e/support/stockPage.ts`), whose `expectEntries` names all entries of
-  one product. Compare what the dialog says it will do before booking. `JournalPage` and `Notifications` do the same for the
+  one product and reads their cells, or under "Bookings" with `BookingPage`. Compare what the dialog says it will do before booking. `JournalPage` and `Notifications` do the same for the
   journal, the bell and the start page; `csvRecords` (`e2e/support/csv.ts`) reads an exported file.
 - A menu of a table row is opened with `app.chooseRowAction`: when the table's own region scrolls, the menu closes, so the
   helper waits until the scrolling to the button is over. Scrolling the page does not close it.
-- Expected numbers, prices and dates come from `numberIn`, `priceIn` and `dateIn` in `e2e/support/formats.ts`, dates in mails from
+- Expected numbers, prices and dates come from `numberIn`, `priceIn`, `dateIn` and `dateTimeIn` in `e2e/support/formats.ts`, dates in mails from
   `mailDateIn`, not from `Intl`.
 - Never wait for a time. Wait for what the user sees (`await expect(…).toBeVisible()`).
 - The administrator signs in only in `e2e/tests/administrator.setup.ts`; no test changes this user.

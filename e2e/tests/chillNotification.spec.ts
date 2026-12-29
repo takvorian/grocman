@@ -132,6 +132,7 @@ test('Q-QA-5 W02.3 W00.5 FM-CH-2 FM-CH-4 FM-N-1 FM-N-2 FM-N-4: stock to be chill
   });
 
   await test.step('that of the start page does the same for the other one (W02.3)', async () => {
+    await notifications.closeBell();
     await move(juice, onStartPage(juice)).click();
     await expectMoved(juice);
     await expect(onStartPage(juice)).toHaveCount(0);

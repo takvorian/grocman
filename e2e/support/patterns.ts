@@ -9,6 +9,10 @@ function escaped(text: string): string {
   return text.replace(SPECIAL, '\\$&');
 }
 
+export function beginningWith(text: string): RegExp {
+  return new RegExp(`^${escaped(text)}`);
+}
+
 /** These texts one after the other and nothing else, whatever white space is in and between them. */
 export function onlyInOrder(texts: readonly string[]): RegExp {
   const inOrder = texts.map((text) => escaped(text).replaceAll(' ', '\\s+')).join('\\s*');

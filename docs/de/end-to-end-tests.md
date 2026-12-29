@@ -53,15 +53,22 @@ Mails gehen an den Mail-Fänger `grocman-e2e-mailpit` im selben Netz (`GROCMAN_S
 http://127.0.0.1:18091 und gibt keine weiter: Es ist kein Server zum Weiterleiten eingetragen, ein Empfänger außerhalb von
 `example.org` wird abgelehnt, und er sucht weder nach neuen Versionen noch fragt er einen Namensserver.
 `e2e/tests/notifications.setup.ts` setzt einmal den Absender, ohne den die Anwendung nichts sendet, und die Uhrzeit der
-täglichen Mail auf 23:59, damit während der Tests nur Mails „sofort“ hinausgehen (genau in dieser Minute kann ein Test über
-Mails fehlschlagen). Der Stack sucht alle 2 Sekunden statt jede Minute nach fälligen Mails
+täglichen Mail auf 23:59, damit während der Tests nur Mails „sofort“ hinausgehen. Eine Runde am Tag ist anders, die erste nach
+23:59:00: Eine Mail, auf die ein Test gerade dann wartet, hat den Betreff der täglichen Mail, und der Test schlägt fehl. Die
+Vorbereitung nimmt auch Benutzer gewaltsam beendeter Läufe aus der Liste der Empfänger; sie erkennt sie an Benutzername und
+Adresse (`e2e-<Marke>@example.org`) und lässt alle anderen darin. Der Stack sucht alle 2 Sekunden statt jede Minute nach fälligen Mails
 (`GROCMAN_NOTIFICATION_MAIL_INTERVAL`); sonst unterscheidet ihn nichts von einer Installation.
 
 Benachrichtigungen betreffen den Bestand aller Tests, und wer Mails bekommt, ist eine einzige Liste der Installation. Tests, die
 gleichzeitig laufen oder vorher auf einem behaltenen Stack liefen, bleiben so getrennt: Jeder Benutzer eines Tests hat eine
 eigene Adresse, das Fixture `mailRecipients` trägt die Benutzer eines Tests in die Liste ein und nimmt sie an seinem Ende
 heraus, immer nur ein Test zur selben Zeit, und ein Test betrachtet nur Mails an seine Benutzer, die sein Lebensmittel nennen.
-Alle anderen Tests geben ihrem Bestand ein weit entferntes Fälligkeitsdatum oder keines, damit nichts davon gemeldet wird.
+Alle anderen Tests geben ihrem Bestand ein weit entferntes Fälligkeitsdatum oder keines, damit er nie als bald ablaufend gemeldet
+wird. Lebensmittel mit einem Mindestbestand (`bulkEditing`, `languageSwitch`) meldet der Abgleich eine Minute nach dem Start
+und dann jede Stunde als darunter, und das bleibt offen: Mails an einen Test entstehen daraus keine, aber sie zählen an der
+Glocke mit und belegen Plätze in den Listen (die Startseite zeigt zuerst die 6 neuesten, die Glocke die 8 neuesten).
+`Notifications` öffnet deshalb die ganze Liste der Startseite und erwartet von der Glocke nur, was sicher ist: mindestens die
+eigenen als ungelesen, und weniger, sobald ihr geöffnetes Fenster sie gezeigt hat.
 
 ## Einen Fehler untersuchen
 
@@ -108,6 +115,7 @@ Worker und Wiederholungen müssen nirgends eingetragen werden.
 | `stock` | Bestand, über die API gebucht: `purchase`, `consume`, `spoil` |
 | `mails` | Die abgefangenen Mails: `mailsTo(user)` mit Absender, Betreff und Zeilen; auf eine warten mit `expect.poll` |
 | `mailRecipients` | `add(user)` macht Benutzer des Tests bis zu seinem Ende zu Empfängern von Mails |
+| `clock` | Tag und Uhrzeit in der Zeitzone der Installation, die der Server nennt: `today()`, `at(instant)` |
 | `administrator` | Die API mit der Sitzung des Administrators, um Daten vorzubereiten und zurückzulesen |
 
 - Der Name eines Tests beginnt mit seinen Kennungen: `Q-QA-5 W04.4: …`.
@@ -130,11 +138,11 @@ Worker und Wiederholungen müssen nirgends eingetragen werden.
   die eines anderen einen anderen. Er liest die Codes nicht aus und prüft weder Ruhezone noch Schrift noch einen Ausdruck.
 - Gebucht wird in den Dialogen mit `BookingDialog` (`e2e/support/booking.ts`: `input`, `effects`, `expectChoices`, `book`),
   meist aus einer Zeile heraus geöffnet mit `StockPage` (`e2e/support/stockPage.ts`), deren `expectEntries` alle Einträge eines
-  Lebensmittels nennt. Vor dem Buchen vergleichen, was der Dialog ankündigt. `JournalPage` und `Notifications` leisten dasselbe
+  Lebensmittels nennt und ihre Zellen liest, oder unter „Buchen“ mit `BookingPage`. Vor dem Buchen vergleichen, was der Dialog ankündigt. `JournalPage` und `Notifications` leisten dasselbe
   für das Journal, die Glocke und die Startseite; `csvRecords` (`e2e/support/csv.ts`) liest eine exportierte Datei.
 - Das Menü einer Tabellenzeile öffnet `app.chooseRowAction`: Es schließt sich, wenn der eigene Bereich der Tabelle rollt,
   deshalb wartet der Helfer, bis das Rollen zum Knopf vorbei ist. Rollen der Seite schließt es nicht.
-- Erwartete Zahlen, Preise und Daten kommen aus `numberIn`, `priceIn` und `dateIn` in `e2e/support/formats.ts`, Daten in Mails
+- Erwartete Zahlen, Preise und Daten kommen aus `numberIn`, `priceIn`, `dateIn` und `dateTimeIn` in `e2e/support/formats.ts`, Daten in Mails
   aus `mailDateIn`, nicht aus `Intl`.
 - Nie eine Zeit lang warten, sondern auf das, was der Benutzer sieht (`await expect(…).toBeVisible()`).
 - Der Administrator meldet sich nur in `e2e/tests/administrator.setup.ts` an; kein Test ändert diesen Benutzer.

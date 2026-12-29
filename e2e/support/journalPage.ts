@@ -2,6 +2,7 @@ import { expect, type Locator } from '@playwright/test';
 import type { App } from './app';
 import { numberIn, priceIn } from './formats';
 import type { NamedRecord, Unit } from './masterData';
+import { beginningWith } from './patterns';
 import type { Language } from './texts';
 
 export type JournalType = 'PURCHASE' | 'CONSUME' | 'SPOIL' | 'INVENTORY' | 'REVERSAL';
@@ -57,7 +58,8 @@ export class JournalPage {
       : [t('web.journal.change', [amountOf(before), amountOf(before + amount)])];
     const row = this.rows(type, product);
     await expect(row).toHaveCount(1);
-    await expect(row.getByRole('rowheader', { name: booking.time })).toBeVisible();
+    // Not anywhere in it: a booking of another day also names the time it was recorded.
+    await expect(row.getByRole('rowheader', { name: beginningWith(booking.time) })).toBeVisible();
     for (const shown of [[amountOf(amount), ...change].join(' '), booking.location.name,
       t('web.journal.value', [priceIn(this.language, booking.value)])]) {
       await expect(row.getByRole('cell', { name: shown, exact: true })).toBeVisible();

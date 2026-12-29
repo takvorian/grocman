@@ -51,6 +51,12 @@ export class Notifications {
     await expect(this.atBell).toBeVisible();
   }
 
+  /** The open panel lies over the page below it. */
+  async closeBell(): Promise<void> {
+    await this.app.page.keyboard.press('Escape');
+    await expect(this.atBell).toBeHidden();
+  }
+
   /** The notifications about a product, in one of the two places. */
   about({ name }: NamedRecord, place: Locator): Locator {
     return place.getByRole('listitem').filter({ hasText: name });
