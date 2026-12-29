@@ -40,13 +40,6 @@ export interface ProposalOptions<T> {
    * entry). With it, a booking the server could not be asked about is stopped once also when it proposes nothing.
    */
   mustBeSeen?: (answer: T) => boolean;
-  /**
-   * D62: the flags of the form (`lines[0].answered`) an answer switches on. An empty field is booked as empty only when the user has emptied
-   * it or an answer has shown it empty; the flag says that one was there. While it is off, an empty field is one nobody knows about: the
-   * request does not name it, the server decides, and the page says so. What the user can empty was filled in by an answer, so the flag is
-   * on then, too, unless something else fills in the field: that sets the flag itself (a split, with what the entry has).
-   */
-  answered?: (answer: T) => readonly string[];
 }
 
 export interface Proposals {
@@ -54,6 +47,14 @@ export interface Proposals {
   isProposed(path: string): boolean;
   /** Takes a proposal back because what it was made for has changed; the next answer brings another one. Input stays. */
   withdraw(path: string): void;
+  /**
+   * D62: the field is empty and booked so (`leaveEmpty`): the user has emptied it, or the answer to the present input proposes nothing there.
+   * Any other empty field is one nobody knows about: an answer to an earlier input says nothing about this one. The request does not name it,
+   * and the server decides.
+   */
+  isLeftEmpty(path: string): boolean;
+  /** The field is empty, the server could not be asked, and the user has not emptied it: the page says that the booking sets it. */
+  isUnknown(path: string): boolean;
 }
 
 /**
@@ -70,8 +71,8 @@ export interface Proposals {
  * more than its input says names that with `mustBeSeen`: the same check then makes sure that it was on the page.
  */
 export function useProposals<V extends BookingHeadValues, T>(booking: BookingForm<V>,
-  preview: Pick<BookingPreview<T>, 'pending' | 'value' | 'answer'>,
-  { proposed, fields, demanded = () => [], mustBeSeen, answered = () => [] }: ProposalOptions<T>): Proposals {
+  preview: Pick<BookingPreview<T>, 'pending' | 'value' | 'answer' | 'failed'>,
+  { proposed, fields, demanded = () => [], mustBeSeen }: ProposalOptions<T>): Proposals {
   const { form } = booking;
   /** What an answer would change about the form as it is shown. */
   const changedBy = (answer: T): FieldProposal[] => proposed(answer)
@@ -80,8 +81,7 @@ export function useProposals<V extends BookingHeadValues, T>(booking: BookingFor
   // held back from the press until the request is answered, and while the input would repeat it; the latest answer counts then
   watch(() => {
     const answer = booking.isOpen() && !preview.pending.value ? preview.value.value : undefined;
-    return answer === undefined ? [] : [...changedBy(answer),
-      ...answered(answer).filter((path) => shownIn(form, path) !== true).map((path) => ({ path, value: true }))];
+    return answer === undefined ? [] : changedBy(answer);
   }, (changes) => changes.forEach(({ path, value }) => booking.propose(path, value)), { immediate: true });
 
   /** The input of which was said that its proposals could not be checked: the next press books it. */
@@ -117,5 +117,7 @@ export function useProposals<V extends BookingHeadValues, T>(booking: BookingFor
         booking.propose(path, '');
       }
     },
+    isLeftEmpty: (path) => shownIn(form, path) === '' && (form.holdsInput(path) || (!preview.pending.value && preview.value.value !== undefined)),
+    isUnknown: (path) => shownIn(form, path) === '' && !form.holdsInput(path) && preview.failed.value,
   };
 }

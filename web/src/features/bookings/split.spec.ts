@@ -307,6 +307,54 @@ describe('proposals and lost answers (FM-BK-6, D54, D66)', () => {
     expect(state.transactions).toHaveLength(2);
   });
 
+  /** Two entries of Flour, 1,250 g with a due date and 700 g without; `down.is`: the preview fails. */
+  async function renderTwo(down: { is: boolean }) {
+    const app = await renderBooking(PAGE, { arrange: (state, fake) => {
+      oneFlour({}, { dueDate: '2027-06-01' })(state);
+      state.stock.products[1]?.entries.push(stockedEntry(109, { id: 2, name: 'Flour' }, 'Pantry', { amount: 700, unit: entry(state, 103).stockAmount.unit }));
+      const answer = fake.handlerFor('POST', SPLITS);
+      fake.on('POST', SPLITS, (request) => (!down.is || isBooking(request) ? answer(request) : problem(503, 'UNAVAILABLE')));
+    } });
+    await chooseProduct(app.user, 'Flour');
+    await choicesRead();
+    const choose = (text: RegExp) => app.user.click(entryRadios().find((radio) => text.test(radio.closest('label')?.textContent ?? '')) as HTMLElement);
+    return { ...app, choose };
+  }
+
+  it('D62: an answer about another location says nothing about this one: the due date is not booked empty, and the field says so', async () => {
+    const down = { is: false };
+    const { user, server, choose } = await renderTwo(down);
+    await choose(/700\sg/);
+    await user.type(amount(1), '250');
+    await pageBecomes(() => expect(rest()).not.toEqual([]));
+    expect(due(1)).toHaveAccessibleDescription('Empty: the entry never expires');
+    down.is = true;
+    await user.selectOptions(location(1), 'Freezer');
+    await pageBecomes(() => expect(due(1)).toHaveAccessibleDescription('Empty: the booking sets the day'));
+    await book(user);
+    await said('whether the proposals fit your input could not be checked');
+    await book(user);
+    await confirmation('Split: 250 g Flour');
+    expect(((await booked(server)) as { parts: object[] }).parts[0]).not.toHaveProperty('leaveEmpty');
+  });
+
+  it('D62: a due date the user has emptied stays so with another entry that has none, also when the preview fails', async () => {
+    const down = { is: true };
+    const { user, server, choose } = await renderTwo(down);
+    await choose(/1,250\sg/);
+    await pageBecomes(() => expect(due(1)).toHaveValue('2027-06-01'));
+    await user.clear(due(1));
+    await choose(/700\sg/);
+    await user.type(amount(1), '100');
+    await said('What would be booked could not be determined.');
+    expect(due(1)).toHaveAccessibleDescription('Empty: the entry never expires');
+    await book(user);
+    await said('whether the proposals fit your input could not be checked');
+    await book(user);
+    await confirmation('Split: 100 g Flour');
+    expect(await booked(server)).toMatchObject({ parts: [{ leaveEmpty: ['DUE_DATE'] }] });
+  });
+
   it('D62, D66: a due date nobody knows about, for the preview failed: the booking sets it, which the field says; one the user empties is booked empty', async () => {
     const { user, server } = await renderBooking(PAGE, { arrange: (state, fake) => {
       oneFlour({}, { dueDate: '2027-06-01' })(state);

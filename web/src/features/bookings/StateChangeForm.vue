@@ -49,7 +49,8 @@ const chillMark = computed(() => {
   if (line.value.chillFrom !== '') {
     return mark('lines[0].chillFrom');
   }
-  return line.value.answered ? { hint: t('web.bookings.correction.noChillFrom') } : effect.failed.value ? { hint: t('web.booking.proposal.unknownDay') } : {};
+  return proposals.isUnknown('lines[0].chillFrom') ? { hint: t('web.booking.proposal.unknownDay') }
+    : proposals.isLeftEmpty('lines[0].chillFrom') || effect.outdated.value ? { hint: t('web.bookings.correction.noChillFrom') } : {};
 });
 
 defineExpose({ confirmDiscard: () => booking.confirmDiscard(), startAnew: () => choose(undefined) });

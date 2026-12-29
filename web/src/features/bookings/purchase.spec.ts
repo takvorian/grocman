@@ -610,6 +610,30 @@ describe('several entries (W19.5)', () => {
     expect(state.stock.products[0]?.entries.at(-1)?.entry).toMatchObject({ dueDate: '2027-01-02', chillFrom: '2026-12-31', purchasedOn: '2026-12-26' });
   });
 
+  it('D62, FM-CT-2: an answer about no container says nothing about the tare of one chosen since: it is not booked as none, and the field says so', async () => {
+    let isDown = false;
+    const { user, server } = await renderBooking(PAGE, { arrange: (_state, fake) => {
+      const answer = fake.handlerFor('POST', PURCHASES);
+      fake.on('POST', PURCHASES, (request) => (isDown && !isBooking(request) ? problem(503, 'UNAVAILABLE') : answer(request)));
+    } });
+    await findProduct(user, 'Milk');
+    await proposed();
+    await user.type(amount(), '3');
+    await priced('3.57');
+    const tare = () => entry(1).getByRole('textbox', { name: 'Tare (g)' });
+    expect(tare()).not.toHaveAccessibleDescription();
+    isDown = true;
+    await user.selectOptions(entry(1).getByRole('combobox', { name: 'Container type' }), 'Clip jar 1 l');
+    await pageBecomes(() => expect(tare()).toHaveAccessibleDescription('Empty: the booking sets it'));
+    await book(user);
+    await said('whether the proposals fit your input could not be checked');
+    await book(user);
+    await confirmation('Purchased: 3 pack Milk');
+    const [line] = (await booked(server)).lines;
+    expect(line).toMatchObject({ containerTypeId: 1 });
+    expect(line).not.toHaveProperty('leaveEmpty');
+  });
+
   it('D62: a unit proposed anew beside an amount stops one press, but not for an amount entered beside it', async () => {
     const { user, server, state } = await renderBooking(PAGE);
     await findProduct(user, 'Milk');

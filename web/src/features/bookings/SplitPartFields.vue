@@ -13,7 +13,7 @@ const { t } = useText();
 const format = useFormat();
 const texts = useStockTexts();
 const { changes } = useChangeTexts();
-const { booking: { form, shortages }, product, rows, units, locations, containerTypes, freezer, effect } = props.split;
+const { booking: { form, shortages }, product, rows, units, locations, containerTypes, freezer } = props.split;
 
 const part = computed(() => rows.items[props.index]);
 const key = computed(() => rows.key(props.index));
@@ -31,7 +31,7 @@ const dueMark = computed(() => {
       return {}; // there is no entry yet to say anything about
     }
     // an entry without due date whose preview failed: the part may get one where it goes, and only the server knows
-    return { hint: !part.value.answered && effect.failed.value ? t('web.booking.proposal.unknownDay') : t('web.bookings.correction.noDueDate') };
+    return { hint: props.split.proposals.isUnknown(at.value.dueDate) ? t('web.booking.proposal.unknownDay') : t('web.bookings.correction.noDueDate') };
   }
   const isChanged = props.split.proposals.isProposed(at.value.dueDate) && shown.value !== undefined && shown.value.dueDate !== shown.value.dueDateOld;
   return isChanged ? { class: PREFILLED_FIELD_CLASS, hint: t('web.booking.proposal.hint') } : {};

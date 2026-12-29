@@ -35,7 +35,8 @@ const chillMark = computed(() => {
     return mark('chillFrom');
   }
   // D62: said to be empty only when it is booked so
-  return form.values.answered ? { hint: t('web.bookings.correction.noChillFrom') } : effect.failed.value ? { hint: t('web.booking.proposal.unknownDay') } : {};
+  return proposals.isUnknown('chillFrom') ? { hint: t('web.booking.proposal.unknownDay') }
+    : proposals.isLeftEmpty('chillFrom') || effect.outdated.value ? { hint: t('web.bookings.correction.noChillFrom') } : {};
 });
 
 /** FM-CT-4: the container is what the choice of the target is about. */

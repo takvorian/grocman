@@ -12,11 +12,6 @@ export interface SplitPart extends AmountInput {
   containerTypeId: string;
   tareWeight: string;
   dueDate: string;
-  /**
-   * It is known what the due date is, also that there is none (`ProposalOptions.answered`): the entry has one, or an answer of the preview
-   * has said it. An entry without one says nothing: the part may get one where it goes. No input.
-   */
-  answered: boolean;
   confirmNotFreezable: boolean;
 }
 
@@ -28,7 +23,7 @@ export interface SplitValues extends ProductBookingValues {
 }
 
 export const NO_PART: Readonly<SplitPart> = { amount: '', unit: '', locationId: '', opened: false, containerTypeId: '', tareWeight: '', dueDate: '',
-  answered: false, confirmNotFreezable: false };
+  confirmNotFreezable: false };
 
 export const TARE_RULE = { ...AMOUNT, min: 0 } as const;
 
@@ -49,19 +44,15 @@ export function contentOf({ location, opened, containerType, tareWeight, dueDate
     tareWeight: tareWeight === undefined ? '' : fromApiNumber(tareWeight), dueDate };
 }
 
-/** The same of the entry itself, before a preview has said anything. */
-export const contentOfEntry = (entry: StockEntryResponse): Content & Pick<SplitPart, 'answered'> =>
-  ({ ...contentOf(entry), answered: entry.dueDate !== undefined });
-
 export const proposalsOf = (index: number, content: Content): FieldProposal[] =>
   CONTENT_FIELDS.map((field) => ({ path: fieldOfLine(partAt(index), field), value: content[field] }));
 
-/** What is booked: every field as it stands on the page, the due date also when the user or an answer left it empty (D62). No type and no tare is a container of its own: none. */
-export function bookedPart(part: SplitPart): SplitPartRequest {
+/** What is booked: every field as it stands on the page, the due date also when the user or an answer left it empty (`isDateLeft`, D62). No type and no tare is a container of its own: none. */
+export function bookedPart(part: SplitPart, isDateLeft: boolean): SplitPartRequest {
   const { amount = 0, unit = '' } = amountRequest(part) ?? {}; // the rules of the form let nothing else through
   return present<SplitPartRequest>({ amount, unit, locationId: idOf(part.locationId), opened: part.opened,
     container: containerOf(part.containerTypeId, part.tareWeight), dueDate: dateOf(part.dueDate),
-    ...leftEmpty(['dueDate'], () => part.answered && part.dueDate === ''), confirmNotFreezable: part.confirmNotFreezable ? true : undefined });
+    ...leftEmpty(['dueDate'], () => isDateLeft), confirmNotFreezable: part.confirmNotFreezable ? true : undefined });
 }
 
 const containerOf = (typeId: string, tareWeight: string): SplitContainerRequest =>

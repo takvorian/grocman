@@ -4,7 +4,7 @@ import {
 } from '@/api';
 import type { BookingResult, BookingStart } from '@/shared/booking';
 import {
-  AMOUNT_RULES, EMPTY_HEAD, fieldOfLine, FREEZER_RULE, headRequest, idOf, loadContainerTypes, loadLocations, present, useBookingPreview,
+  AMOUNT_RULES, EMPTY_HEAD, fieldOfLine, FREEZER_RULE, headRequest, idOf, isEmptied, loadContainerTypes, loadLocations, present, useBookingPreview,
   useFreezerConfirmations, useProductBooking, useProposals, useRecordField, useSeenEntry, useUnitsOfEntry,
   type BookingPreview, type EnterableUnits, type EntryOption, type ProductBooking,
   type Proposals, type RecordField,
@@ -13,7 +13,7 @@ import { calendarDate, decimal, required, type Validator } from '@/shared/form';
 import { fromApiNumber, isLocalDateTime } from '@/shared/format';
 import { textKey } from '@/shared/i18n';
 import {
-  bookedPart, CONTENT_FIELDS, contentOf, contentOfEntry, fieldOf, NO_PART, partAt, previewedPart, proposalsOf, TARE_RULE, type SplitPart, type SplitValues,
+  bookedPart, CONTENT_FIELDS, contentOf, fieldOf, NO_PART, partAt, previewedPart, proposalsOf, TARE_RULE, type SplitPart, type SplitValues,
 } from './splitRequest';
 
 const splitEntry = (stockEntryId: string, version: number | undefined): Pick<SplitRequest, 'stockEntryId' | 'version'> =>
@@ -35,7 +35,7 @@ export function useSplit(start: BookingStart, events: { booked: (result: Booking
   const subject: ProductBooking<SplitValues> = useProductBooking<SplitValues, SplitRequest>({
     kind: 'split', type: 'SPLIT', start, initial: INITIAL, events,
     begin: ({ stockUnit }, entry) => ({ stockEntryId: entry === undefined ? '' : String(entry.id),
-      parts: [{ ...NO_PART, unit: String(stockUnit.id), ...(entry === undefined ? {} : contentOfEntry(entry)) }] }),
+      parts: [{ ...NO_PART, unit: String(stockUnit.id), ...(entry === undefined ? {} : contentOf(entry)) }] }),
     rules: {
       stockEntryId: [required()], 'parts[].amount': AMOUNT_RULES,
         'parts[].unit': [required(), (value, context) => units.available(value, context)],
@@ -54,7 +54,8 @@ export function useSplit(start: BookingStart, events: { booked: (result: Booking
     },
     fieldOf,
     refused: (error) => [locations, containerTypes, units].forEach((field) => field.refused(error)),
-    request: (values) => ({ ...headRequest(values), ...splitEntry(values.stockEntryId, idOf(values.version)), parts: values.parts.map(bookedPart) }),
+    request: (values) => ({ ...headRequest(values), ...splitEntry(values.stockEntryId, idOf(values.version)),
+      parts: values.parts.map((part, index) => bookedPart(part, proposals.isLeftEmpty(fieldOfLine(partAt(index), 'dueDate')))) }),
     send: (body, headers) => call(api.bookSplit({ body, headers })),
   });
   const { booking, entries, known, product } = subject;
@@ -105,8 +106,6 @@ export function useSplit(start: BookingStart, events: { booked: (result: Booking
     }),
     fields: () => rows.items.flatMap((_part, index) => CONTENT_FIELDS.map((field) => fieldOfLine(partAt(index), field))),
     demanded: () => freezer.unconfirmed(),
-    answered: (answer) => rows.items.flatMap((_part, index) =>
-      (partOf(answer, rows.key(index)) === undefined ? [] : [fieldOfLine(partAt(index), 'answered')])),
   });
 
   const ownRecord = (of: (own: StockEntryResponse) => RecordRef | undefined) => (): RecordRef[] =>
@@ -127,11 +126,8 @@ export function useSplit(start: BookingStart, events: { booked: (result: Booking
   watch(entry, (now) => {
     if (now !== undefined) {
       rows.items.forEach((_part, index) => {
-        const isDateEntered = form.holdsInput(fieldOfLine(partAt(index), 'dueDate')); // or emptied: it stays so
-        proposalsOf(index, contentOf(now)).forEach(({ path, value }) => booking.propose(path, value));
-        if (!isDateEntered) {
-          booking.propose(fieldOfLine(partAt(index), 'answered'), contentOfEntry(now).answered);
-        }
+        // what the user has emptied stays so, also when this entry has nothing there
+        proposalsOf(index, contentOf(now)).filter(({ path }) => !isEmptied(form, path)).forEach(({ path, value }) => booking.propose(path, value));
       });
     }
   });
@@ -175,7 +171,7 @@ export function useSplit(start: BookingStart, events: { booked: (result: Booking
     partShown: (index: number): DivisionPreviewPartResponse | undefined => (effect.outdated.value || effect.value.value === undefined ? undefined
       : partOf(effect.value.value, rows.key(index))),
     async addPart(): Promise<void> {
-      rows.add({ ...NO_PART, unit: rows.items.at(-1)?.unit ?? '', ...(entry.value === undefined ? {} : contentOfEntry(entry.value)) });
+      rows.add({ ...NO_PART, unit: rows.items.at(-1)?.unit ?? '', ...(entry.value === undefined ? {} : contentOf(entry.value)) });
       await focusAmount(rows.items.length - 1);
     },
     async removePart(index: number): Promise<void> {

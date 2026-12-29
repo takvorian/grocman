@@ -12,7 +12,7 @@ const props = defineProps<{ purchase: Purchase; index: number }>();
 const { t } = useText();
 const format = useFormat();
 const texts = useStockTexts();
-const { booking: { form }, product, rows, units, locations, containerTypes, freezer, proposals, effect } = props.purchase;
+const { booking: { form }, product, rows, units, locations, containerTypes, freezer, proposals } = props.purchase;
 const key = computed(() => rows.key(props.index));
 const line = computed(() => rows.items[props.index]);
 /** The paths of the fields of this line. */
@@ -29,8 +29,8 @@ function mark(path: string, otherwise?: string, unknown?: string): { class?: str
   if (proposals.isProposed(path)) {
     return { class: PREFILLED_FIELD_CLASS, hint: path === at.value.price ? priceOrigin.value : t('web.booking.proposal.hint') };
   }
-  if (unknown !== undefined && form.bind(path).modelValue === '' && line.value?.answered !== true) {
-    return effect.failed.value ? { hint: unknown } : {};
+  if (unknown !== undefined && proposals.isUnknown(path)) {
+    return { hint: unknown };
   }
   return otherwise === undefined ? {} : { hint: otherwise };
 }

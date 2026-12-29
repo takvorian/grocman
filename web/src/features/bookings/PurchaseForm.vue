@@ -32,7 +32,7 @@ async function chooseProduct(next: ChosenProduct | undefined): Promise<void> {
 }
 const isDayProposed = computed(() => proposals.isProposed('purchasedOn'));
 const dayHint = computed(() => (isDayProposed.value ? t('web.booking.proposal.hint')
-  : form.values.purchasedOn === '' && !form.values.answered && effect.failed.value ? t('web.booking.proposal.unknownDay') : undefined));
+  : proposals.isUnknown('purchasedOn') ? t('web.booking.proposal.unknownDay') : undefined));
 const isChosen = computed(() => product.chosen.value !== undefined);
 
 defineExpose({ confirmDiscard: () => booking.confirmDiscard(), startAnew: () => choose(undefined) });
