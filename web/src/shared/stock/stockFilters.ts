@@ -1,5 +1,3 @@
-import { watch } from 'vue';
-import type { PageAccess } from '@/shared/composables/pageAccess';
 import { useFormat } from '@/shared/format';
 import { enumKey, textKey, useText } from '@/shared/i18n';
 import { LOCATION_TYPES, STOCK_STATUSES } from '@/shared/i18n/dynamicKeys';
@@ -15,30 +13,29 @@ type Named = { id: number; name: string; active: boolean; color?: string };
 /** D60 (c): stock without a state, beside the states; no id. */
 const WITHOUT_STATE = 'none';
 
+/** Statuses of a product, not of an entry (D60 e). */
+const OF_PRODUCT: readonly string[] = ['BELOW_MIN', 'OUT_OF_STOCK'];
+
 const LABELS = {
   location: textKey('web.stock.location'), group: textKey('web.stock.productGroup'), state: textKey('web.stock.state'),
   store: textKey('web.stock.store'), tags: textKey('web.stock.tags'),
 };
 
 /**
- * FM-S-5, W03.1: the filters of the overview. Locations, product groups, states and stores are readable only with
- * MASTERDATA_READ: who lacks it gets the filters that need none of them.
+ * FM-S-5, W03.1: the filters of the overview. Who may read the stock may read what they choose from (D63).
  *
  * @param counts what the server last counted for each status (D60 g)
+ * @param ofOneProduct W04.6: what is the same for all stock of a product is no filter then, and its choices are not read
  */
-export function useStockFilters(access: PageAccess, counts: () => StockOverview['statusCounts'] | undefined) {
+export function useStockFilters(counts: () => StockOverview['statusCounts'] | undefined, ofOneProduct: boolean) {
   const { t } = useText();
   const format = useFormat();
-  const mayReadRecords = (): boolean => access.holdsAny(['MASTERDATA_READ']);
-  /** Follows the permission: read again when it comes or goes while the page is open. */
-  function records(load: (signal: AbortSignal) => Promise<Named[]>): ReferenceList<Named> {
-    const list = useReferenceList<Named>((signal) => (mayReadRecords() ? load(signal) : Promise.resolve([])));
-    watch(mayReadRecords, () => void list.refresh());
-    return list;
-  }
+  const ofProducts = (): boolean => !ofOneProduct;
+  const forProducts = <T extends Named>(load: (signal: AbortSignal) => Promise<T[]>): ReferenceList<Named> =>
+    useReferenceList<Named>(ofOneProduct ? () => Promise.resolve([]) : load);
   const lists = {
-    location: records(loadLocations), group: records(loadProductGroups), state: records(loadStates),
-    store: records(loadStores), tags: useReferenceList<Named>(loadTags),
+    location: useReferenceList<Named>(loadLocations), group: forProducts(loadProductGroups),
+    state: useReferenceList<Named>(loadStates), store: useReferenceList<Named>(loadStores), tags: forProducts(loadTags),
   };
 
   const optionsOf = (name: keyof typeof lists): readonly ChoiceOption[] => (lists[name].records.value ?? [])
@@ -49,7 +46,7 @@ export function useStockFilters(access: PageAccess, counts: () => StockOverview[
     [{ value: WITHOUT_STATE, label: t('web.stock.withoutState') }, ...optionsOf('state')];
 
   function statusOptions(): readonly ChoiceOption[] {
-    return STOCK_STATUSES.map((status) => {
+    return STOCK_STATUSES.filter((status) => !ofOneProduct || !OF_PRODUCT.includes(status)).map((status) => {
       const label = t(enumKey('StockStatus', status));
       const count = counts()?.find((entry) => entry.status === status)?.count;
       return { value: status, label: count === undefined ? label : t('web.stock.counted', [label, format.number(count)]) };
@@ -57,13 +54,13 @@ export function useStockFilters(access: PageAccess, counts: () => StockOverview[
   }
 
   const filters = {
-    location: { ...choiceFilter(LABELS.location, () => optionsOf('location')), offered: mayReadRecords },
+    location: choiceFilter(LABELS.location, () => optionsOf('location')),
     locationType: choiceFilter(textKey('web.stock.locationType'),
       () => LOCATION_TYPES.map((type) => ({ value: type, label: t(enumKey('LocationType', type)) }))),
-    group: { ...choiceFilter(LABELS.group, () => optionsOf('group')), offered: mayReadRecords },
+    group: { ...choiceFilter(LABELS.group, () => optionsOf('group')), offered: ofProducts },
     state: { ...multiChoiceFilter(LABELS.state, stateOptions), complete: () => lists.state.records.value !== undefined },
-    store: { ...choiceFilter(LABELS.store, () => optionsOf('store')), offered: mayReadRecords },
-    tags: multiChoiceFilter(LABELS.tags, () => optionsOf('tags')),
+    store: choiceFilter(LABELS.store, () => optionsOf('store')),
+    tags: { ...multiChoiceFilter(LABELS.tags, () => optionsOf('tags')), offered: ofProducts },
     status: multiChoiceFilter(textKey('web.stock.status'), statusOptions, { open: true }),
   } satisfies FilterDefinitions;
 

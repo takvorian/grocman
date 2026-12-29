@@ -15,6 +15,13 @@ export function useStockTexts() {
     return of.second === undefined ? single(of) : t('web.stock.amountWithSecond', [single(of), single(of.second)]);
   }
 
+  /** What an entry is told apart by first: when and where it was bought. */
+  function purchaseOf({ entry }: StockLine): string {
+    const { purchasedOn, store } = entry?.entry ?? {};
+    const bought = purchasedOn === undefined ? t('web.stock.entry') : t('web.stock.purchasedOn', [format.date(purchasedOn)]);
+    return store === undefined ? bought : t('web.stock.purchasedAt', [bought, store.name]);
+  }
+
   /** What the controls of a line call it: the product, or the entry by everything the page tells it apart by. */
   function nameOf(line: StockLine): string {
     const { row: { product }, entry } = line;
@@ -40,5 +47,5 @@ export function useStockTexts() {
 
   const status = (of: StockStatus): string => t(enumKey('StockStatus', of));
 
-  return { single, amount, nameOf, status };
+  return { single, amount, purchaseOf, nameOf, status };
 }
