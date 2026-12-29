@@ -1,14 +1,17 @@
 import { readFile } from 'node:fs/promises';
 import { csvRecords } from '../support/csv';
-import { numberIn, priceIn } from '../support/formats';
-import { JournalPage } from '../support/journalPage';
+import { dateTimeIn, numberIn, priceIn } from '../support/formats';
+import { JournalPage, type ShownBooking } from '../support/journalPage';
 import { INSTALLATION_LANGUAGE } from '../support/stack';
+import type { Booked } from '../support/stock';
 import { expect, test } from '../support/test';
 import { uniqueName } from '../support/unique';
 
-test('Q-QA-5 W21.1 W21.4 FM-BK-18: the journal of one product, reached by its address, adds up what went in and out, '
-  + 'and its export holds the same bookings', async ({ app, masterData, page, stock, texts, users }) => {
-  await users.signedIn({ permissions: ['STOCK_READ', 'JOURNAL_READ'], language: 'de' });
+test('Q-QA-5 W21.1 W21.2 W21.4 FM-BK-18: the journal of one product, reached by its address, adds up what went in and '
+  + 'out, its export holds the same bookings, and a click on the product leads to it', async ({
+  administrator, app, clock, masterData, page, stock, texts, users,
+}) => {
+  await users.signedIn({ permissions: ['STOCK_READ', 'JOURNAL_READ', 'MASTERDATA_READ'], language: 'de' });
   const german = app.in('de');
   const { t } = german;
   const cup = await masterData.unit('Cup', 'COUNT');
@@ -16,40 +19,52 @@ test('Q-QA-5 W21.1 W21.4 FM-BK-18: the journal of one product, reached by its ad
   const product = await masterData.product(uniqueName('Yoghurt'), cup);
   const other = await masterData.product(uniqueName('Quark'), cup);
   const [bought, consumed, spoiled, each] = [10, 2.5, 2, 0.5];
-  const buying = { amount: bought, unit: cup, location: shelf, price: bought * each };
+  const dueDate = '2099-06-30';
+  const buying = { amount: bought, unit: cup, location: shelf, price: bought * each, dueDate };
   const [purchase] = await Promise.all([stock.purchase(product, buying), stock.purchase(other, buying)]);
-  await stock.consume(product, consumed, cup);
+  const consumption = await stock.consume(product, consumed, cup);
   const reason = texts.in(INSTALLATION_LANGUAGE)('common.key.SPOILAGE_REASON_MOULD');
-  await stock.spoil(purchase, spoiled, cup, await stock.keyFor('SPOIL', reason));
-  const journal = new JournalPage(german);
-  const amountOf = (value: number): string => `${numberIn('de', value)} ${cup.abbreviation}`;
+  const spoilage = await stock.spoil(purchase.entry, spoiled, cup, await stock.keyFor('SPOIL', reason));
+  const journal = new JournalPage(german, 'de');
 
   /** Value and amount of a sum. */
-  const sumOf = (sum: number): string[] => [priceIn('de', sum * each), amountOf(sum)];
+  const sumOf = (sum: number): string[] => [priceIn('de', sum * each), `${numberIn('de', sum)} ${cup.abbreviation}`];
+  const nothing = t('web.journal.totals.none');
 
-  await test.step('the address names the product; the sums are those of its bookings (W21.1, FM-BK-18)', async () => {
+  /** What the line of a booking says, by what the server answered to it. */
+  const lineOf = ({ transaction }: Booked, amount: number, before?: number): ShownBooking => ({
+    amount, before, unit: cup, location: shelf, value: amount * each,
+    time: dateTimeIn('de', clock.at(new Date(transaction.occurredAt))) });
+
+  await test.step('the address names the product: its bookings with their sums (W21.1, W21.2, FM-BK-18)', async () => {
+    // W04.6 is not built yet (the journal of a product, opened from its page): follow that link once there is one.
     await page.goto(`/journal?productId=${product.id}`);
-    for (const type of ['PURCHASE', 'CONSUME', 'SPOIL'] as const) {
-      await expect(journal.rows(type, product)).toHaveCount(1);
-    }
+    await journal.expectRow('PURCHASE', product, lineOf(purchase, bought));
+    await journal.expectRow('CONSUME', product, lineOf(consumption, -consumed, bought));
+    await journal.expectRow('SPOIL', product, lineOf(spoilage, -spoiled, bought - consumed));
     await expect(journal.rows('PURCHASE', other)).toHaveCount(0);
-    await expect(journal.rows('CONSUME', product).getByRole('cell', { name: amountOf(-consumed) })).toBeVisible();
-    await journal.expectSums({ receipts: sumOf(bought), consumption: sumOf(consumed), spoilage: sumOf(spoiled) });
+    await journal.expectSums([...sumOf(bought), ...sumOf(consumed), ...sumOf(spoiled), nothing, nothing]);
   });
 
   await test.step('only what spoiled: list and sums follow the filter (W21.1)', async () => {
-    await page.goto(`/journal?productId=${product.id}&type=SPOIL`);
-    await expect(journal.rows('SPOIL', product)).toHaveCount(1);
+    await journal.showOnly('SPOIL');
     await expect(journal.rows('CONSUME', product)).toHaveCount(0);
-    await journal.expectSums({ spoilage: sumOf(spoiled) });
+    await expect(journal.rows('PURCHASE', product)).toHaveCount(0);
+    await journal.expectRow('SPOIL', product, lineOf(spoilage, -spoiled, bought - consumed));
+    await journal.expectSums([nothing, nothing, ...sumOf(spoiled), nothing, nothing]);
   });
 
-  await test.step('the export holds the booking as the list shows it (W21.4)', async () => {
+  await test.step('the export holds the booking as the list shows it (FM-BK-18)', async () => {
     const downloading = page.waitForEvent('download');
     await german.button('web.list.export').click();
     const file = await readFile(await (await downloading).path(), 'utf8');
     const column = (key: string): string => t(`server.stockJournal.column.${key}`);
+    const { displayName } = await administrator.get<{ displayName: string }>('/me');
+    const { occurredAt } = spoilage.transaction;
+    const local = clock.at(new Date(occurredAt));
     expect(csvRecords(file, 'de')).toEqual([expect.objectContaining({
+      [column('occurredAt')]: `${local.date} ${local.time}`,
+      [column('occurredAtUtc')]: occurredAt,
       [column('type')]: t('common.enum.BookingType.SPOIL'),
       [column('key')]: reason,
       [column('product')]: product.name,
@@ -57,7 +72,18 @@ test('Q-QA-5 W21.1 W21.4 FM-BK-18: the journal of one product, reached by its ad
       [column('amountOld')]: numberIn('de', bought - consumed),
       [column('amountNew')]: numberIn('de', bought - consumed - spoiled),
       [column('unit')]: cup.abbreviation,
+      [column('value')]: numberIn('de', -spoiled * each),
       [column('locationFrom')]: shelf.name,
+      [column('dueDateOld')]: dueDate,
+      [column('dueDateNew')]: dueDate,
+      [column('user')]: displayName,
+      [column('source')]: t('common.enum.BookingSource.WEB'),
     })]);
+  });
+
+  await test.step('a click on the product leads to its page (W21.4)', async () => {
+    await journal.rows('SPOIL', product).getByRole('link', { name: product.name, exact: true }).click();
+    await expect(german.heading(product.name)).toBeVisible();
+    await expect(page).toHaveURL(`/products/${product.id}`);
   });
 });

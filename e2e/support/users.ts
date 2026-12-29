@@ -22,6 +22,13 @@ export interface UserOptions {
   language?: Language;
 }
 
+const OF_A_TEST = /^e2e-[0-9a-f]{10}$/;
+
+/** Whether a test has created this user ({@link Users.createNew}): by its user name and the address made of it. */
+export function isOfATest({ username, email }: { username: string; email?: string }): boolean {
+  return OF_A_TEST.test(username) && email === `${username}@example.org`;
+}
+
 /** Creates users of the test alone, each with a role of its own, through the API with the administrator's session. */
 export class Users {
   constructor(

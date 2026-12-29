@@ -1,3 +1,4 @@
+import type { LocalTime } from './clock';
 import type { Language } from './texts';
 
 /**
@@ -6,11 +7,17 @@ import type { Language } from './texts';
  */
 const FORMATS: Record<Language, {
   group: string; decimal: string; date: (day: string, month: string, year: string) => string;
+  time: (hour: string, minute: string) => string;
 }> = {
-  de: { group: '.', decimal: ',', date: (day, month, year) => `${day}.${month}.${year}` },
-  en: { group: ',', decimal: '.', date: (day, month, year) => `${month}/${day}/${year}` },
+  de: { group: '.', decimal: ',', date: (day, month, year) => `${day}.${month}.${year}`,
+    time: (hour, minute) => `${hour}:${minute}` },
+  en: { group: ',', decimal: '.', date: (day, month, year) => `${month}/${day}/${year}`, time: timeOfTwelveHours },
 };
+const NOON = 12;
+const TWO_DIGITS = 2;
 const CENT_DIGITS = 2;
+/** As many as a price has; what a calculation of a test adds beyond them is no part of it. */
+const PRICE_DIGITS = 4;
 const THOUSANDS = /\B(?=(\d{3})+$)/g;
 
 /** `1234.5` as `1.234,5` in German and `1,234.5` in English. */
@@ -23,15 +30,27 @@ export function numberIn(language: Language, value: number): string {
 
 /** A price in euros, the currency of a fresh installation: `1.5` as `1,50 €` in German and `€1.50` in English. */
 export function priceIn(language: Language, value: number): string {
-  const [whole = '', cents = ''] = String(value).split('.');
+  const [whole = '', cents = ''] = String(Number(Math.abs(value).toFixed(PRICE_DIGITS))).split('.');
+  const sign = value < 0 ? '-' : '';
   const amount = numberIn(language, Number(whole)) + FORMATS[language].decimal + cents.padEnd(CENT_DIGITS, '0');
-  return language === 'de' ? `${amount} €` : `€${amount}`;
+  return language === 'de' ? `${sign}${amount} €` : `${sign}€${amount}`;
 }
 
 /** The date `YYYY-MM-DD` as `04.03.2026` in German and `03/04/2026` in English. */
 export function dateIn(language: Language, date: string): string {
   const [year = '', month = '', day = ''] = date.split('-');
   return FORMATS[language].date(day, month, year);
+}
+
+function timeOfTwelveHours(hour: string, minute: string): string {
+  const shown = String(Number(hour) % NOON || NOON).padStart(TWO_DIGITS, '0');
+  return `${shown}:${minute} ${Number(hour) < NOON ? 'AM' : 'PM'}`;
+}
+
+/** Date and time of day as `04.03.2026, 15:07` in German and `03/04/2026, 03:07 PM` in English. */
+export function dateTimeIn(language: Language, { date, time }: LocalTime): string {
+  const [hour = '', minute = ''] = time.split(':');
+  return `${dateIn(language, date)}, ${FORMATS[language].time(hour, minute)}`;
 }
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];

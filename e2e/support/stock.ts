@@ -19,6 +19,16 @@ interface StockEntry {
   version: number;
 }
 
+/** What the server says about a booking it has made. */
+export interface Booked {
+  transaction: {
+    /** The instant, as the server has recorded it. */
+    occurredAt: string;
+    userName: string;
+  };
+  entries: StockEntry[];
+}
+
 /** What `GET /booking-types` says about the keys of a booking. */
 interface BookingType {
   bookingType: string;
@@ -29,25 +39,26 @@ interface BookingType {
 export class Stock {
   constructor(private readonly api: Api) {}
 
-  /** The entry it makes. */
-  async purchase(product: NamedRecord, { unit, location, store, ...line }: Purchase): Promise<StockEntry> {
-    const { entries } = await this.send<{ entries: StockEntry[] }>('purchases', { lines: [{ ...line,
+  /** The booking, with the entry it makes. */
+  async purchase(product: NamedRecord, { unit, location, store, ...line }: Purchase):
+    Promise<Booked & { entry: StockEntry }> {
+    const booked = await this.send('purchases', { lines: [{ ...line,
       productId: product.id, unit: String(unit.id), locationId: location.id,
       ...(store === undefined ? {} : { storeId: store.id }) }] });
-    const [entry] = entries;
+    const [entry] = booked.entries;
     if (entry === undefined) {
       throw new Error(`The purchase of "${product.name}" made no stock entry`);
     }
-    return entry;
+    return { ...booked, entry };
   }
 
   /** Taken in the order "use first" (FM-S-4). */
-  async consume(product: NamedRecord, amount: number, unit: Unit): Promise<void> {
-    await this.send('consumptions', { lines: [{ productId: product.id, amount, unit: String(unit.id) }] });
+  async consume(product: NamedRecord, amount: number, unit: Unit): Promise<Booked> {
+    return await this.send('consumptions', { lines: [{ productId: product.id, amount, unit: String(unit.id) }] });
   }
 
-  async spoil(entry: StockEntry, amount: number, unit: Unit, reason: NamedRecord): Promise<void> {
-    await this.send('spoilages', { keyId: reason.id,
+  async spoil(entry: StockEntry, amount: number, unit: Unit, reason: NamedRecord): Promise<Booked> {
+    return await this.send('spoilages', { keyId: reason.id,
       lines: [{ stockEntryId: entry.id, amount, unit: String(unit.id) }] });
   }
 
@@ -62,7 +73,7 @@ export class Stock {
   }
 
   /** FM-BK-6: every booking has a key of its own, so that none is booked twice. */
-  private send<T>(what: string, request: unknown): Promise<T> {
+  private send(what: string, request: unknown): Promise<Booked> {
     return this.api.post(`/stock/${what}`, request, { 'Idempotency-Key': randomUUID() });
   }
 }

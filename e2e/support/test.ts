@@ -1,6 +1,7 @@
 import { test as base } from '@playwright/test';
 import { Api } from './api';
 import { App } from './app';
+import { InstallationClock } from './clock';
 import { MailCatcher, MailRecipients } from './mail';
 import { MasterData } from './masterData';
 import { ADMINISTRATOR_SESSION, BASE_URL, INSTALLATION_LANGUAGE, MAIL_URL } from './stack';
@@ -27,6 +28,8 @@ interface WorkerFixtures {
   /** The API with the administrator's session: only to prepare and to read back, never in the browser. */
   administrator: Api;
   texts: Texts;
+  /** Days and times in the time zone of the installation. */
+  clock: InstallationClock;
 }
 
 /** The `test` of every spec: what a test needs is created by its fixtures under names of its own. */
@@ -38,6 +41,9 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
   }, { scope: 'worker' }],
   texts: [async ({ administrator }, use) => {
     await use(await Texts.load(administrator));
+  }, { scope: 'worker' }],
+  clock: [async ({ administrator }, use) => {
+    await use(await InstallationClock.load(administrator));
   }, { scope: 'worker' }],
   app: async ({ page, texts }, use) => {
     await use(new App(page, texts, 'en'));

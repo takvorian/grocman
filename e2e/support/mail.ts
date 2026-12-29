@@ -1,7 +1,7 @@
 import type { APIRequestContext } from '@playwright/test';
 import type { Api } from './api';
 import { withMailRecipientsAlone } from './exclusive';
-import type { TestUser } from './users';
+import { isOfATest, type TestUser } from './users';
 
 /** Largest page the catcher is asked for; a user of a test gets a handful. */
 const MOST_MAILS = 100;
@@ -56,7 +56,8 @@ export const MAIL_SENDER = 'grocman@example.org';
 
 /**
  * When the mail that collects all notifications of the day goes out: at the last minute, so that during the tests only
- * those "at once" do. The mail of a test at that very minute would have the other subject.
+ * those "at once" do. It takes one round, the first after 23:59:00: a notification of a test that waits for its mail
+ * just then goes into it, whose subject is the other one. Before and after that round mails go out at once.
  */
 export const DAILY_MAIL_TIME = '23:59';
 
@@ -102,7 +103,7 @@ export class MailRecipients {
   private readonly added = new Set<number>();
   private readonly settings: NotificationSettings;
 
-  constructor(administrator: Api) {
+  constructor(private readonly administrator: Api) {
     this.settings = new NotificationSettings(administrator);
   }
 
@@ -117,11 +118,25 @@ export class MailRecipients {
     }
   }
 
+  /**
+   * Before all tests: takes out the users of runs that were killed. Everybody else on the list was chosen by an
+   * administrator and stays.
+   */
+  async removeLeftBehind(): Promise<void> {
+    const users = await this.administrator.getAll<{ id: number; username: string; email?: string }>('/users');
+    const ofTests = new Set(users.filter(isOfATest).map(({ id }) => id));
+    await this.change((recipients) => recipients.filter((id) => !ofTests.has(id)));
+  }
+
+  /** The numbers of the users on the list. */
+  async list(): Promise<number[]> {
+    const value = (await this.settings.values()).get(RECIPIENTS);
+    return typeof value === 'string' ? value.split(',').filter((id) => id !== '').map(Number) : [];
+  }
+
   private async change(changed: (recipients: number[]) => number[]): Promise<void> {
     await withMailRecipientsAlone(async () => {
-      const value = (await this.settings.values()).get(RECIPIENTS);
-      const recipients = typeof value === 'string' ? value.split(',').filter((id) => id !== '').map(Number) : [];
-      await this.settings.set({ [RECIPIENTS]: changed(recipients).join(',') });
+      await this.settings.set({ [RECIPIENTS]: changed(await this.list()).join(',') });
     });
   }
 }

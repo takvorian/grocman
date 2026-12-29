@@ -1,6 +1,7 @@
 import { expect, type Locator } from '@playwright/test';
 import type { App } from './app';
 import type { NamedRecord } from './masterData';
+import { onlyInOrder } from './patterns';
 
 /** The kinds of bookings, as their texts and dialogs are called (`web.booking.<kind>`, W00.9). */
 export type BookingKind = 'purchase' | 'consumption' | 'spoilage' | 'opening' | 'transfer' | 'split' | 'amount';
@@ -16,32 +17,31 @@ const BOOK: Record<BookingKind, string> = {
   amount: 'web.bookings.correction.book',
 };
 
-const SPECIAL = /[.*+?^${}()|[\]\\]/g;
+/** The bookings of the navigation (W00.2) that a test opens there. */
+const ENTRIES = { opening: 'web.nav.bookingOpen' } as const;
 
-/** The dialog of a booking (W19, W20, W03.7). */
-export class BookingDialog {
-  readonly root: Locator;
+/** The form of a booking, wherever it stands. */
+abstract class BookingForm {
+  protected constructor(protected readonly app: App, private readonly kind: BookingKind, readonly root: Locator) {}
 
-  constructor(private readonly app: App, private readonly kind: BookingKind) {
-    this.root = app.dialog(`web.booking.${kind}`);
-  }
+  /** What the page shows of the form once it has booked. */
+  protected abstract expectDone(): Promise<void>;
 
-  /** A control of the dialog by its label. */
+  /** A control of the form by its label. */
   input(key: string, args: readonly string[] = []): Locator {
     return this.app.field(key, this.root, args);
   }
 
-  /** What the booking will do, in the sentences of the dialog. */
+  /** What the booking will do, in the sentences of the form. */
   effects(key: string, args: readonly string[] = []): Locator {
     return this.root.getByRole('list', { name: this.app.t(key, args), exact: true }).getByRole('listitem');
   }
 
-  /** The choices of the stock entry say this, in this order (FM-S-4). */
+  /** The choices of the stock entry say this and nothing else, in this order (FM-S-4). */
   async expectChoices(choices: readonly string[]): Promise<void> {
-    const patterns = choices.map((choice) => choice.replace(SPECIAL, '\\$&').replaceAll(' ', '\\s+'));
-    const inOrder = `${patterns.join('\\s*')}\\s*$`;
-    await expect(this.root.getByRole('radiogroup', { name: this.app.t('web.booking.entry.label') }))
-      .toHaveText(new RegExp(inOrder));
+    const label = this.app.t('web.booking.entry.label');
+    await expect(this.root.getByRole('radiogroup', { name: label }))
+      .toHaveText(onlyInOrder([label, ...choices]));
   }
 
   /** A product by its unique name is chosen at once. */
@@ -54,10 +54,39 @@ export class BookingDialog {
   /** Books, and waits for the confirmation (W00.8): `subject` is what it names, amount and product. */
   async book(subject: string): Promise<Locator> {
     await this.app.button(BOOK[this.kind], this.root).click();
-    await expect(this.root).toBeHidden();
+    await this.expectDone();
     const confirmation = this.app.page.getByRole('status')
       .filter({ hasText: this.app.t(`web.booking.done.${this.kind}`, [subject]) });
     await expect(confirmation).toBeVisible();
     return confirmation;
+  }
+}
+
+/** The dialog of a booking (W19, W20, W03.7). */
+export class BookingDialog extends BookingForm {
+  constructor(app: App, kind: BookingKind) {
+    super(app, kind, app.dialog(`web.booking.${kind}`));
+  }
+
+  protected async expectDone(): Promise<void> {
+    await expect(this.root).toBeHidden();
+  }
+}
+
+/** The page of a booking, under "Bookings" in the navigation: the same form without a dialog. */
+export class BookingPage extends BookingForm {
+  private constructor(app: App, kind: BookingKind) {
+    super(app, kind, app.page.getByRole('main'));
+  }
+
+  static async open(app: App, kind: keyof typeof ENTRIES): Promise<BookingPage> {
+    await app.navigationLink(ENTRIES[kind]).click();
+    await expect(app.heading(app.t(ENTRIES[kind]))).toBeVisible();
+    return new BookingPage(app, kind);
+  }
+
+  /** The form is empty again, ready for the next booking. */
+  protected async expectDone(): Promise<void> {
+    await expect(this.input('web.booking.product.search')).toHaveValue('');
   }
 }

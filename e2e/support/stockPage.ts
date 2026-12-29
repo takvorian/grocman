@@ -1,7 +1,7 @@
 import { expect, type Locator } from '@playwright/test';
 import type { App } from './app';
 import { BookingDialog, type BookingKind } from './booking';
-import { dateIn, numberIn } from './formats';
+import { dateIn, numberIn, priceIn } from './formats';
 import type { NamedRecord, Unit } from './masterData';
 import type { Language } from './texts';
 
@@ -17,12 +17,20 @@ export interface ShownEntry {
   isChilled?: boolean;
 }
 
+/** What the page shows of the product besides its entries. */
+export interface ShownProduct {
+  /** What one stock unit costs; without a price nothing has a value. */
+  priceOfOne?: number;
+  /** The amount in the second unit (FM-U-8), if it has one. */
+  secondOf?: (amount: number) => string;
+}
+
 /** The stock page (W03) with the entries of one product, each in a line of its own. */
 export class StockPage {
   private readonly list: Locator;
 
   constructor(private readonly app: App, private readonly language: Language,
-    private readonly product: NamedRecord, private readonly unit: Unit) {
+    private readonly product: NamedRecord, private readonly unit: Unit, private readonly shown: ShownProduct = {}) {
     this.list = app.region('web.stock.title');
   }
 
@@ -67,10 +75,13 @@ export class StockPage {
         : [t('web.booking.entry.taken', [this.amount(taken), this.amount(amount - taken)])])].join(' ');
   }
 
-  /** The product has these entries and no other. */
+  /** The product has these entries and no other, and their cells say what is true of them. */
   async expectEntries(entries: readonly ShownEntry[]): Promise<void> {
     for (const entry of entries) {
-      await expect(this.menuOf(this.nameOf(entry))).toBeVisible();
+      const row = this.rows.filter({ has: this.menuOf(this.nameOf(entry)) });
+      for (const shown of this.cellsOf(entry)) {
+        await expect(row.getByRole('cell', { name: shown, exact: true })).toBeVisible();
+      }
     }
     await expect(this.rows).toHaveCount(entries.length);
   }
@@ -97,8 +108,18 @@ export class StockPage {
     return this.list.getByRole('row').filter({ hasText: this.product.name });
   }
 
+  /** Amount, place, due date and value (W03.2). */
+  private cellsOf({ amount, location, dueDate }: ShownEntry): string[] {
+    const { priceOfOne = 0, secondOf } = this.shown;
+    return [
+      secondOf === undefined ? this.amount(amount)
+        : `${this.amount(amount)} ${this.app.t('web.stock.secondAmount', [secondOf(amount)])}`,
+      location.name, ...(dueDate === undefined ? [] : [dateIn(this.language, dueDate)]),
+      priceIn(this.language, amount * priceOfOne)];
+  }
+
   private menuOf(name: string): Locator {
-    return this.app.button('web.list.rowActions', this.list, [name]);
+    return this.app.button('web.list.rowActions', this.app.page, [name]);
   }
 
   private async opened(kind: BookingKind): Promise<BookingDialog> {

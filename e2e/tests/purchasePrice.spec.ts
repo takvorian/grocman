@@ -1,14 +1,16 @@
 import type { Locator } from '@playwright/test';
 import { BookingDialog } from '../support/booking';
-import { dateIn, daysAfter, priceIn } from '../support/formats';
+import { dateIn, daysAfter, numberIn, priceIn } from '../support/formats';
 import { JournalPage } from '../support/journalPage';
 import { CURRENCY, INSTALLATION_LANGUAGE } from '../support/stack';
 import { StockPage } from '../support/stockPage';
 import { expect, test } from '../support/test';
 import { uniqueName } from '../support/unique';
 
-test('Q-QA-5 W19.5 W03 W04.9 W21.3 FM-BK-3 FM-BK-7 FM-PR-2 FM-PR-5: the price of a purchase appears with the product, '
-  + 'and a reversal in the journal takes stock and price away', async ({ app, masterData, page, t, texts, users }) => {
+test('Q-QA-5 W19.5 W03.2 W04.9 W21.3 FM-BK-3 FM-BK-7 FM-PR-2 FM-PR-5: the price of a purchase appears with the '
+  + 'product and is proposed for the next one, and a reversal in the journal takes stock and price away', async ({
+  app, clock, masterData, page, t, texts, users,
+}) => {
   await users.signedIn({
     permissions: ['STOCK_READ', 'STOCK_BOOK', 'STOCK_REVERSE', 'JOURNAL_READ', 'MASTERDATA_READ'] });
   const [piece, pack] = await Promise.all([masterData.unit('Piece', 'COUNT'), masterData.unit('Pack', 'PACKAGE')]);
@@ -21,17 +23,25 @@ test('Q-QA-5 W19.5 W03 W04.9 W21.3 FM-BK-3 FM-BK-7 FM-PR-2 FM-PR-5: the price of
   const [packs, price] = [2, 6.9];
   const pieces = packs * piecesPerPack;
   const pricePerPiece = 0.345;
-  const stockPage = new StockPage(app, 'en', product, piece);
-  const journal = new JournalPage(app);
+  const inPacks = (value: number): string => `${numberIn('en', value / piecesPerPack)} ${pack.abbreviation}`;
+  const stockPage = new StockPage(app, 'en', product, piece, { priceOfOne: pricePerPiece, secondOf: inPacks });
+  const journal = new JournalPage(app, 'en');
   const prices = app.region('web.products.prices.entries');
   let purchasedOn = '';
 
-  await test.step('buy two packs; location, unit, due date and day are proposed (W19.5)', async () => {
-    await page.goto('/stock');
+  /** The dialog of a purchase of as many packs as before, opened on the stock page. */
+  async function startPurchase(): Promise<BookingDialog> {
     await app.button('web.stock.book').click();
     const dialog = new BookingDialog(app, 'purchase');
     await dialog.chooseProduct(product);
     await dialog.input('web.booking.amount.amount').fill(String(packs));
+    return dialog;
+  }
+
+  await test.step('buy two packs; location, unit, due date and day are proposed (W19.5)', async () => {
+    await page.goto('/stock');
+    const daysMeanwhile = [clock.today()];
+    const dialog = await startPurchase();
     await dialog.input('web.bookings.purchase.price', [CURRENCY]).fill(String(price));
     await dialog.input('web.booking.record.store').selectOption({ label: store.name });
 
@@ -40,9 +50,11 @@ test('Q-QA-5 W19.5 W03 W04.9 W21.3 FM-BK-3 FM-BK-7 FM-PR-2 FM-PR-5: the price of
     const day = dialog.root.getByLabel(t('web.bookings.purchase.purchasedOn'), { exact: true });
     await expect(day).not.toHaveValue('');
     purchasedOn = await day.inputValue();
+    daysMeanwhile.push(clock.today()); // another one only at midnight
+    expect(daysMeanwhile).toContain(purchasedOn);
     await expect(dialog.root.getByLabel(t('web.booking.date.due'), { exact: true }))
       .toHaveValue(daysAfter(purchasedOn, dueDays));
-    const bought = `${packs} ${pack.abbreviation}`;
+    const bought = inPacks(pieces);
     const intoStock = t('web.booking.stock.withSecond', [stockPage.amount(pieces), bought]);
     await expect(dialog.root.getByText(t('web.bookings.purchase.stockAmountAndPrice',
       [intoStock, priceIn('en', pricePerPiece), piece.abbreviation]))).toBeVisible();
@@ -51,14 +63,14 @@ test('Q-QA-5 W19.5 W03 W04.9 W21.3 FM-BK-3 FM-BK-7 FM-PR-2 FM-PR-5: the price of
 
   const entry = { amount: pieces, location: shelf, purchasedOn, store, dueDate: daysAfter(purchasedOn, dueDays) };
 
-  await test.step('the stock page shows the entry (W03)', async () => {
+  await test.step('the stock page shows the entry with its value (W03.2)', async () => {
     await stockPage.open();
     await stockPage.expectEntries([entry]);
   });
 
   async function openPrices(): Promise<void> {
-    await page.goto(`/products/${product.id}?tab=prices`);
-    await expect(app.tab('web.products.tab.prices')).toHaveAttribute('aria-selected', 'true');
+    await app.region('web.stock.title').getByRole('link', { name: product.name, exact: true }).click();
+    await app.tab('web.products.tab.prices').click();
   }
   const priceRow = (): Locator => app.row(dateIn('en', purchasedOn), prices);
   const figures = app.region('web.products.prices.figures.title', [piece.name]);
@@ -73,10 +85,23 @@ test('Q-QA-5 W19.5 W03 W04.9 W21.3 FM-BK-3 FM-BK-7 FM-PR-2 FM-PR-5: the price of
     await expect(figures.getByRole('definition')).toContainText([last, last, last, last]);
   });
 
+  await test.step('the next purchase is proposed at this price (FM-PR-5)', async () => {
+    await stockPage.open();
+    const dialog = await startPurchase();
+    await expect(dialog.input('web.bookings.purchase.price', [CURRENCY])).toHaveValue(numberIn('en', price));
+    await expect(dialog.root.getByText(t('web.bookings.purchase.priceOfStore',
+      [dateIn('en', purchasedOn), store.name]))).toBeVisible();
+    await app.button('web.form.cancel', dialog.root).click();
+    await app.button('web.form.discard').click();
+    await expect(dialog.root).toBeHidden();
+  });
+
   await test.step('reverse the purchase in the journal (W21.3, FM-BK-3)', async () => {
+    // W04.9 is not built completely yet (the jump from a price to its booking): follow that link once there is one.
     await page.goto(`/journal?productId=${product.id}`);
     const purchase = journal.rows('PURCHASE', product);
-    await expect(purchase).toHaveCount(1);
+    await journal.expectRow('PURCHASE', product,
+      { amount: packs, unit: pack, location: shelf, value: price, time: dateIn('en', purchasedOn) });
     await purchase.getByRole('button', { name: t('web.journal.reversal.action') }).click();
     const dialog = app.dialog('web.journal.reversal.title');
     const reason = texts.in(INSTALLATION_LANGUAGE)('common.key.REVERSAL_REASON_WRONG_ENTRY');
@@ -91,13 +116,20 @@ test('Q-QA-5 W19.5 W03 W04.9 W21.3 FM-BK-3 FM-BK-7 FM-PR-2 FM-PR-5: the price of
     await expect(reversal.getByRole('link', { name: t('web.journal.reverses'), exact: true })).toBeVisible();
   });
 
-  await test.step('neither the entry nor its price is left (FM-PR-5)', async () => {
-    await openPrices();
+  await test.step('neither the entry nor its price is left, and none is proposed (FM-PR-5)', async () => {
+    await journal.rows('PURCHASE', product).getByRole('link', { name: product.name, exact: true }).click();
+    await app.tab('web.products.tab.prices').click();
     await app.button('web.products.prices.none.showAll').click();
     await expect(page.getByText(t('web.products.prices.none.ever'))).toBeVisible();
     await expect(priceRow()).toHaveCount(0);
+    await expect(figures).toHaveCount(0);
     await app.navigationLink('web.nav.stock').click();
     await stockPage.search();
     await stockPage.expectNothing();
+    const dialog = await startPurchase();
+    const intoStock = t('web.booking.stock.withSecond', [stockPage.amount(pieces), inPacks(pieces)]);
+    await expect(dialog.root.getByText(t('web.bookings.purchase.stockAmount', [intoStock]), { exact: true }))
+      .toBeVisible();
+    await expect(dialog.input('web.bookings.purchase.price', [CURRENCY])).toHaveValue('');
   });
 });

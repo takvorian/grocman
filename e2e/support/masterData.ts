@@ -29,6 +29,9 @@ export interface ProductFields {
   defaultDueDays?: number;
   chillMode?: 'DAYS_BEFORE_DUE' | 'DAYS_AFTER_PURCHASE';
   chillDays?: number;
+  /** FM-BK-12: `false` asks before it goes into a freezer. */
+  freezable?: boolean;
+  dueDaysAfterFreezing?: number;
 }
 
 /** What a package with a barcode holds. */
