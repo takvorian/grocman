@@ -1,17 +1,20 @@
-import { api, call, isApiError, type InitialStockLineRequest, type JournalRowResponse, type ProductCreateRequest } from '@/api';
+import {
+  api, call, isApiError, requestTimeout, type InitialStockLineRequest, type JournalRowResponse, type ProductCreateRequest,
+  type StockTransactionResponse,
+} from '@/api';
 import { sameValues } from '@/shared/form/equality';
 import { textKey } from '@/shared/i18n';
 import type { Product } from './productsApi';
 
 /**
- * FM-P-6: what is known of the stock sent with a product: booked with it, certainly not booked, or not to be found out
- * (`unseen`: by a user who cannot look at the stock either).
+ * FM-P-6: what is known of the stock sent with a product: booked with it, by the transaction of this number, certainly not booked, or
+ * not to be found out (`unseen`: by a user who cannot look at the stock either).
  */
-export type StockOutcome = 'booked' | 'missing' | 'unknown' | 'unseen';
+export type StockOutcome = { readonly is: 'booked'; readonly transactionId: number } | { readonly is: 'missing' | 'unknown' | 'unseen' };
 
-/** What the notice area says; `{0}` is the product. */
+/** What the notice area says where nothing is known to be booked; `{0}` is the product. A booking has its confirmation (W00.8). */
 export const STOCK_OUTCOME_TEXTS = {
-  booked: textKey('web.lookup.stock.booked'), missing: textKey('web.lookup.stock.missing'),
+  missing: textKey('web.lookup.stock.missing'),
   unknown: textKey('web.lookup.stock.unknown'), unseen: textKey('web.lookup.stock.unseen'),
 } as const;
 /** The same of a product an attempt before created, beside the notice about it. */
@@ -25,8 +28,10 @@ export const hasStock = ({ initialStock = [] }: ProductCreateRequest): boolean =
 export const hasSameStock = (one: ProductCreateRequest, other: ProductCreateRequest): boolean =>
   sameValues([one.initialStock, one.initialStockBooking], [other.initialStock, other.initialStockBooking], ORDERED);
 
-/** How much older than the press, by the clock of the browser, a booking may look: the tolerance bookings allow (D52). */
+/** How much older than the press, by the clock of the browser, what it created may look: the tolerance bookings allow (D52). */
 const CLOCK_TOLERANCE_MS = 5 * 60 * 1000;
+/** Whether something the server recorded at `createdAt` can come from a request sent at `sentAt`. */
+export const isNotBefore = (createdAt: string, sentAt: number): boolean => Date.parse(createdAt) >= sentAt - CLOCK_TOLERANCE_MS;
 
 /** The request whose stock is looked for: who sent it, and when by the clock of the browser. */
 export interface StockSent {
@@ -63,19 +68,35 @@ function isBookingOf(rows: readonly JournalRowResponse[], { body: { initialStock
   return rows.length === initialStock.length && rows.every((row, index) => row.transactionRows === rows.length
     && row.userId === userId && row.type === (head?.type ?? 'INVENTORY')
     && row.note === head?.note && isAsGiven(head?.keyId, row.key?.id)
-    && Date.parse(row.createdAt) >= sentAt - CLOCK_TOLERANCE_MS
+    && isNotBefore(row.createdAt, sentAt)
     && isLine(initialStock[index] as InitialStockLineRequest, row));
 }
 
 /**
- * W05.5: a creation has no `Idempotency-Key`, and a product that is, in every value, the one sent can have been there before. No
- * booking ever leaves the journal, so a product without any certainly has no stock of this request, and the rows it began with
- * prove the booking of this request if they are all that was sent, by the same user and not before the press. Anything else,
- * a journal that cannot be read included, proves nothing.
+ * W05.5: a creation has no `Idempotency-Key`, and somebody else can have created the same product moments before the press. No booking ever
+ * leaves the journal, so a product without any certainly has no stock of this request, and the rows it began with prove the booking
+ * of this request if they are all that was sent, by the same user and not before the press. Anything else, a journal that cannot
+ * be read included, proves nothing.
  */
 export async function findStock({ id, usage }: Product, sent: StockSent): Promise<StockOutcome> {
   if (usage.bookings === 0) {
-    return 'missing';
+    return { is: 'missing' };
   }
-  return isBookingOf(await firstRowsOf(id, sent.body.initialStock?.length ?? 0), sent) ? 'booked' : 'unknown';
+  const rows = await firstRowsOf(id, sent.body.initialStock?.length ?? 0);
+  const [first] = rows;
+  return first !== undefined && isBookingOf(rows, sent) ? { is: 'booked', transactionId: first.transactionId } : { is: 'unknown' };
+}
+
+/** How long the confirmation waits for what it names: it is only there to be read right after the press. */
+export const CONFIRMATION_TIMEOUT_MS = 3_000;
+/** W00.8: the first stock as it was booked, for its confirmation; `undefined` when it cannot be read soon: then only the product is named. */
+export async function findTransaction(id: number): Promise<StockTransactionResponse | undefined> {
+  try {
+    return await call(api.getStockTransaction({ path: { id }, headers: requestTimeout(CONFIRMATION_TIMEOUT_MS) }));
+  } catch (error) {
+    if (!isApiError(error)) {
+      throw error;
+    }
+    return undefined;
+  }
 }

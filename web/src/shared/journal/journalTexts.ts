@@ -25,13 +25,17 @@ export function useJournalTexts() {
       ? format.amount(amount, unit.abbreviation) : format.amount(Math.sign(amount) * enteredAmount, enteredUnit.abbreviation);
   }
 
-  function entered({ type: kind, booking: { enteredAmount, enteredUnit } }: JournalLine): string | undefined {
+  /**
+   * What was counted, or what went into a state change: that is said by the row of the entry it was taken from; where a part became
+   * an entry of its own, the row that created it holds the result instead (FM-BK-15).
+   */
+  function entered({ type: kind, booking: { amountOld, enteredAmount, enteredUnit } }: JournalLine): string | undefined {
     if (enteredAmount === undefined || enteredUnit === undefined) {
       return undefined;
     }
     const amount = format.amount(enteredAmount, enteredUnit.abbreviation);
     return kind === 'INVENTORY' ? t('web.journal.counted', [amount])
-      : kind === 'STATE_CHANGE' ? t('web.journal.wentIn', [amount]) : undefined;
+      : kind === 'STATE_CHANGE' && amountOld !== undefined ? t('web.journal.wentIn', [amount]) : undefined;
   }
 
   /** What the entry held before and after. */

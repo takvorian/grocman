@@ -1,11 +1,13 @@
 import { problemResponse } from '@/test/fakeServer';
 import { serverText, type Violation } from '@/test/masterData/masterDataServer';
 import { follow, pathBetween, storedAmount } from '@/test/units/resolution';
-import type { ConversionOwners, UnitsState } from '@/test/units/unitsServer';
+import type { ConversionOwners, StoredConversion, UnitsState } from '@/test/units/unitsServer';
 
 /**
  * Test support only: what another stock unit does to a product (backend `StockUnitChanges`, `StockUnitConversion`; FM-U-6,
- * D68), for the single save, the bulk change and the CSV import of the test server.
+ * D68), and what another purchase unit alone may not do (`PackageContents`; FM-U-3), for the single save, the bulk change and
+ * the CSV import of the test server. What was counted in a stock unit the product had before is known here only
+ * from what a test adds (`recordedPackages`).
  */
 
 /** One stock entry of a product, in its stock unit. */
@@ -39,12 +41,19 @@ interface Changing {
   stockEntries: number;
 }
 type Amounts = Pick<Changing, 'minStockAmount' | 'quickConsumeAmount'>;
-type AfterChange = Amounts & Pick<Changing, 'stockUnitId' | 'purchaseUnitId'>;
+type AfterChange = Amounts & Pick<Changing, 'stockUnitId' | 'purchaseUnitId'> & { parentProductId?: number | undefined };
+
+/** What the products of the test server hold about stock. */
+export interface StockRecords {
+  stock: StoredStock[];
+  recordedPackages: readonly { barcodeId: number; unitId: number }[];
+}
 
 const MEASURES: readonly string[] = ['WEIGHT', 'VOLUME', 'KITCHEN'];
-/** What refuses only the change of the stock unit, with the code of the answer; the first one found counts. */
+/** What refuses only the change of a unit, with the code of the answer; the first one found counts. */
 const REFUSALS = [
-  ['PACKAGE_UNIT_REQUIRED', 'PACKAGE_UNIT_REQUIRED'], ['STOCK_UNIT_NOT_CONVERTIBLE', 'STOCK_UNIT_NOT_CONVERTIBLE'],
+  ['PACKAGE_UNIT_REQUIRED', 'PACKAGE_UNIT_REQUIRED'], ['PACKAGE_CONTENT_IN_USE', 'PACKAGE_CONTENT_IN_USE'],
+  ['STOCK_UNIT_NOT_CONVERTIBLE', 'STOCK_UNIT_NOT_CONVERTIBLE'],
   ['CONVERSION_NOT_FOUND', 'STOCK_UNIT_NOT_CONVERTIBLE'], ['STOCK_UNIT_OUT_OF_RANGE', 'STOCK_UNIT_OUT_OF_RANGE'],
 ] as const;
 
@@ -57,7 +66,7 @@ export function refusedStockUnit(violations: readonly Violation[]): Response | u
 }
 
 export interface StockUnits {
-  /** Refusals of the change, and nothing for a product that keeps its unit. */
+  /** Refusals of the change, and nothing for a product that keeps its units. */
   violations(current: Changing | undefined, after: AfterChange): Violation[];
   /** The amounts the request does not name, converted, with what refuses them (`PATCH`, CSV import; never `PUT`). */
   converted<T extends AfterChange>(current: Changing | undefined, after: T, isNamed: (field: keyof Amounts) => boolean):
@@ -66,7 +75,8 @@ export interface StockUnits {
   restate(current: Changing, stockUnitId: number): void;
 }
 
-export function stockUnitsOf(units: UnitsState, owners: ConversionOwners, stock: StoredStock[]): StockUnits {
+export function stockUnitsOf(units: UnitsState, owners: ConversionOwners, records: StockRecords): StockUnits {
+  const { stock } = records;
   const unitOf = (id: number | undefined) => units.units.find((unit) => unit.id === id);
   const changes = (current: Changing | undefined, { stockUnitId }: AfterChange): current is Changing =>
     current !== undefined && current.stockUnitId !== stockUnitId && unitOf(stockUnitId) !== undefined;
@@ -82,22 +92,52 @@ export function stockUnitsOf(units: UnitsState, owners: ConversionOwners, stock:
   const argsOf = (current: Changing, stockUnitId: number): string[] =>
     [unitOf(current.stockUnitId)?.name ?? '', unitOf(stockUnitId)?.name ?? '', current.name];
 
-  /** The unit of the packages whose barcodes would lose their conversion. */
-  function lostPackage(current: Changing, { stockUnitId, purchaseUnitId }: AfterChange): number | undefined {
+  /** The conversions of the barcodes that would lose the unit of their package. */
+  function lostPackages(current: Changing, { stockUnitId, purchaseUnitId }: AfterChange): StoredConversion[] {
     const [purchase, unit] = [unitOf(purchaseUnitId), unitOf(stockUnitId)];
     const kept = purchase !== undefined ? (MEASURES.includes(purchase.kind) ? undefined : purchase.id)
       : unit?.kind === 'PACKAGE' ? unit.id : undefined;
-    return units.conversions.find(({ scope, barcodeId, fromUnitId }) => scope === 'BARCODE' && barcodeId !== undefined
-      && owners.barcode(barcodeId)?.productId === current.id && fromUnitId !== kept)?.fromUnitId;
+    return units.conversions.filter(({ scope, barcodeId, fromUnitId }) => scope === 'BARCODE' && barcodeId !== undefined
+      && owners.barcode(barcodeId)?.productId === current.id && fromUnitId !== kept);
+  }
+
+  /**
+   * Whether something of the barcode was counted in this unit as the stock unit of its time: an entry, used up or not, a booking or a
+   * price. The unit an amount was entered in does not matter: the row holds what it came to.
+   */
+  const isCounted = (current: Changing, barcodeId: number | undefined, unitId: number): boolean =>
+    records.recordedPackages.some((one) => one.barcodeId === barcodeId && one.unitId === unitId)
+    || (current.stockUnitId === unitId && stock.some((entry) => entry.barcodeId === barcodeId));
+
+  /** `PackageContents`: another purchase unit must not take away what the packages recorded so far hold. */
+  function contentInUse(current: Changing, after: AfterChange): Violation[] {
+    const withNewParent: ConversionOwners = { ...owners, product: (id) => {
+      const product = owners.product(id);
+      return product?.id === current.id ? { ...product, parentProductId: after.parentProductId } : product;
+    } };
+    const isSaidOtherwise = ({ fromUnitId, toUnitId, factor }: StoredConversion): boolean => {
+      const steps = pathBetween(units, withNewParent, fromUnitId, toUnitId, { productId: current.id });
+      return steps !== undefined && follow(steps, 1) === factor;
+    };
+    const lost = lostPackages(current, after)
+      .find((conversion) => isCounted(current, conversion.barcodeId, conversion.fromUnitId) && !isSaidOtherwise(conversion));
+    return lost === undefined ? []
+      : [{ field: 'purchaseUnitId', code: 'PACKAGE_CONTENT_IN_USE', args: [unitOf(lost.fromUnitId)?.name ?? '', current.name] }];
   }
 
   return {
     violations(current, after) {
-      if (!changes(current, after) || (after.purchaseUnitId !== undefined && unitOf(after.purchaseUnitId) === undefined)) {
+      if (after.purchaseUnitId !== undefined && unitOf(after.purchaseUnitId) === undefined) {
+        return [];
+      }
+      if (current?.stockUnitId === after.stockUnitId && current.purchaseUnitId !== after.purchaseUnitId) {
+        return contentInUse(current, after);
+      }
+      if (!changes(current, after)) {
         return [];
       }
       const args = argsOf(current, after.stockUnitId);
-      const lost = lostPackage(current, after);
+      const lost = lostPackages(current, after)[0]?.fromUnitId;
       if (lost !== undefined) {
         return [{ field: 'purchaseUnitId', code: 'PACKAGE_UNIT_REQUIRED', args: [unitOf(lost)?.name ?? '', ...args.slice(1)] }];
       }

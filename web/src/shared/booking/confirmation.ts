@@ -2,15 +2,15 @@ import { readonly, shallowRef, type ShallowRef } from 'vue';
 import type { BookingKind, BookingResult } from './requests';
 import { stockChanged } from './stockRevision';
 
-/** What is confirmed: the booking of a dialog, or stock entries saved together in their table (W06.6). */
-export type BookedKind = BookingKind | 'entries';
+/** What is confirmed: the booking of a dialog, stock entries saved together in their table (W06.6), or the first stock of a new product (W05.4). */
+export type BookedKind = BookingKind | 'entries' | 'initialStock';
 
 /** W00.8: what the confirmation of a booking says; without a transaction there is nothing to undo. */
 export interface BookedNotice {
   readonly id: number;
   readonly kind: BookedKind;
   readonly result: BookingResult;
-  /** What was booked, for a result without a transaction: the name of the product. */
+  /** What was booked, for a result without the content of its transaction: the name of the product. */
   readonly subject: string | undefined;
 }
 
@@ -27,6 +27,11 @@ let nextId = 1;
  */
 export function bookingDone(kind: BookedKind, result: BookingResult, subject?: string): void {
   stockChanged();
+  confirmBooking(kind, result, subject);
+}
+
+/** Only the confirmation, for whoever has said already that the stock has changed (`stockChanged`): what it names is read first. */
+export function confirmBooking(kind: BookedKind, result: BookingResult, subject?: string): void {
   notices.value = [...notices.value.filter(({ id }) => kept.has(id)), { id: nextId, kind, result, subject }];
   nextId += 1;
 }

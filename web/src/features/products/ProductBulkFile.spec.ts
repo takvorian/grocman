@@ -335,6 +335,15 @@ describe('the CSV file of products: import (W06.5)', () => {
     expect(stored('Flour')).toMatchObject({ stockUnitId: 2, minStockAmount: 1.5 });
   });
 
+  it('FM-U-3, W06.5, D68: another purchase unit of a product recorded in packages is refused at its cell', async () => {
+    const { user } = await renderBulk({ arrange: ({ recordedPackages }) => {
+      recordedPackages.push({ barcodeId: 11, unitId: 4 });
+    } });
+    await checkFile(user, [['name', 'purchaseUnit'], ['Milk', 'Piece']]);
+    expect(importRows()[0]).toMatch(
+      /^Milk \(row 2\): Refused.*Purchase unit \(column purchaseUnit\): Stock, bookings or prices of "Milk" are recorded in Package/);
+  });
+
   it('FM-U-6, W06.5: a new product has no stock to convert, so its row says nothing about it', async () => {
     const { user } = await renderBulk();
     await checkFile(user, [['name', 'stockUnit'], ['Barley', 'Gram']]);

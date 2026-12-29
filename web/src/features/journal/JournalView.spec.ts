@@ -65,9 +65,22 @@ describe('what the journal shows (W21.2)', () => {
     await renderJournal();
     expect(cellOf(8, 'Amount')).toBe('20 gcounted: 1.02 kg1,000 g → 1,020 g');
     expect(cellOf(8, 'Reference')).toMatch(/^Stocktaking.*Due date: .*2027 → none$/);
-    expect(cellOf(11, 'Amount')).toBe('180 gwent in: 100 g');
+    expect(cellOf(10, 'Amount')).toBe('-100 gwent in: 100 g250 g → 150 g');
     expect(cellOf(11, 'Product')).toBe('Flourthawedbecomescooked');
     expect(cellOf(12, 'Reference')).toMatch(/^Recipe step/);
+  });
+
+  it('W21.2, FM-BK-15: the entry that came out of a part does not say that its amount went in', async () => {
+    await renderJournal();
+    expect(cellOf(11, 'Amount')).toBe('180 g');
+  });
+
+  it('W21.2, FM-BK-15: an entry changed as a whole says what went in, not what came out', async () => {
+    await renderJournal('/journal', { arrange: ({ transactions }) => {
+      const change = transactions.find(({ id }) => id === 508)!;
+      change.rows = change.rows.slice(0, 1).map((row) => ({ ...row, amount: 200, amountOld: 250, amountNew: 450, enteredAmount: 250 }));
+    } });
+    expect(cellOf(10, 'Amount')).toBe('200 gwent in: 250 g250 g → 450 g');
   });
 
   it('W21.2, FM-BK-12: a part taken out says what was changed about it: dates, state and place of what it was taken from', async () => {

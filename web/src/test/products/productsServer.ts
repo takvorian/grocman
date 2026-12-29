@@ -2,9 +2,9 @@ import type {
   NutritionRequest, NutritionResponse, ProductCreateRequest, ProductResponse, ProductUpdateRequest, SettingResponse,
   UnitRef,
 } from '@/api';
-import { plainDecimal } from '@/shared/format';
+import { dateIn, plainDecimal } from '@/shared/format';
 import { comparisonKey } from '@/shared/list';
-import { jsonResponse, type FakeServer } from '@/test/fakeServer';
+import { FakeServer, jsonResponse } from '@/test/fakeServer';
 import { installKeysServer, shippedKeys, type KeysState } from '@/test/keys/keysServer';
 import { household as storage, installLocationsServer, type LocationsState } from '@/test/locations/locationsServer';
 import {
@@ -16,7 +16,8 @@ import { household as shops, installStoresServer, type StoresState } from '@/tes
 import { installBulkChange } from './bulkChangeServer';
 import { installProductFile } from './importServer';
 import {
-  bookedRows, initialStockOf, installCreation, installEntries, installFirstBookings, stockFormViolations, type CreationExtras, type InitialBooking,
+  bookedRows, initialStockOf, installCreation, installEntries, installFirstBookings, installPreview, stockFormViolations, type CreationExtras,
+  type InitialBooking,
 } from './initialStock';
 import { refusedStockUnit, stockUnitsOf, type StoredStock } from './stockUnits';
 import { contextOf, follow, pathBetween, storedAmount } from '@/test/units/resolution';
@@ -47,10 +48,13 @@ export interface ProductsState {
   stock: StoredStock[];
   /** What was booked with new products. */
   initialBookings: InitialBooking[];
-  /** The ids of the shipped keys "initial stock". */
-  initialStockKeys: readonly number[];
-  /** The day a product was created on, by its id (`createdSince`); the others are old. */
-  createdOn?: Record<number, string>;
+  /** When a product was created, by its id; the others are old and of the same age. */
+  createdAt: Record<number, string>;
+  /**
+   * What bookings and prices recorded in packages of a barcode, beside the entries in `stock`: a test adds it (`PackageContents`,
+   * FM-U-3).
+   */
+  recordedPackages: { barcodeId: number; unitId: number }[];
   nextId: number;
 }
 
@@ -88,7 +92,8 @@ function keysWithInitialStock(): KeysState {
     keyType: { id: type.id, name: type.name }, name, color: '#6B7280', sortOrder: id % 10, isDefault: false, active: true, usageCount: 0 });
   return { ...state, types: [...state.types, inventory], keys: [...state.keys,
     key({ id: 1, name: 'Purchase kind' }, 13, 'Initial purchase'), { ...key(inventory, 41, 'Count correction'), isDefault: true },
-    key(inventory, 44, 'Initial stock')] };
+    key(inventory, 44, 'Initial stock')], shipped: { ...state.shipped, PURCHASE_KIND_INITIAL_STOCK: 13,
+    INVENTORY_REASON_COUNT_CORRECTION: 41, INVENTORY_REASON_INITIAL_STOCK: 44 } };
 }
 
 /** Milk (1, in use), Flour (2, unused), Cheese (3) with its child Gouda (4), Salt (5) and the inactive Crème (6). */
@@ -116,7 +121,7 @@ export function household(): ProductsState {
       { id: 51, productId: 1, amount: 2000, locationId: 1, barcodeId: 11 },
       { id: 52, productId: 1, amount: 500, locationId: 1, barcodeId: 11 },
     ],
-    initialBookings: [], initialStockKeys: [13, 44],
+    initialBookings: [], createdAt: {}, recordedPackages: [],
   };
 }
 
@@ -154,6 +159,7 @@ export function defaultSettings(unitId: number, locationId: number): SettingResp
       value }));
 }
 
+const ZONE = 'Europe/Berlin';
 const AMOUNT = /^-?\d{1,11}(\.\d{1,4})?$/;
 const MAX_DAYS = 36_500;
 const DAYS = ['defaultDueDays', 'dueDaysAfterOpen', 'dueDaysAfterFreezing', 'dueDaysAfterThawing'] as const;
@@ -224,7 +230,7 @@ interface Named {
   active: boolean;
 }
 
-/** All products of the fake are equally old: the server says when a product was created, no page does. */
+/** `BaseEntity.createdAt` of the products there are at first. */
 const CREATED_AT = '2026-01-15T09:30:00Z';
 
 /** Installs the products API and those it refers to on the fake server; returns the state they work on. */
@@ -243,6 +249,7 @@ export function installProductsServer(server: FakeServer, state: ProductsState):
     const { name, namePlural, abbreviation, decimals, kind } = units().find((unit) => unit.id === id) as UnitRef;
     return { id, name, namePlural, abbreviation, decimals, kind };
   };
+  const createdAt = ({ id }: StoredProduct): string => state.createdAt[id] ?? CREATED_AT;
   const optionalUnit = (id: number | undefined) => (id === undefined ? undefined : unitRef(id));
   const ref = (records: readonly Named[] | readonly StoredProduct[], id: number | undefined) => {
     const found = records.find((entry) => entry.id === id);
@@ -276,7 +283,7 @@ export function installProductsServer(server: FakeServer, state: ProductsState):
       consumeLocation: ref(state.locations.locations, consumeLocationId),
       defaultStore: ref(state.stores.stores, defaultStoreId),
       usage: { bookings, children, recipes: 0, shoppingItems: 0, stockEntries, total: bookings + children + stockEntries },
-      createdAt: CREATED_AT,
+      createdAt: createdAt(entry),
     };
   }
 
@@ -379,7 +386,7 @@ export function installProductsServer(server: FakeServer, state: ProductsState):
     barcode: (id) => state.barcodes.find((entry) => entry.id === id),
     barcodeWithCode: (code) => state.barcodes.find(({ barcode }) => barcodeKey(barcode) === barcodeKey(code)),
   };
-  const stockUnits = stockUnitsOf(state.locations.units, owners, state.stock);
+  const stockUnits = stockUnitsOf(state.locations.units, owners, state);
   const initialStock = initialStockOf(state, owners);
   installUnitsServer(server, state.locations.units, owners); // again, now that products and barcodes are known
   const barcodes: BarcodesOptions = { barcodes: state.barcodes, units: state.locations.units,
@@ -394,13 +401,19 @@ export function installProductsServer(server: FakeServer, state: ProductsState):
     refused: ({ name }) => refusedName(name), refusedAfterName, store: stored,
     uses: ({ id, stockEntries }) => stockEntries + childrenOf(id).length, response, nextId,
     created: (id, body) => {
-      const values: ProductCreateRequest & Body = { ...stored(body) };
-      (['useDefaults', 'barcodes', 'initialStock', 'initialStockBooking'] as const) // what goes with the product, not what it is
+      state.createdAt[id] = new Date().toISOString();
+      const values: ProductCreateRequest & Body & CreationExtras = { ...stored(body) };
+      (['useDefaults', 'barcodes', 'initialStock', 'initialStockBooking', 'isPreview'] as const) // what goes with the product, not what it is
         .forEach((field) => delete values[field]);
       return { ...values, id, version: 0, stockEntries: 0 };
     },
   });
-  installCreation(server, PRODUCTS_PATH, state, initialStock.book);
+  installCreation(server, PRODUCTS_PATH, state, initialStock);
+  installPreview(server, PRODUCTS_PATH, () => {
+    const copy = new FakeServer();
+    installProductsServer(copy, structuredClone(state));
+    return copy;
+  });
   installEntries(server, state);
   installFirstBookings(server, state);
   installPictures(server, state, response, nextId);
@@ -470,7 +483,7 @@ function installList(server: FakeServer, state: ProductsState, response: (entry:
       && same('active', entry.active) && same('kind', entry.kind) && same('productGroupId', entry.productGroupId)
       && same('parentProductId', entry.parentProductId) && same('locationId', entry.defaultLocationId)
       && same('hasBarcode', state.barcodes.some(({ productId }) => productId === entry.id))
-      && (state.createdOn?.[entry.id] ?? '') >= (params.get('createdSince') ?? '')
+      && dateIn(ZONE, new Date(state.createdAt[entry.id] ?? CREATED_AT)) >= (params.get('createdSince') ?? '')
       && same('storeId', entry.defaultStoreId) && same('stockTracked', entry.stockTracked)
       && (topLevel === null || String(entry.parentProductId === undefined) === topLevel)
       && (params.get('keyId') === null || entry.keyIds.includes(Number(params.get('keyId')))));
@@ -481,7 +494,7 @@ function installList(server: FakeServer, state: ProductsState, response: (entry:
     };
     const sortKeys: SortKeys<StoredProduct> = {
       name: ({ name }) => comparisonKey(name), kind: ({ kind }) => kind, active: ({ active }) => active,
-      stockTracked: ({ stockTracked }) => stockTracked,
+      stockTracked: ({ stockTracked }) => stockTracked, createdAt: ({ id }) => state.createdAt[id] ?? CREATED_AT,
       minStockAmount: ({ minStockAmount }) => minStockAmount ?? (descending ? -Infinity : Infinity),
       productGroup: ({ productGroupId }) => nameIn(state.stores.groups, productGroupId),
       defaultLocation: ({ defaultLocationId }) => nameIn(state.locations.locations, defaultLocationId),

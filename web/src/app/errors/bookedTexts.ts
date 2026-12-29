@@ -23,6 +23,7 @@ const DONE: Readonly<Record<BookedKind, TextKey>> = {
   note: textKey('web.booking.done.note'),
   shoppingList: textKey('web.booking.done.shoppingList'),
   entries: textKey('web.booking.done.entries'),
+  initialStock: textKey('web.booking.done.initialStock'),
 };
 
 /** The entries the booking was made for; what became an entry of its own is the same stock a second time (FM-BK-10 to 13). */

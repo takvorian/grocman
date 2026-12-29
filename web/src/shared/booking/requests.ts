@@ -50,6 +50,8 @@ export type BookingRequest<K extends BookingKind = BookingKind> =
 /** What was booked; without a transaction for what the journal does not know (a note, the shopping list). */
 export interface BookingResult {
   readonly transaction?: StockTransactionResponse;
+  /** Of a booking whose content could not be read: it can be undone all the same. */
+  readonly transactionId?: number;
   /** What the same save booked after it (W06.6: a transfer, then a correction): "undo" reverses these first, the last one first. */
   readonly later?: readonly StockTransactionResponse[];
   /** The save changed container type, tare or note as well: no booking, so "undo" does not restore them. */

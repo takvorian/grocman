@@ -3,7 +3,7 @@ import type { Permission, ProductFiguresResponse } from '@/api';
 import { bookingHousehold, type BookingState } from '@/test/booking/bookingServer';
 import { FakeServer, withPermissions } from '@/test/fakeServer';
 import { booked, bookedRow } from '@/test/journal/journalServer';
-import { household, installProductsServer } from '@/test/products/productsServer';
+import { household, installProductsServer, type ProductsState } from '@/test/products/productsServer';
 import { figuresPath, installFiguresServer } from './figuresServer';
 import { GRAM, MILLILITRE, stockHousehold } from './stockServer';
 
@@ -12,9 +12,10 @@ const MILK = { id: 1, name: 'Milk' };
 const NOW = new Date().toISOString();
 let server: FakeServer;
 let state: BookingState;
+let products: ProductsState;
 beforeEach(() => {
   server = new FakeServer();
-  installProductsServer(server, household());
+  products = installProductsServer(server, household());
   state = bookingHousehold(stockHousehold());
   installFiguresServer(server, state);
 });
@@ -54,6 +55,22 @@ describe('the test server of the key figures (D73)', () => {
     const { stockFigures } = await read(2);
     expect(stockFigures).toMatchObject({ entries: 2, entriesAtLastPrice: 0, entriesWithoutPrice: 2 });
     expect(stockFigures).not.toHaveProperty('value');
+  });
+
+  it('W04.2, D46: an average is readable in the unit 1,000 times as large when a price is below 0.10, else in its own', async () => {
+    const [on] = [new Date().toISOString().slice(0, 10)];
+    const priced = async (...perUnits: number[]) => {
+      state.prices = perUnits.map((perUnit) => ({ productId: 2, date: on, perUnit }));
+      return (await read(2)).averagePrice;
+    };
+    expect(await priced(0.002, 0.004)).toMatchObject({ price: 0.003, unit: { name: 'Gram' }, count: 2,
+      readable: { price: 3, unit: { name: 'Kilogram' }, count: 2 } });
+    expect((await priced(0.1, 0.3))?.readable).toMatchObject({ price: 0.2, unit: { name: 'Gram' }, count: 2 });
+    expect((await priced(0.02, 0.3))?.readable).toMatchObject({ price: 160, unit: { name: 'Kilogram' } });
+    expect((await priced(0))?.readable).toMatchObject({ price: 0, unit: { name: 'Gram' } });
+    expect(await priced()).not.toHaveProperty('readable');
+    Object.assign(products.locations.units.units.find(({ name }) => name === 'Kilogram') ?? {}, { active: false });
+    expect((await priced(0.002))?.readable).toMatchObject({ price: 0.002, unit: { name: 'Gram' } });
   });
 
   it('D63: no average without MASTERDATA_READ, nothing at all without STOCK_READ, 404 for an unknown product',

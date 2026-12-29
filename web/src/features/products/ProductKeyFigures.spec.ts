@@ -51,7 +51,7 @@ describe('the key figures of a product (W04.2, D73)', () => {
     async () => {
     const { server } = await open(1, 'Milk');
     expect(figures()).toEqual({
-      Stock: '1,500 ml (1.4 pack)',
+      Stock: '1,500 ml (1.4 pack)', Opened: '500 ml', Value: '€1.79',
       'Average price': '€0.0012 per ml | Prices: 1, 12/28/2025 to 12/28/2026',
       'Last purchase': '12/14/2026: 1,000 ml | for €1.19 | Store: ALDI',
       Consumption: '300 ml', Spoilage: '0 ml',
@@ -77,14 +77,14 @@ describe('the key figures of a product (W04.2, D73)', () => {
     await open(1, 'Milk', { permissions: STOCK_READER });
     expect(figures()['Last purchase']).toContain('12/14/2026');
     expect(within(region()).getAllByRole('link').map(({ textContent }) => plain(textContent)))
-      .toEqual(['Single entries, opened stock and value']);
+      .toEqual(['Single entries']);
   });
 
   it.each<[string, Partial<ProductFiguresResponse>, string[]]>([
-    ['neither is said to be missing', {}, ['Stock', 'Consumption', 'Spoilage']],
+    ['neither is said to be missing', {}, ['Stock', 'Opened', 'Consumption', 'Spoilage']],
     ['a purchase all the same is shown',
       { lastPurchase: { transactionId: 501, date: '2026-12-01', amount: { amount: 3, unit: PIECE } } },
-      ['Stock', 'Last purchase', 'Consumption', 'Spoilage']],
+      ['Stock', 'Opened', 'Last purchase', 'Consumption', 'Spoilage']],
   ])('FM-PR-8, FM-CK-9: a dish has no prices and is cooked, not bought: %s', async (_name, more, expected) => {
     const averagePrice = { unit: PIECE, count: 0, notComparable: 0, to: '2026-12-28' };
     await open(2, 'Flour', { arrange: ({ details }, server) => {
@@ -105,13 +105,40 @@ describe('the key figures of a product (W04.2, D73)', () => {
         consumption: { notConverted: [{ amount: 3, unit: PIECE }, { amount: 5, unit: GRAM }] },
         spoilage: { amount: { amount: 10, unit: MILLILITRE }, notConverted: [{ amount: 1, unit: PIECE }] } } }));
     expect(figures()).toEqual({
-      Stock: '0 ml',
+      Stock: '0 ml', Opened: '0 ml', Value: '€0.00',
       'Average price': 'not known | until 12/28/2026 | Prices in another unit that are not counted: 2',
       'Last purchase': '12/01/2026: 3 pcs | price not known',
       Consumption:
         'cannot be given in the stock unit | in addition, not converted: 3 pcs | in addition, not converted: 5 g',
       Spoilage: '10 ml | in addition, not converted: 1 pcs',
     });
+  });
+
+  it('W04.2, FM-S-5, D73: how far the value is known is said in the words of the stock page', async () => {
+    const stockFigures = { entries: 5, value: 3.5, entriesAtLastPrice: 1, entriesWithoutPrice: 2, openedAmount: { amount: 250, unit: MILLILITRE } };
+    await open(1, 'Milk', answering({ stockFigures }));
+    expect(figures()).toMatchObject({ Opened: '250 ml', Value: '€3.50'
+      + ' | 1 entry has no price of its own and counts with the last known price of its product.'
+      + ' | For 2 entries no price is known; they are not in the value.' });
+  });
+
+  it('W04.2, D73: a value of which nothing is known is not 0', async () => {
+    await open(1, 'Milk', answering({ stockFigures: { entries: 1, entriesAtLastPrice: 0, entriesWithoutPrice: 1,
+      openedAmount: { amount: 0, unit: MILLILITRE } } }));
+    expect(figures().Value).toBe('not known | For 1 entry no price is known; it is not in the value.');
+  });
+
+  it('W04.2, D46: price, unit and count of the average are those the server calls readable, else those of the stock unit', async () => {
+    const averagePrice = { unit: MILLILITRE, price: 0.0123, count: 1, notComparable: 4, to: '2026-12-28' };
+    const { server } = await open(1, 'Milk', answering({
+      averagePrice: { ...averagePrice, readable: { price: 12.3456, unit: { ...MILLILITRE, id: 5, name: 'Litre' }, count: 4 } } }));
+    expect(figures()['Average price']).toBe('€12.3456 per Litre | Prices: 4, until 12/28/2026'); // how many it does not count in the larger unit the server does not say
+    expect(server.requests.filter(({ url }) => /prices|unit-conversions\/resolve/.test(url))).toEqual([]);
+  });
+
+  it('D63, W04.2: without the right to read master data there is no average, and nothing is said about it', async () => {
+    await open(1, 'Milk', answering({}));
+    expect(figures()).not.toHaveProperty('Average price');
   });
 
   it('D73: child products are not included, which is said where there are any', async () => {

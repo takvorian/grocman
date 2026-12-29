@@ -32,6 +32,7 @@ export function useProductFacts(): (product: Product) => FactGroup[] {
       ...fact(t('web.products.stockTracked'), yesNo(product.stockTracked)),
       ...fact(t('web.products.checkStockInRecipes'), yesNo(product.checkStockInRecipes)),
       ...fact(t('web.products.freezable'), yesNo(product.freezable)),
+      ...fact(t('web.products.createdAt'), format.dateTime(product.createdAt)),
     ];
   }
 
