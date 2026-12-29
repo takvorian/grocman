@@ -2,8 +2,10 @@
 import { computed, nextTick, onMounted, ref, useId, useTemplateRef, watch } from 'vue';
 import { isApiError } from '@/api';
 import { useReachable } from '@/app/navigation/reachable';
+import { useStockRevision } from '@/shared/booking';
 import { journalOf } from '@/shared/booking/reversal';
 import { keepingFocus } from '@/shared/composables/focusReturn';
+import type { ReadingOptions } from '@/shared/composables/useReading';
 import { TRY_AGAIN, useStoredMessages } from '@/shared/form';
 import { useFormat } from '@/shared/format';
 import { enumKey, textKey, useText, type TextKey } from '@/shared/i18n';
@@ -140,11 +142,17 @@ const list = useListView({
 });
 
 /** Chart, figures and table together; the table is done last. */
-function refresh(): Promise<void> {
-  void prices.load();
+function read(options?: ReadingOptions): Promise<void> {
+  void prices.load(options);
   return list.reload();
 }
-watch(() => props.product.version, () => void refresh());
+const refresh = (): Promise<void> => read();
+/**
+ * FM-BK-3, FM-PR-2: a purchase made or undone, wherever that was, records or withdraws prices. Nobody waits for that
+ * reading: when it fails, what is shown stays, and the page says that it may be out of date.
+ */
+watch([() => props.product.version, useStockRevision()], ([version], [before]) =>
+  void read({ background: version === before }));
 
 const changes = useRecordChanges({ refresh });
 const editing = useRecordEditing<{ price?: Price }>(refresh);
@@ -318,6 +326,12 @@ onMounted(() => props.page.arrived(head.value?.heading ?? null));
     </div>
     <ReferenceFailure :list="units" :text="t('web.products.prices.unitsFailed')" :next-field="unitFieldId" />
 
+    <UiMessage v-if="prices.outdated.value" tone="info" politeness="polite">
+      <span class="price-history__failure">
+        <span>{{ t('web.products.prices.outdated') }}</span>
+        <UiButton variant="secondary" icon="reload" :label="t('web.record.failed.retry')" @click="keepingFocus(refresh)" />
+      </span>
+    </UiMessage>
     <UiMessage v-if="prices.failure.value !== undefined">
       <span class="price-history__failure">
         <span>{{ messages.text(prices.failure.value, TRY_AGAIN) }}</span>
