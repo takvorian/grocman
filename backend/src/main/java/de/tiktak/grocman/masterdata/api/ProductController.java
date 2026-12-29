@@ -118,7 +118,7 @@ public class ProductController {
             description = "Without sort parameter by name. Selection lists ask for active=true. Products without a "
                     + "value of the sort property come last. nutrition.warnings is absent in lists.")
     @SortableFields({NAME, "kind", "productGroup", "defaultLocation", "defaultStore", "stockTracked",
-        "minStockAmount", "active", "id"})
+        "minStockAmount", "active", "createdAt", "id"})
     public PageResponse<ProductResponse> list(@ParameterObject PageQuery query,
             @ParameterObject @Valid ProductListFilter filter) {
         return PageResponse.of(products.list(filter.toFilter(),

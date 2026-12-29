@@ -109,7 +109,7 @@ public class ProductMapper {
                 shelfLife.dueDaysAfterFreezing(), shelfLife.dueDaysAfterThawing(), shelfLife.chillMode(),
                 shelfLife.chillDays(), toResponse(view.nutrition()), view.keys().stream()
                         .map(key -> new ProductKeyResponse(key.id(), key.name(), key.color(), key.active())).toList(),
-                toResponse(view.uses()));
+                toResponse(view.uses()), view.createdAt());
     }
 
     private static ProductUsageResponse toResponse(UseCounts uses) {

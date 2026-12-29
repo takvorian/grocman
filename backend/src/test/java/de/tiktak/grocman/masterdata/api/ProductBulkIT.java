@@ -145,7 +145,8 @@ class ProductBulkIT {
     /** Everything but what identifies a product. */
     private static Map<String, JsonNode> comparable(JsonNode product) {
         Map<String, JsonNode> values = new HashMap<>();
-        product.properties().stream().filter(property -> !List.of("id", "name").contains(property.getKey()))
+        product.properties().stream()
+                .filter(property -> !List.of("id", "name", "createdAt").contains(property.getKey()))
                 .forEach(property -> values.put(property.getKey(), property.getValue()));
         return values;
     }

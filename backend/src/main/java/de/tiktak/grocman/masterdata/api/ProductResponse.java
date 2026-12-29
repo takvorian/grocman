@@ -6,6 +6,7 @@ import de.tiktak.grocman.masterdata.domain.ChillMode;
 import de.tiktak.grocman.masterdata.domain.DueType;
 import de.tiktak.grocman.masterdata.domain.ProductKind;
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
 
@@ -22,6 +23,7 @@ import org.jspecify.annotations.Nullable;
  * @param neverExpires the product has no due date (D35); {@code dueType} then has no effect
  * @param nutrition absent without nutrition table
  * @param keys the tags (FM-K-4)
+ * @param createdAt when it was created; read-only (D74)
  */
 public record ProductResponse(Long id, Long version, String name, @Nullable String description, ProductKind kind,
         @Nullable String labelText, @Nullable Long pictureFileId, Boolean active, @Nullable Ref productGroup,
@@ -32,5 +34,6 @@ public record ProductResponse(Long id, Long version, String name, @Nullable Stri
         @Nullable BigDecimal minStockAmount, @Nullable BigDecimal tareWeight, DueType dueType, Boolean neverExpires,
         @Nullable Integer defaultDueDays, @Nullable Integer dueDaysAfterOpen, @Nullable Integer dueDaysAfterFreezing,
         @Nullable Integer dueDaysAfterThawing, ChillMode chillMode, @Nullable Integer chillDays,
-        @Nullable NutritionResponse nutrition, List<ProductKeyResponse> keys, ProductUsageResponse usage) {
+        @Nullable NutritionResponse nutrition, List<ProductKeyResponse> keys, ProductUsageResponse usage,
+        Instant createdAt) {
 }
