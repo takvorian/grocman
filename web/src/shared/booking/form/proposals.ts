@@ -47,6 +47,14 @@ export interface Proposals {
   isProposed(path: string): boolean;
   /** Takes a proposal back because what it was made for has changed; the next answer brings another one. Input stays. */
   withdraw(path: string): void;
+  /**
+   * D62: the field is empty and booked so (`leaveEmpty`): the user has emptied it, or the answer to the present input proposes nothing there.
+   * Any other empty field is one nobody knows about: an answer to an earlier input says nothing about this one. The request does not name it,
+   * and the server decides.
+   */
+  isLeftEmpty(path: string): boolean;
+  /** The field is empty, the server could not be asked, and the user has not emptied it: the page says that the booking sets it. */
+  isUnknown(path: string): boolean;
 }
 
 /**
@@ -63,7 +71,8 @@ export interface Proposals {
  * more than its input says names that with `mustBeSeen`: the same check then makes sure that it was on the page.
  */
 export function useProposals<V extends BookingHeadValues, T>(booking: BookingForm<V>,
-  preview: Pick<BookingPreview<T>, 'pending' | 'value' | 'answer'>, { proposed, fields, demanded = () => [], mustBeSeen }: ProposalOptions<T>): Proposals {
+  preview: Pick<BookingPreview<T>, 'pending' | 'value' | 'answer' | 'failed'>,
+  { proposed, fields, demanded = () => [], mustBeSeen }: ProposalOptions<T>): Proposals {
   const { form } = booking;
   /** What an answer would change about the form as it is shown. */
   const changedBy = (answer: T): FieldProposal[] => proposed(answer)
@@ -108,5 +117,7 @@ export function useProposals<V extends BookingHeadValues, T>(booking: BookingFor
         booking.propose(path, '');
       }
     },
+    isLeftEmpty: (path) => shownIn(form, path) === '' && (form.holdsInput(path) || (!preview.pending.value && preview.value.value !== undefined)),
+    isUnknown: (path) => shownIn(form, path) === '' && !form.holdsInput(path) && preview.failed.value,
   };
 }

@@ -53,9 +53,9 @@ export interface FormOptions<T extends object, R> {
   reload?: () => Promise<void>;
   /**
    * An own message in place of the form's for a failure: what a lost answer or a conflict (409) means here (a booking,
-   * whose repetition books nothing twice). `undefined`: the usual message.
+   * whose repetition books nothing twice). `undefined`: the usual message; `null`: none, because the page says it itself.
    */
-  failureText?: (error: ApiError) => TextKey | undefined;
+  failureText?: (error: ApiError) => TextKey | null | undefined;
   /** `false` for a conflict (409) that is not about the entity: saving again is enough, and "reload", which discards the input, is not offered. */
   offersReload?: () => boolean;
   /**
@@ -509,6 +509,9 @@ export function useForm<T extends object, R = unknown>(options: FormOptions<T, R
 
   function showFailure(error: ApiError, language: string): void {
     const own = options.failureText?.(error);
+    if (own === null) {
+      return;
+    }
     if (error.code === ErrorCode.CONCURRENT_MODIFICATION) {
       showMessage(own ?? textKey('web.form.conflict'), options.offersReload?.() ?? true);
       return;

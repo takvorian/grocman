@@ -30,10 +30,16 @@ export interface BookingFormOptions<V extends BookingHeadValues, Body> {
   conflictText?: (error: ApiError) => TextKey | undefined;
   /**
    * Makes the request of `values`: what the form held when the button was pressed. It reads nothing of the form itself, least of
-   * all after an `await`. For a repetition after a lost answer it is not asked again.
+   * all after an `await`, but which fields are left empty (`Proposals.isLeftEmpty`), at once: the form does not change while it sends. For
+   * a repetition after a lost answer it is not asked again.
    */
   request: (values: V) => Body | Promise<Body>;
   send: (body: Body, headers: IdempotencyHeaders) => Promise<BookingResult>;
+  /**
+   * D59: what is entered was read off the entry in the state the form holds (an amount counted), so the version is part of the input: against
+   * another state the same number is another booking.
+   */
+  isAgainstVersion?: boolean;
   /**
    * Reads again what the form shows of the stock ("reload" after a conflict), never touching the input. What it shows also
    * follows the revision of the stock (`useStockRevision`), which every refusal and lost answer raises. A booking against a
@@ -51,14 +57,15 @@ export interface BookingNotice {
   /**
    * `changed`: these fields have another proposal by now, or ask for something; `unchecked`: the proposals could not be asked for.
    * `effect`: the booking does something beyond the input that the page had not said yet; `unforeseen`: that could not be asked for.
-   * `entryChanged`, `entryGone`, `entryUnread`: the entry is not as it was shown, is not in stock any more, could not be read.
+   * `entryChanged`, `entryGone`: the server refused the booking because the entry is not as it was shown, or not in stock any more;
+   * `entryChanged` also: the form has taken a newer state of the entry beside input (`useEntryBooking`), and nothing was sent.
+   * `entryUnread`: the form could not show the entry, so nobody has seen what would be booked.
    * `entryNotShown`: it is not as it was shown, and the form could not read how it is now.
-   * `unitsAwaited`: the units of the product were not there yet, so nobody has seen the unit of an amount.
    * `shownNow`: what would be booked is on the page only since this press; `undetermined`: it could not be asked for, and without that
    * nothing is booked.
    */
   readonly reason: 'changed' | 'unchecked' | 'effect' | 'unforeseen' | 'entryChanged' | 'entryGone' | 'entryUnread' | 'entryNotShown'
-    | 'shownNow' | 'undetermined' | 'unitsAwaited';
+    | 'shownNow' | 'undetermined';
   /** Paths (`lines[1].dueDate`), called as in `labels`. */
   readonly fields: readonly string[];
 }
@@ -96,6 +103,11 @@ export interface BookingForm<V extends BookingHeadValues> {
    */
   beforeSending(check: () => Promise<BookingNotice | undefined>): void;
   /**
+   * Asked about every refusal of a booking (`useSeenEntry`), after the pages were told of it and while the form is still `busy`: an answer is
+   * said in place of the message of the form. `sent`: the values the refused request was made of, for a repetition those of the first one.
+   */
+  explainRefusal(explain: (error: ApiError, sent: V) => Promise<BookingNotice | undefined>): void;
+  /**
    * What must be said of a booking whose answer was lost, for as long as it can still be repeated: until a booking was answered,
    * the repetition was refused, or the user has given it up. `repeat`: the input would repeat it, `another`: it would be another booking.
    * `undefined` also while the message of the form says it (right after the answer was lost).
@@ -125,6 +137,13 @@ export interface BookingForm<V extends BookingHeadValues> {
 }
 
 const BAD_REQUEST = 400;
+/**
+ * What the values of a form say of what the page has read, by the names every form gives them: the version of an entry (`version`) and those of
+ * several (`versions`). They are values because the request is made of them, but the user has not entered them.
+ */
+const READ_BY_PAGE: readonly string[] = ['version', 'versions'];
+const withoutRead = (name: string, value: unknown): unknown => (READ_BY_PAGE.includes(name) ? undefined : value);
+
 /** The array a path leads into and the place in it: `parts[1].amount`. */
 const ROW_OF_PATH = /^(\w+)\[(\d+)\]/;
 /** What the rows of an array are called: the parts of a split are no entries yet. */
@@ -147,12 +166,29 @@ export function useBookingForm<V extends BookingHeadValues, Body>(options: Booki
   const isLossSaid = shallowRef(false);
   const shortages = shallowRef<readonly Shortage[]>([]);
   const labels: NonNullable<FormOptions<V, BookingResult>['labels']> = { ...HEAD_LABELS, ...options.labels };
-  const sender = createBookingSender<Body, BookingResult>({ post: options.send, lost: (error) => {
-    lost = error;
-    options.events.changed();
-  } });
+  /**
+   * FM-BK-6, D54, D72: what the user has entered, as one text. It alone tells whether an input was sent before: the entry is read again
+   * after a lost answer, and the same input with its newer version is still the same booking, however often it was changed and changed back.
+   * Unless the input is about a version (`isAgainstVersion`): once the form has taken a newer state, it is another one.
+   */
+  const inputOf = (values: V): string => JSON.stringify(values, options.isAgainstVersion === true ? undefined : withoutRead);
+  /** The values the last request was made of. */
+  let sentValues = options.initial;
+  const sender = createBookingSender<{ body: Body; values: V }, BookingResult>({
+    post({ body, values }, headers) {
+      sentValues = values;
+      return options.send(body, headers);
+    },
+    lost(error) {
+      lost = error;
+      options.events.changed();
+    },
+  });
 
-  function failureText(error: ApiError): TextKey | undefined {
+  function failureText(error: ApiError): TextKey | null | undefined {
+    if (notice.value !== undefined) {
+      return null; // said by the notice
+    }
     if (error === lost) {
       isLossSaid.value = true;
       return textKey('web.booking.form.lost');
@@ -164,6 +200,7 @@ export function useBookingForm<V extends BookingHeadValues, Body>(options: Booki
   const beginning = (): V => ({ ...options.initial, keyId: form.loaded.value.keyId });
 
   const checks: (() => Promise<BookingNotice | undefined>)[] = [];
+  const explanations: ((error: ApiError, sent: V) => Promise<BookingNotice | undefined>)[] = [];
   const notice = shallowRef<BookingNotice>();
   /** How many bookings have been sent. */
   let sent = 0;
@@ -201,12 +238,15 @@ export function useBookingForm<V extends BookingHeadValues, Body>(options: Booki
         if (error.status !== BAD_REQUEST) {
           options.events.changed();
         }
+        for (const explain of explanations) {
+          notice.value ??= await explain(error, sentValues);
+        }
       }
       throw error;
     }
   }
 
-  const form: Form<V, BookingResult> = useForm<V, BookingResult>({
+  const ownForm: Form<V, BookingResult> = useForm<V, BookingResult>({
     id: `booking-${options.kind}`,
     initial: options.initial,
     rules: guarded({
@@ -216,11 +256,14 @@ export function useBookingForm<V extends BookingHeadValues, Body>(options: Booki
       ...options.rules,
     }),
     labels,
-    ready: () => noticingRefusal(isReady),
+    ready(values) {
+      sentValues = values; // what the preview refuses is this input
+      return noticingRefusal(isReady);
+    },
     async save(values) {
       sent += 1;
       try {
-        return await noticingRefusal(() => sender.send(JSON.stringify(values), () => options.request(values)));
+        return await noticingRefusal(() => sender.send(inputOf(values), async () => ({ values, body: await options.request(values) })));
       } finally {
         hasUnanswered.value = sender.hasUnanswered();
       }
@@ -236,12 +279,15 @@ export function useBookingForm<V extends BookingHeadValues, Body>(options: Booki
     failureText,
     ...(options.fieldOf === undefined ? {} : { fieldOf: options.fieldOf }),
   });
+  /** What was said of the lost answer ("if you book again without changing anything …") holds only for the input that was sent. */
+  const form: Form<V, BookingResult> = { ...ownForm,
+    message: computed(() => (isLossSaid.value && hasUnanswered.value && !isRepeat() ? undefined : ownForm.message.value)) };
 
   watch(() => JSON.stringify(form.values), () => {
     shortages.value = [];
   });
 
-  const isRepeat = (): boolean => sender.isRepeat(JSON.stringify(form.values));
+  const isRepeat = (): boolean => sender.isRepeat(inputOf(form.values));
   const isOpen = (): boolean => !form.busy.value && !isRepeat();
 
   /** Proposals that arrived while the form may not change, by their path. */
@@ -291,6 +337,7 @@ export function useBookingForm<V extends BookingHeadValues, Body>(options: Booki
       notice.value = undefined;
     },
     beforeSending: (check) => checks.push(check),
+    explainRefusal: (explain) => explanations.push(explain),
     namesOf: ({ fields }) => fields.flatMap((path): StoredText[] => {
       const label = labels[rulePathOf(path)];
       const [, rows = '', index] = ROW_OF_PATH.exec(path) ?? [];

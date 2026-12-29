@@ -7,7 +7,7 @@ import {
 } from '@/shared/booking/form';
 import { useText } from '@/shared/i18n';
 import { ReferenceFailure } from '@/shared/record';
-import { UiButton } from '@/shared/ui';
+import { UiButton, UiMessage } from '@/shared/ui';
 import { useSplit } from './split';
 import SplitPartFields from './SplitPartFields.vue';
 
@@ -21,7 +21,7 @@ const session = useSessionStore();
 const mayCreate = computed(() => session.holdsAny(['MASTERDATA_WRITE']));
 const choice = useTemplateRef('choice');
 const split = useSplit(props.start, { booked: (result) => emit('booked', result), changed: () => emit('changed') });
-const { booking, product, entries, given, choose, units, effect, options, locations, containerTypes, rows, rest,
+const { booking, product, entries, hasMoved, given, choose, units, effect, options, locations, containerTypes, rows, rest,
   isComplete } = split;
 const { form } = booking;
 const staying = computed(() => (rest.value === undefined ? []
@@ -41,6 +41,7 @@ defineExpose({ confirmDiscard: () => booking.confirmDiscard(), startAnew: () => 
       <EntryChoice v-if="options.length > 0" v-bind="form.bind('stockEntryId')" :label="t('web.booking.entry.label')"
         :options="options" :due-type="product.details.value.value?.dueType" :outdated="effect.outdated.value" required />
       <p v-else-if="entries.value.value !== undefined">{{ t('web.booking.entry.none') }}</p>
+      <UiMessage v-if="hasMoved" tone="info" politeness="polite">{{ t('web.booking.entry.moved') }}</UiMessage>
     </template>
     <template v-if="product.chosen.value !== undefined && isComplete">
       <ReferenceFailure :list="units.list" :text="t('web.booking.amount.unitsFailed')"

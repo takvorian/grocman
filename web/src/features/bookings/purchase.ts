@@ -2,19 +2,19 @@ import { nextTick, shallowReactive, shallowRef, watch } from 'vue';
 import { api, call, isApiError, type PurchasePreviewLineResponse, type PurchaseRequest, type Ref as RecordRef, type UnitRef } from '@/api';
 import type { BookingRequest, BookingResult } from '@/shared/booking';
 import {
-  AMOUNT_RULES, EMPTY_HEAD, fieldOfLine, FREEZER_RULE, isEmptied, isEntered, lineAt, loadContainerTypes, loadLocations, loadStores, NOTE_MAX_LENGTH, resolveCode,
-  useBookingPreview, useFreezerConfirmations, useProductBooking, useProposals, useRecordField, type AmountInput,
+  AMOUNT_RULES, EMPTY_HEAD, fieldOfLine, FREEZER_RULE, isEntered, lineAt, loadContainerTypes, loadLocations, loadStores, NOTE_MAX_LENGTH, resolveCode,
+  useBookingPreview, useEnterableUnits, useFreezerConfirmations, useProductBooking, useProposals, useRecordField, type AmountInput,
   type BookingPreview,
-  type ChosenProduct, type ProductBooking, type Proposals, type ScannedPackage,
+  type ChosenProduct, type EnterableUnits, type ProductBooking, type Proposals, type ScannedPackage,
 } from '@/shared/booking/form';
 import { isSessionAnswer } from '@/shared/composables/lostAnswer';
 import { calendarDate, decimal, maxLength, type StoredText, type Validator } from '@/shared/form';
+import { valueAt } from '@/shared/form/paths';
 import { textKey, useText } from '@/shared/i18n';
 import { onePackage, onePackageMore } from './purchasePackages';
 import {
   bookingRequest, fieldOf, lineProposals, NO_LINE, PRICE_RULE, previewRequest, PROPOSED_FIELDS, TARE_RULE, type PurchaseLine, type PurchaseValues,
 } from './purchaseRequest';
-import { usePurchaseUnits, type PurchaseUnits } from './purchaseUnits';
 
 /** The answer of a preview with the lines it is about: these come and go while the server is asked. */
 interface PurchasePreview {
@@ -48,7 +48,7 @@ export function usePurchase(start: Pick<BookingRequest<'purchase'>, 'product'>, 
     firstField: () => 'lines[0].amount',
     rules: {
       'lines[].amount': AMOUNT_RULES,
-      'lines[].unit': [known(chosen), (value, context) => purchaseUnits.units.available(value, context)],
+      'lines[].unit': [known(chosen), (value, context) => units.available(value, context)],
       'lines[].locationId': [known(chosen), (value, context) => locations.available(value, context)],
       'lines[].dueDate': [calendarDate()],
       'lines[].chillFrom': [calendarDate()],
@@ -69,9 +69,8 @@ export function usePurchase(start: Pick<BookingRequest<'purchase'>, 'product'>, 
       storeId: textKey('web.booking.record.store'), purchasedOn: textKey('web.bookings.purchase.purchasedOn'),
     },
     fieldOf,
-    refused: (error) => [locations, stores, containerTypes, purchaseUnits.units]
-      .forEach((field) => field.refused(error)),
-    request: bookingRequest,
+    refused: (error) => [locations, stores, containerTypes, units].forEach((field) => field.refused(error)),
+    request: (values) => bookingRequest(values, (path) => proposals.isLeftEmpty(path)),
     send: (body, headers) => call(api.bookPurchase({ body, headers })),
   });
   const { booking, product } = subject;
@@ -81,37 +80,49 @@ export function usePurchase(start: Pick<BookingRequest<'purchase'>, 'product'>, 
 
   /** The units the server has named with its proposals. */
   const previewed = shallowRef<(UnitRef | undefined)[]>([]);
-  const purchaseUnits: PurchaseUnits = usePurchaseUnits(booking, product,
-    () => [...[...packages.values()].map(({ unit }) => unit), ...previewed.value]);
-  const { units } = purchaseUnits;
-  function asked(): PurchaseRequest {
-    const request = previewRequest(form.values, (path) => isEntered(form, path));
-    return { ...request, lines: purchaseUnits.enterable(request.lines) };
-  }
+  /** FM-U-5: those of each entry, with the package of its own. */
+  const units: EnterableUnits = useEnterableUnits({
+    product: () => product.chosen.value, booking, fields: () => rows.items.map((_line, index) => `${lineAt(index)}.unit`),
+    packageOf: (field) => String(valueAt(form.values, field.replace(/unit$/, 'productBarcodeId'))),
+    named: () => [...[...packages.values()].map(({ unit }) => unit), ...previewed.value] });
+  const asked = (): PurchaseRequest => previewRequest(form);
   const effect: BookingPreview<PurchasePreview> = useBookingPreview<PurchasePreview>({
     subject: () => (form.values.productId === '' ? undefined : form.values.productId),
     input: () => JSON.stringify([keysNow(), asked()]),
     read: async (signal) => {
-      await purchaseUnits.settled(); // else the server would propose, or refuse, a unit nobody knows yet to be possible
       const keys = keysNow();
       const { preview } = await call(api.bookPurchase({ query: { preview: true }, body: asked(), signal }));
       previewed.value = (preview?.lines ?? []).map(({ unit }) => unit);
       return { keys, lines: preview?.lines ?? [] };
     },
   });
-  // Before the check of the proposals, which would wait for the units: that is no save, and must not hold the form
-  // (W00.7).
-  booking.beforeSending(() => Promise.resolve(
-    purchaseUnits.isAwaited.value ? { reason: 'unitsAwaited', fields: [] } : undefined));
+  /** D62: the unit an amount was entered beside, of the entries in which another one has been proposed since: 3 packages are not 3 g. */
+  const unitsBefore = new Map<number, string>();
+  const unitPath = (index: number): string => `${lineAt(index)}.unit`;
+  watch(() => rows.items.map(({ amount, unit }, index) => ({ key: rows.key(index), hasAmount: amount !== '', unit })), (now, before) =>
+    now.forEach(({ key, hasAmount, unit }, index) => {
+      const known = before.find((line) => line.key === key)?.unit ?? '';
+      if (!hasAmount || isEntered(form, unitPath(index))) {
+        unitsBefore.delete(key);
+      } else if (known !== '' && known !== unit && !unitsBefore.has(key) && booking.notice.value?.fields.includes(unitPath(index)) !== true) {
+        unitsBefore.set(key, known);
+      }
+    }), { flush: 'sync' });
+  /** Their paths, once: the next press names them and books nothing, the one after it books what is shown. */
+  function changedUnits(): string[] {
+    const changed = rows.items.flatMap(({ unit }, index) => (![undefined, unit].includes(unitsBefore.get(rows.key(index))) ? [unitPath(index)] : []));
+    unitsBefore.clear();
+    return changed;
+  }
   const proposals: Proposals = useProposals<PurchaseValues, PurchasePreview>(booking, effect, {
     // an answer counts only while the entries are those it was asked about: their keys are part of `input`
     proposed: ({ lines }) => [
       { path: 'purchasedOn', value: lines[0]?.purchasedOn ?? '' },
-      ...lines.flatMap((line, index) => lineProposals(index, line, isEmptied(form, `${lineAt(index)}.dueDate`))),
+      ...lines.flatMap((line, index) => lineProposals(index, line)),
     ],
     fields: () => ['purchasedOn', ...rows.items.flatMap((_line, index) => PROPOSED_FIELDS
       .filter((field) => field !== 'dueDate' || product.details.value.value?.neverExpires !== true).map((field) => fieldOfLine(lineAt(index), field)))],
-    demanded: () => freezer.unconfirmed(),
+    demanded: () => [...freezer.unconfirmed(), ...changedUnits()],
   });
 
   /** What the server said of a line last, also of an input before. */
@@ -303,8 +314,7 @@ export function usePurchase(start: Pick<BookingRequest<'purchase'>, 'product'>, 
     return isAbout(about, isUnsent) ? takePackage(found.scanned, one) : { key: textKey('web.booking.form.scanNotUsed'), args: [code] };
   }
 
-  return { ...subject, choose, effect, proposals, rows, units, isUnitAwaited: purchaseUnits.isAwaitedAt,
-    locations, stores, containerTypes, freezer, addLine, removeLine, removePackage, furtherScan,
+  return { ...subject, choose, effect, proposals, rows, units, locations, stores, containerTypes, freezer, addLine, removeLine, removePackage, furtherScan,
     /** The package an entry belongs to, by the id of its barcode. */
     packageOf: (barcodeId: string) => packages.get(barcodeId),
     /** What the preview says of a line as it is now. */

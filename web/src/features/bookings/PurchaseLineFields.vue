@@ -24,10 +24,13 @@ const at = computed(() => {
 });
 const answer = computed(() => props.purchase.shown(key.value));
 
-/** The marks of a proposal; `otherwise`: the hint of the field without one. */
-function mark(path: string, otherwise?: string): { class?: string; hint?: string } {
+/** The marks of a proposal; `otherwise`: the hint of the field without one; `unknown`: of an empty one while nobody knows whether it stays so (D62). */
+function mark(path: string, otherwise?: string, unknown?: string): { class?: string; hint?: string } {
   if (proposals.isProposed(path)) {
     return { class: PREFILLED_FIELD_CLASS, hint: path === at.value.price ? priceOrigin.value : t('web.booking.proposal.hint') };
+  }
+  if (unknown !== undefined && proposals.isUnknown(path)) {
+    return { hint: unknown };
   }
   return otherwise === undefined ? {} : { hint: otherwise };
 }
@@ -45,12 +48,13 @@ const priceOrigin = computed(() => {
     : t('web.bookings.purchase.priceOfStore', [format.date(proposal.date), proposal.store.name]);
 });
 
-/** FM-U-5, FM-BK-7: what the server makes of amount and price. */
+/** FM-U-5, FM-BK-7, D62: what the server makes of the amount and of the price that stands in the field, entered or proposed. */
 const converted = computed(() => {
-  const { stockAmount, pricePerUnit } = answer.value ?? {};
+  const { stockAmount, pricePerUnit: ofEntered, proposedPricePerUnit } = answer.value ?? {};
   if (stockAmount === undefined) {
     return undefined;
   }
+  const pricePerUnit = ofEntered ?? (proposals.isProposed(at.value.price) ? proposedPricePerUnit : undefined);
   return pricePerUnit === undefined ? t('web.bookings.purchase.stockAmount', [texts.amount(stockAmount)])
     : t('web.bookings.purchase.stockAmountAndPrice', [texts.amount(stockAmount), format.price(pricePerUnit), stockAmount.unit.abbreviation]);
 });
@@ -68,7 +72,7 @@ const converted = computed(() => {
       :blocked="form.busy.value" @remove="purchase.removePackage(index)" />
     <AmountFields :amount="form.bind(at.amount)" :unit="{ ...form.bind(at.unit), ...mark(at.unit) }"
       :units="units.choices(at.unit)"
-      :units-loading="units.isLoading(at.unit) || purchase.isUnitAwaited(index)" />
+      :units-loading="units.isLoading(at.unit)" />
     <p v-if="converted !== undefined" class="purchase-line__converted">{{ converted }}</p>
     <div class="purchase-line__fields">
       <UiDecimalField v-bind="{ ...form.bind(at.price), ...mark(at.price) }" :fraction-digits="PRICE.fractionDigits" :min="0"
@@ -82,16 +86,16 @@ const converted = computed(() => {
       <p v-if="product.details.value.value?.neverExpires === true" class="purchase-line__note">
         {{ t('web.bookings.purchase.neverExpires') }}
       </p>
-      <UiDateField v-else v-bind="{ ...form.bind(at.dueDate), ...mark(at.dueDate, t('web.bookings.purchase.noDueDate')) }"
+      <UiDateField v-else v-bind="{ ...form.bind(at.dueDate), ...mark(at.dueDate, t('web.bookings.purchase.noDueDate'), t('web.booking.proposal.unknownDay')) }"
         :label="t('web.booking.date.due')" />
-      <UiDateField v-bind="{ ...form.bind(at.chillFrom), ...mark(at.chillFrom) }" :label="t('web.booking.date.chillFrom')" />
+      <UiDateField v-bind="{ ...form.bind(at.chillFrom), ...mark(at.chillFrom, undefined, t('web.booking.proposal.unknownDay')) }" :label="t('web.booking.date.chillFrom')" />
     </div>
     <UiCheckbox v-bind="form.bind<boolean>(at.opened)" :label="t('web.bookings.purchase.opened')" />
     <div class="purchase-line__fields">
-      <UiSelectField v-bind="{ ...form.bind(at.containerTypeId), ...mark(at.containerTypeId) }"
+      <UiSelectField v-bind="{ ...form.bind(at.containerTypeId), ...mark(at.containerTypeId, undefined, t('web.booking.proposal.unknown')) }"
         :label="t('web.booking.record.containerType')" :options="containerTypes.options(line.containerTypeId)"
         :placeholder="t('web.booking.record.none')" />
-      <UiDecimalField v-bind="{ ...form.bind(at.tareWeight), ...mark(at.tareWeight) }" :fraction-digits="AMOUNT.fractionDigits"
+      <UiDecimalField v-bind="{ ...form.bind(at.tareWeight), ...mark(at.tareWeight, undefined, t('web.booking.proposal.unknown')) }" :fraction-digits="AMOUNT.fractionDigits"
         :min="0" :label="t('web.booking.record.tareWeight')" />
     </div>
     <UiTextField v-bind="form.bind(at.note)" :label="t('web.bookings.purchase.entryNote')" />

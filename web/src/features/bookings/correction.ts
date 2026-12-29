@@ -51,7 +51,9 @@ export function useCorrection(field: CorrectedField, handedOver: BookedEntry, ev
     isApplicable: (entry) => !hasNoDueDate(entry),
     taken: ({ id, version, stockAmount: { unit }, dueDate = '', chillFrom = '' }) => [
       { path: 'lines[0].stockEntryId', value: String(id) }, { path: 'lines[0].version', value: String(version) },
-      { path: 'lines[0].unit', value: String(unit.id) }, { path: 'lines[0].dueDate', value: dueDate }, { path: 'lines[0].chillFrom', value: chillFrom },
+      // only what is corrected: a date that a booking without answer has changed along would make its repetition another input
+      ...{ amount: [{ path: 'lines[0].unit', value: String(unit.id) }], dueDate: [{ path: 'lines[0].dueDate', value: dueDate }],
+        chillFrom: [{ path: 'lines[0].chillFrom', value: chillFrom }] }[field],
     ],
     rules: { ...RULES[field],
       ...(field === 'amount' ? { 'lines[].unit': [required(), (value, context) => units.available(value, context)] }
@@ -111,7 +113,9 @@ export function useCorrection(field: CorrectedField, handedOver: BookedEntry, ev
   });
 
   return {
-    ...subject, product, units, effect,
+    ...subject, product, units, effect, line,
+    /** Nothing is corrected (any more), so there is nothing to ask. */
+    isUntouched: computed(() => !form.holdsInput(`lines[0].${field}`)),
     /** What the preview says, as long as it is about this input and the entry as it is now. */
     shown: computed(() => (effect.outdated.value || line.value.version !== String(subject.entry.current.value.version) ? undefined : effect.value.value)),
     hasNoDueDate: computed(() => hasNoDueDate(subject.entry.current.value)),

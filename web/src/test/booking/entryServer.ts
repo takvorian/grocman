@@ -9,15 +9,15 @@ import {
   ENTRIES, entriesOf, factorOf, headViolations, refusal, replaceContent, setAmount, type BookingState,
 } from './bookingServer';
 import {
-  bookingInstaller, chillDay, converted, dayOf, dueProposal, find, isKeyRequired, nextEntryId, passageOf, plusDays, putEntry, recordsReader, refOf, round,
-  transactionOf, unitNamed, without, withoutUndefined, type Records,
+  bookingInstaller, chillDay, converted, dayOf, dueProposal, find, isKeyRequired, leftEmpty, nextEntryId, passageOf, plusDays, priced, putEntry, recordsReader, refOf, round,
+  transactionOf, unitNamed, without, withoutUndefined, type EmptyField, type Records,
 } from './stockInServer';
 
 /**
  * Test support only: what concerns single entries, as the backend answers it (TransferService, SplitService, EntryBookings, PartChange,
  * EntryDivision, CorrectionLines, CorrectionPlanner, StockEntryDetails), beside `installStockInServer`: the order of the
- * refusals (closed entries first, then the shape of a correction, then every 400 together, then a stale version or stock that is not
- * there), the dates of divided stock, and the versions.
+ * refusals (closed entries first, then the stale version of a transfer or split or the shape of a correction, then every 400 together,
+ * then the stale version of a correction or stock that is not there), the dates of divided stock, and the versions.
  */
 export const TRANSFERS = '/api/v1/stock/transfers';
 export const SPLITS = '/api/v1/stock/splits';
@@ -28,8 +28,10 @@ export const NOTE_MAX_LENGTH = 500;
 type Content = Pick<StockEntryResponse, 'location' | 'dueDate' | 'chillFrom' | 'frozenOn' | 'opened' | 'openedOn' | 'containerType' | 'tareWeight'>;
 
 /** What a part is to be (PartChange); what is absent is inherited. */
-export interface PartChange extends Pick<SplitRestRequest, 'dueDate' | 'opened' | 'confirmNotFreezable'> {
+export interface PartChange extends Pick<SplitRestRequest, 'dueDate' | 'chillFrom' | 'opened' | 'confirmNotFreezable'> {
   path: string;
+  /** What is left empty on purpose (`leftEmpty`). */
+  isEmpty?: (field: EmptyField) => boolean;
   location?: LocationResponse | undefined;
   container?: { type?: ContainerTypeResponse | undefined; tareWeight?: number | undefined };
 }
@@ -66,13 +68,15 @@ export function applied(change: PartChange, entry: StockEntryResponse, { product
   }
   const opened = change.opened ?? entry.opened;
   const openedNow = opened && !entry.opened ? day : undefined;
-  const dueDate = change.dueDate ?? (useDefaults ? dueProposal(product, entry.dueDate, passage, opened, openedNow, day) : entry.dueDate);
+  const dueDate = change.dueDate ?? (change.isEmpty?.('DUE_DATE') === true ? undefined
+    : useDefaults ? dueProposal(product, entry.dueDate, passage, opened, openedNow, day) : entry.dueDate);
+  const chillFrom = change.chillFrom ?? (change.isEmpty?.('CHILL_FROM') === true ? undefined : chillFollowing(product, entry, dueDate));
   const { container } = change;
   const containerType = container === undefined ? entry.containerType : container.type === undefined ? undefined : refOf(container.type);
   const tareWeight = container === undefined ? entry.tareWeight : container.tareWeight ?? container.type?.tareWeight;
   return { notFreezable, freezing: passage === 'FREEZING', thawing: passage === 'THAWING', content: {
     location: change.location === undefined ? entry.location : refOf(change.location), opened,
-    ...withoutUndefined({ dueDate, chillFrom: chillFollowing(product, entry, dueDate), containerType, tareWeight,
+    ...withoutUndefined({ dueDate, chillFrom, containerType, tareWeight,
       openedOn: opened ? openedNow ?? entry.openedOn : undefined,
       frozenOn: passage === 'FREEZING' ? day : passage === 'THAWING' ? undefined : entry.frozenOn }) } };
 }
@@ -133,8 +137,8 @@ export const valueOf = (entry: StockEntryResponse, amount: number): { value?: nu
 /** EntryBookings.part */
 export function previewed(entry: StockEntryResponse, { content, stockAmount, freezing, thawing, notFreezable }: Part & Taken, newEntry: boolean):
   DivisionPreviewPartResponse {
-  return { ...content, newEntry, stockAmount: { amount: stockAmount, unit: entry.stockAmount.unit }, ...valueOf(entry, stockAmount),
-    locationFrom: entry.location, freezing, thawing, notFreezable, ...withoutUndefined({ dueDateOld: entry.dueDate, chillFromOld: entry.chillFrom }) };
+  return { ...content, newEntry, stockAmount: { amount: stockAmount, unit: entry.stockAmount.unit },
+    ...priced(entry.value === undefined ? undefined : entry.value * stockAmount / entry.stockAmount.amount, stockAmount), locationFrom: entry.location, freezing, thawing, notFreezable, ...withoutUndefined({ dueDateOld: entry.dueDate, chillFromOld: entry.chillFrom }) };
 }
 
 /** The entry with another content; what this one lacks is gone. */
@@ -188,6 +192,13 @@ export function refusedClosed(state: BookingState, named: readonly { path: strin
   return errors.length === 0 ? undefined : refusal(422, 'STOCK_ENTRY_CLOSED', [], { errors });
 }
 
+/** EntryBookings.requireUnchanged, before every 400: the versions sent must be the present ones; one that is absent claims nothing. */
+export function refusedStale(state: BookingState, named: readonly { path: string; id: number; version?: number | undefined }[]): Response | undefined {
+  const errors = named.filter(({ id, version }) => version !== undefined && (entriesOf(state).find((entry) => entry.id === id)?.version ?? version) !== version)
+    .map(({ path }): FieldError => ({ field: `${path}version`, code: 'CONCURRENT_MODIFICATION', message: serverText('server.validation.CONCURRENT_MODIFICATION') }));
+  return errors.length === 0 ? undefined : refusal(409, 'CONCURRENT_MODIFICATION', [], { errors });
+}
+
 export function found(state: BookingState, named: readonly { path: string; id: number }[], violations: Violation[]): (StockEntryResponse | undefined)[] {
   return named.map(({ path, id }, index) => {
     const entry = entriesOf(state).find((one) => one.id === id);
@@ -203,23 +214,25 @@ const rulesOf = ({ occurredAt, useDefaults }: TransferRequest | SplitRequest, is
   ({ day: dayOf(occurredAt), useDefaults: useDefaults !== false, isPreview });
 
 function transfer(state: BookingState, records: Records, body: TransferRequest, isPreview: boolean): Response {
-  const named = body.lines.map(({ stockEntryId }, index) => ({ path: `lines[${index}].`, id: stockEntryId }));
-  const closed = refusedClosed(state, named);
-  if (closed !== undefined) {
-    return closed;
+  const named = body.lines.map(({ stockEntryId, version }, index) => ({ path: `lines[${index}].`, id: stockEntryId, version }));
+  const refused = refusedClosed(state, named) ?? refusedStale(state, named);
+  if (refused !== undefined) {
+    return refused;
   }
   const violations = headViolations(state, 'TRANSFER', body, isPreview);
   const lines = found(state, named, violations).flatMap((entry, index) => {
-    const { locationId, dueDate, confirmNotFreezable, amount, unit } = body.lines[index] as TransferRequest['lines'][number];
+    const line = body.lines[index] as TransferRequest['lines'][number];
+    const { locationId, dueDate, chillFrom, confirmNotFreezable, amount, unit } = line;
     const path = `lines[${index}].`;
     if (entry === undefined) {
       return [];
     }
+    const isEmpty = leftEmpty(line, ['CHILL_FROM'], path, violations);
     if (locationId === entry.location.id) {
       violations.push({ field: `${path}locationId`, code: 'SAME_LOCATION' });
     }
     const location = locationId === entry.location.id ? undefined : find(records.locations, locationId, `${path}locationId`, violations);
-    return [{ path, entry, amount, unit, part: applied({ path, location, ...withoutUndefined({ dueDate, confirmNotFreezable }) }, entry, records,
+    return [{ path, entry, amount, unit, part: applied({ path, location, isEmpty, ...withoutUndefined({ dueDate, chillFrom, confirmNotFreezable }) }, entry, records,
       rulesOf(body, isPreview), violations) }];
   });
   const taken = take(state, lines, records, violations);
@@ -235,24 +248,26 @@ export const contentOf = ({ location, opened, dueDate, chillFrom, frozenOn, open
   ({ location, opened, ...withoutUndefined({ dueDate, chillFrom, frozenOn, openedOn, containerType, tareWeight }) });
 
 function split(state: BookingState, records: Records, body: SplitRequest, isPreview: boolean): Response {
-  const named = [{ path: '', id: body.stockEntryId }];
-  const closed = refusedClosed(state, named);
-  if (closed !== undefined) {
-    return closed;
+  const named = [{ path: '', id: body.stockEntryId, version: body.version }];
+  const refused = refusedClosed(state, named) ?? refusedStale(state, named);
+  if (refused !== undefined) {
+    return refused;
   }
   const violations = headViolations(state, 'SPLIT', body, isPreview);
   const [entry] = found(state, named, violations);
   if (entry === undefined) {
     return invalid(...violations);
   }
-  const changed = (path: string, { locationId, container, dueDate, opened, confirmNotFreezable }: SplitRestRequest): Part => {
+  const changed = (path: string, given: SplitRestRequest): Part => {
+    const { locationId, container, dueDate, chillFrom, opened, confirmNotFreezable } = given;
+    const isEmpty = leftEmpty(given, ['DUE_DATE', 'CHILL_FROM'], path, violations);
     const from = records.locations.find(({ id }) => id === entry.location.id);
     const location = locationId === from?.id ? from : find(records.locations, locationId, `${path}locationId`, violations);
     const typeId = container?.containerTypeId;
     const type = typeId === entry.containerType?.id ? records.containerTypes.find(({ id }) => id === typeId)
       : find(records.containerTypes, typeId, `${path}container.containerTypeId`, violations);
-    return applied({ path, location, ...(container === undefined ? {} : { container: { type, tareWeight: container.tareWeight } }),
-      ...withoutUndefined({ dueDate, opened, confirmNotFreezable }) }, entry, records, rulesOf(body, isPreview), violations);
+    return applied({ path, location, isEmpty, ...(container === undefined ? {} : { container: { type, tareWeight: container.tareWeight } }),
+      ...withoutUndefined({ dueDate, chillFrom, opened, confirmNotFreezable }) }, entry, records, rulesOf(body, isPreview), violations);
   };
   const parts = body.parts.map((part, index) => changed(`parts[${index}].`, part));
   const rest = changed('rest.', body.rest ?? {});

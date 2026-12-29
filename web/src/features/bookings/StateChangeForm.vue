@@ -8,7 +8,8 @@ import {
 import { useText } from '@/shared/i18n';
 import { ReferenceFailure } from '@/shared/record';
 import { ACTION_ICON_NAMES } from '@/shared/transitions';
-import { PREFILLED_FIELD_CLASS, UiCheckbox, UiDateField, UiIcon, UiRadioGroup, UiSelectField } from '@/shared/ui';
+import { PREFILLED_FIELD_CLASS, UiCheckbox, UiDateField, UiIcon, UiMessage, UiRadioGroup, UiSelectField } from '@/shared/ui';
+import type { StateAction } from './stateActions';
 import { CHANGED_PART, useStateChange } from './stateChange';
 import StateChangeEffect from './StateChangeEffect.vue';
 
@@ -22,18 +23,35 @@ const RESULT_UNIT = 'lines[0].resultAmount.unit';
 const { t } = useText();
 const canReach = useReachable();
 const choice = useTemplateRef('choice');
-const { booking, product, entries, entry, given, choose, units, actions, offered, effect, proposals, options, locations,
+const { booking, product, entries, entry, hasMoved, given, choose, units, actions, offered, effect, proposals, options, locations,
   freezer, line, hasDueDate, shown, isComplete } = useStateChange(
   props.start, { booked: (result) => emit('booked', result), changed: () => emit('changed') });
 const { form } = booking;
 const details = computed(() => product.details.value.value);
-const actionChoices = computed(() => (offered.value ?? []).map((action) => ({ value: String(action.id), action })));
+const actionChoices = computed(() => (offered.value ?? []).map((action) => ({ value: String(action.id), action,
+  disabled: action.inactive !== undefined, note: noteOf(action) })));
+
+/** Why an action cannot be booked, or what it no longer does. */
+function noteOf({ inactive, toState, withoutTarget }: StateAction): string | undefined {
+  if (inactive !== undefined) {
+    return inactive === 'action' ? t('web.bookings.stateChange.actionInactive') : t('web.bookings.stateChange.stateInactive', [toState?.name ?? '']);
+  }
+  return withoutTarget === undefined ? undefined : t('web.bookings.stateChange.targetInactive', [withoutTarget]);
+}
 
 const mark = (path: string) => (proposals.isProposed(path) ? { class: PREFILLED_FIELD_CLASS, hint: t('web.booking.proposal.hint') } : {});
 const locationMark = computed(() => mark('lines[0].locationId'));
 const resultMark = computed(() => mark('lines[0].resultAmount.amount'));
 /** An emptied due date is no proposal: the entry then keeps its own. */
 const dueMark = computed(() => (line.value.dueDate === '' && !proposals.isProposed('lines[0].dueDate') ? { hint: t('web.bookings.dueKept') } : mark('lines[0].dueDate')));
+/** Unlike the due date it is booked empty (D62), once it is known to be. */
+const chillMark = computed(() => {
+  if (line.value.chillFrom !== '') {
+    return mark('lines[0].chillFrom');
+  }
+  return proposals.isUnknown('lines[0].chillFrom') ? { hint: t('web.booking.proposal.unknownDay') }
+    : proposals.isLeftEmpty('lines[0].chillFrom') || effect.outdated.value ? { hint: t('web.bookings.correction.noChillFrom') } : {};
+});
 
 defineExpose({ confirmDiscard: () => booking.confirmDiscard(), startAnew: () => choose(undefined) });
 </script>
@@ -48,20 +66,21 @@ defineExpose({ confirmDiscard: () => booking.confirmDiscard(), startAnew: () => 
       <EntryChoice v-if="options.length > 0" v-bind="form.bind('lines[0].stockEntryId')" :label="t('web.booking.entry.label')"
         :options="options" :due-type="details?.dueType" :outdated="effect.outdated.value" required />
       <p v-else-if="entries.value.value !== undefined">{{ t('web.booking.entry.none') }}</p>
+      <UiMessage v-if="hasMoved" tone="info" politeness="polite">{{ t('web.booking.entry.moved') }}</UiMessage>
       <ReferenceFailure :list="actions.list" :text="t('web.bookings.stateChange.actionsFailed')" :next-field="form.idOf('lines[0].actionId')" />
       <p v-if="offered !== undefined && offered.length === 0">
         {{ entry?.state === undefined ? t('web.bookings.stateChange.noneWithoutState') : t('web.bookings.stateChange.none', [entry.state.name]) }}{{ ' ' }}
         <RouterLink v-if="canReach(MAINTENANCE)" :to="{ name: MAINTENANCE }">{{ t('web.bookings.stateChange.maintain') }}</RouterLink>
         <template v-else>{{ t('web.bookings.stateChange.maintainedAt') }}</template>
       </p>
-    </template>
-    <template v-if="product.chosen.value !== undefined && isComplete">
       <UiRadioGroup v-if="actionChoices.length > 0" v-bind="form.bind('lines[0].actionId')" :label="t('web.bookings.stateChange.action')" :options="actionChoices" required>
         <template #option="{ option: { action } }">
           <UiIcon :name="ACTION_ICON_NAMES[action.icon]" />{{ ' ' }}{{ action.toState === undefined ? action.name
             : t('web.bookings.stateChange.actionTo', [action.name, action.toState.name]) }}
         </template>
       </UiRadioGroup>
+    </template>
+    <template v-if="product.chosen.value !== undefined && isComplete">
       <UiCheckbox v-bind="form.bind<boolean>('whole')" :label="t('web.bookings.stateChange.whole')" />
       <ReferenceFailure :list="units.list" :text="t('web.booking.amount.unitsFailed')"
         :next-field="form.idOf('whole')" />
@@ -80,6 +99,7 @@ defineExpose({ confirmDiscard: () => booking.confirmDiscard(), startAnew: () => 
       <FreezerConfirmation v-if="freezer.isAsked(CHANGED_PART)" :confirmation="form.bind<boolean>('lines[0].confirmNotFreezable')"
         :product="product.chosen.value.name" />
       <UiDateField v-if="hasDueDate" v-bind="{ ...form.bind('lines[0].dueDate'), ...dueMark }" :label="t('web.booking.date.due')" />
+      <UiDateField v-bind="{ ...form.bind('lines[0].chillFrom'), ...chillMark }" :label="t('web.booking.date.chillFrom')" />
       <PreviewStatus :preview="effect" :next-field="form.idOf('whole')" />
       <StateChangeEffect :line="shown" :opened="entry?.opened === true" />
       <BookingHeadFields :booking="booking" />

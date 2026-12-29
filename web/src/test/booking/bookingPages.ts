@@ -7,11 +7,11 @@ import { renderApp } from '@/test/app';
 import { onPage, pageBecomes, titleShown } from '@/test/events';
 import { jsonResponse, withPermissions, type FakeServer } from '@/test/fakeServer';
 import { household as labelsHousehold, installLabelsServer } from '@/test/labels/labelsServer';
-import { chooseFrom, plain, type User } from '@/test/pageActions';
+import { chooseFrom, plain, sent, type User } from '@/test/pageActions';
 import { completeProducts } from '@/test/products/productsServer';
 import { BOOKER, named, renderStock } from '@/test/stock/stockPages';
 import { installStockServer, stockHousehold } from '@/test/stock/stockServer';
-import { bookingHousehold, installBookingServer, type BookingState } from './bookingServer';
+import { bookingHousehold, bookingsTo, installBookingServer, type BookingState } from './bookingServer';
 import { installEntryServer } from './entryServer';
 import { installMergeServer } from './mergeServer';
 import { installStateChangeServer, type StateChangesState } from './stateChangeServer';
@@ -130,6 +130,25 @@ export const confirmed = (): string => plain(document.querySelector('.booked-not
 /** A sentence of the form or the page, wherever it stands; an effect also stands in the region that announces it. */
 export const said = (text: string): Promise<HTMLElement> => onPage(() => screen.queryAllByText((_, element) => element !== null
   && element.children.length === 0 && plain(element.textContent).includes(text))[0] ?? null);
+
+/** Changes the input and changes it back, more than once: after a lost answer it is then the input that was sent. */
+export async function changeAndChangeBack(user: User): Promise<void> {
+  const note = screen.getByRole('textbox', { name: 'Note' });
+  for (const text of ['x', 'other']) {
+    await user.type(note, text);
+    await said('What you have entered now would be booked in addition.');
+    expect(screen.queryByText(/it is not booked twice/)).toBeNull();
+    await user.clear(note);
+    await said('If you book again without changing anything, it is not booked twice.');
+  }
+}
+
+/** FM-BK-6, D54: the last two requests are one booking: the same key, the same body. */
+export async function expectRepetition(server: FakeServer, path: string): Promise<void> {
+  const [first, second] = bookingsTo(server, path).slice(-2);
+  expect(second?.headers.get('Idempotency-Key')).toBe(first?.headers.get('Idempotency-Key'));
+  expect(await sent(second)).toEqual(await sent(first));
+}
 
 export const pressButton = (user: User, name: string): Promise<void> => user.click(screen.getByRole('button', { name: named(name) }));
 

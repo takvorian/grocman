@@ -3,14 +3,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { UnitRef } from '@/api';
 import {
   chooseAnother, chooseProduct, confirmation, entryRadios, findProduct, openFromMenu, pressButton, renderBooking,
-  openFromButton, renderEntries, renderStockForBooking, said, UNDOER,
+  renderEntries, said, UNDOER,
 } from '@/test/booking/bookingPages';
 import { stockChanged } from '@/shared/booking';
-import { PREVIEW_DELAY_MS } from '@/shared/booking/form';
 import { bookingsTo, CONSUMPTIONS, PACK, SPOILAGES, UNITS, type BookingState } from '@/test/booking/bookingServer';
 import { CORRECTIONS } from '@/test/booking/entryServer';
 import { PURCHASES } from '@/test/booking/stockInServer';
-import { pageBecomes, pageHas, removed } from '@/test/events';
+import { pageBecomes, pageHas } from '@/test/events';
 import { jsonResponse, type FakeServer } from '@/test/fakeServer';
 import { invalid, problem } from '@/test/masterData/masterDataServer';
 import { holdAnswers, replace, sent, type User } from '@/test/pageActions';
@@ -123,7 +122,6 @@ describe('the units an amount can be entered in (FM-U-4, FM-U-5)', () => {
     const UNITS_OF_FLOUR = '/api/v1/products/2/units';
     const [PROPOSED, LOADING] = ['Proposed', 'The units of the product are being loaded.'];
     const NO_CONVERSION = /There is no conversion/;
-    const NOT_LOADED = 'This time nothing was booked: the units of the product had not been loaded yet.';
     /** Flour is bought in packages, which convert by their barcode only. */
     const boughtInPackages = ({ barcodes, details }: BookingState): void => {
       details[2] = { ...details[2], purchaseUnit: PACK };
@@ -148,27 +146,7 @@ describe('the units an amount can be entered in (FM-U-4, FM-U-5)', () => {
         .toMatchObject({ lines: [{ productId: 2, amount: 3, unit: '1' }] });
     });
 
-    it('D62: after "try again" the purchase unit is proposed, but never in place of the one an amount was typed beside',
-      async () => {
-      let isDown = true;
-      const { user, server } = await renderBooking('/bookings/purchase', { arrange: (_state, fake) => {
-        const answer = fake.handlerFor('GET', UNITS_OF_MILK);
-        fake.on('GET', UNITS_OF_MILK, (request) => (isDown ? problem(500, 'INTERNAL_ERROR') : answer(request)));
-      } });
-      await findProduct(user, 'Milk');
-      await pageBecomes(() => expect(unitFields()[0]).toHaveDisplayValue('ml'));
-      await user.type(amount(), '3');
-      isDown = false;
-      await pressButton(user, 'Try again');
-      await pageBecomes(() => expect(optionsOf(unitFields()[0] as HTMLElement)).toContain('Package (pack)'));
-      await said('Goes into the stock as 3 ml');
-      expect(unitFields()[0]).toHaveDisplayValue('ml');
-      await user.clear(amount());
-      await pageBecomes(() => expect(unitFields()[0]).toHaveDisplayValue('Package (pack)'));
-      expect(bookingsTo(server, PURCHASES)).toEqual([]);
-    });
-
-    it('FM-U-5: while they are loading that is said, none is proposed or refused; a press says what it waits for',
+    it('FM-U-5: while they are loading that is said; the unit the server proposes stands there and can be booked',
       async () => {
       const held = holdAnswers('GET', UNITS_OF_FLOUR);
       const { user, server } = await renderBooking('/bookings/purchase', { arrange: (state, fake) => {
@@ -177,81 +155,18 @@ describe('the units an amount can be entered in (FM-U-4, FM-U-5)', () => {
       } });
       await findProduct(user, 'Flour');
       await user.type(amount(), '3');
-      await pageBecomes(() => expect(unitFields()[0]).toHaveAccessibleDescription(LOADING));
-      // the input has rested: a preview would be asked now
-      await new Promise((resolve) => { setTimeout(resolve, 2 * PREVIEW_DELAY_MS); });
-      expect(unitFields()[0]).toHaveDisplayValue([]);
-      expect(optionsOf(unitFields()[0] as HTMLElement)).toContain('g');
-      await pressButton(user, 'Book purchase');
-      await said(NOT_LOADED);
-      expect(document.body).not.toHaveTextContent(NO_CONVERSION);
-      held.open();
       await pageBecomes(() => expect(unitFields()[0]).toHaveDisplayValue('g'));
-      expect(unitFields()[0]).toHaveAccessibleDescription(PROPOSED);
-      expect(bookingsTo(server, PURCHASES)).toEqual([]);
-      await pressButton(user, 'Book purchase');
-      await confirmation('Purchased: 3 g Flour');
-      const asked = await Promise.all(server.requestsTo('POST', PURCHASES)
-        .map(sent)) as { lines: { unit?: string }[] }[];
-      // never without a unit, the previews included: the server would propose the package it then refuses
-      expect(asked.flatMap(({ lines }) => lines.map(({ unit }) => unit))).toEqual(asked.map(() => '1'));
-    });
-
-    it('W00.7: a press that found no units is no save: the dialog can be closed at once', async () => {
-      const held = holdAnswers('GET', UNITS_OF_FLOUR);
-      const { user, server } = await renderStockForBooking({ arrange: (state, fake) => {
-        boughtInPackages(state);
-        held.before(fake);
-      } });
-      const dialog = await openFromButton(user, 'Book stock', 'Purchase');
-      await user.type(within(dialog).getByRole('searchbox'), 'Flour{Enter}');
-      await pageHas(() => within(dialog).queryByText('Flour', { selector: 'strong' }) ?? undefined);
-      await user.type(amount(), '3');
-      await pressButton(user, 'Book purchase');
-      await said(NOT_LOADED);
-      await user.keyboard('{Escape}');
-      const question = await pageHas(() => screen.queryByRole('alertdialog') ?? undefined);
-      await user.click(within(question).getByRole('button', { name: 'Discard changes' }));
-      await removed(dialog);
-      held.open();
-      expect(bookingsTo(server, PURCHASES)).toEqual([]);
-    });
-
-    it('W19.5: after such a press the stock unit can be chosen and booked, without the units', async () => {
-      const held = holdAnswers('GET', UNITS_OF_FLOUR);
-      const { user, server } = await renderBooking('/bookings/purchase', { arrange: (state, fake) => {
-        boughtInPackages(state);
-        held.before(fake);
-      } });
-      await findProduct(user, 'Flour');
-      await user.type(amount(), '3');
-      await pressButton(user, 'Book purchase');
-      await said(NOT_LOADED);
-      await user.selectOptions(unitFields()[0] as HTMLElement, 'g');
-      expect(document.body).not.toHaveTextContent(NOT_LOADED);
+      expect(unitFields()[0]).toHaveAccessibleDescription(new RegExp(LOADING));
       await said('Goes into the stock as 3 g');
+      expect(document.body).not.toHaveTextContent(NO_CONVERSION);
       await pressButton(user, 'Book purchase');
       await confirmation('Purchased: 3 g Flour');
-      expect(bookingsTo(server, PURCHASES)).toHaveLength(1);
-    });
-
-    it('FM-U-5: which unit is usual is known only with the product: until then none is proposed', async () => {
-      const held = holdAnswers('GET', '/api/v1/products/1');
-      const { user, server } =
-        await renderBooking('/bookings/purchase', { arrange: (_state, fake) => held.before(fake) });
-      await findProduct(user, 'Milk');
-      await user.type(amount(), '3');
-      await pageBecomes(() => expect(optionsOf(unitFields()[0] as HTMLElement)).toContain('Package (pack)'));
-      await new Promise((resolve) => { setTimeout(resolve, 2 * PREVIEW_DELAY_MS); });
-      expect(unitFields()[0]).toHaveDisplayValue([]);
-      expect(unitFields()[0]).toHaveAccessibleDescription(LOADING);
-      expect(server.requestsTo('POST', PURCHASES)).toEqual([]);
+      // what the server proposed is sent as the unit shown, never left to it
+      expect(await sent(bookingsTo(server, PURCHASES)[0])).toMatchObject({ lines: [{ amount: 3, unit: '1' }] });
       held.open();
-      await pageBecomes(() => expect(unitFields()[0]).toHaveDisplayValue('Package (pack)'));
-      expect(amount()).toHaveValue('3');
     });
 
-    it('FM-U-5: a product whose usual unit cannot be read is proposed in its stock unit', async () => {
+    it('FM-U-5, D62: the usual unit is proposed without waiting for the product, also if that cannot be read', async () => {
       const { user, server } = await renderBooking('/bookings/purchase', { arrange: (_state, fake) => {
         const answer = fake.handlerFor('GET', '/api/v1/products/1');
         // the fake itself still knows the product (no `Accept-Language`), as the server does
@@ -259,10 +174,28 @@ describe('the units an amount can be entered in (FM-U-4, FM-U-5)', () => {
           ? problem(500, 'INTERNAL_ERROR') : answer(request)));
       } });
       await findProduct(user, 'Milk');
-      await pageBecomes(() => expect(unitFields()[0]).toHaveDisplayValue('ml'));
+      await pageBecomes(() => expect(unitFields()[0]).toHaveDisplayValue('Package (pack)'));
       expect(unitFields()[0]).toHaveAccessibleDescription(PROPOSED);
       const previews = await Promise.all(server.requestsTo('POST', PURCHASES).map(sent));
-      expect(previews).toEqual([{ lines: [{ productId: 1, unit: String(MILLILITRE.id) }] }]);
+      expect(previews).toEqual([{ lines: [{ productId: 1 }] }]);
+    });
+
+    it('D62: another unit proposed beside an amount is named at the press, once, before 3 packages are booked as 3 g',
+      async () => {
+      const { user, server, state } = await renderBooking('/bookings/purchase', { arrange: boughtInPackages });
+      await scan(user, 'FLOUR-500');
+      await pageBecomes(() => expect(unitFields()[0]).toHaveDisplayValue('Package (pack)'));
+      await replace(user, amount(), '3');
+      await said('Goes into the stock as 1,500 g');
+      await pressButton(user, 'Not this package');
+      await pageBecomes(() => expect(unitFields()[0]).toHaveDisplayValue('g')); // without its barcode it does not convert
+      await said('Goes into the stock as 3 g');
+      await pressButton(user, 'Book purchase');
+      await said('Please check them and book again. Changed: Unit.');
+      expect(state.transactions).toHaveLength(0);
+      expect(bookingsTo(server, PURCHASES)).toHaveLength(0);
+      await pressButton(user, 'Book purchase');
+      await confirmation('Purchased: 3 g Flour');
     });
 
     it('D62: a proposed unit that is refused when it is booked stays beside its amount until the user chooses another',
