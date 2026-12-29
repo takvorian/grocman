@@ -3,7 +3,8 @@ import { api, call, type CorrectionLineRequest, type CorrectionPreviewLineRespon
 import type { BookedEntry, BookingResult } from '@/shared/booking';
 import {
   AMOUNT, dateOf, EMPTY_HEAD, headRequest, numberOf, present, requestedProduct, useBookedProduct, useBookingPreview, useEntryBooking, useProposals,
-  type AmountInput, type BookingHeadValues, type BookingPreview, type EntryBooking,
+  useUnitsOfEntry, type AmountInput, type BookingHeadValues, type BookingPreview, type EnterableUnits,
+  type EntryBooking,
 } from '@/shared/booking/form';
 import { isRefusal } from '@/shared/composables/lostAnswer';
 import { calendarDate, decimal, required, type FormRules } from '@/shared/form';
@@ -34,7 +35,7 @@ const BAD_REQUEST = 400;
 const COUNTED = { ...AMOUNT, min: 0 };
 
 const RULES: Readonly<Record<CorrectedField, FormRules>> = {
-  amount: { 'lines[].amount': [required(), decimal(COUNTED)], 'lines[].unit': [required()] },
+  amount: { 'lines[].amount': [required(), decimal(COUNTED)] },
   dueDate: { 'lines[].dueDate': [calendarDate()] },
   chillFrom: { 'lines[].chillFrom': [calendarDate()] },
 };
@@ -52,18 +53,25 @@ export function useCorrection(field: CorrectedField, handedOver: BookedEntry, ev
       { path: 'lines[0].stockEntryId', value: String(id) }, { path: 'lines[0].version', value: String(version) },
       { path: 'lines[0].unit', value: String(unit.id) }, { path: 'lines[0].dueDate', value: dueDate }, { path: 'lines[0].chillFrom', value: chillFrom },
     ],
-    rules: RULES[field],
+    rules: { ...RULES[field],
+      ...(field === 'amount' ? { 'lines[].unit': [required(), (value, context) => units.available(value, context)] }
+      : {}) },
     labels: {
       'lines[].stockEntryId': textKey('web.booking.entry.label'), 'lines[].amount': textKey('web.booking.amount.amount'),
       'lines[].unit': textKey('web.booking.amount.unit'), 'lines[].dueDate': textKey('web.booking.date.due'),
       'lines[].chillFrom': textKey('web.booking.date.chillFrom'),
     },
     request: (values) => ({ ...headRequest(values), lines: [lineRequest(values)] }),
+    refused: (error) => units.refused(error),
     send: (body, headers) => call(api.bookCorrection({ body, headers })),
   });
   const { booking } = subject;
   const { form } = booking;
   const line = computed(() => form.values.lines[0] ?? NO_LINE);
+
+  const units: EnterableUnits = useUnitsOfEntry({
+    product: () => product.chosen.value, booking,
+    fields: () => (field === 'amount' ? ['lines[0].unit'] : []), entry: () => subject.entry.current.value });
 
   /** An empty date is "none", which only `clear…` says; an absent one would leave it as it is. */
   function corrected({ amount, unit, dueDate, chillFrom }: CorrectionLine): CorrectionLineRequest {
@@ -103,7 +111,7 @@ export function useCorrection(field: CorrectedField, handedOver: BookedEntry, ev
   });
 
   return {
-    ...subject, product, effect,
+    ...subject, product, units, effect,
     /** What the preview says, as long as it is about this input and the entry as it is now. */
     shown: computed(() => (effect.outdated.value || line.value.version !== String(subject.entry.current.value.version) ? undefined : effect.value.value)),
     hasNoDueDate: computed(() => hasNoDueDate(subject.entry.current.value)),

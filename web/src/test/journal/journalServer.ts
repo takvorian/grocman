@@ -123,7 +123,8 @@ function rowsOf(state: JournalState): JournalRowResponse[] {
   });
 }
 
-const FILTERS = ['from', 'before', 'type', 'keyId', 'productId', 'locationId', 'userId', 'source', 'reversed', 'reversal'];
+const FILTERS = ['from', 'before', 'type', 'keyId', 'productId', 'locationId', 'userId', 'source', 'reversed',
+  'reversal', 'transactionId'];
 const PAGING = ['page', 'size', 'sort'];
 const SCALE = 10_000;
 const rounded = (value: number): number => Math.round(value * SCALE) / SCALE;
@@ -169,6 +170,7 @@ function matching(state: JournalState, params: URLSearchParams): JournalRowRespo
     && (before === null || instantKey(row.occurredAt) < instantKey(before))
     && (types.length === 0 || types.includes(row.type))
     && is('keyId', row.key?.id) && is('userId', row.userId) && is('source', row.source) && is('productId', row.booking.product.id)
+    && is('transactionId', row.transactionId)
     && (is('locationId', row.booking.locationFrom?.id) || is('locationId', row.booking.locationTo.id))
     && is('reversed', row.reversedByTransactionId !== undefined) && is('reversal', row.reversesTransactionId !== undefined));
 }

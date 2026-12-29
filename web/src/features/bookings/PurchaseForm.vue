@@ -22,7 +22,7 @@ const mayCreate = computed(() => session.holdsAny(['MASTERDATA_WRITE']));
 const choice = useTemplateRef('choice');
 const fields = useTemplateRef('fields');
 const purchase = usePurchase(props.start, { booked: (result) => emit('booked', result), changed: () => emit('changed') });
-const { booking, product, given, choose, effect, rows, stores, locations, containerTypes, proposals } = purchase;
+const { booking, product, given, choose, effect, rows, units, stores, locations, containerTypes, proposals } = purchase;
 const { form } = booking;
 async function chooseProduct(next: ChosenProduct | undefined): Promise<void> {
   const said = await choose(next);
@@ -43,6 +43,8 @@ defineExpose({ confirmDiscard: () => booking.confirmDiscard(), startAnew: () => 
       :blocked="form.busy.value" @choose="chooseProduct" />
     <template v-if="isChosen">
       <ReferenceFailure :list="product.details" :text="t('web.booking.product.detailsFailed')" :next-field="booking.frameId" />
+      <ReferenceFailure :list="units.list" :text="t('web.booking.amount.unitsFailed')"
+        :next-field="form.idOf('lines[0].amount')" />
       <ReferenceFailure :list="locations.list" :text="t('web.booking.record.locationsFailed')"
         :next-field="form.idOf('lines[0].locationId')" />
       <ReferenceFailure :list="containerTypes.list" :text="t('web.booking.record.containerTypesFailed')"

@@ -1,18 +1,20 @@
-import { computed, nextTick, shallowReactive, watch } from 'vue';
+import { nextTick, shallowReactive, shallowRef, watch } from 'vue';
 import { api, call, isApiError, type PurchasePreviewLineResponse, type PurchaseRequest, type Ref as RecordRef, type UnitRef } from '@/api';
 import type { BookingRequest, BookingResult } from '@/shared/booking';
 import {
   AMOUNT_RULES, EMPTY_HEAD, fieldOfLine, FREEZER_RULE, isEmptied, isEntered, lineAt, loadContainerTypes, loadLocations, loadStores, NOTE_MAX_LENGTH, resolveCode,
-  useBookingPreview, useFreezerConfirmations, useProductBooking, useProposals, useRecordField, type BookingPreview, type ChosenProduct,
-  type ProductBooking, type Proposals, type ScannedPackage,
+  useBookingPreview, useFreezerConfirmations, useProductBooking, useProposals, useRecordField, type AmountInput,
+  type BookingPreview,
+  type ChosenProduct, type ProductBooking, type Proposals, type ScannedPackage,
 } from '@/shared/booking/form';
 import { isSessionAnswer } from '@/shared/composables/lostAnswer';
 import { calendarDate, decimal, maxLength, type StoredText, type Validator } from '@/shared/form';
 import { textKey, useText } from '@/shared/i18n';
-import { onePackage, onePackageMore, type PackageAmount } from './purchasePackages';
+import { onePackage, onePackageMore } from './purchasePackages';
 import {
   bookingRequest, fieldOf, lineProposals, NO_LINE, PRICE_RULE, previewRequest, PROPOSED_FIELDS, TARE_RULE, type PurchaseLine, type PurchaseValues,
 } from './purchaseRequest';
+import { usePurchaseUnits, type PurchaseUnits } from './purchaseUnits';
 
 /** The answer of a preview with the lines it is about: these come and go while the server is asked. */
 interface PurchasePreview {
@@ -31,8 +33,6 @@ export function usePurchase(start: Pick<BookingRequest<'purchase'>, 'product'>, 
   const { locale } = useText();
   /** The packages scanned, by the id of their barcode: the contract of a purchase names a barcode only by it. */
   const packages = shallowReactive(new Map<string, ScannedPackage>());
-  /** The units of the packages scanned: they can be entered as well, although the product does not name them. */
-  const packageUnits = shallowReactive(new Map<number, UnitRef>());
 
   /** A field that waits for its proposal is not empty yet. What the server refuses, it says itself when the button is pressed. */
   const isKnown = (): boolean => !effect.pending.value && effect.refusal.value.length === 0;
@@ -42,14 +42,13 @@ export function usePurchase(start: Pick<BookingRequest<'purchase'>, 'product'>, 
   const subject: ProductBooking<PurchaseValues> = useProductBooking<PurchaseValues, PurchaseRequest>({
     kind: 'purchase', type: 'PURCHASE', start, initial: INITIAL, events, withoutEntries: true,
     begin: () => {
-      packageUnits.clear();
       packages.clear();
       return { lines: [NO_LINE], storeId: '', purchasedOn: '' };
     },
     firstField: () => 'lines[0].amount',
     rules: {
       'lines[].amount': AMOUNT_RULES,
-      'lines[].unit': [known(chosen)],
+      'lines[].unit': [known(chosen), (value, context) => purchaseUnits.units.available(value, context)],
       'lines[].locationId': [known(chosen), (value, context) => locations.available(value, context)],
       'lines[].dueDate': [calendarDate()],
       'lines[].chillFrom': [calendarDate()],
@@ -70,7 +69,8 @@ export function usePurchase(start: Pick<BookingRequest<'purchase'>, 'product'>, 
       storeId: textKey('web.booking.record.store'), purchasedOn: textKey('web.bookings.purchase.purchasedOn'),
     },
     fieldOf,
-    refused: (error) => [locations, stores, containerTypes].forEach((field) => field.refused(error)),
+    refused: (error) => [locations, stores, containerTypes, purchaseUnits.units]
+      .forEach((field) => field.refused(error)),
     request: bookingRequest,
     send: (body, headers) => call(api.bookPurchase({ body, headers })),
   });
@@ -79,16 +79,30 @@ export function usePurchase(start: Pick<BookingRequest<'purchase'>, 'product'>, 
   const rows = form.rows<PurchaseLine>('lines');
   const keysNow = (): number[] => rows.items.map((_line, index) => rows.key(index));
 
-  const asked = () => previewRequest(form.values, (path) => isEntered(form, path));
+  /** The units the server has named with its proposals. */
+  const previewed = shallowRef<(UnitRef | undefined)[]>([]);
+  const purchaseUnits: PurchaseUnits = usePurchaseUnits(booking, product,
+    () => [...[...packages.values()].map(({ unit }) => unit), ...previewed.value]);
+  const { units } = purchaseUnits;
+  function asked(): PurchaseRequest {
+    const request = previewRequest(form.values, (path) => isEntered(form, path));
+    return { ...request, lines: purchaseUnits.enterable(request.lines) };
+  }
   const effect: BookingPreview<PurchasePreview> = useBookingPreview<PurchasePreview>({
     subject: () => (form.values.productId === '' ? undefined : form.values.productId),
     input: () => JSON.stringify([keysNow(), asked()]),
     read: async (signal) => {
+      await purchaseUnits.settled(); // else the server would propose, or refuse, a unit nobody knows yet to be possible
       const keys = keysNow();
       const { preview } = await call(api.bookPurchase({ query: { preview: true }, body: asked(), signal }));
+      previewed.value = (preview?.lines ?? []).map(({ unit }) => unit);
       return { keys, lines: preview?.lines ?? [] };
     },
   });
+  // Before the check of the proposals, which would wait for the units: that is no save, and must not hold the form
+  // (W00.7).
+  booking.beforeSending(() => Promise.resolve(
+    purchaseUnits.isAwaited.value ? { reason: 'unitsAwaited', fields: [] } : undefined));
   const proposals: Proposals = useProposals<PurchaseValues, PurchasePreview>(booking, effect, {
     // an answer counts only while the entries are those it was asked about: their keys are part of `input`
     proposed: ({ lines }) => [
@@ -130,10 +144,9 @@ export function usePurchase(start: Pick<BookingRequest<'purchase'>, 'product'>, 
     }
   }));
 
-  const units = computed<readonly UnitRef[]>(() => {
-    const all = [...product.units.value, ...packageUnits.values(), ...(effect.value.value?.lines ?? []).flatMap(({ unit }) => unit ?? [])];
-    return [...new Map(all.map((unit) => [unit.id, unit])).values()];
-  });
+  /** One package as an amount, in the units that can be entered for it. */
+  const packageAmount = async (of: ChosenProduct, scanned: ScannedPackage): Promise<AmountInput | undefined> =>
+    onePackage(of.id, scanned, await units.read(String(scanned.barcodeId)));
 
   async function focusAmount(index: number): Promise<void> {
     await nextTick();
@@ -180,10 +193,7 @@ export function usePurchase(start: Pick<BookingRequest<'purchase'>, 'product'>, 
    * FM-P-4: takes a scanned package into the purchase: into an entry without an amount, else as one more of the entry the scans
    * before have filled, else as another entry. An amount, a unit or a price the user entered is never changed.
    */
-  function takePackage(scanned: ScannedPackage, { amount: one, unit }: PackageAmount): StoredText {
-    if (unit !== undefined) {
-      packageUnits.set(unit.id, unit);
-    }
+  function takePackage(scanned: ScannedPackage, one: AmountInput | undefined): StoredText {
     const { code } = scanned;
     const barcode = String(scanned.barcodeId);
     packages.set(barcode, scanned);
@@ -232,7 +242,7 @@ export function usePurchase(start: Pick<BookingRequest<'purchase'>, 'product'>, 
       return undefined;
     }
     const isUnsent = booking.mark();
-    const filled = onePackage(next.id, scanned).then((one) => {
+    const filled = packageAmount(next, scanned).then((one) => {
       if (!isUnsent()) {
         return { key: textKey('web.bookings.purchase.scanTooLate'), args: [scanned.code] };
       }
@@ -243,7 +253,7 @@ export function usePurchase(start: Pick<BookingRequest<'purchase'>, 'product'>, 
   }
 
   /** The package the purchase began with: an amount entered meanwhile is one of this package, not a purchase beside it. */
-  function takeFirstPackage(scanned: ScannedPackage, one: PackageAmount): StoredText | undefined {
+  function takeFirstPackage(scanned: ScannedPackage, one: AmountInput | undefined): StoredText | undefined {
     const [first] = rows.items;
     if (first === undefined || first.amount === '' || first.productBarcodeId !== '') {
       const isUntouched = !form.dirty.value;
@@ -289,11 +299,12 @@ export function usePurchase(start: Pick<BookingRequest<'purchase'>, 'product'>, 
     if (found.scanned === undefined) {
       return { key: textKey('web.bookings.purchase.scanSame'), args: [about.name] };
     }
-    const one = await onePackage(found.id, found.scanned);
+    const one = await packageAmount(about, found.scanned);
     return isAbout(about, isUnsent) ? takePackage(found.scanned, one) : { key: textKey('web.booking.form.scanNotUsed'), args: [code] };
   }
 
-  return { ...subject, choose, effect, proposals, rows, units, locations, stores, containerTypes, freezer, addLine, removeLine, removePackage, furtherScan,
+  return { ...subject, choose, effect, proposals, rows, units, isUnitAwaited: purchaseUnits.isAwaitedAt,
+    locations, stores, containerTypes, freezer, addLine, removeLine, removePackage, furtherScan,
     /** The package an entry belongs to, by the id of its barcode. */
     packageOf: (barcodeId: string) => packages.get(barcodeId),
     /** What the preview says of a line as it is now. */

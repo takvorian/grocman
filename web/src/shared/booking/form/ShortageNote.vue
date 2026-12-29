@@ -14,14 +14,15 @@ import { useStockTexts } from './stockTexts';
 const props = withDefaults(defineProps<{
   /** The path of the line in the form: `lineAt(0)`; of a refusal `lineOf(shortage.field)`. */
   line: string;
-  shortage: Pick<Shortage, 'available' | 'availableAsEntered' | 'inOtherStates'> & { requested?: UnitAmount; missing?: UnitAmount };
-  /** It is a shortage of a refusal, which has no `missing`: what was asked for is named instead. */
-  refused?: boolean;
+  shortage: Pick<Shortage, 'available' | 'availableAsEntered' | 'inOtherStates'> & {
+    /** Absent: nothing is missing. */
+    missing?: UnitAmount;
+  };
   /** The line takes what a line before it, for one entry, leaves: `available` is that of the other entries only. */
   further?: boolean;
   /** The form has this line as it was asked about: the amount can be put there. */
   canTake?: boolean;
-}>(), { refused: false, further: false, canTake: false });
+}>(), { further: false, canTake: false });
 const emit = defineEmits<{ take: [line: string, available: UnitAmount] }>();
 const { t } = useText();
 const texts = useStockTexts();
@@ -31,13 +32,12 @@ const available = computed(() => {
     : t('web.booking.stock.withSecond', [texts.single(exact), texts.single(entered)]);
 });
 const sentence = computed(() => {
-  const { missing, requested } = props.shortage;
-  if (missing !== undefined) {
-    return props.further ? t('web.booking.shortage.missingFurther', [available.value, texts.single(missing)])
-      : t('web.booking.shortage.missing', [available.value, texts.single(missing)]);
+  const { missing } = props.shortage;
+  if (missing === undefined) {
+    return undefined;
   }
-  return props.refused && requested !== undefined
-    ? t('web.booking.shortage.refused', [texts.single(requested), available.value]) : undefined;
+  return props.further ? t('web.booking.shortage.missingFurther', [available.value, texts.single(missing)])
+    : t('web.booking.shortage.missing', [available.value, texts.single(missing)]);
 });
 </script>
 

@@ -42,6 +42,7 @@ describe('the journal of the test server (FM-BK-18)', () => {
     ['type=SPOIL&type=PURCHASE', [7, 1]], ['type=SPOIL,PURCHASE', [7, 1]],
     ['locationId=3&type=TRANSFER', [4, 3]], // before or after
     ['productId=1&userId=2', [2]], ['keyId=32', [7]], ['source=ANDROID', [12]],
+    ['transactionId=503', [4, 3]], ['transactionId=4711', []], ['transactionId=503&type=PURCHASE', []], // JournalIT
     ['reversed=true', [7]], ['reversal=true', [9]], ['reversed=false&reversal=false&productId=3', [6, 5]],
   ])('FM-BK-18: "%s" leaves the rows %j', async (query, expected) => {
     expect(await start().ids(query)).toEqual(expected);
@@ -49,7 +50,8 @@ describe('the journal of the test server (FM-BK-18)', () => {
 
   it.each([
     ['userId=', 'userId: INVALID'], ['userId=1&userId=2', 'userId: INVALID'], ['source=PHONE', 'source: INVALID'],
-    ['type=SPOIL,', 'type: INVALID'], ['transactionId=5', 'transactionId: INVALID'],
+    ['type=SPOIL,', 'type: INVALID'], ['transactionId=x', 'transactionId: INVALID'],
+    ['stockEntryId=5', 'stockEntryId: INVALID'], // not a parameter of the journal
     ['sort=user,asc', 'sort: NOT_SORTABLE'], ['sort=type,asc&sort=note,desc', 'sort: NOT_SORTABLE'],
     ['from=2026-12-24T00:00:00Z&before=2026-12-23T00:00:00Z', 'before: PERIOD_REVERSED'],
   ])('FM-BK-18: "%s" is refused', async (query, refusal) => {

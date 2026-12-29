@@ -18,6 +18,8 @@ export { AMOUNT, AMOUNT_RULES, amountInput, amountRequest, exactly, fieldOfLine,
 export {
   requestedProduct, useBookedProduct, type BookedProduct, type ChosenProduct, type ScannedPackage,
 } from './bookedProduct';
+export { packageOfEntry, useEnterableUnits, useUnitsOfEntry, type EnterableUnits,
+  type UnitChoice } from './enterableUnits';
 export { default as BookingDialog } from './BookingDialog.vue';
 export { default as BookingFields } from './BookingFields.vue';
 export { useBookingForm, type BookingForm, type BookingFormOptions, type BookingNotice } from './bookingForm';

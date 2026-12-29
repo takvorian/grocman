@@ -19,6 +19,8 @@ export interface ValidationMessage {
 export interface ValidationContext {
   /** All values of the form, for rules that compare fields. */
   values: unknown;
+  /** The field that is checked (`lines[2].unit`), for a rule of `lines[].unit` that depends on its row. */
+  path?: string;
 }
 
 /** The example in the "not a number" message: shows the decimal mark of the language. */

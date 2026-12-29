@@ -13,7 +13,7 @@ const { t } = useText();
 const format = useFormat();
 const texts = useStockTexts();
 const { changes } = useChangeTexts();
-const { booking: { form, shortages }, product, rows, locations, containerTypes, freezer } = props.split;
+const { booking: { form, shortages }, product, rows, units, locations, containerTypes, freezer } = props.split;
 
 const part = computed(() => rows.items[props.index]);
 const key = computed(() => rows.key(props.index));
@@ -46,8 +46,9 @@ const shortage = computed(() => shortages.value.find(({ field }) => lineOf(field
       <UiButton v-if="rows.items.length > 1" variant="quiet" icon="close" :label="t('web.bookings.split.remove', [format.number(index + 1)])"
         :blocked="form.busy.value" @click="split.removePart(index)" />
     </div>
-    <AmountFields :amount="form.bind(at.amount)" :unit="form.bind(at.unit)" :units="product.units.value" />
-    <ShortageNote v-if="shortage !== undefined" :line="partAt(index)" :shortage="shortage" refused />
+    <AmountFields :amount="form.bind(at.amount)" :unit="form.bind(at.unit)" :units="units.choices(at.unit)"
+      :units-loading="units.isLoading(at.unit)" />
+    <ShortageNote v-if="shortage !== undefined" :line="partAt(index)" :shortage="shortage" />
     <div class="split-part__fields">
       <UiSelectField v-bind="form.bind(at.locationId)" :label="t('web.booking.record.location')" :options="locations.options(part.locationId)"
         :placeholder="t('web.booking.record.choose')" required />

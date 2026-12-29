@@ -13,7 +13,9 @@ export const ProductTabName = {
   CONVERSIONS: 'conversions',
   BARCODES: 'barcodes',
   TRANSITIONS: 'transitions',
+  STOCK: 'stock',
   PRICES: 'prices',
+  JOURNAL: 'journal',
   QR_CODE: 'qrCode',
 } as const;
 

@@ -185,6 +185,7 @@ const NOTICES: Readonly<Record<Exclude<BookingNotice['reason'], 'changed'>, Text
   unchecked: textKey('web.booking.form.unchecked'), effect: textKey('web.booking.form.effect'), unforeseen: textKey('web.booking.form.unforeseen'),
   entryChanged: textKey('web.booking.form.entryChanged'), entryGone: textKey('web.booking.form.entryGone'),
   entryUnread: textKey('web.booking.form.entryUnread'), entryNotShown: textKey('web.booking.form.entryNotShown'),
+  unitsAwaited: textKey('web.booking.form.unitsAwaited'),
   shownNow: textKey('web.booking.form.shownNow'), undetermined: textKey('web.booking.form.undetermined'),
 };
 /** Why the last press booked nothing although nothing is wrong. */

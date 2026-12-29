@@ -1,10 +1,9 @@
 import { computed, onScopeDispose, readonly, ref, shallowRef, type ComputedRef, type Ref, type ShallowRef } from 'vue';
 import { useRouter } from 'vue-router';
 import { isApiError } from '@/api';
-import { routePermitted } from '@/app/navigation/access';
-import { useSessionStore } from '@/app/stores/session';
 import { keepingFocus } from '@/shared/composables/focusReturn';
 import { isAnswerLost, isRefusal } from '@/shared/composables/lostAnswer';
+import type { PageAccess } from '@/shared/composables/pageAccess';
 import { showPageNotice } from '@/shared/composables/pageNotices';
 import { leaveRequestCount, navigateAfterSave, trackUnsavedChanges, type StoredText } from '@/shared/form';
 import { textKey, useText } from '@/shared/i18n';
@@ -34,10 +33,9 @@ export interface LabelPrinting {
  * @param messageId the element that says a failure and takes the focus
  * @param refused reads the list again: a product may be gone
  */
-export function useLabelPrinting(messageId: string, refused: () => unknown): LabelPrinting {
+export function useLabelPrinting(access: PageAccess, messageId: string, refused: () => unknown): LabelPrinting {
   const { locale } = useText();
   const router = useRouter();
-  const session = useSessionStore();
   const busy = ref(false);
   const failure = shallowRef<LabelFailure>();
   let running: Promise<unknown> | undefined;
@@ -86,8 +84,7 @@ export function useLabelPrinting(messageId: string, refused: () => unknown): Lab
   }
 
   return {
-    permitted: computed(() => router.hasRoute(LABELS_ROUTE)
-      && routePermitted({ ...router.resolve({ name: LABELS_ROUTE }), name: LABELS_ROUTE }, session.holdsAny)),
+    permitted: computed(() => access.leadsTo(LABELS_ROUTE)),
     busy: readonly(busy),
     failure: readonly(failure),
     dismiss() {

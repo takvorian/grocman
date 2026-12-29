@@ -11,8 +11,10 @@ import CorrectionEffect from './CorrectionEffect.vue';
 /** W03.7, FM-BK-16: the form that sets right one thing about an entry handed over by the stock page. */
 const props = defineProps<{ field: CorrectedField; entry: BookedEntry }>();
 const emit = defineEmits<{ booked: [result: BookingResult]; changed: []; cancel: [] }>();
+const UNIT = 'lines[0].unit';
 const { t } = useText();
-const { booking, entry, isBookable, product, effect, shown, hasNoDueDate } = useCorrection(props.field, props.entry,
+const { booking, entry, isBookable, product, units, effect, shown, hasNoDueDate } =
+  useCorrection(props.field, props.entry,
   { booked: (result) => emit('booked', result), changed: () => emit('changed') });
 const { form } = booking;
 const fieldPath = computed(() => (props.field === 'dueDate' ? 'lines[0].dueDate' : 'lines[0].chillFrom'));
@@ -30,8 +32,11 @@ defineExpose({ confirmDiscard: () => booking.confirmDiscard() });
       <div><UiButton variant="secondary" :label="t('web.form.cancel')" @click="emit('cancel')" /></div>
     </template>
     <template v-else>
+      <ReferenceFailure :list="units.list" :text="t('web.booking.amount.unitsFailed')"
+        :next-field="form.idOf('lines[0].amount')" />
       <AmountFields v-if="field === 'amount'" :amount="form.bind('lines[0].amount')" :unit="form.bind('lines[0].unit')"
-        :units="product.units.value" :label="t('web.bookings.correction.counted')" />
+        :units="units.choices(UNIT)" :units-loading="units.isLoading(UNIT)"
+        :label="t('web.bookings.correction.counted')" />
       <UiDateField v-else v-bind="form.bind(fieldPath)" :label="field === 'dueDate' ? t('web.booking.date.due') : t('web.booking.date.chillFrom')"
         :hint="field === 'dueDate' ? t('web.bookings.correction.noDueDate') : t('web.bookings.correction.noChillFrom')" />
       <PreviewStatus :preview="effect" :next-field="booking.frameId" />

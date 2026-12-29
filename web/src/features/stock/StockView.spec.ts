@@ -1,14 +1,13 @@
 import { screen, within } from '@testing-library/vue';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Permission } from '@/api';
 import { pageBecomes, onPage, routeIs } from '@/test/events';
-import { jsonResponse, withPermissions, type FakeServer } from '@/test/fakeServer';
+import { jsonResponse, type FakeServer } from '@/test/fakeServer';
 import { lastQuery, plain } from '@/test/pageActions';
 import { heads, renderStock, rowOf, table } from '@/test/stock/stockPages';
 import { GRAM, STOCK_PATH, stockedEntry } from '@/test/stock/stockServer';
 import { downloadText } from '@/shared/list/csv';
 import { flushViewSaves } from '@/shared/list/viewMemory';
-import type { StockOverview } from './stockApi';
+import type { StockOverview } from '@/shared/stock/stockApi';
 
 vi.mock('@/shared/list/csv', async (original) => ({ ...await original<object>(), downloadText: vi.fn() }));
 beforeEach(() => void vi.mocked(downloadText).mockClear());
@@ -220,23 +219,13 @@ describe('the filters (W03.1, FM-S-5)', () => {
       .toEqual([['1'], ['true'], ['EXPIRED']]);
   });
 
-  it('W03.1: who may not read the master data gets the filters that need none, and no error', async () => {
-    const permissions: Permission[] = ['STOCK_READ'];
-    const { server, notices } = await renderStock({ permissions });
-    expect(screen.queryByRole('combobox', { name: 'Location' })).toBeNull();
-    expect(screen.queryByRole('combobox', { name: 'Store' })).toBeNull();
-    expect(screen.getByRole('combobox', { name: 'Location type' })).toBeInTheDocument();
-    expect(server.requestsTo('GET', '/api/v1/locations')).toEqual([]);
-    expect(notices.notices).toEqual([]);
-  });
-
-  it('W03.1: a permission that comes while the page is open brings the filters with their choices', async () => {
-    const { server, session } = await renderStock({ permissions: ['STOCK_READ'] });
-    server.user = withPermissions('STOCK_READ', 'MASTERDATA_READ');
-    await session.refresh();
+  it('W03.1, D63: STOCK_READ alone is enough for every filter and its choices', async () => {
+    const { notices } = await renderStock({ permissions: ['STOCK_READ'] });
     const options = (name: string) => within(screen.getByRole('combobox', { name })).getAllByRole('option').length;
     await pageBecomes(() => expect(['Location', 'Product group', 'Store'].map(options).every((count) => count > 1)).toBe(true));
-    expect(screen.getByRole('checkbox', { name: 'cooked', hidden: true })).toBeInTheDocument();
+    await onPage(() => screen.queryByRole('checkbox', { name: 'cooked', hidden: true }));
+    expect(screen.queryByText(/could not be loaded/)).toBeNull();
+    expect(notices.notices).toEqual([]);
   });
 
   it('W03.1: "without state" is there although the states cannot be loaded, and a remembered state is kept', async () => {
@@ -286,9 +275,18 @@ describe('the sums (W03.6)', () => {
     await pageBecomes(() => expect(sums()).toEqual(['Products 1', 'Stock entries 2', 'Value €1.35']));
   });
 
-  it('W03.6: the page says how stock without a price is valued', async () => {
-    await renderStock();
-    expect(screen.getByText(/^Stock without a price of its own counts/)).toBeInTheDocument();
+  it('W03.6, FM-PR-5: in words how far the value is known, and nothing where every entry has a price', async () => {
+    const { user } = await renderStock({ arrange: ({ products }) => {
+      const [milk, , cheese] = products;
+      cheese?.entries.forEach(({ entry }) => delete entry.value);
+      delete milk?.entries[0]?.entry.value;
+    } });
+    expect(screen.getByText('1 entry has no price of its own and counts with the last known price of its product.'))
+      .toBeInTheDocument();
+    expect(screen.getByText('For 3 entries no price is known; they are not in the value.')).toBeInTheDocument();
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Location' }), 'Freezer');
+    await pageBecomes(() => expect(sums()).toEqual(['Products 1', 'Stock entries 1', 'Value €4.50']));
+    expect(screen.queryByText(/price of its own|no price is known/)).toBeNull();
   });
 
   it('W03.6: while the list cannot be shown there are no sums, no marks and nothing to do with them', async () => {
