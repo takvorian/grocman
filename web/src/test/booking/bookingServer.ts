@@ -302,6 +302,7 @@ function reverse(state: BookingState, id: number, body: { keyId?: number; note?:
       const content = state.contents.get(`${id}/${stockEntryId}`);
       if (content !== undefined) {
         replaceContent(entry, content);
+        entry.version -= 1; // Hibernate counts one change of a record, however much of it differs
       }
     }
   }
@@ -382,10 +383,11 @@ export function installBookingServer(server: FakeServer, state: BookingState): B
 }
 
 /** Loses the answers to the next requests of a path: the server carries them out, but the connection breaks. */
-export function loseAnswers(server: FakeServer, path: string, count = 1, only: (request: Request) => boolean = isBooking): void {
-  const answer = server.handlerFor('POST', path);
+export function loseAnswers(server: FakeServer, path: string, count = 1, only: (request: Request) => boolean = isBooking,
+  method = 'POST'): void {
+  const answer = server.handlerFor(method, path);
   let left = count;
-  server.on('POST', path, async (request) => {
+  server.on(method, path, async (request) => {
     const response = await answer(request);
     if (left > 0 && only(request)) {
       left -= 1;
@@ -408,4 +410,4 @@ export function useUp(state: BookingState, id: number): void {
 export const isBooking = (request: Request): boolean => new URL(request.url).searchParams.get('preview') !== 'true';
 
 /** The bookings sent to a path, without the previews. */
-export const bookingsTo = (server: FakeServer, path: string): Request[] => server.requestsTo('POST', path).filter(isBooking);
+export const bookingsTo = (server: FakeServer, path: string, method = 'POST'): Request[] => server.requestsTo(method, path).filter(isBooking);

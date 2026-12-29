@@ -49,7 +49,7 @@ function problemsOf(state: RowState<Row>): Problem[] {
   const row = props.grid.keyOf(state.row);
   const name = props.grid.nameOf(state.row);
   if (state.gone) {
-    return [{ key: String(row), row, state, text: t('web.grid.problem.gone', [name]) }];
+    return [{ key: String(row), row, state, text: t(props.grid.goneTexts.problem, [name]) }];
   }
   return props.grid.allColumns.flatMap((column): Problem[] => {
     const errors = state.errors.get(column.key);

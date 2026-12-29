@@ -60,7 +60,7 @@ describe('the test server of transfers (FM-BK-11, FM-BK-12, D57)', () => {
     expect(entry(201)).toMatchObject({ version: 0, location: { id: 3 }, dueDate: '2026-12-20', value: 0.476 });
     expect(entry(201)).not.toHaveProperty('externalRef');
     await book(reversalOf(501), {});
-    expect(entry(101)).toMatchObject({ stockAmount: { amount: 1000 }, version: 6 });
+    expect(entry(101)).toMatchObject({ stockAmount: { amount: 1000 }, version: 5 });
     expect(entriesOf(state)).toHaveLength(7);
   });
 

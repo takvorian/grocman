@@ -27,10 +27,14 @@ export interface BookingPageOptions {
   features?: readonly Feature[];
   /** Before the page is shown; `changes`: the actions, states and state changes maintained. */
   arrange?: (state: BookingState, server: FakeServer, changes: StateChangesState) => void;
+  /** What says that the page of a route is there; its search field unless it has none. */
+  ready?: () => Element | null;
 }
 
+const searchField = (): Element | null => screen.queryByRole('searchbox');
+
 /** The page of a route, with the search field on it. */
-export async function renderBooking(path: string, { permissions = UNDOER, german = false, arrange }: BookingPageOptions = {}) {
+export async function renderBooking(path: string, { permissions = UNDOER, german = false, arrange, ready = searchField }: BookingPageOptions = {}) {
   const state = bookingHousehold(stockHousehold());
   const signedIn = withPermissions(...permissions);
   const app = await renderApp(path, {
@@ -49,7 +53,7 @@ export async function renderBooking(path: string, { permissions = UNDOER, german
     },
   });
   await titleShown(/./);
-  await onPage(() => screen.queryByRole('searchbox'));
+  await onPage(ready);
   return { ...app, state, user: userEvent.setup({ delay: null }) };
 }
 
@@ -76,7 +80,7 @@ export async function openedDialog(name: string): Promise<HTMLElement> {
 }
 
 /** With a faked clock: Vue takes an event for older than a handler added within the same millisecond, and drops it. */
-async function clockMovesOn(): Promise<void> {
+export async function clockMovesOn(): Promise<void> {
   const shown = Date.now();
   await vi.waitUntil(() => Date.now() > shown);
 }

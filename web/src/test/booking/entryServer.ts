@@ -23,12 +23,12 @@ export const TRANSFERS = '/api/v1/stock/transfers';
 export const SPLITS = '/api/v1/stock/splits';
 export const CORRECTIONS = '/api/v1/stock/corrections';
 export const entryPath = (id: number): string => `${ENTRIES}/${id}`;
-const NOTE_MAX_LENGTH = 500;
+export const NOTE_MAX_LENGTH = 500;
 
 type Content = Pick<StockEntryResponse, 'location' | 'dueDate' | 'chillFrom' | 'frozenOn' | 'opened' | 'openedOn' | 'containerType' | 'tareWeight'>;
 
 /** What a part is to be (PartChange); what is absent is inherited. */
-interface PartChange extends Pick<SplitRestRequest, 'dueDate' | 'opened' | 'confirmNotFreezable'> {
+export interface PartChange extends Pick<SplitRestRequest, 'dueDate' | 'opened' | 'confirmNotFreezable'> {
   path: string;
   location?: LocationResponse | undefined;
   container?: { type?: ContainerTypeResponse | undefined; tareWeight?: number | undefined };
@@ -52,7 +52,7 @@ export const chillFollowing = (product: ProductResponse, entry: StockEntryRespon
   (product.chillMode !== 'DAYS_BEFORE_DUE' || dueDate === entry.dueDate ? entry.chillFrom : chillDay(product, dueDate, entry.purchasedOn));
 
 /** PartChange.appliedTo */
-function applied(change: PartChange, entry: StockEntryResponse, { products, locations }: Records, { day, useDefaults, isPreview }: Rules,
+export function applied(change: PartChange, entry: StockEntryResponse, { products, locations }: Records, { day, useDefaults, isPreview }: Rules,
   violations: Violation[]): Part {
   const product = products.get(entry.product.id) as ProductResponse;
   const from = locations.find(({ id }) => id === entry.location.id);
@@ -377,21 +377,29 @@ export const withClosing = (state: BookingState, entry: StockEntryResponse): Sto
 const tooLongNote = (note: string | null | undefined): Response | undefined =>
   ((note ?? '').length > NOTE_MAX_LENGTH ? invalid({ field: 'note', code: 'SIZE', args: ['0', String(NOTE_MAX_LENGTH)] }) : undefined);
 
-/** StockEntryDetails.change: version, then the container type; a type sets its tare unless one is sent; without a type the tare stays. */
-function changeDetails(entry: StockEntryResponse, body: StockEntryPatchRequest, types: readonly ContainerTypeResponse[]): Response | StockEntryResponse {
-  const violations: Violation[] = [];
-  const { containerTypeId, note } = body;
+type DetailsChange = Pick<StockEntryPatchRequest, 'containerTypeId' | 'tareWeight' | 'note'>;
+
+/**
+ * StockEntryDetails.plan: a type sets its tare unless one is sent; without a type the tare stays, and so it does with the type the entry
+ * has already; the note is trimmed (Notes.stored). What is refused goes into `violations`.
+ */
+export function withDetails(entry: StockEntryResponse, { containerTypeId, tareWeight, note }: DetailsChange, types: readonly ContainerTypeResponse[],
+  path: string, violations: Violation[]): StockEntryResponse {
   const type = containerTypeId === null || containerTypeId === undefined ? undefined
     : containerTypeId === entry.containerType?.id ? types.find(({ id }) => id === containerTypeId)
-      : find(types, containerTypeId, 'containerTypeId', violations);
-  if (violations.length > 0) {
-    return invalid(...violations);
-  }
+      : find(types, containerTypeId, `${path}containerTypeId`, violations);
   const ownTare = type === undefined || type.id === entry.containerType?.id ? entry.tareWeight : type.tareWeight;
   return { ...without(entry, 'containerType', 'tareWeight', 'note'), ...withoutUndefined({
     containerType: containerTypeId === undefined ? entry.containerType : type === undefined ? undefined : refOf(type),
-    tareWeight: body.tareWeight === undefined ? ownTare : body.tareWeight ?? undefined,
-    note: note === undefined ? entry.note : note === null || note.trim() === '' ? undefined : note }) };
+    tareWeight: tareWeight === undefined ? ownTare : tareWeight ?? undefined,
+    note: note === undefined ? entry.note : note === null || note.trim() === '' ? undefined : note.trim() }) };
+}
+
+/** StockEntryDetails.change: version, then the container type. */
+function changeDetails(entry: StockEntryResponse, body: StockEntryPatchRequest, types: readonly ContainerTypeResponse[]): Response | StockEntryResponse {
+  const violations: Violation[] = [];
+  const changed = withDetails(entry, body, types, '', violations);
+  return violations.length > 0 ? invalid(...violations) : changed;
 }
 
 export function installEntryServer(server: FakeServer, state: BookingState): void {

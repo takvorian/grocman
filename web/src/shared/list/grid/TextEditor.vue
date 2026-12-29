@@ -5,7 +5,7 @@ import { inputText, parseCell } from './cellText';
 import { usePopupPlace } from './popupPlace';
 
 /**
- * W06.2: edits a text or a decimal in its cell. A text of several lines gets a field larger than the cell, over the
+ * W06.2: edits a text, a decimal or a date in its cell. A text of several lines gets a field larger than the cell, over the
  * cells below; Alt+Enter breaks the line there.
  */
 const props = defineProps<CellEditorProps<Row>>();

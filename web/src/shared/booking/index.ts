@@ -8,6 +8,7 @@ export {
   defineBookingDialogs, isBookingAvailable, openBooking, openedBooking, overrideBookingDialogs, registerBookingDialogs,
   type BookingDialogEvents, type BookingDialogLoader, type BookingDialogProps, type BookingDialogs, type OpenBooking,
 } from './dialogs';
+export { onOwnReversal, type OwnReversal } from './ownReversals';
 export { stockChanged, useStockBooking, useStockRevision, type StockBooking } from './stockRevision';
 export { BOOKING_KINDS, type BookingKindInfo } from './kinds';
 export type {

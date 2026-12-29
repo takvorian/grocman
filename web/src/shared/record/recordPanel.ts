@@ -51,6 +51,8 @@ export interface RecordPanelOptions<R, V extends object> {
   /** The labels of fields the panel may hide, and the arrays whose order is no change (`useForm`). */
   labels?: FormOptions<V, R>['labels'];
   unordered?: FormOptions<V, R>['unordered'];
+  /** What the form asks before it saves, and what it says of a refusal of its own kind (`useForm`). */
+  form?: Pick<FormOptions<V, R>, 'ready' | 'failureText' | 'offersReload'>;
   load(id: number, signal: AbortSignal): Promise<R>;
   /** Sends the values; `context.version` is the version to send, `context.changes` what the user changed. */
   save(id: number, values: V, context: SaveContext<V>): Promise<R>;
@@ -131,6 +133,7 @@ export function useRecordPanel<R extends { name: string; version: number }, V ex
     rules: options.rules,
     labels: options.labels,
     unordered: options.unordered,
+    ...options.form,
     save: (values, context) => routed.guard(() => options.save(routed.id, values, context)),
     saved: (saved) => {
       record.value = saved;
