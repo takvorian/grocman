@@ -5,11 +5,13 @@ import { useSessionStore } from '@/app/stores/session';
 import { useReading } from '@/shared/composables/useReading';
 import { enumKey, useText } from '@/shared/i18n';
 import { ReferenceFailure } from '@/shared/record';
+import { UiLiveRegion, useAnnouncer } from '@/shared/ui';
 
 /**
  * W23.5, FM-N-2: for each event whether a mail about it would be sent to the signed-in user, and if not, why; read by the
  * server's rule, with the settings as saved. Of several reasons the server names the first, and nobody knows here whether a
- * mail arrives: the page says both. Read again when the own settings (`savedState`) or the own address were saved.
+ * mail arrives: the page says both. Read again when the own settings (`savedState`) or the own address were saved; until the
+ * answer is there the page says that what it shows is that of before, and a changed answer is announced.
  */
 const props = defineProps<{ savedState: number }>();
 type Obstacle = NonNullable<MailReachResponse['obstacle']>;
@@ -19,7 +21,18 @@ const { t } = useText();
 const session = useSessionStore();
 const reach = useReading((signal) => call(api.listMyNotificationMails({ signal })));
 onMounted(() => reach.load());
-watch([() => props.savedState, () => session.user?.email], () => reach.load());
+const announcer = useAnnouncer();
+const isReadAgain = computed(() => reach.loading.value && reach.value.value !== undefined);
+
+async function readAgain(): Promise<void> {
+  const before = JSON.stringify(reach.value.value);
+  await reach.load();
+  const isAnswered = !reach.loading.value && !reach.failed.value;
+  if (isAnswered && JSON.stringify(reach.value.value) !== before) {
+    announcer.announce(t('web.profile.mails.changed'));
+  }
+}
+watch([() => props.savedState, () => session.user?.email], readAgain);
 
 const isInTheWay = (...obstacles: Obstacle[]): boolean =>
   reach.value.value?.some(({ obstacle }) => obstacle !== undefined && obstacles.includes(obstacle)) === true;
@@ -35,8 +48,9 @@ const needsAdministrator = computed(() => isInTheWay('NOT_A_RECIPIENT'));
       {{ t('web.profile.mails.loading') }}
     </p>
     <template v-if="reach.value.value !== undefined">
+      <p v-if="isReadAgain" class="profile-mails__text">{{ t('web.profile.mails.checkingAgain') }}</p>
       <p class="profile-mails__text">{{ t('web.profile.mails.note') }}</p>
-      <dl class="profile-mails__events">
+      <dl class="profile-mails__events" :aria-busy="isReadAgain">
         <div v-for="{ type, obstacle } in reach.value.value" :key="type" class="profile-mails__event">
           <dt>{{ t(enumKey('NotificationType', type)) }}</dt>
           <dd>{{ obstacle === undefined ? t('web.profile.mails.sent') : t(enumKey('MailObstacle', obstacle)) }}</dd>
@@ -45,6 +59,7 @@ const needsAdministrator = computed(() => isInTheWay('NOT_A_RECIPIENT'));
       <p v-if="needsAddress" class="profile-mails__text">{{ t('web.profile.mails.enterAddress') }}</p>
       <p v-if="needsAdministrator" class="profile-mails__text">{{ t('web.profile.mails.askAdministrator') }}</p>
     </template>
+    <UiLiveRegion :announcer="announcer" />
   </section>
 </template>
 

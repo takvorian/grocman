@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import type { MailReachResponse, MeResponse, SettingResponse } from '@/api';
 import { reportedMissingKeys } from '@/shared/i18n';
 import { renderApp, settle } from '@/test/app';
+import { ANNOUNCEMENT_DELAY_MS } from '@/shared/ui/announcer';
 import { onPage, pageBecomes } from '@/test/events';
 import { jsonResponse, problemResponse, testUser, type FakeServer } from '@/test/fakeServer';
 import { switchLanguage } from '@/test/languageSwitch';
@@ -42,6 +43,11 @@ const mails = () => within(screen.getByRole('region', { name: 'Mails to you' }))
 /** Event and what is said of its mails. */
 const said = (): string[][] => mails().queryAllByRole('term').map((term) =>
   [term.textContent.trim(), term.nextElementSibling?.textContent.trim() ?? '']);
+/** What a screen reader is told of a change. */
+const announced = (): string => mails().getAllByRole('status', { hidden: true })
+  .find((region) => region.matches('.visually-hidden'))?.textContent ?? '';
+const CHANGED = 'The information about mails to you has changed.';
+const CHECKING_AGAIN = 'It is being checked again which mails are sent to you. Until then you see how it was before your change.';
 const mailsShown = () => pageBecomes(() => expect(said()).toHaveLength(5));
 
 async function save(user: User): Promise<void> {
@@ -163,6 +169,34 @@ describe('profile: which mails reach me (W23.5, FM-N-2, D69 (f))', () => {
     expect(server.requestsTo('GET', MY_MAILS)).toHaveLength(2);
   });
 
+  it('W23.5: until the new answer is there the page says that the one shown is from before; the change is announced', async () => {
+    const { user, server } = await open();
+    await mailsShown();
+    expect(announced()).toBe('');
+    const gate = holdAnswers('GET', MY_MAILS);
+    gate.before(server);
+    await user.click(section().getByRole('checkbox', { name: 'To chill' }));
+    await save(user);
+    expect(await mails().findByText(CHECKING_AGAIN)).toBeInTheDocument();
+    expect(said()[0]).toEqual(['To chill', SENT]);
+    expect(announced()).toBe('');
+    gate.open();
+    await pageBecomes(() => expect(said()[0]).toEqual(['To chill', 'You have unsubscribed from this event']));
+    expect(mails().queryByText(CHECKING_AGAIN)).toBeNull();
+    await pageBecomes(() => expect(announced()).toBe(CHANGED));
+  });
+
+  it('W23.5: an answer that is the same as before is not announced', async () => {
+    const { user, server } = await open({ recipients: '' });
+    await mailsShown();
+    await user.click(section().getByRole('checkbox', { name: 'To chill' }));
+    await save(user);
+    await pageBecomes(() => expect(server.requestsTo('GET', MY_MAILS)).toHaveLength(2));
+    await pageBecomes(() => expect(mails().queryByText(CHECKING_AGAIN)).toBeNull());
+    await new Promise((resolve) => setTimeout(resolve, 2 * ANNOUNCEMENT_DELAY_MS));
+    expect(announced()).toBe('');
+  });
+
   it('W23.5: read again after the own address was saved', async () => {
     const { user, server } = await open({ me: testUser(), before: (fake) => fake.on('PATCH', '/api/v1/me', async (request) => {
       const { email } = await request.json() as { email: string };
@@ -176,6 +210,7 @@ describe('profile: which mails reach me (W23.5, FM-N-2, D69 (f))', () => {
     await user.click(personal.getByRole('button', { name: 'Save' }));
     await pageBecomes(() => expect(said()[0]).toEqual(['To chill', SENT]));
     expect(mails().queryByText(ADDRESS_HINT)).toBeNull();
+    await pageBecomes(() => expect(announced()).toBe(CHANGED));
   });
 
   it('W23.5, W00.7: when it cannot be read the settings stay, and trying again shows it', async () => {
