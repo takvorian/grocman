@@ -1219,10 +1219,15 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   (`bookingServer.spec.ts`); type into a dialog only after `openedDialog`, and call `likePerson()` of `simulateKeys`
   before a longer text followed by Enter, or it counts as a scan.
 - Bookings with proposals (W19.4, W19.5, D62, D66): what is booked is what the form showed at the press.
-  `request(values)` is built from its argument only, never from the live form. Ask the preview with the entered fields
-  only (`isEntered`; `isEmptied` for a field left empty on purpose) and with the same decisions the booking will send.
-  Put its answer into the form only through `useProposals(booking, preview, { proposed, fields, demanded })`: `fields`
-  names every field on the page a proposal can go into, `demanded` the confirmations asked for but not given
+  `request(values)` is built from its argument and from what `useProposals` answers about empty fields, never from the
+  live form otherwise. A field left empty is named in `leaveEmpty` with `leftEmpty(fields, isEmpty)`: in a preview only
+  what the user emptied (`isEmptied`), in a booking what `Proposals.isLeftEmpty(path)` says: emptied by the user, or
+  shown empty by the answer to the present input (the latest preview, not outdated, not failed). Never keep a flag "a
+  preview has answered" in the form values. A field that is empty because nobody knows (`Proposals.isUnknown(path)`) is
+  not named, and its hint says that the booking sets it. Ask the preview with the entered fields only (`isEntered`;
+  `isEmptied` for a field left empty on purpose) and with the same decisions the booking will send. Put its answer into
+  the form only through `useProposals(booking, preview, { proposed, fields, demanded })`: `fields` names every field on
+  the page a proposal can go into, `demanded` the confirmations asked for but not given
   (`useFreezerConfirmations(…).unconfirmed`). It checks at the press: a change nobody has seen books nothing and is
   named by `labels` (give every proposed field one); if the server cannot be asked, that is said once and the next press
   books what is shown. From the press to the answer, and while an input would repeat a lost request, the form does not
@@ -1241,14 +1246,24 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   yet); what a booking does beyond the input is listed with `<EffectList>` in the words of `useChangeTexts`. A form
   whose booking can do more than was entered (a correction that closes the entry or takes "chill from" along) passes
   `mustBeSeen` to `useProposals`: the press stops once until the page has shown it, also after a preview that failed. A
-  request that names no version of its entry (transfer, split) calls `useSeenEntry(booking, { seen, refresh, changed })`
-  after `useProposals`: one `GET` per press; an entry that has changed, is used up, deleted or cannot be read books
-  nothing, says so and shows the present state, the input stays; `seen` names the chosen entry also while the form
-  cannot show it (`version: undefined`), and nothing is booked then. `booking.hasUnanswered` (a repetition is still
-  possible) is not `booking.unanswered` (the warning). A change of an entry that is no booking (container, note:
-  `useEntryDetails`) is a record dialog registered as a booking kind: no confirmation with "undo", afterwards the stock
-  page is told. Tests: `entryServer.ts`, `renderEntries`, `openFromButton`, `openFromMenu`, `tabTo`, `chooseWithKeys`,
-  `deactivate`, `useUp` (`test/booking`).
+  request about an entry sends the version shown as a form value (`lines[0].version`, for several entries `versions`)
+  through `useSeenEntry(booking, { entry, entryField, versionField, refresh, changed })` after `useProposals` (D72,
+  D82): nothing is read at the press, a refusal because of the entry reads it again, says so and keeps the input, and
+  the preview is asked through `watched`; an entry a preview found changed is shown anew and said once, politely
+  (`hasMoved`, not while a booking has no answer, gone with a press), and no press stops for it. What identifies an
+  input is what the user entered: values named `version` and `versions` are left out (`inputOf` in `bookingForm.ts`), so
+  after a lost answer the same input with a newer version is still the same booking; whatever else a page puts into the
+  form without the user gets one of these names or stays out of the values. The exception is a correction
+  (`useEntryBooking`, `isAgainstVersion`, D59): it always counts against the newest state of the entry the page has
+  read, which the form takes at once, also beside input and while a booking has no answer, and it is a repetition only
+  while that state is the one it was sent against. If that newer state came while the form held input, the next press
+  books nothing, once, and says `entryChanged`, unless the user asked for the state with "Reload"; the press after it
+  books what is shown. What the page says of a lost answer follows the input at every moment: "not booked twice" only
+  while the input, proposals included, is the one that was sent, else that it would be booked in addition.
+  `booking.hasUnanswered` (a repetition is still possible) is not `booking.unanswered` (the warning). A change of an
+  entry that is no booking (container, note: `useEntryDetails`) is a record dialog registered as a booking kind: no
+  confirmation with "undo", afterwards the stock page is told. Tests: `entryServer.ts`, `renderEntries`,
+  `openFromButton`, `openFromMenu`, `tabTo`, `chooseWithKeys`, `deactivate`, `useUp` (`test/booking`).
 - Merges and state changes (W20.3, W20.4, D61, D66, D75): a booking about several entries with versions uses
   `useEntrySelection` with `<EntriesChoice>`: it says why an entry cannot be chosen, sends the version shown last, keeps
   an entry that is gone until the user takes it out, and marks what a 409 names (`conflictText` of `useBookingForm`; for
@@ -1261,9 +1276,14 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   depends on the latest preview alone, which is unknown after a refusal or a failure. What leaves the page is withdrawn:
   first `booking.propose(path, '')`, then `withdrawInput(form, path)`, and the focus is returned. A merge passes
   everything its effects say beyond the input through `mustBeSeen`. What the confirmation of a merge or a state change
-  names is decided in `features/bookings/outcome.ts`, by the dialog, before it reports `booked`. Tests: `mergeServer.ts`
-  and `stateChangeServer.ts` answer like the backend (`mixingServers.spec.ts`), and `confirmed()` is the whole text of
-  the confirmation.
+  names is decided in `features/bookings/outcome.ts`, by the dialog, before it reports `booked`. An action that cannot
+  be booked is a disabled option of `UiRadioGroup` with its reason as the option's `note` (its description), from the
+  `active` flags of the transition; a chosen option that becomes disabled stays chosen, only the focus goes on. A status
+  is drawn only with `StatusBadge` (`@/shared/stock`). What a form offers for an entry that was sent (the actions of a
+  state change, its fields) stays while a repetition is possible; another input is then booked only with the answer of
+  the preview to exactly it on the page (`shownNow`, `undetermined` of `booking.beforeSending`), and the input that was
+  sent is repeated without one (D82). Tests: `mergeServer.ts` and `stateChangeServer.ts` answer like the backend
+  (`mixingServers.spec.ts`), and `confirmed()` is the whole text of the confirmation.
 - The table of stock entries (W06.6, D51, D54, D66, D76, D78): `features/stock/entryTable`, on the editable table of
   `@/shared/list/grid`; at most 500 entries a save. Nothing is sent before `<SaveEntriesDialog>` has shown the preview
   of exactly this input; only the repetition of a request without an answer is exempt, and while it is possible the
