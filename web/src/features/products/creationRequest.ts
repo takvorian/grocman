@@ -28,12 +28,14 @@ export interface Created {
    * it. Then nothing is taken for saved (`isEarlier`), and nothing follows it (`takeover`).
    */
   readonly isUncertain?: boolean;
+  /** The request it was compared with; absent when no answer was lost. */
+  readonly sent?: ProductCreateRequest;
   /** FM-P-6: what became of the stock sent with it; absent when none was. */
   readonly stock?: StockOutcome | undefined;
 }
 
 /** What is known of a product an attempt before created. */
-export type Earlier = Pick<Created, 'product' | 'takeover' | 'stock' | 'isUncertain'>;
+export type Earlier = Pick<Created, 'product' | 'takeover' | 'stock' | 'isUncertain' | 'sent'>;
 
 export interface CreationRequest {
   /** What an attempt before without an answer has created, if there was one: asked before anything else is sent. */
@@ -58,6 +60,7 @@ const TAKEN = ['NAME_NOT_UNIQUE', 'BARCODE_NOT_UNIQUE'];
 export const isTaken = (error: unknown): error is ApiError => isApiError(error) && TAKEN.includes(error.code);
 
 const UNORDERED: ReadonlySet<string> = new Set(['keyIds']);
+export const isSameRequest = (one: ProductCreateRequest, other: ProductCreateRequest): boolean => sameValues(one, other, UNORDERED);
 
 /**
  * Whether the product is what the request asked for; the server adds only the reference of a nutrition table (FM-NU-2). Its
@@ -91,8 +94,8 @@ async function findEqual(body: ProductCreateRequest): Promise<Product | undefine
 /**
  * W05.5: creates a product at most once. The server creates product and barcode together or not at all; when the answer is
  * lost, nobody knows which until the server is asked: that is done before anything else is sent. If the product is not there then, the
- * request can still arrive: the uncertainty ends with the next definite answer, when its own product was found, or with
- * another product.
+ * request can still arrive: a refusal of another one says nothing about it. The uncertainty ends when a product was created, when the
+ * page has found its own one, when a name or a barcode is taken and it is not by its own one, or with another product.
  */
 export function useCreationRequest(): CreationRequest {
   const session = useSessionStore();
@@ -117,8 +120,8 @@ export function useCreationRequest(): CreationRequest {
       return undefined;
     }
     const isUncertain = !isNotBefore(product.createdAt, Math.min(before.sentAt, ...undecided.value.map(({ sentAt }) => sentAt)));
-    const isEarlier = isUncertain || !sameValues(before.body, body, UNORDERED);
-    return { product, isEarlier, isUncertain, takeover: isUncertain ? undefined : isEarlier ? before.takeover : takeover,
+    const isEarlier = isUncertain || !isSameRequest(before.body, body);
+    return { product, isEarlier, isUncertain, sent: before.body, takeover: isUncertain ? undefined : isEarlier ? before.takeover : takeover,
       stock: hasStock(before.body) ? await stockOf(product, before) : undefined };
   }
 
@@ -129,7 +132,7 @@ export function useCreationRequest(): CreationRequest {
   }
 
   return {
-    isRepeat: (body) => lost.value !== undefined && sameValues(lost.value.body, body(), UNORDERED),
+    isRepeat: (body) => lost.value !== undefined && isSameRequest(lost.value.body, body()),
     isUndecided: () => lost.value !== undefined || undecided.value.length > 0,
     async settle(body, takeover) {
       const before = lost.value;
@@ -150,8 +153,7 @@ export function useCreationRequest(): CreationRequest {
           : { is: 'booked', transactionId: booking.transactionId } };
       } catch (error) {
         if (!isAnswerLost(error)) {
-          undecided.value = isTaken(error) ? undecided.value : []; // `recognise` looks for its own first
-          throw error;
+          throw error; // it says nothing about the requests before
         }
         const sent = { body, takeover, sentAt };
         lost.value = sent;

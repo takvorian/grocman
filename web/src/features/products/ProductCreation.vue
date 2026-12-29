@@ -24,7 +24,7 @@ import {
 } from './creationForm';
 import CreationNotices from './CreationNotices.vue';
 import CreationNutrition from './CreationNutrition.vue';
-import { useCreationRequest, type Created, type Earlier } from './creationRequest';
+import { isSameRequest, useCreationRequest, type Created, type Earlier } from './creationRequest';
 import { useCreationScans } from './creationScans';
 import { EARLIER_NOTICE_ID, noticeMissing, useFollowUps, type Takeover } from './followUps';
 import { provideFieldMarks, useGivenValues } from './givenValues';
@@ -69,6 +69,11 @@ const isAsked = ref(false);
 const done = shallowRef<{ product: RecordRef; attached: string | undefined }>();
 /** Created by an attempt whose answer was lost, without what the user has entered since (W05.5). */
 const earlier = shallowRef<Earlier>();
+/** Nobody knows whose it is: whether it holds what the page shows now, or only what was entered then. */
+const uncertain = computed(() => {
+  const { isUncertain = false, sent } = earlier.value ?? {};
+  return !isUncertain || sent === undefined ? undefined : isSameRequest(sent, creationBody(form.values)) ? 'asEntered' : 'changedSince';
+});
 
 /** Set by a save that found such a product. */
 let hasFoundEarlier = false;
@@ -467,7 +472,7 @@ defineExpose({
 <template>
   <form ref="root" class="product-creation" novalidate @submit.prevent="submit(false)"
     @beforeinput.capture="refuseWhileSaving" @input="stock.proposed.dismissNotice()" @change="stock.proposed.dismissNotice()">
-    <CreationNotices :done="done" :earlier="earlier?.product" :uncertain="earlier?.isUncertain"
+    <CreationNotices :done="done" :earlier="earlier?.product" :uncertain="uncertain"
       :earlier-stock="earlier?.stock === undefined ? undefined : EARLIER_STOCK_TEXTS[earlier.stock.is]"
       :follow-ups="followUps" :scans="scans" :called="called" :busy="isSaving"
       @dismiss="done = undefined" @discard="goOn" @use="use" />

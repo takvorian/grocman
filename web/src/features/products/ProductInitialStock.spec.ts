@@ -547,7 +547,22 @@ describe('a creation with stock whose answer is lost (W05.5, FM-P-6)', () => {
     await pageBecomes(() => expect(button('Save & next')).not.toHaveAttribute('aria-busy'));
     await settle();
     await uncertain();
+    await user.click(button('Save & next')); // it stays unknown, however often it is tried
+    await pageBecomes(() => expect(button('Save & next')).not.toHaveAttribute('aria-busy'));
+    await settle();
+    await uncertain();
     expect(products.products.filter((product) => product.name === 'Barley')).toHaveLength(1);
+    const changed = '“Barley” is there as you had entered it for an earlier attempt to save, but it is not known whether that attempt created it. '
+      + 'What you have changed since then is not in it and has not been saved.';
+    await user.type(text('Description'), 'Pearled');
+    await pageShows(changed);
+    await user.click(button('Save & next'));
+    await pageBecomes(() => expect(button('Save & next')).not.toHaveAttribute('aria-busy'));
+    await settle();
+    await pageShows(changed);
+    expect(plain(document.body.textContent)).not.toMatch(/with everything you entered|is already used/);
+    await user.clear(text('Description'));
+    await uncertain();
     await user.click(button('Discard the input and go on'));
     await pageBecomes(() => expect(name()).toHaveValue(''));
     expect(plain(document.body.textContent)).not.toContain('“Barley” has been created');

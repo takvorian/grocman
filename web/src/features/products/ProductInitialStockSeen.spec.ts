@@ -78,6 +78,19 @@ describe('what holds up the preview is what holds up the creation (W05.4, D66)',
     expect(await bodyOf(server)).not.toHaveProperty('dueDaysAfterOpen');
   });
 
+  it('W05.4: a text that is too long is named, and the server is not asked while it is', async () => {
+    const { user, server } = await open(booker());
+    await user.type(name(), 'Barley');
+    await user.click(text('Description'));
+    await user.paste('x'.repeat(2001));
+    await add(user, 1, '500');
+    await pageShows('are proposed as soon as these entries of the product are complete: Description.');
+    await settle();
+    expect(previews(server)).toEqual([]);
+    await replace(user, text('Description'), 'Pearled');
+    await answered();
+  });
+
   it('D66: the server is asked with the very product that would be created', async () => {
     const { user, server } = await open(booker());
     await user.type(name(), 'Barley');
@@ -169,6 +182,53 @@ describe('a creation that arrives late (W05.5, D74)', () => {
     await user.type(text('Description'), 'Pearled');
     await user.click(button('Save & next'));
     await pageShows('“Barley” has already been created by your earlier attempt to save.');
+    expect(shown()).not.toContain('is already used');
+  });
+
+  it.each<[string, boolean]>([['with stock', true], ['without stock', false]])(
+    'W05.5, D74: a refusal in between says nothing about the lost request, which arrives after it: %s', async (_what, hasStock) => {
+    let request = { arrive: (): Promise<void> => Promise.resolve() };
+    const { user, server } = await open(booker({ before: (fake) => {
+      request = late(fake);
+      const post = fake.handlerFor('POST', PRODUCTS_PATH);
+      let count = 0;
+      fake.on('POST', PRODUCTS_PATH, (sent) => ((count += 1) === 2 ? problem(400, 'VALIDATION_FAILED') : post(sent)));
+    } }));
+    const press = async () => {
+      await (hasStock ? answered() : settle());
+      await user.click(button('Save & next'));
+    };
+    await user.type(name(), 'Barley');
+    await (hasStock ? add(user, 1, '500') : undefined);
+    await press();
+    await pageShows('The server cannot be reached.');
+    await user.type(text('Description'), 'Pearled');
+    await press();
+    await pageBecomes(() => expect(created(server)).toHaveLength(2));
+    await pageBecomes(() => expect(button('Save & next')).not.toHaveAttribute('aria-busy'));
+    await request.arrive();
+    await user.click(button('Save & next'));
+    await pageShows('“Barley” has already been created by your earlier attempt to save.');
+    expect(shown()).not.toContain('is already used');
+  });
+
+  it('W05.5, D45: once its own product was found, nothing more is asked about it', async () => {
+    let request = { arrive: (): Promise<void> => Promise.resolve() };
+    const { user, server } = await open(booker({ before: (fake) => { request = late(fake); } }));
+    await user.type(name(), 'Barley');
+    await add(user, 1, '500');
+    await save(user);
+    await pageShows('The server cannot be reached.');
+    await user.type(text('Description'), 'Pearled');
+    await answered();
+    await request.arrive();
+    await user.click(button('Save & next')); // finds it before anything is sent
+    await pageShows('“Barley” has already been created by your earlier attempt to save.');
+    expect(created(server)).toHaveLength(1);
+    const asked = previews(server).length;
+    stockChanged();
+    await settle();
+    expect(previews(server)).toHaveLength(asked);
     expect(shown()).not.toContain('is already used');
   });
 

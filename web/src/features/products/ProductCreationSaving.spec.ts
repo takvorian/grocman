@@ -194,6 +194,20 @@ describe('a save whose answer is lost (W05.5)', () => {
     expect(screen.queryByText(/“Barley” has already been created/)).toBeNull();
   });
 
+  it('W05.5, D74: a product of which nobody knows whose it is gets neither picture nor origin', async () => {
+    const line = connection();
+    const { user, server, state } = await openWithChocolate({ before: line.before });
+    line.is('stored');
+    await user.click(button('Save & next'));
+    await unreachable();
+    state.createdAt[100] = new Date(Date.now() - 6 * 60_000).toISOString();
+    line.is('good');
+    await user.click(button('Save & next'));
+    await pageShows('“Milk chocolate” is there with everything you entered, but it is not known whether');
+    await settle();
+    expect(server.requests.filter(({ method, url }) => method === 'PUT' && url.includes('/lookup-'))).toEqual([]);
+  });
+
   it('W05.5: (d) the product of the earlier attempt gets the picture and origin of its own barcode', async () => {
     const line = connection();
     const { user, state, lookup } = await openWithChocolate({ before: line.before });
