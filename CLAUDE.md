@@ -652,11 +652,12 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   `BookingType` does not compile until it is assigned; reversed transactions and their reversals count nowhere, rows
   without price are counted in `rowsWithoutPrice`, never valued with another price. List, `/totals` and `/export` share
   `JournalListFilter` (the parameters as sent; a form it cannot use is 400 `INVALID` on the parameter) and
-  `JournalFilter`. Every row names the amount of its entry before and after (`amountOld`, `amountNew`). The columns of
-  the CSV export are the enum `JournalColumn` with texts `server.stockJournal.column.<key>`; times are in the
-  installation's time zone with seconds, and in UTC beside them; more than `JournalExportService.MAX_ROWS` rows are 422
-  `JOURNAL_EXPORT_TOO_LARGE`. The users of the filter come from `GET /stock-transactions/users`, readable like the
-  journal with `STOCK_READ` or `JOURNAL_READ`.
+  `JournalFilter`. Every row names the amount of its entry before and after (`amountOld`, `amountNew`). `enteredAmount`
+  of a state change is what went in only at a row with `amountOld`; at the row that created its entry it is the entered
+  result, and the web says "went in" only at the former. The columns of the CSV export are the enum `JournalColumn` with
+  texts `server.stockJournal.column.<key>`; times are in the installation's time zone with seconds, and in UTC beside
+  them; more than `JournalExportService.MAX_ROWS` rows are 422 `JOURNAL_EXPORT_TOO_LARGE`. The users of the filter come
+  from `GET /stock-transactions/users`, readable like the journal with `STOCK_READ` or `JOURNAL_READ`.
 - Status of stock (`stock`, FM-S-3, FM-S-6, FM-CH-2, D60): what a status is on a day is decided only by `StatusRules`
   (`StatusCalendar` makes them for the present day of the installation with the lead times of `StatusSettings`); an
   entry that has expired is not expiring any more, and without a due date nothing expires (D35). `StockAssessment` reads
@@ -941,9 +942,14 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   barcode and goes with it (`barcodeBound.ts`: untouched values, marks, result, origin; content, nutrition values and
   the choice of the picture also when corrected), and comes back exactly with the same barcode; a field is the user's
   while it is not empty and differs from what the page put there last (`givenValues.ts`), never by an input event. After
-  a lost answer a product counts as created only if the server has it with every value sent (`creationRequest.ts`).
-  Picture and origin are requests after the product (`followUps.ts`): what is missing is named and can be tried again,
-  by the same user only. Scans go through `scannerInput`; Enter never saves.
+  a lost answer a product counts as created only if the server has it with every value sent and its `createdAt` lies
+  within the tolerance (`creationRequest.ts`, `isNotBefore`); outside it nobody knows whose it is: it is named and
+  linked, never reported as created, never treated as someone else's, and gets neither picture nor origin. While a
+  creation is undecided, a taken name or barcode is said only after the page has looked for its own product
+  (`recognise`); any other refusal says nothing about the lost request and keeps it undecided. The notice about a
+  product of which nobody knows whose it is claims "everything you entered" only while the input is the one that was
+  compared (`isSameRequest`). Picture and origin are requests after the product (`followUps.ts`): what is missing is
+  named and can be tried again, by the same user only. Scans go through `scannerInput`; Enter never saves.
 - The price tab (W04.9, D46, `features/products/PriceHistory.vue`): chart, key figures and table show one answer of
   `getProductPriceHistory` (`usePriceHistory`); nothing is calculated from prices in the client, and the request always
   names a first day ("everything" is 1900-01-01). Prices too small to tell apart (any shown price above 0 and below
@@ -1230,16 +1236,17 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   the page a proposal can go into, `demanded` the confirmations asked for but not given
   (`useFreezerConfirmations(…).unconfirmed`). It checks at the press: a change nobody has seen books nothing and is
   named by `labels` (give every proposed field one); if the server cannot be asked, that is said once and the next press
-  books what is shown. From the press to the answer, and while an input would repeat a lost request, the form does not
-  change: `booking.propose` holds values back, `<BookingFields>` refuses keys, presses, choices and scans. Work begun
-  before a press and finished later (a scan) takes `const isUnsent = booking.mark()` first and is dropped when
-  `isUnsent()` is false. A notice of a press speaks of that press only ("This time nothing was booked"), never of
-  earlier ones: while a booking without an answer can still be repeated, `booking.unanswered` says so and
-  `<BookingFields>` shows the warning beside every other message; a booking form writes no text of its own about it. A
-  scan is never dropped silently: `scannerInput({ dropped })` reports one that came while keys were blocked, and what
-  became of a scan that arrived another way is said with `say` of `<BookingFields>`. The purchase and opening dialogs
-  (`features/bookings`) are the examples; tests hold requests with `holdBookings` (`test/booking/heldBookings.ts`), and
-  the fake of the stock-in endpoints is `installStockInServer` (`stockInServer.spec.ts` pins it against the backend).
+  books what is shown. It takes a `ProposalTarget`, so a form that is no booking form (the first stock of a creation)
+  uses it too. From the press to the answer, and while an input would repeat a lost request, the form does not change:
+  `booking.propose` holds values back, `<BookingFields>` refuses keys, presses, choices and scans. Work begun before a
+  press and finished later (a scan) takes `const isUnsent = booking.mark()` first and is dropped when `isUnsent()` is
+  false. A notice of a press speaks of that press only ("This time nothing was booked"), never of earlier ones: while a
+  booking without an answer can still be repeated, `booking.unanswered` says so and `<BookingFields>` shows the warning
+  beside every other message; a booking form writes no text of its own about it. A scan is never dropped silently:
+  `scannerInput({ dropped })` reports one that came while keys were blocked, and what became of a scan that arrived
+  another way is said with `say` of `<BookingFields>`. The purchase and opening dialogs (`features/bookings`) are the
+  examples; tests hold requests with `holdBookings` (`test/booking/heldBookings.ts`), and the fake of the stock-in
+  endpoints is `installStockInServer` (`stockInServer.spec.ts` pins it against the backend).
 - Bookings about one entry (W20.1, W20.2, W03.7, D72): `useEntryBooking` reads the entry by id with its version, and
   `<EntrySummary>` shows it with everything that tells it apart (a form that can repeat a booking passes
   `:unanswered="booking.hasUnanswered.value"`, so that nothing is claimed about an entry whose booking has no answer
@@ -1315,22 +1322,30 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   rule, `refused(error)` after a refusal, `:units-loading="units.isLoading(field)"` at `<AmountFields>`, and
   `<ReferenceFailure :list="units.list">` in every form. Until the list is known only the stock unit is offered. A
   repetition after a lost answer is excepted by `useBookingForm`, never by a rule. What was in stock when a code was
-  scanned is `ChosenProduct.stock`; it goes with the next change of the stock. The number of the stock tab comes only
-  from `useOpenEntries`: every change of the stock ends it, and only an unfiltered, current answer asked for afterwards
-  sets it (a filtered 0 after a change is "not known"); `usage.stockEntries` counts used-up entries too and never
-  decides an action. A tab offers no booking the server would refuse and says why instead (not tracked, inactive; a dish
-  can be bought). Key figures are shown only by `ProductKeyFigures.vue`.
+  scanned is `ChosenProduct.stock`; it goes with the next change of the stock. The number of the stock tab is
+  `stockFigures.entries` of the key figures (`useProductFigures`, one reading for the page); an unfiltered answer of the
+  list with another count reads the figures again, once per answer, and until then the tab shows no number;
+  `usage.stockEntries` counts used-up entries too and never decides an action. How far a value is known is said only
+  with `useValueKnown` (`shared/stock/valueKnown.ts`). A tab offers no booking the server would refuse and says why
+  instead (not tracked, inactive; a dish can be bought). Key figures are shown only by `ProductKeyFigures.vue`.
 - The first stock of a product and another stock unit (W05.4, W04.2, FM-P-6, FM-U-6, D68, D74): the first stock is part
   of the creation (`initialStock.ts`, `useInitialStock.ts`) and has no `Idempotency-Key`: after a lost answer
   `stockOfCreation.ts` says "booked" only when the first rows of the product's journal are this very request (user,
   type, key, note, every line sent, recorded at most 5 minutes before the press by the browser's clock) and "not booked"
   only for a product without any booking; everything else, a journal that cannot be read included, is "not known", and
-  nothing is sent again by itself. A new field of a line that a journal row carries is compared there too. The head of a
-  booking that is part of another form uses `useBookingHead(() => type)` and `<BookingHeadFields :booking
-  :automatic-key>`; `automaticKey` says what no key means where the server chooses one. Another stock unit in the
-  product form goes only through `useStockUnitChange` (`features/products/stockUnitChange.ts`): amounts are converted by
-  the server or demanded again, and the package unit is proposed as the purchase unit; a new amount in the stock unit is
-  added to `STOCK_UNIT_AMOUNTS`.
+  nothing is sent again by itself. A new field of a line that a journal row carries is compared there too. Units and
+  proposals of the first stock come only from `useStockPreview` (`POST /products/preview`, asked with the request of the
+  creation), never from the client: only fields on the page hold it up (`form.invalidFields`), and every rule of a field
+  of the creation has a label in `creationForm.ts`, so that the section can name what does (`creationForm.spec.ts`). The
+  key is a proposal like every other and comes from the preview; a press without a shown answer is "could not be
+  checked", never a silent booking, and an empty field is booked empty (`useDefaults: false`). From the press on the
+  preview is held (`hold()`, `release()` after a refusal): a preview after the commit would be a 409 about the product
+  itself. The confirmation calls `stockChanged()` first and reads the booking with a short time limit; `confirmBooking`
+  with only a `transactionId` offers "undo" without its content. The head of a booking that is part of another form uses
+  `useBookingHead(() => type)` and `<BookingHeadFields :booking :automatic-key>`; `automaticKey` says what no key means
+  where the server chooses one. Another stock unit in the product form goes only through `useStockUnitChange`
+  (`features/products/stockUnitChange.ts`): amounts are converted by the server or demanded again, and the package unit
+  is proposed as the purchase unit; a new amount in the stock unit is added to `STOCK_UNIT_AMOUNTS`.
 - Notifications, start page and journal (W02, W00.5, W21, D70, D71): open notifications come only from
   `app/notifications/source.ts` (`useNotifications()` for bell and start page, one source; never read `/notifications`
   elsewhere), their words from `words.ts`, their quick actions from `quickActions.ts`; a new `NotificationType` is added
