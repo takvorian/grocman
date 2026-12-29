@@ -42,6 +42,6 @@ const sentences = computed<string[]>(() => {
 </script>
 
 <template>
-  <UiMessage v-if="line?.priceMissing === true" politeness="polite">{{ t('web.bookings.stateChange.priceMissing') }}</UiMessage>
+  <UiMessage v-if="line?.priceMissing === true" tone="info" politeness="polite">{{ t('web.bookings.stateChange.priceMissing') }}</UiMessage>
   <EffectList :sentences="sentences" :label="t('web.bookings.stateChange.effect')" />
 </template>
