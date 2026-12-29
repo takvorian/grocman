@@ -7,9 +7,10 @@ import { UiLiveRegion, useAnnouncer } from '@/shared/ui';
 
 /**
  * D59, FM-S-3: the statuses of the entry before and after a correction, as the preview says them; `undefined`: not known yet. They change while
- * the user is elsewhere in the form, so they are announced, too, but only when the correction changes them. An entry used up has none.
+ * the user is elsewhere in the form, so they are announced, too, but only when the correction changes them, and when it no longer does. An entry used up has none.
+ * `untouched`: nothing is corrected any more, so everything is as before.
  */
-const props = defineProps<{ line: CorrectionPreviewLineResponse | undefined }>();
+const props = defineProps<{ line: CorrectionPreviewLineResponse | undefined; untouched: boolean }>();
 const { t } = useText();
 const announcer = useAnnouncer();
 
@@ -18,17 +19,24 @@ const moments = computed(() => {
   return line?.before === undefined ? [] : [{ label: t('web.bookings.correction.statusBefore'), statuses: line.before.statuses },
     ...(line.warnings.includes('CLOSES_ENTRY') ? [] : [{ label: t('web.bookings.correction.statusAfter'), statuses: line.after.statuses }])];
 });
-const announced = computed(() => {
-  const words = moments.value.map(({ label, statuses }) => ({ label,
-    text: statuses.length === 0 ? t('web.bookings.correction.noStatus') : statuses.map((status) => t(enumKey('StockStatus', status))).join(', ') }));
-  return words.length < 2 || words[0]?.text === words[1]?.text ? '' : words.map(({ label, text }) => `${label}: ${text}.`).join(' ');
-});
-/** Said last: the preview comes and goes with every pause in typing, and the same again is no news (Q-UX-1). */
-let said = '';
-watch(announced, (text) => {
-  if (text !== '' && text !== said) {
-    said = text;
-    announcer.announce(text);
+type Statuses = CorrectionPreviewLineResponse['after']['statuses'];
+const words = (statuses: Statuses): string => (statuses.length === 0 ? t('web.bookings.correction.noStatus')
+  : statuses.map((status) => t(enumKey('StockStatus', status))).join(', '));
+/** The preview comes and goes with every pause in typing: what is announced is only what differs from what was said last (Q-UX-1). */
+let said: { before: Statuses; after: string } | undefined;
+function announce(before: Statuses, after: string): void {
+  if (after !== (said === undefined ? words(before) : said.after)) {
+    said = after === words(before) ? undefined : { before, after };
+    announcer.announce(`${t('web.bookings.correction.statusBefore')}: ${words(before)}. ${t('web.bookings.correction.statusAfter')}: ${after}.`);
+  }
+}
+watch([() => props.line, () => props.untouched], ([line, isUntouched]) => {
+  if (isUntouched) {
+    if (said !== undefined) {
+      announce(said.before, words(said.before));
+    }
+  } else if (line?.before !== undefined && !line.warnings.includes('CLOSES_ENTRY')) {
+    announce(line.before.statuses, words(line.after.statuses));
   }
 }, { immediate: true });
 </script>
