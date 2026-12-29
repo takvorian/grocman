@@ -328,7 +328,10 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   `KEY_TYPE_IN_USE` too, not the generic `CONSTRAINT_VIOLATION`. A shipped key is found again, whatever it is called
   now, through the enum `key.domain.ShippedKey` (the bootstrap's source too):
   `BookingKeyService.findShipped(ShippedKey.INVENTORY_REASON_INITIAL_STOCK)` (or `PURCHASE_KIND_…`, FM-P-6); it may be
-  inactive, and it is empty once the user deleted it. A required key type always has an active key (422 otherwise).
+  inactive, and it is empty once the user deleted it. `GET /booking-types` marks shipped keys (`keys[].shippedKey`) and
+  says for `INVENTORY` and `PURCHASE` what the creation of a product books its first stock with (`initialStockKey` with
+  `state` `OFFERED`, `INACTIVE`, `OTHER_BOOKING_TYPE` or `DELETED`): in every state but `OFFERED` the creation takes no
+  key in its place. A required key type always has an active key (422 otherwise).
 - Units (`masterdata`, FM-U): amounts are converted only through `masterdata.domain.UnitConversionResolver`: `resolve`
   (422 `CONVERSION_NOT_FOUND` without a path, 422 `CONVERSION_OUT_OF_RANGE` beyond `DECIMAL(15,4)` or when an amount
   would round to 0), `tryResolve` and `tryResolveAll` for display (no exception, one load of the conversions per call
@@ -518,25 +521,39 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   entry without a row and publishes no `StockBooked`. An amount of the product that is not sent is converted by the
   product's conversions or refuses the change (`CONVERSION_NOT_FOUND` on it); a new amount of the product in the stock
   unit goes into `StockUnitChanges` and `NamedAmounts`. The contents of barcodes are not lost by the change: the unit of
-  the package stays (`PACKAGE_UNIT_REQUIRED` on `purchaseUnitId`); a save that changes only the purchase unit is not
-  judged yet (known limit, Javadoc of `lostPackages`). Never read the amount or price of a closed entry in the product's
-  present unit: its `pricePerUnit` and `value` are absent while the units differ, and a reversal of a booking in another
-  unit is 422 `REVERSAL_UNIT_CHANGED`. Initial stock (FM-P-6): `POST /products` books `initialStock` in its own
-  transaction through the hook `InitialStockBooker`, planned and checked by `PurchasePlanner.review` before the product
-  is saved; it needs `STOCK_BOOK` besides `MASTERDATA_WRITE`, and `initialStockBooking` without lines is 400
-  `NOT_APPLICABLE`. There is no `Idempotency-Key`: the unique name prevents a double booking only while a product has
-  that name. The client of a booking is read through `common.api.ClientHeader` and `BookingSource.of`.
+  the package stays (`PACKAGE_UNIT_REQUIRED` on `purchaseUnitId`), and another purchase unit alone is refused
+  (`PACKAGE_CONTENT_IN_USE`, `PackageContents`, FM-U-3, D81) while a stock entry, a booking or a price is recorded in
+  the package unit of a barcode, unless a conversion of the product, its parent or a global one gives exactly the same
+  content (known limits: that conversion deleted afterwards, the parent removed afterwards, the kind of a unit changed).
+  Never read the amount or price of a closed entry in the product's present unit: its `pricePerUnit` and `value` are
+  absent while the units differ, and a reversal of a booking in another unit is 422 `REVERSAL_UNIT_CHANGED`. Initial
+  stock (FM-P-6): `POST /products` books `initialStock` in its own transaction through the hook `InitialStockBooker`,
+  planned and checked by `PurchasePlanner.review` before the product is saved; it needs `STOCK_BOOK` besides
+  `MASTERDATA_WRITE`, and `initialStockBooking` without lines is 400 `NOT_APPLICABLE`. There is no `Idempotency-Key`:
+  the unique name prevents a double booking only while a product has that name. The answer names the booking
+  (`initialStockBooking`: id and type) and the product its `createdAt`. `POST /products/preview` (D81) runs the steps of
+  the creation in a transaction of its own and takes it back (never inside another one: `IllegalStateException`). It
+  only reads name and codes: what it saves claims neither (`claimNoName`, `claimNoCode`), so previews never make a
+  creation fail (`ProductPreviewRacesIT`); whoever adds a unique key to what a creation saves does the same for the
+  preview. It refuses what the creation refuses, except what is missing in a line, a missing key (`keyRequired`; never
+  the default key), a missing freezer confirmation (`notFreezable`), and a line without unit whose purchase unit does
+  not convert: it is shown in the stock unit, and the creation refuses it unless the unit is sent. The client of a
+  booking is read through `common.api.ClientHeader` and `BookingSource.of`.
 - Key figures of a product (W04.2, D73) come only from `ProductFiguresService` (`GET /stock/products/{id}`,
   `STOCK_READ`): stock from `ProductStockService`, the average from `PriceHistoryService` (the mean of the price history
   over its default period, absent without `MASTERDATA_READ`, D63), the last purchase from the journal (`LastPurchases`:
   latest effective day, a missing one being that of the booking, then the one recorded last), usage from `JournalPart`
   sums (`ProductUsages`, today and the 29 days before, of the installation). What cannot be computed is absent or in
   `notConverted`, also what all of a unit together would round to 0; an amount of 0 means that nothing was booked. Child
-  products are not added. Entries of a product are added up only by `EntrySums`. The first moment of a day comes from
-  `InstallationCalendar.startOf`. Other modules show stock in their answers through `masterdata.domain.StockOfProducts`
-  (`product.stock` at `GET /barcodes/{code}` and `GET /scan`), which is empty without `STOCK_READ`: the property is then
-  absent, never a 403. A refusal for missing stock always carries `missing`; `BlockingRecord.type` is a `BookingType`;
-  the journal can be asked for one transaction (`transactionId`), `GET /stock` for one product or entry.
+  products are not added. Entries of a product are added up only by `EntrySums`. `stockFigures` (open entries, opened
+  amount, value and how far it is known) follow the totals of the stock overview (`StockValues`).
+  `averagePrice.readable` is in the unit 1,000 times as large when prices are too small to tell apart, the first by name
+  when there are several: `ReadablePriceUnits` and `web/src/features/products/priceUnit.ts` follow one rule, change both
+  together. The first moment of a day comes from `InstallationCalendar.startOf`. Other modules show stock in their
+  answers through `masterdata.domain.StockOfProducts` (`product.stock` at `GET /barcodes/{code}` and `GET /scan`), which
+  is empty without `STOCK_READ`: the property is then absent, never a 403. A refusal for missing stock always carries
+  `missing`; `BlockingRecord.type` is a `BookingType`; the journal can be asked for one transaction (`transactionId`),
+  `GET /stock` for one product or entry.
 - Dividing stock (`stock`, FM-BK-10 to FM-BK-13, D57): a part of an entry becomes an entry of its own only through
   `EntryDivision` (the whole amount changes the entry itself; a part inherits content, product, barcode, store, state
   and note, never `externalRef`; a content amount of 0 is an `IllegalArgumentException`, so a booking type whose result
@@ -1548,6 +1565,21 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   `withProductGroupsAlone` (`exclusive.ts`; not nested): an order names every group there is. A new helper of
   `support/app.ts` that takes a text of the page as its first argument is entered in `FIRST_ARGUMENT` of
   `e2e/eslint/no-written-text.js`.
+- More helpers of `e2e/support` (W06, W04, D78, D79): tables edited like a spreadsheet are driven with `EditableTable`
+  (`editableTable.ts`: `cell(row, column)`, `edit(row, column, text)`), the table of stock entries with `EntryTable` and
+  its `SaveView` (`entryTable.ts`: `expectPlanned` compares all that is said of an entry, `book` waits for the
+  confirmation). A test narrows the stock page by a location of its own before "Edit as table", because the search text
+  does not come along, and reads in this table, opened anew, that the server keeps a tare or a note, not only through
+  the API. The page of a product is `ProductPage` (`productPage.ts`): `expectFigures` gets the answer of `GET
+  /stock/products/{id}`, never numbers of the test; `StockPage` with `isInTab: true` reads the list in the tab, where no
+  line names the product; `JournalPage.expectRows` compares several bookings of one type, each with an amount of its own
+  (`key`, `isReversal` where they matter), and `expectReversed` reads the mark of a reversed booking. A record of the
+  test in a list that other tests and earlier runs fill is searched for first: a list shows 25 rows per page, and a kept
+  stack has more. A helper that takes texts of the page in another place than the first is entered in `TEXTS_AT` of the
+  lint rule, one that takes them in a property in `OPTIONS`, each with a refused and an accepted snippet in
+  `rules.test.js`. A confirmation (W00.8) that a test needs for longer than 10 s is hovered; other pages are meanwhile
+  looked at in a second tab (`context.newPage()`). Never call `scripts/e2e.sh --stop` while a run of your own may still
+  be going on in the background: it takes the stack away from it.
 - Elements are found by role and accessible name, never by CSS class; names are texts of the application and are given
   by their key, never written out: only what the test types itself is written, made unique by `uniqueName` /
   `uniqueMark`. ESLint (`e2e/eslint/no-written-text.js`, tested with snippets in `rules.test.js`) refuses written texts
