@@ -36,8 +36,9 @@ describe('the table of stock entries (W06.6)', () => {
     const { user } = await renderEntryTable();
     expect(screen.getByRole('heading', { level: 1, name: 'Edit stock entries' })).toBeVisible();
     expect(heads()).toEqual(['Product', 'Amount', 'State', 'Opened', 'Purchased', 'Due date', 'Chill from', 'Location', 'Container type', 'Tare (g)', 'Note']);
-    expect(names()).toEqual(['Milk 1,000 ml · Fridge', 'Milk 500 ml · Fridge', 'Flour 250 g · Fridge · cooked',
-      'Cheese 200 g · Pantry', 'Cheese 300 g · Fridge', 'Stew 2 pcs · Freezer', 'Flour 1,250 g · Pantry']); // by due date, the one without last
+    expect(names()).toEqual(['Milk 1,000 ml · Fridge · 12/20/2026', 'Milk 500 ml · Fridge · 12/29/2026', 'Flour 250 g · Fridge · cooked · 01/02/2027',
+      'Cheese 200 g · Pantry · 02/01/2027', 'Cheese 300 g · Fridge · 02/03/2027', 'Stew 2 pcs · Freezer · 06/01/2027',
+      'Flour 1,250 g · Pantry']); // by due date, the one without last
     expect(heads().slice(1, 8).map((head) => shown(ROWS.cooked, head))).toEqual(['250 g', 'cooked', 'No', '', '01/02/2027', '12/20/2026', 'Fridge']);
     expect(['Product', 'Amount', 'State', 'Opened', 'Purchased'].map((head) => cell(ROWS.milk, head).getAttribute('aria-readonly')))
       .toEqual(Array.from({ length: 5 }, () => 'true'));
@@ -325,7 +326,9 @@ describe('the table of stock entries (W06.6)', () => {
     await user.type(screen.getByLabelText('New value'), ' lid ');
     await pressButton(user, 'Apply to selection');
     await counted('Changed cells: 2, entries: 2');
-    expect(shown(ROWS.milk, 'Note')).toBe('lid');
+    await user.dblClick(cell(ROWS.milk, 'Note'));
+    expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: /Note/ }).value).toBe('lid'); // as it is kept, not as it is drawn
+    await user.keyboard('{Escape}');
     await pressButton(user, 'Undo');
     await user.selectOptions(screen.getByLabelText('Field'), 'Location');
     await user.selectOptions(screen.getByLabelText('New value'), 'Pantry');
@@ -387,7 +390,7 @@ describe('the way to the table of stock entries (W06.6, W03.1)', () => {
     await pageBecomes(() => expect(lastQuery(server, ENTRIES)).not.toHaveProperty('locationId'));
     await user.selectOptions(screen.getByRole('combobox', { name: 'Opened' }), 'Yes');
     await pageBecomes(() => expect(lastQuery(server, ENTRIES)).toMatchObject({ opened: 'true' }));
-    await pageBecomes(() => expect(names()).toEqual(['Milk 500 ml · Fridge']));
+    await pageBecomes(() => expect(names()).toEqual(['Milk 500 ml · Fridge · 12/29/2026']));
     await user.click(within(screen.getByRole('columnheader', { name: /^Location/ })).getByRole('button'));
     await pageBecomes(() => expect(lastQuery(server, ENTRIES)).toMatchObject({ sort: 'location,asc' }));
   });

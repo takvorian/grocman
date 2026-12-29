@@ -2,7 +2,7 @@ import { useRoute } from 'vue-router';
 import { api, call } from '@/api';
 import { AMOUNT, NOTE_MAX_LENGTH, useStockTexts } from '@/shared/booking/form';
 import { calendarDate, decimal, maxLength, type FormRules } from '@/shared/form';
-import { fromApiNumber } from '@/shared/format';
+import { fromApiNumber, useFormat } from '@/shared/format';
 import { textKey } from '@/shared/i18n';
 import {
   booleanFilter, choiceFilter, dateRangeFilter, listHeaders, pageParams, recordFilter, useListView,
@@ -20,10 +20,12 @@ const TARE = { ...AMOUNT, min: 0 };
 /** W06.6: what tells an entry apart, which can only be read, and what the table edits. */
 function useEntryColumns({ locations, containerTypes }: EntryChoices) {
   const { single } = useStockTexts();
+  const format = useFormat();
   return gridColumns<Entry>()([
     { key: 'product', label: textKey('web.stockEntries.product'), type: 'text', width: 14, readonly: true, hideable: false,
       read: ({ product }) => product.name, sortField: 'product',
-      detail: ({ stockAmount, location, state }) => [single(stockAmount), location.name, ...(state === undefined ? [] : [state.name])].join(' · ') },
+      detail: ({ stockAmount, location, state, dueDate }) => [single(stockAmount), location.name, ...(state === undefined ? [] : [state.name]),
+        ...(dueDate === undefined ? [] : [format.date(dueDate)])].join(' · ') },
     { key: 'amount', label: textKey('web.stockEntries.amount'), type: 'text', width: 7, readonly: true,
       read: ({ stockAmount }) => single(stockAmount), sortField: 'amount' },
     { key: 'state', label: textKey('web.stockEntries.state'), type: 'text', width: 8, readonly: true,

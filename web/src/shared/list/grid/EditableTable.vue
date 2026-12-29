@@ -385,12 +385,10 @@ function headTabindex(column: number): 0 | -1 {
 
 .grid__detail {
   display: block;
-  overflow: hidden;
   font-size: 0.75rem;
   font-weight: 400;
   color: var(--app-text-muted);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere; /* what tells rows apart is never cut off */
 }
 
 .grid__table .grid__cell--end {

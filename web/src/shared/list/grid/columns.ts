@@ -46,7 +46,7 @@ interface ColumnBase<Row, S extends string> {
   sortField?: S;
   hideable?: boolean;
   hiddenByDefault?: boolean;
-  /** Of the column that names the row, which stays in view: what tells rows of the same name apart, in a short line below it. */
+  /** Of the column that names the row, which stays in view: what tells rows of the same name apart, below it; it wraps. */
   detail?: (row: Row) => string;
   /** The value of a row as the server sent it. */
   read: (row: Row) => GridValue;

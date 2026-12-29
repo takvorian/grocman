@@ -97,7 +97,7 @@ function commit(value: GridValue, move: EditMove): void {
         @commit="commit" @cancel="grid.cancelEditing()" />
       <span v-else class="grid__text" :class="{ 'grid__text--long': cell.long }"
         :title="cell.long ? cell.text : undefined">{{ cell.text }}</span>
-      <small v-if="cell.detail !== undefined" class="grid__detail" :title="cell.detail">{{ ' ' }}{{ cell.detail }}</small>
+      <small v-if="cell.detail !== undefined" class="grid__detail">{{ ' ' }}{{ cell.detail }}</small>
     </component>
   </tr>
 </template>
