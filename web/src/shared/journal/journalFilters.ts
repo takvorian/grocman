@@ -1,5 +1,5 @@
 import { watch } from 'vue';
-import { useSessionStore } from '@/app/stores/session';
+import type { PageAccess } from '@/shared/composables/pageAccess';
 import { dayRangeInstants, installationTimeZone } from '@/shared/format';
 import { enumKey, textKey, useText } from '@/shared/i18n';
 import { BOOKING_SOURCES, BOOKING_TYPES } from '@/shared/i18n/dynamicKeys';
@@ -35,11 +35,10 @@ const LABELS = {
 export const ADDRESS_NAMES = { product: 'productId', location: 'locationId' } as const;
 
 /** W21.1, FM-BK-18. @param moment the page shows one booking: its moment takes the place of the period. */
-export function useJournalFilters(moment: BookingMoment | undefined) {
+export function useJournalFilters(access: PageAccess, moment: BookingMoment | undefined) {
   const { t } = useText();
-  const session = useSessionStore();
   /** Q-SEC-7, D63: what the contract asks for locations and products; without it none can be chosen and nothing is read. */
-  const readsRecords = (): boolean => session.holdsAny(['MASTERDATA_READ', 'STOCK_READ']);
+  const readsRecords = (): boolean => access.holdsAny(['MASTERDATA_READ', 'STOCK_READ']);
   const lists = {
     key: useReferenceList(loadBookingKeys),
     location: useReferenceList(async (signal) => (readsRecords() ? loadLocations(signal) : [])), user: useReferenceList(loadUsers),

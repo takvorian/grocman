@@ -6,6 +6,7 @@ import BlockingBookings from '@/shared/booking/BlockingBookings.vue';
 import { BookingFields, BookingHeadFields, EMPTY_HEAD, headRequest, useBookingForm } from '@/shared/booking/form';
 import { journalOf, reversalOf, type BlockingBooking } from '@/shared/booking/reversal';
 import { isRefusal } from '@/shared/composables/lostAnswer';
+import type { PageAccess } from '@/shared/composables/pageAccess';
 import { stayCount, TRY_AGAIN, type StoredText } from '@/shared/form';
 import { useFormat } from '@/shared/format';
 import { textKey, useText } from '@/shared/i18n';
@@ -19,6 +20,7 @@ import { useLeftNotice } from './leftNotice';
  * in the way is named by the server; the later bookings lead to their place in the journal. One instance per opening.
  */
 const props = defineProps<{
+  access: PageAccess;
   line: JournalLine;
   /**
    * It was reversed. A function and no event, which Vue would drop once the dialog has gone. `isLeaving`: the user asked for
@@ -63,7 +65,7 @@ const booking = useBookingForm({
 const name = computed(() => texts.name(props.line));
 
 /** W00.7: whoever asked for another page while it was sent, and does not stay after all, will not read the message of the form. */
-const sayElsewhere = useLeftNotice();
+const sayElsewhere = useLeftNotice(props.access);
 let isLeaving = false;
 let staysBefore = 0;
 watch(booking.form.busy, (isSending) => {

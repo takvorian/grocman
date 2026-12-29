@@ -1,11 +1,10 @@
 <script setup lang="ts">
 import { computed, nextTick, shallowRef, watch } from 'vue';
-import { onBeforeRouteUpdate, useRouter } from 'vue-router';
+import { onBeforeRouteUpdate } from 'vue-router';
 import { api, call, callForFile, requestTimeout } from '@/api';
-import { routePermitted } from '@/app/navigation/access';
-import { useSessionStore } from '@/app/stores/session';
 import { stockChanged, useStockBooking } from '@/shared/booking';
 import { isFocusLost, rememberFocus } from '@/shared/composables/focusReturn';
+import type { PageAccess } from '@/shared/composables/pageAccess';
 import { confirmLeave } from '@/shared/form';
 import { useFormat } from '@/shared/format';
 import { enumKey, textKey, useText } from '@/shared/i18n';
@@ -31,21 +30,18 @@ import { TYPE_ICONS } from './typeIcons';
  * W21, FM-BK-18, FM-BK-3: the bookings of the stock, a line per row, with their sums. List, sums and file ask the server with the same
  * filters; nothing is added up here. One instance per booking shown alone (`JournalView`).
  */
-const props = defineProps<{ preset: PresetSource; moment?: BookingMoment | undefined }>();
+const props = defineProps<{ access: PageAccess; preset: PresetSource; moment?: BookingMoment | undefined }>();
 const CSV = 'text/csv';
 const PRODUCT_ROUTE = 'product';
 const { t } = useText();
 const format = useFormat();
 const texts = useJournalTexts();
-const router = useRouter();
-const session = useSessionStore();
 const sums = useJournalSums();
-const sayElsewhere = useLeftNotice();
-const { filters, choices } = useJournalFilters(props.moment);
+const sayElsewhere = useLeftNotice(props.access);
+const { filters, choices } = useJournalFilters(props.access, props.moment);
 
 /** W21.4: the pages of the products can be opened. */
-const leadsToProducts = (): boolean => router.hasRoute(PRODUCT_ROUTE)
-  && routePermitted({ ...router.resolve({ name: PRODUCT_ROUTE, params: { id: 1 } }), name: PRODUCT_ROUTE }, session.holdsAny);
+const leadsToProducts = (): boolean => props.access.leadsTo(PRODUCT_ROUTE, { id: 1 });
 
 /** W21.2: stands below the user, where it takes no width, unless it has its own column. */
 const sourceOf = ({ source }: JournalLine): string => t(enumKey('BookingSource', source));
@@ -85,7 +81,7 @@ const journal = useListView({
   },
   rowButtons: (line) => (line.reversible && !line.isPart
     ? [{ kind: 'action', id: 'reverse', label: t('web.journal.reversal.action'), icon: 'undo', select: () => open(line) }] : []),
-  showRowActions: () => session.holdsAny(['STOCK_REVERSE']),
+  showRowActions: () => props.access.holdsAny(['STOCK_REVERSE']),
   filters,
   preset: () => props.preset,
   presetNames: ADDRESS_NAMES,
@@ -249,7 +245,7 @@ const isReversed = ({ reversedByTransactionId }: JournalLine): boolean => revers
       <template #cell-reference="{ row }"><JournalReference :line="row" /></template>
       <template #summary><JournalSummary :sums="sums" :next-field="LIST_ID" /></template>
     </DataTable>
-    <ReversalDialog v-if="reversing !== undefined" :key="reversing.lineKey" :line="reversing" :reversed="done"
+    <ReversalDialog v-if="reversing !== undefined" :key="reversing.lineKey" :access="access" :line="reversing" :reversed="done"
       @changed="stockChanged()" @close="close(reversing)" />
   </div>
 </template>

@@ -2,15 +2,16 @@
 import { computed, nextTick, shallowRef, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { ErrorCode, isApiError } from '@/api';
+import { usePageAccess } from '@/app/navigation/pageAccess';
 import { rememberFocus } from '@/shared/composables/focusReturn';
 import { useReading } from '@/shared/composables/useReading';
 import { useText } from '@/shared/i18n';
+import { bookingIn, momentOf, type BookingMoment } from '@/shared/journal/bookingMoment';
+import { loadTransaction } from '@/shared/journal/journalApi';
+import { LIST_ID } from '@/shared/journal/journalLines';
+import JournalList from '@/shared/journal/JournalList.vue';
 import { ReferenceFailure } from '@/shared/record';
 import { UiMessage, UiPageHeader } from '@/shared/ui';
-import { bookingIn, momentOf, type BookingMoment } from './bookingMoment';
-import { loadTransaction } from './journalApi';
-import { LIST_ID } from './journalLines';
-import JournalList from './JournalList.vue';
 
 /**
  * W21, W04.6: the page of the journal for its address: with filters from links of other pages (`productId`, `locationId`,
@@ -18,6 +19,7 @@ import JournalList from './JournalList.vue';
  * elsewhere and the bookings that block one lead. The list is made anew for each booking.
  */
 const { t } = useText();
+const access = usePageAccess();
 const route = useRoute();
 /** The address of this page; on the way to another one the list stays as it is. */
 const query = shallowRef(route.query);
@@ -77,7 +79,7 @@ watch(wanted, async () => {
       {{ isMissing ? t('web.journal.one.missing') : t('web.journal.one.shown') }}
       <RouterLink :to="{ name: 'journal' }">{{ t('web.journal.one.showAll') }}</RouterLink>
     </UiMessage>
-    <JournalList :key="wanted" :preset="preset" :moment="moment" />
+    <JournalList :key="wanted" :access="access" :preset="preset" :moment="moment" />
   </template>
 </template>
 
