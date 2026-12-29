@@ -92,6 +92,7 @@ describe('the key figures of a product (W04.2, D73)', () => {
         { ...await (await answer(request)).json() as ProductFiguresResponse, averagePrice, ...more }));
     } });
     expect(Object.keys(figures())).toEqual(expected);
+    expect(region()).not.toHaveTextContent(/price/i);
   });
 
   it('D73: what cannot be computed is said, never as 0 or as a dash', async () => {

@@ -38,6 +38,8 @@ interface Figure {
   details?: string[];
 }
 
+const isDish = computed(() => props.product.kind === 'DISH');
+
 function stock({ stock: { stockAmount, amountsByState } }: Figures): Figure {
   const hasStates = amountsByState.some(({ state }) => state !== undefined);
   return { name: t('web.products.figures.stock'), value: texts.amount(stockAmount),
@@ -67,8 +69,8 @@ function lastPurchase(last: Figures['lastPurchase']): Figure {
   }
   const { amount, date, price, store } = last;
   return { name, value: t('web.products.figures.last.value', [format.date(date), texts.single(amount)]),
-    details: [price === undefined ? t('web.products.figures.last.withoutPrice')
-      : t('web.products.figures.last.price', [format.price(price)]),
+    details: [...(price !== undefined ? [t('web.products.figures.last.price', [format.price(price)])]
+      : isDish.value ? [] : [t('web.products.figures.last.withoutPrice')]),
       ...(store === undefined ? [] : [t('web.products.figures.last.store', [store.name])])] };
 }
 
@@ -82,9 +84,8 @@ function used(name: string, { amount, notConverted }: Usage): Figure {
 /**
  * What a product cannot have is left out, what it could have and has not is said. A dish has no prices (FM-PR-8), and
  * it is cooked, not bought (FM-CK-9): that it was "never bought" would be as little news as that its price is not
- * known. One that was bought all the same, which the server allows, says so.
+ * known. One that was bought all the same, which the server allows, says so, without a word about its price.
  */
-const isDish = computed(() => props.product.kind === 'DISH');
 const figures = computed<Figure[]>(() => {
   const read = reading.value.value;
   return read === undefined ? [] : [
