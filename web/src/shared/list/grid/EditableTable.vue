@@ -383,6 +383,14 @@ function headTabindex(column: number): 0 | -1 {
   text-overflow: ellipsis;
 }
 
+.grid__detail {
+  display: block;
+  font-size: 0.75rem;
+  font-weight: 400;
+  color: var(--app-text-muted);
+  overflow-wrap: anywhere; /* what tells rows apart is never cut off */
+}
+
 .grid__table .grid__cell--end {
   text-align: end;
   font-variant-numeric: tabular-nums;
@@ -398,6 +406,11 @@ function headTabindex(column: number): 0 | -1 {
 
 .grid__table .grid__cell--blocked {
   background: repeating-linear-gradient(135deg, var(--app-surface) 0 6px, var(--app-background) 6px 12px);
+}
+
+/* The columns that only tell the rows apart; the one that names them looks as in every list. */
+.grid__table .grid__cell--readonly .grid__text {
+  color: var(--app-text-muted);
 }
 
 /* The marks differ in shape, not only in colour: a bar at the start for a change, a frame for an error. */

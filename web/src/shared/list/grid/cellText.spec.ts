@@ -115,4 +115,18 @@ describe('the texts of the cells (W06.2)', () => {
     expect(inputText(column('tags'), ['7', '8'], DE, row)).toBe('Vegan, Organic');
     expect(inputText(column('quantity'), { invalid: '1.5' }, DE)).toBe('1.5');
   });
+
+  it('W06.2, W06.6: a date is typed, pasted, shown and copied as the language writes it; anything else stays as it was typed', () => {
+    const due = { key: 'due', label: column('name').label, type: 'date', width: 8, read: () => '' } as GridColumn<DemoRow>;
+    expect(parseCell(due, ' 9.1.27 ', DE)).toBe('2027-01-09');
+    expect(parseCell(due, '1/9/2027', EN)).toBe('2027-01-09');
+    expect(parseCell(due, '2027-01-09', DE)).toBe('2027-01-09');
+    expect(parseCell(due, '', DE)).toBe('');
+    expect(parseCell(due, '9.1.2027', EN)).toEqual({ invalid: '9.1.2027' });
+    expect(parseCell(due, '1.1.1899', DE)).toEqual({ invalid: '1.1.1899', outOfRange: true });
+    expect([inputText(due, '2027-01-09', DE), inputText(due, '2027-01-09', EN), inputText(due, '', DE)])
+      .toEqual(['09.01.2027', '01/09/2027', '']);
+    expect(parseCell(due, copiedText(due, '2027-01-09', EN), EN)).toBe('2027-01-09');
+    expect(inputText(due, { invalid: 'soon' }, DE)).toBe('soon');
+  });
 });

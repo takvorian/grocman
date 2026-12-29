@@ -2,6 +2,7 @@ export { currencyName } from './catalogues';
 export {
   dayRangeInstants, instantOf, isCalendarDate, isDateRange, isLocalDateTime, MAX_DATE, MIN_DATE, startOfDay,
 } from './calendarDate';
+export { isDateOutOfRange, parseDateInput } from './dateInput';
 export {
   compareText, dateIn, decimalSeparator, formatAmount, formatDate, formatDateTime, formatNumber, formatPrice, formatRelativeDuration,
   groupSeparator, isoDateTimeIn, type Decimal,

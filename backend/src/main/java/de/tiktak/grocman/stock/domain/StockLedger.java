@@ -11,7 +11,6 @@ import de.tiktak.grocman.stock.persistence.StockBookingRepository;
 import de.tiktak.grocman.stock.persistence.StockEntryRepository;
 import de.tiktak.grocman.stock.persistence.StockTransactionRepository;
 import jakarta.persistence.EntityManager;
-import jakarta.persistence.LockModeType;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
@@ -20,6 +19,8 @@ import java.util.List;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import org.hibernate.LockMode;
+import org.hibernate.Session;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
@@ -138,8 +139,10 @@ class StockLedger {
         entries.saveAll(restated.stream().map(Restatement::entry).toList());
     }
 
+    /** An entry this transaction has booked before is locked as well: Hibernate then calls its lock {@code WRITE}. */
     private void requireLocked(StockEntry entry) {
-        if (entityManager.getLockMode(entry) != LockModeType.PESSIMISTIC_WRITE) {
+        LockMode mode = entityManager.unwrap(Session.class).getCurrentLockMode(entry);
+        if (mode != LockMode.PESSIMISTIC_WRITE && mode != LockMode.WRITE) {
             throw new IllegalStateException("Whoever changes entries locks them with lock()");
         }
     }

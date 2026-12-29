@@ -58,6 +58,11 @@ const REFUSED = {
   'a picture of the frame': [TEXT, `await app.expectPicture('Red lentils');`],
   'a row of the frame': [TEXT, `app.row('Kilogram');`],
   'the menu of a row of the frame': [TEXT, `await app.chooseRowAction('Kilogram', 'web.list.delete');`],
+  'the choices of a booking': [TEXT, `await dialog.expectChoices(['Use first', name]);`],
+  'the confirmation of a booking': [TEXT, `await dialog.book('2 packs of butter');`],
+  'the sums of the journal': [TEXT, `await journal.expectSums([...sumOf(4), 'none']);`],
+  'an argument of an input of a booking by key': [TEXT, `dialog.input('web.bookings.purchase.price', ['EUR']);`],
+  'an argument of the effects of a booking by key': [TEXT, `dialog.effects('web.bookings.split.effect', ['one']);`],
   'a CSS class': [RAW_LOCATOR, `page.locator('.p-button');`],
   'waitForTimeout': ['playwright/no-wait-for-timeout',
     `test('x', async ({ page }) => { await page.waitForTimeout(5); });`],
@@ -96,6 +101,10 @@ const ACCEPTED = {
   'numbers and signs as arguments': `app.region('web.labels.sheet', [1, '2,5', '%']);`,
   'the arguments of a text': `const label = t('web.lookup.attempt', [service, 'NOT_FOUND']); input.fill(label);`,
   'other arrays of the same methods': `page.region(['Kilogram']); app.dialog('web.x', dialogOf(['Kilogram']));`,
+  'a booking of the test': `await dialog.input('web.bookings.purchase.price', [currency]).fill('6.9');
+    await dialog.expectChoices([t('web.bookings.consumption.useFirst'), stockPage.choiceOf(entry)]);
+    dialog.effects('web.bookings.split.effect', ['1']); await dialog.book(stockPage.subject(3));
+    await journal.expectSums([...sumOf(4), t('web.journal.totals.none')]);`,
   'a picture by its key': `await app.expectPicture(t('web.products.picture.alt', [name]));`,
   'data from a fixture': `field('web.products.group').selectOption({ label: group.name });`,
   'an option by its value': `list.selectOption({ value: 'BEST_BEFORE' });`,

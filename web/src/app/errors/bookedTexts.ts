@@ -1,14 +1,13 @@
-import type { StockBookingResponse } from '@/api';
-import type { BookingKind } from '@/shared/booking';
+import type { StockBookingResponse, StockTransactionResponse } from '@/api';
 import { useFormat } from '@/shared/format';
 import { textKey, useText, type TextKey } from '@/shared/i18n';
-import type { BookedNotice } from '@/shared/booking/confirmation';
+import type { BookedKind, BookedNotice } from '@/shared/booking/confirmation';
 
 /** The most rows of a booking the confirmation names. */
 const NAMED_ROWS = 3;
 
 /** W00.8: what the confirmation of each booking says; `{0}`: what was booked. */
-const DONE: Readonly<Record<BookingKind, TextKey>> = {
+const DONE: Readonly<Record<BookedKind, TextKey>> = {
   purchase: textKey('web.booking.done.purchase'),
   consumption: textKey('web.booking.done.consumption'),
   spoilage: textKey('web.booking.done.spoilage'),
@@ -23,6 +22,7 @@ const DONE: Readonly<Record<BookingKind, TextKey>> = {
   container: textKey('web.booking.done.container'),
   note: textKey('web.booking.done.note'),
   shoppingList: textKey('web.booking.done.shoppingList'),
+  entries: textKey('web.booking.done.entries'),
 };
 
 /** The entries the booking was made for; what became an entry of its own is the same stock a second time (FM-BK-10 to 13). */
@@ -42,14 +42,20 @@ export function useBookedTexts(): (notice: BookedNotice) => string {
       : format.amount(amount === 0 ? amountNew : Math.abs(amount), unit.abbreviation);
   }
 
-  return ({ kind, result: { transaction }, subject }) => {
-    if (transaction === undefined) {
-      return t(DONE[kind], [subject ?? '']);
-    }
+  function booked(done: TextKey, transaction: StockTransactionResponse): string {
     const rows = namedRows(transaction.rows);
     const named = rows.slice(0, NAMED_ROWS)
       .map((row) => t('web.booking.done.row', [amountOf(row), row.product.name])).join(', ');
-    return t(DONE[kind], [rows.length > NAMED_ROWS
+    return t(done, [rows.length > NAMED_ROWS
       ? t('web.booking.done.more', [named, format.number(rows.length - NAMED_ROWS)]) : named]);
+  }
+
+  return ({ kind, result: { transaction, later = [] }, subject }) => {
+    if (transaction === undefined) {
+      return t(DONE[kind], [subject ?? '']);
+    }
+    // W06.6: a save of the table is a transfer, a correction or both, each named as what it is
+    return kind !== 'entries' ? booked(DONE[kind], transaction)
+      : [transaction, ...later].map((one) => booked(one.type === 'TRANSFER' ? DONE.transfer : DONE.entries, one)).join(' · ');
   };
 }

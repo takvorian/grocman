@@ -13,6 +13,7 @@ export interface Unit extends NamedRecord {
 }
 
 export type UnitKind = 'WEIGHT' | 'VOLUME' | 'COUNT' | 'PACKAGE' | 'KITCHEN';
+export type LocationType = 'NORMAL' | 'COOLING' | 'FREEZER';
 export type ShippedUnit = 'GRAM' | 'KILOGRAM' | 'MILLILITRE' | 'LITRE' | 'PACKAGE';
 
 /** What a product can be created with, as the API names it. */
@@ -21,6 +22,16 @@ export interface ProductFields {
   purchaseUnitId?: number;
   labelText?: string;
   description?: string;
+  defaultLocationId?: number;
+  /** Where opened and chilled stock belongs (FM-P-1). */
+  consumeLocationId?: number;
+  defaultStoreId?: number;
+  defaultDueDays?: number;
+  chillMode?: 'DAYS_BEFORE_DUE' | 'DAYS_AFTER_PURCHASE';
+  chillDays?: number;
+  /** FM-BK-12: `false` asks before it goes into a freezer. */
+  freezable?: boolean;
+  dueDaysAfterFreezing?: number;
 }
 
 /** What a package with a barcode holds. */
@@ -59,8 +70,8 @@ export class MasterData {
     await this.api.post('/unit-conversions', { productId: product.id, fromUnitId: from.id, factor, toUnitId: to.id });
   }
 
-  location(name: string): Promise<NamedRecord> {
-    return this.api.post('/locations', { name: uniqueName(name), type: 'NORMAL', active: true });
+  location(name: string, type: LocationType = 'NORMAL'): Promise<NamedRecord> {
+    return this.api.post('/locations', { name: uniqueName(name), type, active: true });
   }
 
   productGroup(name: string): Promise<NamedRecord> {

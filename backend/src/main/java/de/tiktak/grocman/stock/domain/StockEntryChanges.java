@@ -10,4 +10,8 @@ import java.math.BigDecimal;
  * @param tareWeight wins over the tare of the container type
  */
 public record StockEntryChanges(Patch<String> note, Patch<Long> containerTypeId, Patch<BigDecimal> tareWeight) {
+
+    boolean isEmpty() {
+        return !note.isPresent() && !containerTypeId.isPresent() && !tareWeight.isPresent();
+    }
 }

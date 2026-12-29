@@ -9,14 +9,24 @@ export type Permission = 'STOCK_READ' | 'STOCK_BOOK' | 'STOCK_REVERSE' | 'SHOPPI
   | 'MASTERDATA_READ' | 'MASTERDATA_WRITE' | 'KEYS_WRITE' | 'JOURNAL_READ' | 'SETTINGS_ADMIN' | 'USER_ADMIN';
 
 export interface TestUser {
+  id: number;
   username: string;
   displayName: string;
+  /** At `example.org`: the mail catcher of the stack takes no other. */
+  email: string;
   password: string;
 }
 
 export interface UserOptions {
   permissions?: readonly Permission[];
   language?: Language;
+}
+
+const OF_A_TEST = /^e2e-[0-9a-f]{10}$/;
+
+/** Whether a test has created this user ({@link Users.createNew}): by its user name and the address made of it. */
+export function isOfATest({ username, email }: { username: string; email?: string }): boolean {
+  return OF_A_TEST.test(username) && email === `${username}@example.org`;
 }
 
 /** Creates users of the test alone, each with a role of its own, through the API with the administrator's session. */
@@ -30,10 +40,11 @@ export class Users {
   /** A user as an administrator creates one: the first sign-in forces a new password (W01.3). */
   async createNew({ permissions = [], language = 'en' }: UserOptions = {}): Promise<TestUser> {
     const mark = uniqueMark();
-    const user = { username: `e2e-${mark}`, displayName: `Tester ${mark}`, password: `initial-${uniqueMark()}` };
+    const user = { username: `e2e-${mark}`, displayName: `Tester ${mark}`, email: `e2e-${mark}@example.org`,
+      password: `initial-${uniqueMark()}` };
     const role = await this.administrator.post<{ id: number }>('/roles', { name: `Role ${mark}`, permissions });
-    await this.administrator.post('/users', { ...user, language, roleIds: [role.id] });
-    return user;
+    const { id } = await this.administrator.post<{ id: number }>('/users', { ...user, language, roleIds: [role.id] });
+    return { ...user, id };
   }
 
   /** A user who has chosen a password already. */

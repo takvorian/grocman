@@ -365,3 +365,115 @@ describe('what the confirmation names (W00.8)', () => {
   });
 });
 
+
+describe('stock entries saved together in their table (W06.6, FM-BK-3)', () => {
+  const moved = (): StockTransactionResponse => transaction(501, [row({ amount: 0, amountNew: 1000 })], 'TRANSFER');
+  const corrected = (): StockTransactionResponse => transaction(502, [row({ amount: 0, amountNew: 1000 })], 'INVENTORY');
+
+  /** Both transactions of a save, confirmed on the stock page. */
+  async function afterSave({ arrange, ...options }: BookingPageOptions = {}) {
+    const transactions = [moved(), corrected()];
+    const app = await renderStockForBooking({ ...options, arrange: (state, server, changes) => {
+      state.transactions.push(...transactions);
+      arrange?.(state, server, changes);
+    } });
+    const [first, second] = transactions as [StockTransactionResponse, StockTransactionResponse];
+    bookingDone('entries', { transaction: first, later: [second], detailsChanged: true });
+    return { ...app, notice: await confirmation('Moved: 1,000 ml Milk · Dates corrected: 1,000 ml Milk') };
+  }
+  const STAYS = 'Container type, tare and note stay as they were saved.';
+
+  it('W06.6, FM-BK-3: "undo" reverses the correction first, then the transfer, and says what it does not restore', async () => {
+    const { user, server, booking, notice } = await afterSave();
+    expect(notice).toHaveTextContent(STAYS);
+    await user.click(undo());
+    await confirmation('Undone. Moved: 1,000 ml Milk · Dates corrected: 1,000 ml Milk');
+    expect(booking.transactions.map(({ reversesTransactionId }) => reversesTransactionId)).toEqual([undefined, undefined, 502, 501]);
+    const keys = [502, 501].map((id) => server.requestsTo('POST', reversalOf(id))[0]?.headers.get('Idempotency-Key'));
+    expect(new Set(keys).size).toBe(2);
+    expect(notice).toHaveTextContent(STAYS);
+    expect(notice).not.toHaveTextContent('Only a part');
+  });
+
+  it('W06.6: a save of dates alone is one correction, and nothing is said of what was not saved', async () => {
+    await renderStockForBooking();
+    bookingDone('entries', { transaction: corrected() });
+    const notice = await confirmation(/^Dates corrected: 1,000 ml Milk/);
+    expect(notice).not.toHaveTextContent(STAYS);
+  });
+
+  it('W06.6, FM-BK-3: when the transfer is not undone after the correction, that is said, and "undo" goes on with the transfer', async () => {
+    let conflicts = 1;
+    const { user, server, booking, notice } = await afterSave({ arrange: (_state, fake) => {
+      const answer = fake.handlerFor('POST', reversalOf(501));
+      fake.on('POST', reversalOf(501), (request) => (conflicts-- > 0 ? problem(409, 'CONCURRENT_MODIFICATION') : answer(request)));
+    } });
+    const reads = server.requestsTo('GET', '/api/v1/stock').length;
+    await user.click(undo());
+    await confirmation('Only a part has been undone. Still booked: Moved: 1,000 ml Milk');
+    await pageBecomes(() => expect(server.requestsTo('GET', '/api/v1/stock').length).toBeGreaterThan(reads));
+    await user.click(undo());
+    await confirmation('Undone. Moved');
+    expect(notice).not.toHaveTextContent('Only a part');
+    expect(server.requestsTo('POST', reversalOf(502))).toHaveLength(1);
+    expect(booking.transactions.filter(({ type }) => type === 'REVERSAL')).toHaveLength(2);
+  });
+
+  it('W06.6, FM-BK-3, FM-BK-6: what is still booked is not claimed while the undoing goes on, nor when nobody knows', async () => {
+    const held = holdAnswers('POST', reversalOf(501));
+    const { user, server, booking, notice } = await afterSave({ arrange: (_state, fake) => {
+      loseAnswers(fake, reversalOf(501));
+      held.before(fake);
+    } });
+    await user.click(undo());
+    await pageBecomes(() => expect(server.requestsTo('POST', reversalOf(501))).toHaveLength(1)); // the correction is undone, the transfer on its way
+    expect(notice).not.toHaveTextContent('Still booked');
+    held.open();
+    await confirmation('Undone for certain: Dates corrected: 1,000 ml Milk.');
+    expect(notice).toHaveTextContent('nobody knows whether this was undone as well: Moved: 1,000 ml Milk.');
+    expect(notice).not.toHaveTextContent('Still booked');
+    expect(notice).not.toHaveTextContent('Nobody knows whether this was undone.');
+    await user.click(undo());
+    await confirmation('Undone. Moved');
+    expect(notice).not.toHaveTextContent('for certain');
+    expect(server.requestsTo('POST', reversalOf(502))).toHaveLength(1);
+    expect(booking.transactions.filter(({ type }) => type === 'REVERSAL')).toHaveLength(2);
+  });
+
+  it('W06.6, FM-BK-6: a lock that refuses the repetition says nothing about the lost one', async () => {
+    let requests = 0;
+    const { user, notice } = await afterSave({ arrange: (_state, fake) => {
+      const answer = fake.handlerFor('POST', reversalOf(501));
+      fake.on('POST', reversalOf(501), async (request) => {
+        requests += 1;
+        if (requests === 2) {
+          return problem(409, 'CONCURRENT_MODIFICATION');
+        }
+        const answered = await answer(request);
+        if (requests === 1) {
+          throw new TypeError('connection lost');
+        }
+        return answered;
+      });
+    } });
+    await user.click(undo());
+    await confirmation('Undone for certain');
+    await user.click(undo());
+    await pageBecomes(() => expect(requests).toBe(2));
+    await confirmation('Undone for certain');
+    expect(notice).not.toHaveTextContent('Still booked');
+  });
+
+  it('W06.6, FM-BK-6: a lost answer in the middle repeats only that reversal, with its key', async () => {
+    const { user, server, booking } = await afterSave({ arrange: (_state, fake) => loseAnswers(fake, reversalOf(502)) });
+    await user.click(undo());
+    await confirmation('Nobody knows whether this was undone.');
+    expect(server.requestsTo('POST', reversalOf(501))).toHaveLength(0);
+    await user.click(undo());
+    await confirmation('Undone.');
+    const used = server.requestsTo('POST', reversalOf(502)).map((request) => request.headers.get('Idempotency-Key'));
+    expect(used).toHaveLength(2);
+    expect(new Set(used).size).toBe(1);
+    expect(booking.transactions.filter(({ type }) => type === 'REVERSAL')).toHaveLength(2);
+  });
+});

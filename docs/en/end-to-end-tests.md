@@ -17,11 +17,11 @@ sh scripts/e2e.sh
 ```
 
 `scripts/e2e.sh` never builds the image: after a change of the application, build it again. The script installs the
-packages of `e2e/` and the browser if they are missing, starts the stack `deploy/docker-compose.e2e.yml`, waits until the
-application is healthy, runs the tests, removes the stack and ends with the exit code of the tests. Every start is a
-fresh installation: the database lives in memory. The stack has its own project, containers (`grocman-e2e-…`)
-and port, so it can run beside the test stack. Only one run at a time is possible on a machine; the
-container `grocman-e2e-lock`, which is never started, marks it. After a run that was killed, call `--stop` once.
+packages of `e2e/` and the browser if they are missing, starts the stack `deploy/docker-compose.e2e.yml`, waits until
+all of it is healthy, runs the tests, removes the stack and ends with the exit code of the tests. Every start is a fresh
+installation: the database lives in memory. The stack has its own project, containers (`grocman-e2e-…`) and ports, so it
+can run beside the test stack. Only one run at a time is possible on a machine; the container `grocman-e2e-lock`, which
+is never started, marks it. After a run that was killed, call `--stop` once.
 
 | Call | Effect |
 |---|---|
@@ -30,13 +30,15 @@ container `grocman-e2e-lock`, which is never started, marks it. After a run that
 | `sh scripts/e2e.sh --stop` | Removes a stack that was kept or left behind, and the mark of a killed run; not while another run is active |
 | `sh scripts/e2e.sh -- signIn --workers 1` | Passes everything after `--` to `playwright test` |
 
-`GROCMAN_E2E_HTTP_PORT` changes the port (default 18090). Lint, types and licences are checked without a stack by
+`GROCMAN_E2E_HTTP_PORT` changes the port of the application (default 18090), `GROCMAN_E2E_MAIL_PORT` that of the mails
+(default 18091); both are open on this machine only. Lint, types and licences are checked without a stack by
 `npm run check` in `e2e/`.
 
-## No request to the internet
+## No request and no mail to the internet
 
-Application and database are in a Docker network without a way out; only the container `grocman-e2e-gateway` publishes the
-port and passes connections on to the application. Barcodes are looked up at a stand-in in the same network:
+Application, database, stand-in and mail catcher are in a Docker network without a way out (`internal`); only the
+container `grocman-e2e-gateway` publishes ports, and passes connections on to the application and to the interface of
+the mail catcher. Barcodes are looked up at a stand-in in the same network:
 `grocman-e2e-product-service`, an nginx that answers with the files of `e2e/product-service/`. Before all flows
 `e2e/tests/barcodeServices.setup.ts` deactivates the shipped services, enters the stand-in as an administrator would and
 checks that no other service is active. No test may activate a shipped service.
@@ -45,6 +47,28 @@ The stand-in knows the 13-digit barcodes that begin with `21` (lentils with a pi
 barcode is unknown to it. `lentilsOfService()`, `oatDrinkOfService()` and `barcodeUnknownToService()` in
 `e2e/support/productService.ts` give a barcode of its own to every test, and what the stand-in says about it.
 `docker logs grocman-e2e-product-service` lists what it was asked.
+
+Mails go to the mail catcher `grocman-e2e-mailpit` in the same network (`GROCMAN_SMTP_HOST`); it shows them at
+http://127.0.0.1:18091 and passes none on: no server to relay or forward to is configured, a recipient outside
+`example.org` is refused, and it neither looks for new versions nor asks a name server.
+`e2e/tests/notifications.setup.ts` sets the sender once, which the application needs before it sends anything, and the
+time of the daily mail at 23:59, so that during the tests only mails "at once" go out. One round a day is different, the
+first after 23:59:00: a mail a test waits for just then has the subject of the daily mail, and the test fails. The
+set-up also takes users of killed runs out of the list of recipients; it knows them by user name and address
+(`e2e-<mark>@example.org`) and leaves everybody else on it. The stack looks for due mails every 2 seconds instead of
+every minute (`GROCMAN_NOTIFICATION_MAIL_INTERVAL`); nothing else differs from an installation.
+
+Notifications are about the stock of all tests, and who gets mails is one list for the whole installation. Tests that
+run at the same time, or before on a kept stack, stay apart like this: every user of a test has an address of its own,
+the fixture `mailRecipients` adds the users of a test to the list and takes them out at its end, one test at a time, and
+a test looks only at mails to its own users that name its own product. All other tests give stock a due date far away or
+none, so that it is never reported as expiring. Products with a minimum stock (`bulkEditing`, `languageSwitch`) are
+reported as below it by the comparison one minute after the start and then every hour, and stay open: they cause no mail
+to a test, but they count at the bell and take places in the lists (the start page shows the 6 newest first, the bell
+the 8 newest). `Notifications` therefore opens the whole list of the start page and expects of the bell only what is
+certain: at least the own ones unread, fewer once the panel has shown them. Whoever lets stock become due does it in
+`withNotificationsAlone` (`e2e/support/exclusive.ts`), from the first booking until all of its own notifications are
+settled: those of other tests would otherwise push them out of the bell.
 
 ## Debugging a failure
 
@@ -56,7 +80,7 @@ cd e2e
 npx playwright show-report
 ```
 
-The log of the application and the database is not part of the report: when a run fails, the script writes it to
+The log of the containers is not part of the report: when a run fails, the script writes it to
 `e2e/test-results/stack.log` after the tests. Both folders belong to the last run; the next one replaces them.
 
 For work on a test, keep the stack and call Playwright directly in `e2e/`:
@@ -71,7 +95,8 @@ npx playwright test --ui
 
 Only one run at a time works against a kept stack too: do not start a second `npx playwright test` beside another one.
 
-After `--keep` with another port, set `GROCMAN_E2E_URL` for these calls, e.g. `http://127.0.0.1:18095`. In CI the report, the
+After `--keep` with another port, set `GROCMAN_E2E_URL` for these calls, e.g. `http://127.0.0.1:18095`, and
+`GROCMAN_E2E_MAIL_URL` for another port of the mails. In CI the report, the
 traces and `stack.log` of a failed or cancelled run are the artifact `e2e-reports`.
 
 ## Adding a flow
@@ -86,6 +111,10 @@ reruns need no registration.
 | `t` | The English text of a key: `t('web.login.submit')`, with placeholders `t('web.home.welcome', [name])` |
 | `texts` | The texts of all languages, also the messages of the server (`server.…`) |
 | `masterData` | Units, conversions, locations, product groups, stores, products and barcodes, created through the API; `shippedUnit('GRAM')` finds a unit of the installation |
+| `stock` | Stock booked through the API: `purchase`, `consume`, `spoil` |
+| `mails` | The mails caught: `mailsTo(user)` with sender, subject and lines; wait for one with `expect.poll` |
+| `mailRecipients` | `add(user)` makes users of the test recipients of mails until its end |
+| `clock` | Day and time in the time zone of the installation, which the server names: `today()`, `at(instant)` |
 | `administrator` | The API with the administrator's session, to prepare data and to read it back |
 
 - The name of a test starts with its identifiers: `Q-QA-5 W04.4: …`.
@@ -105,9 +134,15 @@ reruns need no registration.
   their place. `labelSheet.spec.ts` measures size and place of every text and QR code on the sheet against the numbers of
   the format (heights inside a label against the preview), and that labels of one product carry the same code and those of
   another product a different one. It does not decode the codes, nor check the quiet zone, the font or a printout.
+- Bookings are made through their dialogs with `BookingDialog` (`e2e/support/booking.ts`: `input`, `effects`,
+  `expectChoices`, `book`), usually opened from a line with `StockPage` (`e2e/support/stockPage.ts`), whose
+  `expectEntries` names all entries of one product and reads their cells, or under "Bookings" with `BookingPage`.
+  Compare what the dialog says it will do before booking. `JournalPage` and `Notifications` do the same for the journal,
+  the bell and the start page; `csvRecords` (`e2e/support/csv.ts`) reads an exported file.
 - A menu of a table row is opened with `app.chooseRowAction`: when the table's own region scrolls, the menu closes, so the
   helper waits until the scrolling to the button is over. Scrolling the page does not close it.
-- Expected numbers, prices and dates come from `numberIn`, `priceIn` and `dateIn` in `e2e/support/formats.ts`, not from `Intl`.
+- Expected numbers, prices and dates come from `numberIn`, `priceIn`, `dateIn` and `dateTimeIn` in
+  `e2e/support/formats.ts`, dates in mails from `mailDateIn`, not from `Intl`.
 - Never wait for a time. Wait for what the user sees (`await expect(…).toBeVisible()`).
 - The administrator signs in only in `e2e/tests/administrator.setup.ts`; no test changes this user.
 - There are no retries: a test that fails now and then has a defect.

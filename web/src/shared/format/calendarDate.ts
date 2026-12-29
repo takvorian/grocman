@@ -18,15 +18,17 @@ function daysIn(year: number, month: number): number {
   return new Date(Date.UTC(year, month, 0)).getUTCDate();
 }
 
-export function isCalendarDate(value: unknown): value is string {
+/** A day there is, whatever its year. */
+export function isExistingDate(value: unknown): value is string {
   const match = typeof value === 'string' ? ISO_DATE.exec(value) : null;
   if (match === null) {
     return false;
   }
   const [year, month, day] = [Number(match[1]), Number(match[2]), Number(match[3])];
-  return month >= FIRST_MONTH && month <= LAST_MONTH && day >= 1 && day <= daysIn(year, month)
-    && (value as string) >= MIN_DATE && (value as string) <= MAX_DATE;
+  return month >= FIRST_MONTH && month <= LAST_MONTH && day >= 1 && day <= daysIn(year, month);
 }
+
+export const isCalendarDate = (value: unknown): value is string => isExistingDate(value) && value >= MIN_DATE && value <= MAX_DATE;
 
 /** A range of calendar dates; `''` leaves an end open. Valid when both ends are dates or open and `from` ≤ `to`. */
 export function isDateRange(from: unknown, to: unknown): boolean {
