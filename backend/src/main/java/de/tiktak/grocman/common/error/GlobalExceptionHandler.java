@@ -4,8 +4,10 @@ import jakarta.servlet.http.HttpServletRequest;
 import java.sql.SQLException;
 import java.util.List;
 import java.util.stream.Stream;
+import org.apache.catalina.connector.ClientAbortException;
 import org.apache.tomcat.util.http.InvalidParameterException;
 import org.hibernate.exception.ConstraintViolationException;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.core.NestedExceptionUtils;
@@ -16,6 +18,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.http.converter.HttpMessageNotWritableException;
 import org.springframework.validation.BindException;
 import org.springframework.validation.method.ParameterErrors;
 import org.springframework.validation.method.ParameterValidationResult;
@@ -23,6 +26,7 @@ import org.springframework.web.ErrorResponse;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.context.request.async.AsyncRequestNotUsableException;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
@@ -159,6 +163,23 @@ public class GlobalExceptionHandler {
                 + "add bean validation for it", request.getMethod(), routePattern(request),
                 NestedExceptionUtils.getMostSpecificCause(ex).getClass().getName(), sqlState(ex), constraintName(ex));
         return problems.validation(List.of(), request.getRequestURI());
+    }
+
+    /**
+     * The client went away while its answer was written: no error of the application and nobody left to answer. Every
+     * other answer that cannot be written is an unexpected 500.
+     *
+     * @return {@code null}: nothing is written
+     */
+    @ExceptionHandler({HttpMessageNotWritableException.class, AsyncRequestNotUsableException.class,
+            ClientAbortException.class})
+    @Nullable ResponseEntity<ProblemResponse> handleUnwritable(Exception ex, HttpServletRequest request) {
+        if (!LostConnections.isCauseOf(ex)) {
+            return handleOther(ex, request);
+        }
+        LOG.debug("The client went away during the answer to {} {} ({})", request.getMethod(), routePattern(request),
+                NestedExceptionUtils.getMostSpecificCause(ex).getClass().getName());
+        return null;
     }
 
     /** Remaining Spring MVC exceptions keep their status; anything else is an unexpected 500. */
