@@ -118,8 +118,8 @@ test('Q-QA-5 W06.6 W00.8 W03.2 W21.2 FM-BK-3 FM-BK-11 FM-BK-16 D76 D78: one save
       { amount: wrong.amount, unit: jar, location: pantry, dueDates: [CORRECTED, SOONER], isReversal: true }]);
     await stockBeside.openByAddress();
     await stockBeside.expectEntries(before);
-    await expect(await table.cell(toNote, 'note')).toHaveText(note);
     await table.expectEntries(before);
+    await expect(await table.cell(toNote, 'note')).toHaveText(note);
   });
 });
 

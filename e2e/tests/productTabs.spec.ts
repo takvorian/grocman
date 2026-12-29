@@ -109,8 +109,8 @@ test('Q-QA-5 W04.1 D63: without the right to read master data the page of a prod
 for (const { reason, change, consumption, title } of [
   { reason: 'inactive', change: { active: false }, consumption: 1, title: 'takes no new stock, and what is left of an '
     + 'inactive product can still be consumed' },
-  { reason: 'notTracked', change: { stockTracked: false }, consumption: 0, title: 'offers no booking of a product '
-    + 'whose stock is not tracked any more, although there is some' },
+  { reason: 'notTracked', change: { stockTracked: false }, consumption: 0, title: 'books nothing for a '
+    + 'product as a whole whose stock is not tracked any more, and what is left is consumed entry by entry' },
 ]) {
   test(`Q-QA-5 W04.1 FM-P-3 FM-P-8 D79: the stock tab ${title}, and says why`, async ({
     app, masterData, page, stock, users,
@@ -122,11 +122,14 @@ for (const { reason, change, consumption, title } of [
     await stock.purchase(product, { ...left, unit: bag });
     await masterData.change(product, change);
     await page.goto(`/products/${product.id}?tab=stock`);
-    await new StockPage(app, 'en', product, bag, { isInTab: true }).expectEntries([left]);
+    const stockTab = new StockPage(app, 'en', product, bag, { isInTab: true });
+    await stockTab.expectEntries([left]);
     await new ProductPage(app, 'en').expectNumber('stock', 1);
     const why = `web.products.stock.${reason}`;
     await expect(page.getByText(`${app.t(why)} ${app.t(`${why}.remedy`)}`, { exact: true })).toBeVisible();
     await expect(app.button('web.stock.book')).toHaveCount(0);
     await expect(app.button('web.booking.consumption')).toHaveCount(consumption);
+    await expect(app.button('web.list.rowButton', page, [app.t('web.booking.consumption'), stockTab.nameOf(left)]))
+      .toBeVisible();
   });
 }

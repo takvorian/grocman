@@ -102,7 +102,9 @@ test('Q-QA-5 W08.4 W06.6 W21.2 FM-CT-1 FM-CT-2 D76: a changed tare goes into the
   });
 
   await test.step('the journal holds the purchases and nothing else (W21.2)', async () => {
-    await page.goto(`/journal?productId=${product.id}`);
+    await page.goto(`/products/${product.id}?tab=journal`);
+    await page.getByRole('link', { name: t('web.products.journal.open'), exact: true }).click();
+    await expect(page).toHaveURL(`/journal?productId=${product.id}`);
     const journal = new JournalPage(german, 'de');
     await expect(journal.rows('PURCHASE', product)).toHaveCount(3);
     await journal.expectNumber(3);
