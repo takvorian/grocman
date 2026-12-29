@@ -1,4 +1,4 @@
-import { computed, watch, type ComputedRef } from 'vue';
+import { computed, toValue, watch, type ComputedRef, type MaybeRefOrGetter } from 'vue';
 import { api, call, type BookingTypeResponse } from '@/api';
 import { instantOf, installationTimeZone } from '@/shared/format';
 import { useReferenceList, type ReferenceList } from '@/shared/record';
@@ -48,10 +48,13 @@ export interface BookingHead {
 const loadBookingTypes = async (signal: AbortSignal): Promise<BookingTypeResponse[]> =>
   (await call(api.listBookingTypes({ signal }))).content;
 
-/** FM-BK-4, FM-K: the keys of a booking type; `propose` gets the default key, whenever the keys have been read. */
-export function useBookingHead(type: BookingType, propose: (keyId: string) => void): BookingHead {
+/**
+ * FM-BK-4, FM-K: the keys of a booking type, which may change (a getter); `propose` gets the default key, whenever the keys have
+ * been read. Without it none is proposed: the server chooses where none is sent (FM-P-6).
+ */
+export function useBookingHead(type: MaybeRefOrGetter<BookingType>, propose: (keyId: string) => void = () => undefined): BookingHead {
   const types = useReferenceList(loadBookingTypes);
-  const setup = computed(() => types.records.value?.find(({ bookingType }) => bookingType === type));
+  const setup = computed(() => types.records.value?.find(({ bookingType }) => bookingType === toValue(type)));
   watch(setup, (read) => {
     if (read !== undefined) {
       propose(String(read.keys.find(({ isDefault }) => isDefault)?.id ?? ''));

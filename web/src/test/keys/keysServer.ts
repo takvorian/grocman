@@ -108,7 +108,9 @@ export function installKeysServer(server: FakeServer, state: KeysState): KeysSta
   });
   server.on('GET', '/api/v1/booking-types', () => page(BOOKING_TYPES.map((bookingType) => {
     const type = owner(bookingType, -1);
-    return { bookingType, required: type?.required ?? false, keys: [],
+    return { bookingType, required: type?.required ?? false,
+      keys: type === undefined ? [] : keysOf(type.id).filter(({ active }) => active)
+        .map(({ id, name, color, isDefault }) => ({ id, name, color, isDefault })),
       ...(type === undefined ? {} : { keyType: { id: type.id, name: type.name } }) };
   })));
   server.on('GET', /^\/api\/v1\/key-types\/(\d+)$/, (_request, match) => {

@@ -2,6 +2,7 @@
 import { computed, nextTick, onMounted, ref, shallowRef, useTemplateRef } from 'vue';
 import { ApiError, isApiError, type Ref as RecordRef } from '@/api';
 import { isFocusLost } from '@/shared/composables/focusReturn';
+import { stockChanged } from '@/shared/booking';
 import { showPageNotice } from '@/shared/composables/pageNotices';
 import type { ProductCreationStart } from '@/shared/composables/productCreation';
 import { confirmDiscard, FormStatus, useForm, type Form, type LeaveRequests, type Validator } from '@/shared/form';
@@ -26,6 +27,7 @@ import { EARLIER_NOTICE_ID, noticeMissing, useFollowUps, type Takeover } from '.
 import { provideFieldMarks, useGivenValues } from './givenValues';
 import { useGroupDefaults } from './groupDefaults';
 import type { LookupAnswer } from './lookupApi';
+import InitialStockSection from './InitialStockSection.vue';
 import LookupResult from './LookupResult.vue';
 import { useProductDefaults } from './newProduct';
 import { useOfferedSuggestion } from './offeredSuggestion';
@@ -35,13 +37,14 @@ import ProductFields from './ProductFields.vue';
 import type { Product } from './productsApi';
 import ProductSection from './ProductSection.vue';
 import { useRecordChoice } from './recordChoice';
+import { EARLIER_STOCK_TEXTS, STOCK_OUTCOME_TEXTS } from './stockOfCreation';
+import { useInitialStock } from './useInitialStock';
 
 /**
  * W05: a new product, starting with its barcode: search, the most important fields, the content of the package, save. All
  * steps are on one page, so that a step is skipped by going past it, and a product without a barcode is entered as before.
  * Product and barcode are created by one request, or neither; picture and origin of the data follow (`useFollowUps`).
- * `called` (W05.6): another page needs exactly one product. The initial stock (W05.4) gets its place before the messages of
- * the form.
+ * `called` (W05.6): another page needs exactly one product. The first stock (W05.4) is part of the same request.
  */
 const props = defineProps<{ called?: boolean; start?: ProductCreationStart }>();
 const emit = defineEmits<{ created: [product: RecordRef, form: LeaveRequests]; cancel: [] }>();
@@ -75,7 +78,8 @@ const unknownOwner: Validator = (value) => (lookup.answer.value?.product !== und
 const plainForm: Form<CreationForm, Product> = useForm<CreationForm, Product>({
   id: 'product',
   initial: NEW_CREATION,
-  rules: creationRules(() => choices, unknownOwner, (...value) => unitChoice.available(...value)),
+  rules: creationRules(() => choices, unknownOwner, (...value) => unitChoice.available(...value),
+    (field) => (...value) => stock.available(field)(...value)),
   labels: CREATION_LABELS,
   unordered: ['keyIds'],
   save,
@@ -86,6 +90,7 @@ const suggested = useOfferedSuggestion(choices);
 const given = useGivenValues(plainForm, emptyValues);
 const { form } = given;
 const unitChoice = useRecordChoice(form, PACKAGE.unitId, choices.lists.units, () => undefined);
+const stock = useInitialStock(form, choices);
 useContentPair(form, PACKAGE.amount, PACKAGE.unitId);
 const group = useGroupDefaults(given, choices);
 
@@ -250,6 +255,7 @@ async function goOn(): Promise<void> {
 /** W05.5: what is still entered is not in a product that an attempt before created: then nothing is saved now. */
 async function save(values: CreationForm): Promise<Product> {
   const created = await choices.saving(sendRequest(values));
+  noticeStock(created);
   if (created.isEarlier) {
     earlier.value = created;
     hasFoundEarlier = true;
@@ -262,6 +268,20 @@ async function save(values: CreationForm): Promise<Product> {
     }
   }
   return created.product;
+}
+
+/**
+ * FM-P-6: the stock sent with the product: pages that show stock read it again. The user is told what became of it, also where
+ * nobody knows; that of an earlier attempt is said with the product.
+ */
+function noticeStock({ product, stock: outcome, isEarlier }: Created): void {
+  if (outcome === undefined) {
+    return;
+  }
+  stockChanged();
+  if (!isEarlier) {
+    showPageNotice({ key: STOCK_OUTCOME_TEXTS[outcome], args: [product.name] }, outcome === 'booked' ? 'information' : 'failure');
+  }
 }
 
 async function sendRequest(values: CreationForm): Promise<Created> {
@@ -403,8 +423,9 @@ defineExpose({
 <template>
   <form ref="root" class="product-creation" novalidate @submit.prevent="submit(false)"
     @beforeinput.capture="refuseWhileSaving">
-    <CreationNotices :done="done" :earlier="earlier?.product" :follow-ups="followUps" :scans="scans" :called="called"
-      :busy="isSaving"
+    <CreationNotices :done="done" :earlier="earlier?.product"
+      :earlier-stock="earlier?.stock === undefined ? undefined : EARLIER_STOCK_TEXTS[earlier.stock]"
+      :follow-ups="followUps" :scans="scans" :called="called" :busy="isSaving"
       @dismiss="done = undefined" @discard="goOn" @use="use" />
     <ReferenceFailure :list="settings" :text="t('web.products.defaultsFailed')" :next-field="form.idOf('name')" />
     <div ref="barcodeSection">
@@ -434,6 +455,7 @@ defineExpose({
     </div>
     <PackageFields v-model:take-picture="takePicture" :form="form" :choices="choices" :unit-choice="unitChoice"
       :code="code" :suggestion="suggestion" />
+    <InitialStockSection v-if="stock.isOffered" :stock="stock" :code="code" />
     <FormStatus :form="form" />
     <p v-if="followUps.running.value && form.busy.value" class="product-creation__note" role="status">
       {{ t('web.lookup.takingOver') }}

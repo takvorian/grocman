@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, useId, useTemplateRef, watch } from 'vue';
 import { isApiError } from '@/api';
+import { useReachable } from '@/app/navigation/reachable';
+import { journalOf } from '@/shared/booking/reversal';
 import { keepingFocus } from '@/shared/composables/focusReturn';
 import { TRY_AGAIN, useStoredMessages } from '@/shared/form';
 import { useFormat } from '@/shared/format';
@@ -61,7 +63,7 @@ const recordedPrice = ({ pricePerUnit, unit }: Price): string => t('web.products
   [format.price(pricePerUnit), unit.name]);
 const storeName = ({ store }: Price): string => store?.name ?? t('web.products.prices.noStore');
 
-/** Where an entry comes from is a column of its own: the way to its booking or receipt gets its place there. */
+/** Where an entry comes from is a column of its own, with the way to its booking (FM-PR-2). */
 const columns = computed(() => listColumns<PriceHistoryEntry>()([
   { key: 'date', label: textKey('web.products.prices.date'), type: 'date', value: ({ entry }) => entry.date,
     sortField: 'date', hideable: false },
@@ -87,9 +89,15 @@ const columns = computed(() => listColumns<PriceHistoryEntry>()([
   { key: 'note', label: textKey('web.products.prices.note'), value: ({ entry }) => entry.note, width: NOTE_WIDTH },
 ]));
 
-/** FM-PR-3, D44 (h): so far a price only comes by hand; the others appear with bookings, receipts and the import. */
+/** FM-PR-3, D44 (h): every source there is, also those of which this product has no price yet. */
 const sourceOptions = () => PRICE_SOURCES.map((source: Source) => ({ value: source,
   label: t(enumKey('PriceSource', source)) }));
+const isReachable = useReachable();
+/** FM-PR-2: the booking of a purchase in the journal, for who may read it. */
+function bookingOf({ stockTransactionId }: Price): ReturnType<typeof journalOf> | undefined {
+  const target = stockTransactionId === undefined ? undefined : journalOf(stockTransactionId);
+  return target !== undefined && isReachable(target.name) ? target : undefined;
+}
 const rowName = ({ entry }: PriceHistoryEntry): string => t('web.products.prices.entryName',
   [format.date(entry.date), storeName(entry), format.price(entry.packPrice)]);
 
@@ -354,6 +362,13 @@ onMounted(() => props.page.arrived(head.value?.heading ?? null));
       <template #cell-store="{ row, text }">
         <UiChartMarker :style-index="styleIndexOf(prices.stores.value, row.entry.store?.id)" :color="row.entry.store?.color"
           :kind="markerKind(row.entry)" /> {{ text }}
+      </template>
+      <template #cell-source="{ row, text }">
+        <RouterLink v-if="bookingOf(row.entry)" :to="bookingOf(row.entry) ?? ''"
+          :aria-label="t('web.products.prices.booking', [text, rowName(row)])">
+          {{ text }}
+        </RouterLink>
+        <template v-else>{{ text }}</template>
       </template>
       <template #cell-price="{ row, text }">
         <template v-if="row.price !== undefined">{{ text }}</template>
