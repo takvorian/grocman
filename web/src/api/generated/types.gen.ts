@@ -326,6 +326,17 @@ export type ConsumptionRequest = {
     referenceType?: 'RECIPE_STEP' | 'COOKING' | 'SHOPPING_ITEM' | 'STOCKTAKING';
 };
 
+export type ContainerTareUseResponse = {
+    /**
+     * Entries with the present tare of the container type: they get the new one with stockEntriesFollow.
+     */
+    following: number;
+    /**
+     * Entries with another tare, or none: typed by hand, or left out of an earlier change, booked or changed at the very moment of one, or used up then and back in stock since (an undone booking). They keep it.
+     */
+    ownTare: number;
+};
+
 export type ContainerTypeCreateRequest = {
     active: boolean;
     capacityAmount?: number;
@@ -369,6 +380,10 @@ export type ContainerTypeUpdateRequest = {
      */
     name: string;
     note?: string;
+    /**
+     * What happens when tareWeight changes. true: the entries in stock with the present tare of this container type get the new one (getContainerTypeTareUse counts them); it needs the permission STOCK_BOOK as well (else 403 and no change). Absent or false: only new assignments get it. Entries with another tare keep it in any case. 409 CONCURRENT_MODIFICATION and no change when an entry with the present tare turned up meanwhile: send it again. An entry booked or changed at the very same moment may keep the present tare.
+     */
+    stockEntriesFollow?: boolean;
     tareWeight: number;
     version?: number;
 };
@@ -3261,6 +3276,108 @@ export type StockBookingResponse = {
     value?: number;
 };
 
+export type StockEntriesPatchRequest = {
+    /**
+     * The key of the INVENTORY transaction (FM-BK-4); required as shipped. Ignored when no date is set right.
+     */
+    correctionKeyId?: number;
+    entries: Array<StockEntryEditRequest>;
+    /**
+     * Of the transactions, not of the entries.
+     */
+    note?: string;
+    /**
+     * When it happened; absent: now. Up to 5 minutes ahead (a fast clock) counts as now, later is DATE_IN_FUTURE.
+     */
+    occurredAt?: string;
+    /**
+     * The key of the TRANSFER transaction (FM-BK-4). Ignored when nothing is moved.
+     */
+    transferKeyId?: number;
+    /**
+     * Absent or true: a due date that is left out gets the proposal the preview shows. false: it stays as it is, for a form that has shown the proposals already.
+     */
+    useDefaults?: boolean;
+};
+
+export type StockEntriesPatchResponse = {
+    /**
+     * The entries as they are now, in the order of the request. Empty in a preview.
+     */
+    entries: Array<StockEntryResponse>;
+    /**
+     * Only with preview=true.
+     */
+    preview?: StockEntriesPreviewResponse;
+    /**
+     * What was booked, in this order: the TRANSFER, then the INVENTORY transaction; empty when nothing was a booking, and in a preview. Reverse them in the opposite order: the correction of an entry blocks the reversal of its transfer. A reversal leaves container type, tare and note as they are.
+     */
+    transactions: Array<StockTransactionResponse>;
+};
+
+export type StockEntriesPreviewBookingResponse = {
+    /**
+     * The key asked for, else the default key (FM-BK-4). Only a proposal: without transferKeyId or correctionKeyId the transaction gets no key.
+     */
+    key?: BookingKeyRef;
+    /**
+     * The booking is refused without a key.
+     */
+    keyRequired: boolean;
+};
+
+export type StockEntriesPreviewResponse = {
+    /**
+     * Absent: no date is set right.
+     */
+    correction?: StockEntriesPreviewBookingResponse;
+    /**
+     * One per entry of the request, in their order.
+     */
+    entries: Array<StockEntryPreviewResponse>;
+    occurredAt: string;
+    /**
+     * Absent: nothing is moved.
+     */
+    transfer?: StockEntriesPreviewBookingResponse;
+};
+
+export type StockEntryEditRequest = {
+    /**
+     * Always a correction. Absent: it follows a changed due date if the product is chilled some days before it.
+     */
+    chillFrom?: string | null;
+    /**
+     * true: the product goes into a freezer although it is not freezable. Without it such a booking is refused with NOT_FREEZABLE on this property (FM-BK-12); a preview shows notFreezable. Ignored where nothing gets into a freezer.
+     */
+    confirmNotFreezable?: boolean;
+    /**
+     * No booking. Choosing one sets tareWeight to its tare, unless tareWeight is sent along; null leaves the tare.
+     */
+    containerTypeId?: number | null;
+    /**
+     * Beside locationId it is the due date of the transfer and wins over its proposal; otherwise a correction. null, never expires, is always a correction. NEVER_EXPIRES for a product without due date.
+     */
+    dueDate?: string | null;
+    /**
+     * The whole entry is transferred: an active location other than its own (SAME_LOCATION).
+     */
+    locationId?: number;
+    /**
+     * No booking.
+     */
+    note?: string | null;
+    stockEntryId: number;
+    /**
+     * No booking. In grams.
+     */
+    tareWeight?: number | null;
+    /**
+     * Of the stock entry as the user has seen it (CONCURRENT_MODIFICATION).
+     */
+    version: number;
+};
+
 export type StockEntryPatchRequest = {
     /**
      * Choosing one sets tareWeight to its tare, unless tareWeight is sent along; null leaves the tare.
@@ -3272,6 +3389,53 @@ export type StockEntryPatchRequest = {
      */
     tareWeight?: number | null;
     version?: number;
+};
+
+export type StockEntryPreviewResponse = {
+    chillFrom?: string;
+    /**
+     * The present one.
+     */
+    chillFromOld?: string;
+    containerType?: Ref;
+    /**
+     * It has a row in the correction.
+     */
+    corrected: boolean;
+    /**
+     * The one given, else the proposal of the transfer.
+     */
+    dueDate?: string;
+    /**
+     * The present one.
+     */
+    dueDateOld?: string;
+    /**
+     * It gets into a freezer (FM-BK-12).
+     */
+    freezing: boolean;
+    frozenOn?: string;
+    location: Ref;
+    /**
+     * Where it is now.
+     */
+    locationFrom: Ref;
+    /**
+     * It gets into a freezer although the product is not freezable: the booking needs confirmNotFreezable.
+     */
+    notFreezable: boolean;
+    note?: string;
+    product: Ref;
+    stockEntryId: number;
+    tareWeight?: number;
+    /**
+     * It comes out of a freezer (FM-BK-12).
+     */
+    thawing: boolean;
+    /**
+     * It has a row in the transfer.
+     */
+    transferred: boolean;
 };
 
 export type StockEntryResponse = {
@@ -4787,6 +4951,33 @@ export type UpdateContainerTypeResponses = {
 };
 
 export type UpdateContainerTypeResponse = UpdateContainerTypeResponses[keyof UpdateContainerTypeResponses];
+
+export type GetContainerTypeTareUseData = {
+    body?: never;
+    path: {
+        id: number;
+    };
+    query?: never;
+    url: '/api/v1/container-types/{id}/tare-use';
+};
+
+export type GetContainerTypeTareUseErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type GetContainerTypeTareUseError = GetContainerTypeTareUseErrors[keyof GetContainerTypeTareUseErrors];
+
+export type GetContainerTypeTareUseResponses = {
+    /**
+     * OK
+     */
+    200: ContainerTareUseResponse;
+};
+
+export type GetContainerTypeTareUseResponse = GetContainerTypeTareUseResponses[keyof GetContainerTypeTareUseResponses];
 
 export type UploadData = {
     body?: {
@@ -8550,6 +8741,22 @@ export type ListStockEntriesData = {
         locationId?: number | null;
         stateId?: number | null;
         /**
+         * Only entries in a container of this type.
+         */
+        containerTypeId?: number | null;
+        /**
+         * Only entries that are (true) or are not (false) opened.
+         */
+        opened?: boolean | null;
+        /**
+         * First due date, inclusive. With it or dueTo, entries without due date are left out.
+         */
+        dueFrom?: string | null;
+        /**
+         * Last due date, inclusive; 400 PERIOD_REVERSED when it lies before dueFrom.
+         */
+        dueTo?: string | null;
+        /**
          * true: entries in stock; false: closed ones, whose amount is 0. Not to be confused with opened.
          */
         open?: boolean;
@@ -8574,6 +8781,46 @@ export type ListStockEntriesResponses = {
 };
 
 export type ListStockEntriesResponse = ListStockEntriesResponses[keyof ListStockEntriesResponses];
+
+export type PatchStockEntriesData = {
+    body: StockEntriesPatchRequest;
+    headers?: {
+        /**
+         * Not needed with preview=true. A UUID the client makes for this action (FM-BK-6); required, 400 REQUIRED or INVALID on Idempotency-Key otherwise. The same request with the same key by the same user returns the first answer and books nothing; another request with it is refused with 409 IDEMPOTENCY_KEY_REUSED. Keys are kept for 30 days; a refused request leaves none behind, so it can be repeated.
+         */
+        'Idempotency-Key'?: string;
+        /**
+         * ANDROID: the booking gets the source ANDROID (FM-BK-1). Sent by the app; it counts only together with an access token, any other value is ignored. Without it the source of a token is API; a web session is always WEB.
+         */
+        'X-Grocman-Client'?: string | null;
+    };
+    path?: never;
+    query?: {
+        /**
+         * true: only show what would be booked, with all proposals; nothing is booked and Idempotency-Key is not needed.
+         */
+        preview?: boolean;
+    };
+    url: '/api/v1/stock-entries';
+};
+
+export type PatchStockEntriesErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type PatchStockEntriesError = PatchStockEntriesErrors[keyof PatchStockEntriesErrors];
+
+export type PatchStockEntriesResponses = {
+    /**
+     * OK
+     */
+    200: StockEntriesPatchResponse;
+};
+
+export type PatchStockEntriesResponse = PatchStockEntriesResponses[keyof PatchStockEntriesResponses];
 
 export type GetStockEntryData = {
     body?: never;

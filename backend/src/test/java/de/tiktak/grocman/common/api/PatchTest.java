@@ -100,6 +100,14 @@ class PatchTest {
         assertThat(Patch.absent()).isNotEqualTo(Patch.ofNull());
     }
 
+    @Test // FM-BK-6: a repeated request is recognised by its JSON, so every difference has to show
+    void writing_tellsAbsentNullAndValueApart() {
+        Change change = new Change(Patch.of("Anna"), Patch.ofNull(), Patch.absent(), Patch.of(List.of("a", "b")));
+
+        assertThat(JSON.readTree(JSON.writeValueAsString(change))).isEqualTo(JSON.readTree(
+                "{\"name\":[\"Anna\"],\"count\":[null],\"day\":[],\"tags\":[[\"a\",\"b\"]]}"));
+    }
+
     @Test
     void uncontextualisedDeserializer_refusesToRead() {
         assertThatThrownBy(() -> new PatchDeserializer().deserialize(null, null))

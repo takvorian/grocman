@@ -17,7 +17,6 @@ import de.tiktak.grocman.masterdata.domain.UnitConversionResolver;
 import de.tiktak.grocman.masterdata.domain.UnitService;
 import java.math.BigDecimal;
 import java.time.Instant;
-import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.Iterator;
@@ -43,7 +42,6 @@ import org.springframework.stereotype.Component;
 class CorrectionPlanner {
 
     private static final String AMOUNT_FIELD = "amount";
-    private static final String DUE_DATE_FIELD = "dueDate";
 
     private final PurchasePlanner purchases;
     private final RecordReferences references;
@@ -155,10 +153,9 @@ class CorrectionPlanner {
             if (draft.lines().get(index) instanceof CorrectionDraft.OfEntry line) {
                 String path = FieldPaths.line(index);
                 StockEntry entry = entries.get(line.stockEntryId());
-                if (entry == null) {
-                    violations.add(new FieldViolation(path + "stockEntryId", ErrorCodes.FIELD_UNKNOWN_ID));
-                } else if (!seen.add(line.stockEntryId())) {
-                    violations.add(new FieldViolation(path + "stockEntryId", ErrorCodes.FIELD_DUPLICATE));
+                String refusal = EntryBookings.refusal(line.stockEntryId(), entries, seen);
+                if (refusal != null) {
+                    violations.add(new FieldViolation(path + EntryBookings.ENTRY_FIELD, refusal));
                 } else if (line.version() != entry.getVersion()) {
                     stale.add(new FieldViolation(path + "version", ErrorCodes.CONCURRENT_MODIFICATION));
                 } else {
@@ -179,16 +176,12 @@ class CorrectionPlanner {
             EntryContent before = next.entry().getContent();
             BigDecimal amount = next.isConvertible() ? EnteredUnits.stockAmount(resolutions.next(), next.path(),
                     next.entry().getProduct(), violations) : next.lacksUnit() ? null : before.amount();
-            if (line.dueDate() != null && next.entry().getProduct().getShelfLife().neverExpires()) {
-                violations.add(new FieldViolation(next.path() + DUE_DATE_FIELD, ErrorCodes.FIELD_NEVER_EXPIRES)); // D35
-            }
+            DateCorrection dates = DateCorrection.of(line);
+            dates.check(next.path(), next.entry().getProduct(), violations);
             if (amount == null) {
                 continue; // the violation is named
             }
-            LocalDate dueDate = corrected(line.dueDate(), line.clearDueDate(), before.dueDate());
-            EntryContent after = withDates(before.withAmount(amount), dueDate, corrected(line.chillFrom(),
-                    line.clearChillFrom(), ChillDates.following(next.entry().getProduct().getShelfLife(), before,
-                            dueDate)));
+            EntryContent after = dates.appliedTo(next.entry().getProduct(), before.withAmount(amount));
             if (after.equals(before)) {
                 violations.add(new FieldViolation(next.path() + firstGiven(line), ErrorCodes.FIELD_NOTHING_CHANGED));
             }
@@ -207,28 +200,12 @@ class CorrectionPlanner {
                                 next.entry().getProductBarcodeId())).toList()).iterator();
     }
 
-    private static @Nullable LocalDate corrected(@Nullable LocalDate given, boolean cleared,
-            @Nullable LocalDate otherwise) {
-        return given == null && !cleared ? otherwise : given;
-    }
-
-    private static EntryContent withDates(EntryContent content, @Nullable LocalDate dueDate,
-            @Nullable LocalDate chillFrom) {
-        return new EntryContent(content.amount(), content.state(), content.location(), dueDate, chillFrom,
-                content.purchasedOn(), content.pricePerUnit(), content.opened(), content.openedOn(),
-                content.frozenOn(), content.containerType(), content.tareWeight(), content.store(),
-                content.productBarcodeId());
-    }
-
     /** Where a form shows that the line changes nothing: at the field the user has filled in. */
     private static String firstGiven(CorrectionDraft.OfEntry line) {
         if (line.amount() != null) {
             return AMOUNT_FIELD;
         }
-        if (line.dueDate() != null || line.clearDueDate()) {
-            return DUE_DATE_FIELD;
-        }
-        return line.chillFrom() != null || line.clearChillFrom() ? "chillFrom" : "stockEntryId";
+        return DateCorrection.of(line).firstGiven().orElse(EntryBookings.ENTRY_FIELD);
     }
 
     /** Throws when anything has been violated so far, in these lines or before. */

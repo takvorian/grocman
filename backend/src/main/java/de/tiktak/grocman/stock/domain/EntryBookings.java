@@ -127,14 +127,25 @@ class EntryBookings {
         requireNoneUsedUp(command.named(), found);
         Set<Long> seen = new HashSet<>();
         for (Named named : command.named()) {
-            if (!found.containsKey(named.entryId())) {
-                violations.add(new FieldViolation(named.path() + ENTRY_FIELD, ErrorCodes.FIELD_UNKNOWN_ID));
-            } else if (!seen.add(named.entryId())) {
-                violations.add(new FieldViolation(named.path() + ENTRY_FIELD, ErrorCodes.FIELD_DUPLICATE));
+            String refusal = refusal(named.entryId(), found, seen);
+            if (refusal != null) {
+                violations.add(new FieldViolation(named.path() + ENTRY_FIELD, refusal));
             }
         }
         return planner.plan(found, new PartChange.Rules(calendar.dayOf(occurredAt), command.useDefaults(), booking),
                 violations);
+    }
+
+    /**
+     * Why an entry cannot be named: {@code UNKNOWN_ID}, {@code DUPLICATE}; {@code null}: it can.
+     *
+     * @param seen the entries named before; this one is added
+     */
+    static @Nullable String refusal(long entryId, Map<Long, StockEntry> found, Set<Long> seen) {
+        if (!found.containsKey(entryId)) {
+            return ErrorCodes.FIELD_UNKNOWN_ID;
+        }
+        return seen.add(entryId) ? null : ErrorCodes.FIELD_DUPLICATE;
     }
 
     /** FM-S-2: who names a closed entry has an old state before them, so nothing else is checked. */

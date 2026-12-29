@@ -1,5 +1,6 @@
 package de.tiktak.grocman.masterdata.api;
 
+import de.tiktak.grocman.masterdata.domain.ContainerTareUse;
 import de.tiktak.grocman.masterdata.domain.ContainerTypeDraft;
 import de.tiktak.grocman.masterdata.domain.ContainerTypeVersion;
 import de.tiktak.grocman.masterdata.domain.ContainerTypeView;
@@ -20,6 +21,10 @@ public class ContainerTypeMapper {
         return new ContainerTypeResponse(view.id(), view.version(), view.name(), view.tareWeight(),
                 view.capacityAmount(), view.capacityUnit() == null ? null : units.toRef(view.capacityUnit()),
                 view.note(), view.sortOrder(), view.active(), view.usageCount());
+    }
+
+    public ContainerTareUseResponse toResponse(ContainerTareUse use) {
+        return new ContainerTareUseResponse(use.following(), use.ownTare());
     }
 
     public ContainerTypeDraft toDraft(ContainerTypeCreateRequest request) {
