@@ -66,12 +66,9 @@ function readFigures(): void {
     void figures.reading.load();
   }
 }
-/** The version the figures were read with. */
-let versionRead: number | undefined;
 async function read(id: number, signal?: AbortSignal): Promise<Product> {
   readFigures();
   const loaded = await loadProduct(id, signal);
-  versionRead = loaded.version;
   if (newest.value === undefined || loaded.version >= newest.value.version) {
     newest.value = loaded;
   }
@@ -117,9 +114,6 @@ const entries = useProductEntries(routed.id);
 watch(() => current.value?.version, (version) => {
   if (version !== undefined) {
     void entries.load();
-    if (version !== versionRead) { // saved here: another stock unit changes the figures
-      readFigures();
-    }
   }
 });
 

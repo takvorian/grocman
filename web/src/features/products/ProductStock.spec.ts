@@ -8,6 +8,7 @@ import { confirmation, openedDialog, pressButton } from '@/test/booking/bookingP
 import { onPage, pageBecomes, routeIs } from '@/test/events';
 import { problem } from '@/test/masterData/masterDataServer';
 import { plain, type User } from '@/test/pageActions';
+import { jsonResponse } from '@/test/fakeServer';
 import { renderStocked, STOCK_READER, type StockedPageOptions } from '@/test/products/stockedProductPages';
 import { buttonsOf, heads, named, rowOf, table } from '@/test/stock/stockPages';
 import { figuresPath } from '@/test/stock/figuresServer';
@@ -377,6 +378,35 @@ describe('the numbers in the tabs (W04.1)', () => {
       expect(tabOf('Stock')).toBe('Stock');
       held[1]?.();
       await pageBecomes(() => expect(tabOf('Stock')).toBe('Stock (1)'));
+    });
+
+    it('W04.1, D79: a booking by someone else, seen when the list is read again, ends the number until the figures are read again', async () => {
+      const figures = interrupted();
+      const { user, booking, server } = await openStock(1, 'Milk', figures);
+      await pageBecomes(() => expect(tabOf('Stock')).toBe('Stock (2)'));
+      const asked = server.requestsTo('GET', figuresPath(1)).length;
+      useUp(booking, 102);
+      figures.hold();
+      await user.click(within(table()).getByRole('button', { name: /^Amount/ })); // sorting reads the list anew
+      await pageBecomes(() => expect(heads()).toHaveLength(1));
+      await pageBecomes(() => expect(tabOf('Stock')).toBe('Stock'));
+      figures.answer();
+      await pageBecomes(() => expect(tabOf('Stock')).toBe('Stock (1)'));
+      expect(server.requestsTo('GET', figuresPath(1))).toHaveLength(asked + 1);
+    });
+
+    it('W04.1: figures that keep differing from the list are read again once, not for ever', async () => {
+      const { user, server } = await openStock(1, 'Milk', { arrange: (_state, fake) => {
+        const figures = fake.handlerFor('GET', figuresPath(1));
+        fake.on('GET', figuresPath(1), async (request) => {
+          const body = await (await figures(request)).json() as { stockFigures: object };
+          return jsonResponse({ ...body, stockFigures: { ...body.stockFigures, entries: 7 } });
+        });
+      } });
+      await pageBecomes(() => expect(server.requestsTo('GET', figuresPath(1))).toHaveLength(2));
+      await filterByPantry(user);
+      await new Promise((resolve) => { setTimeout(resolve, 20); }); // a filtered answer asks for nothing
+      expect(server.requestsTo('GET', figuresPath(1))).toHaveLength(2);
     });
 
     it('W04.1: a booking by someone else is followed when the product is saved', async () => {

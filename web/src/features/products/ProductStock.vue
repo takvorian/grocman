@@ -48,9 +48,23 @@ const hasStock = ref(false);
  * say.
  */
 let isOutdated = false;
+/** All entries as the list has read them last; `undefined`: the stock has changed since. */
+const listed = ref<number>();
 watch(useStockRevision(), () => {
   isOutdated = true;
+  listed.value = undefined;
 }, { flush: 'sync' });
+/**
+ * W04.1: someone else has booked if the list has another number than the tab: the key figures are read again, once for each answer of the
+ * list, and until they are there the tab shows no number.
+ */
+let isCompared = false;
+watch([listed, props.page.figures.openEntries], ([entries, shown]) => {
+  if (entries !== undefined && shown !== undefined && entries !== shown && !isCompared) {
+    isCompared = true;
+    void props.page.figures.reading.load();
+  }
+});
 /**
  * Only an answer without filters tells how many there are; none that match says nothing about the others. After a
  * change of the stock it is not known then whether there are any, and consuming is offered: its dialog says what is in
@@ -58,6 +72,8 @@ watch(useStockRevision(), () => {
  */
 function counted(entries: number, isFiltered: boolean): void {
   if (!isFiltered) {
+    listed.value = entries;
+    isCompared = false;
     isOutdated = false;
     hasStock.value = entries > 0;
   } else if (entries > 0 || isOutdated) {

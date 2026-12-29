@@ -246,11 +246,13 @@ describe('the master data of a product (W04.2)', () => {
   });
 
   it('Q-SEC-7: a reader sees the master data as text and nothing to change them', async () => {
-    const { server } = await renderProduct(1, 'Milk', { permissions: READER });
+    const { server } = await renderProduct(1, 'Milk', { permissions: READER, arrange: (state) => {
+      state.createdAt = { 1: '2026-12-16T23:30:00Z' };
+    } });
     expect(screen.getByText(/^You can view the products\./)).toBeInTheDocument();
     const facts = (name: string) => plain(screen.getByRole('region', { name }).textContent).replace(/\s+/g, ' ');
     expect(facts('General')).toMatch(/Name ?Milk.*Description ?Whole milk/);
-    expect(facts('General')).toMatch(/Created ?\d+\/\d+\/\d{4}, /);
+    expect(facts('General')).toMatch(/Can be frozen ?\w+ ?Created ?12\/17\/2026, 12:30/); // in the zone of the installation
     expect(facts('Quantities & purchase')).toMatch(/Minimum stock ?1,000 ml/);
     expect(facts('Shelf life')).toMatch(/Days after opening ?3/);
     expect(facts('Nutrition')).toMatch(/Values for ?100 ml.*Energy \(kJ\) ?268/);
