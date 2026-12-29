@@ -4,6 +4,7 @@ import de.tiktak.grocman.common.domain.BaseEntity;
 import de.tiktak.grocman.common.text.UniqueNames;
 import jakarta.persistence.Column;
 import jakarta.persistence.MappedSuperclass;
+import java.util.UUID;
 
 /**
  * A master record with a unique name and an active flag: locations, stores, product groups, states and actions
@@ -17,6 +18,7 @@ public abstract class NamedRecord extends BaseEntity {
     /** Longest name (column {@code name}). */
     public static final int NAME_MAX_LENGTH = 100;
     private static final String RELEASED_KEY = "{released}";
+    private static final String PREVIEWED_KEY = "{previewed}";
 
     @Column(nullable = false, length = NAME_MAX_LENGTH)
     private String name;
@@ -46,6 +48,14 @@ public abstract class NamedRecord extends BaseEntity {
      */
     void releaseName() {
         normalizedName = RELEASED_KEY + getId();
+    }
+
+    /**
+     * For a new record that is saved for a preview and taken back: it claims no name, so nobody who saves one waits
+     * for the preview or is refused because of it. The caller has checked that the name is free.
+     */
+    void claimNoName() {
+        normalizedName = PREVIEWED_KEY + UUID.randomUUID();
     }
 
     private void storeName(String newName) {

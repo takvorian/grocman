@@ -6,7 +6,6 @@ import de.tiktak.grocman.security.domain.CurrentUser;
 import de.tiktak.grocman.security.domain.Permission;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Component;
@@ -68,13 +67,13 @@ class InitialStocks {
         return booker.preview(product, ofLines(barcodes, stock), stock);
     }
 
-    /** The barcode of each line, in their order. */
+    /** The barcode of each line, in their order; those of a preview hold no key to compare. */
     private static List<@Nullable ProductBarcode> ofLines(List<ProductBarcode> barcodes, InitialStock stock) {
         List<@Nullable ProductBarcode> ofLines = new ArrayList<>();
         for (InitialStock.Line line : stock.lines()) {
             String key = barcodeKey(line);
-            ofLines.add(barcodes.stream().filter(barcode -> Objects.equals(barcode.getNormalizedBarcode(), key))
-                    .findFirst().orElse(null));
+            ofLines.add(barcodes.stream()
+                    .filter(barcode -> BarcodeCodes.key(barcode.getBarcode()).equals(key)).findFirst().orElse(null));
         }
         return ofLines;
     }

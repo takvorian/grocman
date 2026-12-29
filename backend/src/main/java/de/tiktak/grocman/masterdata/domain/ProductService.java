@@ -135,9 +135,12 @@ public class ProductService {
     /**
      * What {@link #create} would create now (W05.4): the proposals of its initial stock and the units an amount could
      * be entered in. The product is saved with its barcodes and their conversions, by the very steps of a creation, and
-     * taken back with the transaction; nothing is booked. It refuses what a creation refuses, but for what the preview
-     * of a purchase shows instead: a missing key, a missing confirmation for the freezer, and what is still missing in
-     * a line. It always has a transaction of its own, so that it takes back nothing else.
+     * taken back with the transaction; nothing is booked. Name and codes are only read: what is saved claims neither
+     * of them, so no creation waits for a preview of the same name or code or is refused because of it.
+     *
+     * <p>It refuses what a creation refuses, but for what the preview of a purchase shows instead: a missing key, a
+     * missing confirmation for the freezer, what is still missing in a line, and the stock unit where the purchase unit
+     * does not convert. It always has a transaction of its own, so that it takes back nothing else.
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public ProductPreview preview(ProductDraft entered, List<BarcodeDraft> newBarcodes, @Nullable InitialStock stock,
@@ -163,14 +166,16 @@ public class ProductService {
     private record Stored(Product product, List<ProductBarcode> barcodes) {
     }
 
-    /** @param booking {@code false}: for a preview */
+    /** @param booking {@code false}: for a preview, which locks and claims nothing */
     private Stored store(ProductDraft entered, List<BarcodeDraft> newBarcodes, @Nullable InitialStock stock,
             boolean useDefaults, boolean booking) {
         if (stock != null) {
             initialStocks.requirePermission(stock);
         }
         ProductDraft draft = useDefaults ? entered.withLinks(defaults.applyTo(entered.links())) : entered;
-        lockHierarchy(draft.links().parentProductId(), null);
+        if (booking) {
+            lockHierarchy(draft.links().parentProductId(), null);
+        }
         List<FieldViolation> violations = new ArrayList<>();
         List<ProductBarcodes.Checked> checkedBarcodes = barcodes.checkNew(newBarcodes, violations);
         NamedRecords.requireValidUniqueName(products, draft.name(), null);
@@ -180,8 +185,12 @@ public class ProductService {
         }
         requireNone(violations);
         barcodes.requireFree(checkedBarcodes, null);
-        Product product = save(new Product(draft, found));
-        return new Stored(product, barcodes.add(product, checkedBarcodes));
+        Product created = new Product(draft, found);
+        if (!booking) {
+            created.claimNoName();
+        }
+        Product product = save(created);
+        return new Stored(product, barcodes.add(product, checkedBarcodes, booking));
     }
 
     /**

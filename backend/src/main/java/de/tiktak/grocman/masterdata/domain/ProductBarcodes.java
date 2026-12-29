@@ -122,12 +122,20 @@ class ProductBarcodes {
         }
     }
 
-    /** Saves new barcodes of {@code product} with their conversions. */
-    List<ProductBarcode> add(Product product, List<Checked> checked) {
+    /**
+     * Saves new barcodes of {@code product} with their conversions.
+     *
+     * @param claimingCodes {@code false}: for a preview, {@link ProductBarcode#claimNoCode}
+     */
+    List<ProductBarcode> add(Product product, List<Checked> checked, boolean claimingCodes) {
         List<ProductBarcode> added = new ArrayList<>();
         for (Checked next : checked) {
-            added.add(saveAndFlush(new ProductBarcode(product, next.draft(), next.unit(), next.store(),
-                    calendar.today()), next));
+            ProductBarcode barcode = new ProductBarcode(product, next.draft(), next.unit(), next.store(),
+                    calendar.today());
+            if (!claimingCodes) {
+                barcode.claimNoCode();
+            }
+            added.add(saveAndFlush(barcode, next));
         }
         updateConversions(added);
         return added;

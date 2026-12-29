@@ -73,6 +73,14 @@ public class ProductBarcode extends BaseEntity {
     }
 
     /**
+     * For a new barcode that is saved for a preview and taken back: it claims no code, so nobody who saves one waits
+     * for the preview or is refused because of it. The caller has checked that the code is free.
+     */
+    void claimNoCode() {
+        normalizedBarcode = BarcodeCodes.unclaimedKey();
+    }
+
+    /**
      * Replaces everything but the product.
      *
      * @param today the day of the installation
