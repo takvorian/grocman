@@ -24,7 +24,8 @@ test('Q-QA-5 W20.3 W03.2 W03.4 W00.8 W21.2 FM-BK-3 FM-BK-14 D61 D75: two entries
   const small = { amount: 4, location: pantry, purchasedOn: BOUGHT_FIRST, dueDate: LATER, priceOfOne: 1.25 };
   const merged = { ...large, amount: 10, purchasedOn: BOUGHT_FIRST, dueDate: LATER, priceOfOne: 0.8 };
   const worth = (entry: Required<Pick<ShownEntry, 'amount' | 'priceOfOne'>>): number => entry.amount * entry.priceOfOne;
-  for (const { priceOfOne, ...entry } of [large, small]) {
+  // The small one is the first in every other way, so that nothing but its amount makes the large one the target.
+  for (const { priceOfOne, ...entry } of [small, large]) {
     await stock.purchase(product, { ...entry, unit: jar, price: entry.amount * priceOfOne });
   }
   const stockPage = new StockPage(german, 'de', product, jar);
@@ -34,7 +35,7 @@ test('Q-QA-5 W20.3 W03.2 W03.4 W00.8 W21.2 FM-BK-3 FM-BK-14 D61 D75: two entries
     await page.goto('/');
     await stockPage.open();
     await stockPage.expectEntries([large, small]);
-    const dialog = await stockPage.startMerge([large, small]);
+    const dialog = await stockPage.startMerge([small, large]);
     for (const entry of [large, small]) {
       await expect(dialog.root.getByRole('checkbox', { name: stockPage.choiceOf(entry), exact: true })).toBeChecked();
     }
@@ -63,6 +64,7 @@ test('Q-QA-5 W20.3 W03.2 W03.4 W00.8 W21.2 FM-BK-3 FM-BK-14 D61 D75: two entries
 
   // It stays while the mouse is on it (W00.8): what was booked is looked at in another tab of the browser.
   await confirmation.hover();
+  await stockPage.expectEntries([merged]);
   const beside = new App(await context.newPage(), texts, 'de');
   const stockBeside = new StockPage(beside, 'de', product, jar);
   const journal = new JournalPage(beside, 'de');
@@ -100,14 +102,14 @@ test('Q-QA-5 W20.3 FM-BK-14 D75: what an opened entry is merged into is opened, 
   const placed = { location: pantry, purchasedOn: BOUGHT_FIRST, dueDate: LATER };
   const closed = { ...placed, amount: 3 };
   const opened = { ...placed, amount: 1, opened: true };
-  await stock.purchase(product, { ...closed, unit: jar });
   await stock.purchase(product, { ...opened, unit: jar });
+  await stock.purchase(product, { ...closed, unit: jar });
   const stockPage = new StockPage(app, 'en', product, jar);
 
   await page.goto('/');
   await stockPage.open();
   await stockPage.expectEntries([closed, opened]);
-  const dialog = await stockPage.startMerge([closed, opened]);
+  const dialog = await stockPage.startMerge([opened, closed]);
   await expect(dialog.root.getByRole('radio', { name: stockPage.choiceOf(closed), exact: true })).toBeChecked();
   const mark = dialog.input('web.bookings.split.opened');
   await expect(mark).toBeChecked();
