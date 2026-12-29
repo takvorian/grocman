@@ -101,7 +101,7 @@ test('Q-QA-5 W05.4 W05.5 W00.8 W04.1 W21.2 FM-P-4 FM-P-6 FM-K FM-BK-3 D66 D74 D8
 });
 
 test('Q-QA-5 W05.4 W00.8 W04.9 FM-P-6 FM-K FM-BK-3 FM-PR-2 D74: a first stock that was bought is a purchase, whose '
-  + 'price stands in the price tab until "undo" takes it away', async ({
+  + 'price stands in the price tab until "undo" takes it away from the open tab as well', async ({
   app, clock, context, masterData, page, stock, texts, users,
 }) => {
   await users.signedIn(BOOKER);
@@ -143,8 +143,12 @@ test('Q-QA-5 W05.4 W00.8 W04.9 FM-P-6 FM-K FM-BK-3 FM-PR-2 D74: a first stock th
   await german.tab('web.products.tab.prices').press('Enter');
   const prices = german.region('web.products.prices.entries');
   const priceRow = german.row(dateIn('de', purchasedOn), prices);
+  const figures = german.region('web.products.prices.figures.title', [jar.name]);
+  const chart = page.getByRole('img', { name: t('web.products.prices.chart.label', [name, jar.name]), exact: true });
 
-  await test.step('the price tab shows the price with its store (W04.9, FM-PR-2)', async () => {
+  await test.step('the price tab shows the price with its store, chart and figures (W04.9, FM-PR-2)', async () => {
+    await expect(chart).toBeVisible();
+    await expect(figures).toBeVisible();
     for (const shown of [shop.name, priceIn('de', price), priceIn('de', priceOfOne)]) {
       await expect(priceRow.getByRole('cell', { name: shown, exact: true })).toBeVisible();
     }
@@ -168,12 +172,13 @@ test('Q-QA-5 W05.4 W00.8 W04.9 FM-P-6 FM-K FM-BK-3 FM-PR-2 D74: a first stock th
     await german.button('web.booking.undo.label', confirmation).click();
     await expect(page.getByText(t('web.booking.undo.done', [t('web.booking.done.initialStock', [subject])])))
       .toBeVisible();
-    const productPage = new ProductPage(german, 'de');
-    await productPage.expectNumber('stock', 0);
-    await productPage.show('stock');
-    await new StockPage(german, 'de', product, jar, { isInTab: true }).expectNothing();
-    // Opened anew: the tab that was open goes on showing the price that is gone (reported, M2-E3).
-    await productPage.show('prices');
+    await new ProductPage(german, 'de').expectNumber('stock', 0);
+    // Before anything else is pressed: the open tab has read the prices again by itself.
+    await expect(page.getByText(t('web.products.prices.none.period'))).toBeVisible();
+    await expect(prices.getByText(t('web.list.empty'))).toBeVisible();
+    for (const gone of [chart, figures, priceRow]) {
+      await expect(gone).toHaveCount(0);
+    }
     await german.button('web.products.prices.none.showAll').click();
     await expect(page.getByText(t('web.products.prices.none.ever'))).toBeVisible();
     await expect(priceRow).toHaveCount(0);
