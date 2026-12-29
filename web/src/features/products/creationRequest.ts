@@ -1,5 +1,5 @@
 import { shallowRef } from 'vue';
-import { isApiError, type ProductCreateRequest } from '@/api';
+import { isApiError, type ApiError, type ProductCreateRequest } from '@/api';
 import { useSessionStore } from '@/app/stores/session';
 import { isAnswerLost } from '@/shared/composables/lostAnswer';
 import { sameValues } from '@/shared/form/equality';
@@ -23,12 +23,17 @@ export interface Created {
   readonly takeover: Takeover | undefined;
   /** An attempt before created it, with other values than those entered now, which were not sent. */
   readonly isEarlier: boolean;
+  /**
+   * D74: it is there with everything that was sent, but by the clock of the browser it is older than the press: nobody knows who created
+   * it. Then nothing is taken for saved (`isEarlier`), and nothing follows it (`takeover`).
+   */
+  readonly isUncertain?: boolean;
   /** FM-P-6: what became of the stock sent with it; absent when none was. */
   readonly stock?: StockOutcome | undefined;
 }
 
 /** What is known of a product an attempt before created. */
-export type Earlier = Pick<Created, 'product' | 'takeover' | 'stock'>;
+export type Earlier = Pick<Created, 'product' | 'takeover' | 'stock' | 'isUncertain'>;
 
 export interface CreationRequest {
   /** What an attempt before without an answer has created, if there was one: asked before anything else is sent. */
@@ -37,11 +42,20 @@ export interface CreationRequest {
   send(body: ProductCreateRequest, takeover: Takeover | undefined): Promise<Created>;
   /** Whether the request was sent already without an answer. Reactive. */
   isRepeat(body: () => ProductCreateRequest): boolean;
-  /** Whether nobody knows what became of the last request. Reactive. */
+  /** Whether nobody knows what became of a request sent before: a name that is taken may be its own. Reactive. */
   isUndecided(): boolean;
+  /**
+   * What an unanswered attempt has created, if the refusal is about a name or a barcode that is taken: that can be its own product, which
+   * arrived only after `settle` had asked. Asked before anything is said of the refusal.
+   */
+  recognise(error: unknown, body: ProductCreateRequest, takeover: Takeover | undefined): Promise<Created | undefined>;
   /** Another product: what became of the last request no longer matters. */
   forget(): void;
 }
+
+/** The refusals a product that is there already causes. */
+const TAKEN = ['NAME_NOT_UNIQUE', 'BARCODE_NOT_UNIQUE'];
+export const isTaken = (error: unknown): error is ApiError => isApiError(error) && TAKEN.includes(error.code);
 
 const UNORDERED: ReadonlySet<string> = new Set(['keyIds']);
 
@@ -68,94 +82,109 @@ async function hasBarcode({ id }: Product, { barcodes: [sent] = [] }: ProductCre
   return found?.product.id === id && found.amount === sent.amount && found.unit?.id === sent.unitId;
 }
 
-/**
- * The product a request created whose answer was lost: the one of its name, if it was not there before the press (`since`). Somebody
- * else can have created that one within the tolerance between the clocks, and who created it the server does not say: so it counts
- * only if it is, in every property, what was sent.
- */
-async function findCreated(body: ProductCreateRequest, since: number): Promise<Product | undefined> {
+/** The product of this name, if it is in every property what was sent. When it was created, and by whom, is judged apart. */
+async function findEqual(body: ProductCreateRequest): Promise<Product | undefined> {
   const product = await findProductNamed(body.name);
-  return product !== undefined && isNotBefore(product.createdAt, since) && isAsSent(product, body) && await hasBarcode(product, body)
-    ? product : undefined;
+  return product !== undefined && isAsSent(product, body) && await hasBarcode(product, body) ? product : undefined;
 }
 
 /**
  * W05.5: creates a product at most once. The server creates product and barcode together or not at all; when the answer is
- * lost, nobody knows which until the server is asked. That uncertainty belongs to the request sent: it ends with the next
- * definite answer or with another product. While it lasts, nothing else is sent before the server has said what became of it.
+ * lost, nobody knows which until the server is asked: that is done before anything else is sent. If the product is not there then, the
+ * request can still arrive: the uncertainty ends with the next definite answer, when its own product was found, or with
+ * another product.
  */
 export function useCreationRequest(): CreationRequest {
   const session = useSessionStore();
   const lost = shallowRef<Sent>();
-  /** Requests before `lost` that nobody answered and that had not arrived when the server was asked: they may have since. */
-  let undecided: Sent[] = [];
+  /** Other requests nobody answered, whose product was not there, or not certainly theirs, when the server was asked. */
+  const undecided = shallowRef<readonly Sent[]>([]);
 
   /** An attempt that had not arrived when the server was asked can have created the product since: then its stock was booked. */
   async function stockOf(product: Product, { body, sentAt }: Sent): Promise<StockOutcome> {
     const found = await findStock(product, { body, userId: session.user?.id, sentAt });
-    const outcome: StockOutcome = found.is === 'booked' && !undecided.every((other) => hasSameStock(other.body, body)) ? { is: 'unknown' } : found;
+    const outcome: StockOutcome = found.is === 'booked' && !undecided.value.every((other) => hasSameStock(other.body, body)) ? { is: 'unknown' } : found;
     return outcome.is === 'unknown' && session.user?.permissions.includes('STOCK_READ') !== true ? { is: 'unseen' } : outcome;
   }
 
-  async function findLost(before: Sent, body: ProductCreateRequest, takeover: Takeover | undefined): Promise<Created | undefined> {
-    const product = await findCreated(before.body, Math.min(before.sentAt, ...undecided.map(({ sentAt }) => sentAt)));
-    lost.value = undefined;
+  /**
+   * What the request has created. The clocks may differ by more than bookings allow (D52), so an older product is no reason for "not
+   * mine", only for "nobody knows".
+   */
+  async function findOwn(before: Sent, body: ProductCreateRequest, takeover: Takeover | undefined): Promise<Created | undefined> {
+    const product = await findEqual(before.body);
     if (product === undefined) {
       return undefined;
     }
-    const isEarlier = !sameValues(before.body, body, UNORDERED);
-    return { product, takeover: isEarlier ? before.takeover : takeover, isEarlier,
+    const isUncertain = !isNotBefore(product.createdAt, Math.min(before.sentAt, ...undecided.value.map(({ sentAt }) => sentAt)));
+    const isEarlier = isUncertain || !sameValues(before.body, body, UNORDERED);
+    return { product, isEarlier, isUncertain, takeover: isUncertain ? undefined : isEarlier ? before.takeover : takeover,
       stock: hasStock(before.body) ? await stockOf(product, before) : undefined };
+  }
+
+  /** The server was asked about the last request without an answer: that is settled, or it is one of those that can still arrive. */
+  function decided(before: Sent, own: Created | undefined): void {
+    lost.value = undefined;
+    undecided.value = own !== undefined && own.isUncertain !== true ? [] : [...undecided.value, before];
   }
 
   return {
     isRepeat: (body) => lost.value !== undefined && sameValues(lost.value.body, body(), UNORDERED),
-    isUndecided: () => lost.value !== undefined,
+    isUndecided: () => lost.value !== undefined || undecided.value.length > 0,
     async settle(body, takeover) {
       const before = lost.value;
       if (before === undefined) {
         return undefined;
       }
-      const earlier = await findLost(before, body, takeover);
-      if (earlier === undefined) {
-        undecided.push(before);
-      } else {
-        undecided = [];
-      }
-      return earlier;
+      const own = await findOwn(before, body, takeover);
+      decided(before, own);
+      return own;
     },
     async send(body, takeover) {
       const sentAt = Date.now();
       try {
         const product = await createProduct(body);
-        undecided = [];
+        undecided.value = [];
         const { initialStockBooking: booking } = product;
         return { product, takeover, isEarlier: false, stock: booking === undefined ? undefined
           : { is: 'booked', transactionId: booking.transactionId } };
       } catch (error) {
         if (!isAnswerLost(error)) {
-          undecided = [];
+          undecided.value = isTaken(error) ? undecided.value : []; // `recognise` looks for its own first
           throw error;
         }
         const sent = { body, takeover, sentAt };
         lost.value = sent;
-        const created = await findLost(sent, body, takeover).catch((failure: unknown) => {
+        const own = await findOwn(sent, body, takeover).catch((failure: unknown) => {
           if (!isApiError(failure)) {
             throw failure;
           }
           return undefined; // the server cannot be reached; the next save asks again
         });
-        if (created !== undefined) {
-          undecided = [];
-          return created;
+        if (own === undefined) {
+          throw error; // it may still be on its way
         }
-        lost.value = sent; // it may still be on its way
-        throw error;
+        decided(sent, own);
+        return own;
       }
+    },
+    async recognise(error, body, takeover) {
+      if (!isTaken(error)) {
+        return undefined;
+      }
+      for (const sent of [...undecided.value].reverse()) {
+        const own = await findOwn(sent, body, takeover);
+        if (own !== undefined) {
+          undecided.value = own.isUncertain === true ? undecided.value : [];
+          return own;
+        }
+      }
+      undecided.value = [];
+      return undefined;
     },
     forget() {
       lost.value = undefined;
-      undecided = [];
+      undecided.value = [];
     },
   };
 }

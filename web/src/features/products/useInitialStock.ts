@@ -1,15 +1,16 @@
-import { computed, nextTick, type ComputedRef } from 'vue';
+import { computed, nextTick, readonly, ref, type ComputedRef, type Ref } from 'vue';
+import type { ApiError } from '@/api';
 import { useSessionStore } from '@/app/stores/session';
 import { useFreezerConfirmations, type FreezerConfirmations, type UnitChoice } from '@/shared/booking/form';
 import { rememberFocus } from '@/shared/composables/focusReturn';
-import type { Form, FormRules, Validator } from '@/shared/form';
+import type { Form, Validator } from '@/shared/form';
 import type { FormRows } from '@/shared/form/useForm';
 import { textKey, type TextKey } from '@/shared/i18n';
 import { isRefused, useOfferedLabel, useOfferedRecords } from '@/shared/record';
 import type { ChoiceOption } from '@/shared/ui';
 import { missingForPreview, type CreationForm } from './creationForm';
 import {
-  MAX_STOCK_LINES, NO_STOCK_LINE, STOCK_LINES, STOCK_REFERENCES, stockLineAt, type InitialStockLine, type InitialStockRules,
+  MAX_STOCK_LINES, NO_STOCK_LINE, STOCK_KEY, STOCK_LINES, STOCK_REFERENCES, stockLineAt, type InitialStockLine, type InitialStockRules,
   type StockReference,
 } from './initialStock';
 import type { ChoiceLists, ProductChoices } from './productChoices';
@@ -35,16 +36,20 @@ export interface InitialStock {
   /** The entries of the product without which the server cannot be asked. */
   readonly missing: ComputedRef<readonly TextKey[]>;
   readonly rules: InitialStockRules;
+  /** Counts the refusals of the key: the keys are not what the page shows, and are read again. */
+  readonly keyRefusals: Readonly<Ref<number>>;
+  /** The server has refused the creation. */
+  refused(error: ApiError): void;
   add(): Promise<void>;
   remove(index: number): Promise<void>;
 }
 
 /**
  * W05.4, FM-P-6, D66: the first stock of a product being created. Everything the user leaves alone follows the proposals of the server
- * for the product as it is entered now (`useStockPreview`); nothing is calculated here. `rules`: those of the whole form;
+ * for the product as it is entered now (`useStockPreview`); nothing is calculated here.
  * `isRepeat`, `isUndecided`: about a creation without an answer (`useCreationRequest`).
  */
-export function useInitialStock(form: Form<CreationForm, Product>, choices: ProductChoices, rules: FormRules,
+export function useInitialStock(form: Form<CreationForm, Product>, choices: ProductChoices,
   { isRepeat, isUndecided }: Pick<StockPreviewOptions, 'isRepeat' | 'isUndecided'>): InitialStock {
   const { lists } = choices;
   const rows = form.rows<InitialStockLine>(STOCK_LINES);
@@ -55,7 +60,7 @@ export function useInitialStock(form: Form<CreationForm, Product>, choices: Prod
     Record<StockReference, ReturnType<typeof useOfferedRecords>>;
 
   const obstacle = computed(() => (!form.values.active ? 'inactive' : form.values.stockTracked ? undefined : 'notTracked'));
-  const missing = computed(() => (rows.items.length === 0 || obstacle.value !== undefined ? [] : missingForPreview(form.values, rules)));
+  const missing = computed(() => (rows.items.length === 0 || obstacle.value !== undefined ? [] : missingForPreview(form)));
   const proposed: StockPreview = useStockPreview({ form, rows, isRepeat, isUndecided, unconfirmed: () => freezer.unconfirmed(),
     isComplete: () => obstacle.value === undefined && missing.value.length === 0 });
   const freezer: FreezerConfirmations = useFreezerConfirmations(form, () => rows.items.map(({ locationId }, index) => {
@@ -75,6 +80,7 @@ export function useInitialStock(form: Form<CreationForm, Product>, choices: Prod
     return [...known, ...(own === undefined ? [] : [{ ...own, notOffered: isKnown() }])];
   }
 
+  const keyRefusals = ref(0);
   const addButtonId = form.idOf('initialStockAdd');
   /** `otherwise`: where the control is not on the page. */
   async function focusOn(id: string, otherwise: () => Promise<void> = () => Promise.resolve()): Promise<void> {
@@ -94,6 +100,12 @@ export function useInitialStock(form: Form<CreationForm, Product>, choices: Prod
       (value) => ((isKnown() || proposed.preview.failed.value) && value === '' ? { code: 'REQUIRED', key: textKey('web.form.required') } : undefined),
       (value) => (value === '' && isKnown() && proposed.stock.value?.keyRequired === true && proposed.stock.value.key === undefined
         ? { code: 'REQUIRED', key: textKey('web.booking.form.keyRequired') } : undefined)],
+    keyRefusals: readonly(keyRefusals),
+    refused(error) {
+      if (error.errorsOf(STOCK_KEY).length > 0) {
+        keyRefusals.value += 1;
+      }
+    },
     add() {
       proposed.dismissNotice();
       rows.add(NO_STOCK_LINE);

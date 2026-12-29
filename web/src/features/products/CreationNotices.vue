@@ -19,6 +19,8 @@ const props = defineProps<{
   done: { product: RecordRef; attached: string | undefined } | undefined;
   /** Created by an attempt whose answer was lost, without what was entered since. */
   earlier: RecordRef | undefined;
+  /** Nobody knows whether that attempt created it. */
+  uncertain?: boolean | undefined;
   /** What became of the stock sent with it. */
   earlierStock?: TextKey | undefined;
   followUps: FollowUps;
@@ -59,7 +61,8 @@ const hasNotices = computed(() => props.done !== undefined || props.earlier !== 
   <div v-if="hasNotices" class="creation-notices">
     <UiMessage v-if="earlier !== undefined">
       <span :id="EARLIER_NOTICE_ID" class="creation-notices__row" tabindex="-1">
-        <span>{{ t('web.lookup.earlier.text', [earlier.name]) }} <template v-if="earlierStock !== undefined">{{ t(earlierStock) }}</template></span>
+        <span>{{ uncertain ? t('web.lookup.earlier.uncertain', [earlier.name])
+          : t('web.lookup.earlier.text', [earlier.name]) }} <template v-if="earlierStock !== undefined">{{ t(earlierStock) }}</template></span>
         <UiButton v-if="called" :label="t('web.lookup.use', [earlier.name])" :blocked="busy"
           @click="emit('use', earlier)" />
         <template v-else>

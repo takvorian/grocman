@@ -119,6 +119,11 @@ export interface Form<T extends object, R> {
   set(path: string, value: unknown): void;
   /** The field was left: check it (after the click when a pointer press left it, M1-W0 (2)). */
   touch(path: string): void;
+  /**
+   * The fields on the page that would keep the form from being saved now, by their paths; nothing is said at them. For a page that
+   * asks the server about the input before it is saved. Reactive, so `isMeant` leaves out the fields whose rules depend on that answer.
+   */
+  invalidFields(isMeant: (path: string) => boolean): readonly string[];
   /** Takes a loaded entity as the state to edit (not dirty), clearing every message. */
   load(values: T, version?: number): void;
   /**
@@ -216,7 +221,7 @@ export function useForm<T extends object, R = unknown>(options: FormOptions<T, R
   const formMessage = shallowRef<StoredFormMessage>();
   const stored = useStoredMessages();
   /** Fields on the page now (mounted field component → its path); errors of other fields go to the form's message. */
-  const mountedFields = new Map<object, string>();
+  const mountedFields = shallowReactive(new Map<object, string>());
   /** Stable `v-for` keys of the rows of each array field. */
   const rowKeys = new Map<string, number[]>();
   let nextRowKey = 0;
@@ -254,10 +259,13 @@ export function useForm<T extends object, R = unknown>(options: FormOptions<T, R
     return `${options.id}-${path.replace(/[[\].]+/g, '-').replace(/-$/, '')}`;
   }
 
-  function validate(path: string): boolean {
-    const rules = options.rules?.[rulePathOf(path)] ?? [];
+  function failureOf(path: string): ValidationMessage | undefined {
     const context = { values, path };
-    const failure = rules.map((rule) => rule(valueAt(values, path), context)).find((message) => message !== undefined);
+    return (options.rules?.[rulePathOf(path)] ?? []).map((rule) => rule(valueAt(values, path), context)).find((message) => message !== undefined);
+  }
+
+  function validate(path: string): boolean {
+    const failure = failureOf(path);
     if (failure === undefined) {
       clientErrors.delete(path);
       return true;
@@ -476,6 +484,8 @@ export function useForm<T extends object, R = unknown>(options: FormOptions<T, R
     clientErrors.clear();
     return [...new Set(mountedFields.values())].filter((path) => !validate(path));
   }
+  const invalidFields = (isMeant: (path: string) => boolean): string[] => [...new Set(mountedFields.values())]
+    .filter((path) => isMeant(path) && failureOf(path) !== undefined);
 
   /** A message of a field the page does not show, with the field's label when the form knows it. */
   function named({ field, message }: ApiError['fieldErrors'][number], language: string): StoredText {
@@ -616,6 +626,7 @@ export function useForm<T extends object, R = unknown>(options: FormOptions<T, R
     bind,
     rows,
     idOf,
+    invalidFields,
     statusId,
     errorsOf,
     set,

@@ -2,8 +2,10 @@
 import { computed, nextTick, onMounted, ref, shallowRef, useTemplateRef } from 'vue';
 import { ApiError, isApiError, type Ref as RecordRef } from '@/api';
 import { isFocusLost } from '@/shared/composables/focusReturn';
+import { isAnswerLost } from '@/shared/composables/lostAnswer';
 import { useSessionStore } from '@/app/stores/session';
-import { bookingDone, stockChanged } from '@/shared/booking';
+import { stockChanged } from '@/shared/booking';
+import { confirmBooking } from '@/shared/booking/confirmation';
 import { showPageNotice } from '@/shared/composables/pageNotices';
 import type { ProductCreationStart } from '@/shared/composables/productCreation';
 import { confirmDiscard, FormStatus, useForm, type Form, type LeaveRequests, type Validator } from '@/shared/form';
@@ -95,7 +97,7 @@ const suggested = useOfferedSuggestion(choices);
 const given = useGivenValues(plainForm, emptyValues);
 const { form } = given;
 const unitChoice = useRecordChoice(form, PACKAGE.unitId, choices.lists.units, () => undefined);
-const stock = useInitialStock(form, choices, rules, { isRepeat: () => request.isRepeat(() => creationBody(form.values)),
+const stock = useInitialStock(form, choices, { isRepeat: () => request.isRepeat(() => creationBody(form.values)),
   isUndecided: () => request.isUndecided() });
 useContentPair(form, PACKAGE.amount, PACKAGE.unitId);
 const group = useGroupDefaults(given, choices);
@@ -250,7 +252,7 @@ function startOver(): void {
 
 async function goOn(): Promise<void> {
   codeInput()?.focus(); // before the form is emptied: leaving a field checks it
-  if (earlier.value !== undefined) {
+  if (earlier.value !== undefined && earlier.value.isUncertain !== true) {
     done.value = { product: earlier.value.product, attached: undefined };
   }
   startOver();
@@ -284,12 +286,13 @@ function noticeStock({ product, stock: outcome, isEarlier }: Created): void {
   if (outcome === undefined) {
     return;
   }
-  if (outcome.is === 'booked' && !isEarlier) {
-    void confirmStock(product.name, outcome.transactionId);
+  stockChanged();
+  if (isEarlier) {
     return;
   }
-  stockChanged();
-  if (outcome.is !== 'booked' && !isEarlier) {
+  if (outcome.is === 'booked') {
+    void confirmStock(product.name, outcome.transactionId);
+  } else {
     showPageNotice({ key: STOCK_OUTCOME_TEXTS[outcome.is], args: [product.name] });
   }
 }
@@ -299,7 +302,7 @@ async function confirmStock(product: string, transactionId: number): Promise<voi
   const userId = session.user?.id;
   const transaction = session.holdsAny(['STOCK_READ', 'JOURNAL_READ']) ? await findTransaction(transactionId) : undefined;
   if (session.user?.id === userId) { // else it is nobody's business any more
-    bookingDone('initialStock', transaction === undefined ? {} : { transaction }, product);
+    confirmBooking('initialStock', transaction === undefined ? { transactionId } : { transaction }, product);
   }
 }
 
@@ -319,11 +322,17 @@ async function sendRequest(values: CreationForm): Promise<Created> {
     stock.proposed.hold();
     return await request.send(body, takeover);
   } catch (error) {
-    if (!request.isUndecided()) {
+    const own = await request.recognise(error, body, takeover);
+    if (own !== undefined) {
+      stock.proposed.hold();
+      return own;
+    }
+    if (!isAnswerLost(error)) {
       stock.proposed.release(); // refused: there is no such product
     }
     if (isApiError(error)) {
       unitChoice.refused(error);
+      stock.refused(error);
     }
     throw error;
   }
@@ -458,7 +467,7 @@ defineExpose({
 <template>
   <form ref="root" class="product-creation" novalidate @submit.prevent="submit(false)"
     @beforeinput.capture="refuseWhileSaving" @input="stock.proposed.dismissNotice()" @change="stock.proposed.dismissNotice()">
-    <CreationNotices :done="done" :earlier="earlier?.product"
+    <CreationNotices :done="done" :earlier="earlier?.product" :uncertain="earlier?.isUncertain"
       :earlier-stock="earlier?.stock === undefined ? undefined : EARLIER_STOCK_TEXTS[earlier.stock.is]"
       :follow-ups="followUps" :scans="scans" :called="called" :busy="isSaving"
       @dismiss="done = undefined" @discard="goOn" @use="use" />

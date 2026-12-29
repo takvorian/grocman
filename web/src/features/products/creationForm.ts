@@ -1,6 +1,6 @@
 import type { ProductCreateRequest } from '@/api';
-import type { FormRules, Validator } from '@/shared/form';
-import { valueAt } from '@/shared/form/paths';
+import type { Form, FormRules, Validator } from '@/shared/form';
+import { rulePathOf } from '@/shared/form/paths';
 import { fromApiNumber, toApiNumber } from '@/shared/format';
 import { textKey, type TextKey } from '@/shared/i18n';
 import { barcodeOf, validBarcode } from './barcodeCodes';
@@ -11,6 +11,7 @@ import type { Suggestion } from './lookupApi';
 import {
   NEW_PRODUCT, NUTRIENTS, PRODUCT_LABELS, productBody, productRules, type Availability, type ProductForm,
 } from './productForm';
+import type { Product } from './productsApi';
 
 /** The barcode a product is created with, and what one package with it contains. */
 interface PackageForm {
@@ -71,13 +72,11 @@ export function creationBody({ barcodes: [entered], initialStock, initialStockBo
 }
 
 /**
- * W05.4: the product as it is entered now, as the preview is asked about its first stock: without what the user has not entered there, and
- * without what says nothing about stock (texts, tags, nutrition).
+ * W05.4, D66: the request that would create the product as it is entered now, as the preview is asked: but for what the user has not entered
+ * of its first stock, which is proposed.
  */
 export function previewBody(values: CreationForm, isSent: (path: string) => boolean): ProductCreateRequest {
-  const { description, labelText, keyIds, nutrition } = NEW_PRODUCT;
-  const { initialStockBooking, ...body } = creationBody({ ...values, description, labelText, keyIds, nutrition,
-    ...enteredStock(values, isSent) });
+  const { initialStockBooking, ...body } = creationBody({ ...values, ...enteredStock(values, isSent) });
   return { ...body, ...(initialStockBooking === undefined ? {} : { initialStockBooking: { ...initialStockBooking, useDefaults: true } }) };
 }
 
@@ -98,15 +97,13 @@ const VISIBLE_LABELS: Readonly<Record<string, TextKey>> = {
   chillMode: textKey('web.products.shelfLife.chillMode'),
 };
 
-/** What a product needs before the server can be asked about its first stock; the days for chilling only while something is chilled. */
-export function missingForPreview(values: CreationForm, rules: FormRules): TextKey[] {
-  const isNeeded = (path: string): boolean => !/^(initialStock|nutrition\.|description$|labelText$|keyIds$)/.test(path)
-    && (path !== 'chillDays' || values.chillMode !== 'NONE');
-  const isRight = (path: string): boolean => {
-    const field = path.replace('[]', '[0]');
-    return (rules[path] ?? []).every((rule) => rule(valueAt(values, field), { values, path: field }) === undefined);
-  };
-  return Object.keys(rules).filter((path) => isNeeded(path) && !isRight(path)).flatMap((path) => CREATION_LABELS[path] ?? VISIBLE_LABELS[path] ?? []);
+/**
+ * What keeps the server from being asked about the first stock: the fields of the product on the page that would hold up its creation
+ * (`invalidFields`), as they are called there. What is wrong with an entry of the stock is said at the entry, partly by this very answer.
+ */
+export function missingForPreview({ invalidFields }: Pick<Form<CreationForm, Product>, 'invalidFields'>): TextKey[] {
+  return invalidFields((path) => !path.startsWith('initialStock'))
+    .flatMap((path) => CREATION_LABELS[rulePathOf(path)] ?? VISIBLE_LABELS[path] ?? []);
 }
 
 export function contentBody({ amount, unitId }: Pick<PackageForm, 'amount' | 'unitId'>):

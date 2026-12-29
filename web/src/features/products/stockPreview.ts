@@ -1,6 +1,8 @@
 import { computed, shallowReadonly, shallowRef, type ComputedRef, type ShallowRef } from 'vue';
-import { ApiError, api, call, isApiError, type InitialStockPreviewLineResponse, type InitialStockPreviewResponse, type ProductCreateRequest,
-  type UnitRef } from '@/api';
+import {
+  ApiError, ErrorCode, api, call, isApiError, type InitialStockPreviewLineResponse, type InitialStockPreviewResponse,
+  type ProductCreateRequest, type UnitRef,
+} from '@/api';
 import {
   isEmptied, isEntered, useBookingPreview, useProposals, type BookingNotice, type BookingPreview, type ProposalTarget, type Proposals,
 } from '@/shared/booking/form';
@@ -9,15 +11,15 @@ import type { FormRows } from '@/shared/form/useForm';
 import { rulePathOf, valueAt } from '@/shared/form/paths';
 import { textKey } from '@/shared/i18n';
 import { CREATION_LABELS, previewBody, type CreationForm } from './creationForm';
-import { PROPOSED_STOCK_FIELDS, stockLineAt, stockProposals, type InitialStockLine } from './initialStock';
+import { PROPOSED_STOCK_FIELDS, STOCK_KEY, stockLineAt, stockProposals, type InitialStockLine } from './initialStock';
+import { isTaken } from './creationRequest';
 import type { Product } from './productsApi';
-
-/** What a preview says once the product itself is there. */
-const TAKEN = ['NAME_NOT_UNIQUE', 'BARCODE_NOT_UNIQUE'];
 
 /** The answer with the lines it is about: these come and go while the server is asked. */
 interface PreviewedCreation {
   readonly keys: readonly number[];
+  /** The kind of booking it was asked for. */
+  readonly type: CreationForm['initialStockBooking']['type'];
   readonly units: readonly UnitRef[];
   /** Of the package of the barcode entered; without one those of no package. */
   readonly packageUnits: readonly UnitRef[];
@@ -49,6 +51,8 @@ export interface StockPreview {
   /** What the server said last about a line, also about an input before. */
   answered(key: number): InitialStockPreviewLineResponse | undefined;
   readonly stock: ComputedRef<InitialStockPreviewResponse | undefined>;
+  /** What the server said last for the kind of booking chosen now. */
+  readonly head: ComputedRef<InitialStockPreviewResponse | undefined>;
   isOpen(): boolean;
   /**
    * W05.4, D66: between the press and the request: whether the page shows what would be booked. If not, `notice` says why nothing is
@@ -76,16 +80,20 @@ export function useStockPreview({ form, rows, isComplete, isRepeat, isUndecided,
   const isInput = (path: string): boolean => isEntered(form, path);
   /** The unit beside an amount stays, whoever put it there: 3 packages must not turn into 3 g because the product has changed. */
   const isKept = (path: string): boolean => /\.unit$/.test(path) && valueAt(form.values, path.replace(/unit$/, 'amount')) !== '';
+  /** Why the server refused the last question, where only a press may say it. */
+  let taken: ApiError | undefined;
   /** The input that was sent to create the product. */
   let held: string | undefined;
   const isHeld = (): boolean => held === JSON.stringify(form.values);
-  async function ask(body: ProductCreateRequest, signal: AbortSignal): Promise<Omit<PreviewedCreation, 'keys'>> {
+  async function ask(body: ProductCreateRequest, signal: AbortSignal): Promise<Omit<PreviewedCreation, 'keys' | 'type'>> {
+    taken = undefined;
     try {
       const { units, barcodes: [ofPackage], initialStock } = await call(api.previewProduct({ body, signal }));
       return { units, packageUnits: ofPackage?.units ?? units, stock: initialStock };
     } catch (error) {
-      if (isUndecided() && isApiError(error) && TAKEN.includes(error.code)) {
-        throw ApiError.aborted(); // the next press finds out first whether it is its own
+      if (isUndecided() && isTaken(error)) {
+        taken = error;
+        throw ApiError.aborted(); // it may be its own: the next press finds that out before anything is said
       }
       throw error;
     }
@@ -105,28 +113,35 @@ export function useStockPreview({ form, rows, isComplete, isRepeat, isUndecided,
       if (isHeld()) {
         return shown();
       }
-      const keys = keysNow();
+      const [keys, { type }] = [keysNow(), form.values.initialStockBooking];
       const answered = await ask(previewBody(form.values, (path) => isInput(path) || isKept(path)), signal).catch((error: unknown) => {
         if (isHeld() && isApiError(error)) {
           return undefined;
         }
         throw error;
       });
-      return answered === undefined || isHeld() ? shown() : { keys, ...answered };
+      return answered === undefined || isHeld() ? shown() : { keys, type, ...answered };
     },
   });
   const stock = computed(() => preview.value.value?.stock);
+  const head = computed(() => (preview.value.value?.type === form.values.initialStockBooking.type ? stock.value : undefined));
 
   const checks: Parameters<ProposalTarget<CreationForm>['beforeSending']>[0][] = [];
   const isOpen = (): boolean => !form.busy.value && !isRepeat();
   const target: ProposalTarget<CreationForm> = { form, isOpen,
     propose: (path, value) => form.propose(path, value), beforeSending: (check) => checks.push(check) };
-  const proposals = useProposals<CreationForm, PreviewedCreation>(target, preview, {
+  /** With stock there is always something the page must have shown: that nothing could be asked is no reason to book unseen. */
+  const checked = { ...preview, async answer(): ReturnType<typeof preview.answer> {
+    const answer = await preview.answer();
+    return answer.state === 'none' && rows.items.length > 0 ? { state: 'failed' } : answer;
+  } };
+  const proposals = useProposals<CreationForm, PreviewedCreation>(target, checked, {
     // an answer counts only while the lines are those it was asked about: their keys are part of `input`
-    proposed: (answer) => (answer.stock?.lines ?? []).flatMap((line, index) =>
-      stockProposals(index, line, isEmptied(form, stockLineAt(index, 'dueDate')))),
-    fields: () => rows.items.flatMap((_line, index) => PROPOSED_STOCK_FIELDS
-      .filter((field) => field !== 'dueDate' || !form.values.neverExpires).map((field) => stockLineAt(index, field))),
+    proposed: ({ stock: planned }) => (planned === undefined ? [] : [
+      ...planned.lines.flatMap((line, index) => stockProposals(index, line, isEmptied(form, stockLineAt(index, 'dueDate')))),
+      { path: STOCK_KEY, value: planned.key === undefined ? '' : String(planned.key.id) }]),
+    fields: () => (rows.items.length === 0 ? [] : [STOCK_KEY]).concat(rows.items.flatMap((_line, index) => PROPOSED_STOCK_FIELDS
+      .filter((field) => field !== 'dueDate' || !form.values.neverExpires).map((field) => stockLineAt(index, field)))),
     demanded: unconfirmed,
     // the days stand on the page only as text
     mustBeSeen: (answer) => (answer.stock?.lines ?? []).some(({ openedOn, frozenOn }) => openedOn !== undefined || frozenOn !== undefined),
@@ -136,11 +151,11 @@ export function useStockPreview({ form, rows, isComplete, isRepeat, isUndecided,
   const nameOf = (path: string): StoredText[] => {
     const label = CREATION_LABELS[rulePathOf(path)];
     const [, index] = /\[(\d+)\]/.exec(path) ?? [];
-    return label === undefined ? [] : [rows.items.length < 2 ? { key: label }
+    return label === undefined ? [] : [index === undefined || rows.items.length < 2 ? { key: label }
       : { key: textKey('web.booking.form.fieldOfLine'), args: [{ number: Number(index) + 1 }, { key: label }] }];
   };
   return {
-    preview, proposals, stock, isOpen,
+    preview, proposals, stock, head, isOpen,
     answered(key) {
       const answer = preview.value.value;
       return answer?.stock?.lines[answer.keys.indexOf(key)];
@@ -149,7 +164,9 @@ export function useStockPreview({ form, rows, isComplete, isRepeat, isUndecided,
       notice.value = undefined;
       const pressed = JSON.stringify(form.values);
       for (const check of checks) {
-        const found = await check();
+        const found = await check().catch((error: unknown) => {
+          throw taken !== undefined && isApiError(error, ErrorCode.ABORTED) ? taken : error;
+        });
         if (found !== undefined) {
           notice.value = { reason: found.reason, fields: found.fields.flatMap(nameOf) };
           return false;

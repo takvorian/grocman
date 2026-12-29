@@ -45,6 +45,7 @@ export const NO_INITIAL_STOCK: InitialStockForm = {
 
 export const STOCK_LINES = 'initialStock';
 export const STOCK_BOOKING = 'initialStockBooking';
+export const STOCK_KEY = `${STOCK_BOOKING}.keyId`;
 /** The most lines the server takes. */
 export const MAX_STOCK_LINES = 200;
 export const stockLineAt = (index: number, field: keyof InitialStockLine): string => `${STOCK_LINES}[${index}].${field}`;
@@ -140,8 +141,8 @@ export function initialStockBody({ initialStock, initialStockBooking: { type, ..
 export const PROPOSED_STOCK_FIELDS = ['unit', 'locationId', 'dueDate', 'chillFrom', 'purchasedOn', 'containerTypeId', 'tareWeight'] as const;
 
 /**
- * The first stock as the preview is asked: only what the user entered (`isSent`), so that everything else is proposed. Key, notes and
- * confirmations change nothing about the answer and are left out.
+ * The first stock as the preview is asked: only what the user entered (`isSent`), so that everything else is proposed, the key
+ * included. Notes and confirmations change nothing about the answer and are left out, as a key chosen, which its own field judges.
  */
 export function enteredStock({ initialStock, initialStockBooking: { type, occurredAt } }: InitialStockForm,
   isSent: (path: string) => boolean): InitialStockForm {

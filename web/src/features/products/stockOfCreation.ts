@@ -1,4 +1,7 @@
-import { api, call, isApiError, type InitialStockLineRequest, type JournalRowResponse, type ProductCreateRequest, type StockTransactionResponse } from '@/api';
+import {
+  api, call, isApiError, requestTimeout, type InitialStockLineRequest, type JournalRowResponse, type ProductCreateRequest,
+  type StockTransactionResponse,
+} from '@/api';
 import { sameValues } from '@/shared/form/equality';
 import { textKey } from '@/shared/i18n';
 import type { Product } from './productsApi';
@@ -84,13 +87,12 @@ export async function findStock({ id, usage }: Product, sent: StockSent): Promis
   return first !== undefined && isBookingOf(rows, sent) ? { is: 'booked', transactionId: first.transactionId } : { is: 'unknown' };
 }
 
-/**
- * W00.8: the first stock as it was booked, for its confirmation; `undefined` for a user who may not read it, or when it cannot be read
- * now: then the confirmation names the product only.
- */
+/** How long the confirmation waits for what it names: it is only there to be read right after the press. */
+export const CONFIRMATION_TIMEOUT_MS = 3_000;
+/** W00.8: the first stock as it was booked, for its confirmation; `undefined` when it cannot be read soon: then only the product is named. */
 export async function findTransaction(id: number): Promise<StockTransactionResponse | undefined> {
   try {
-    return await call(api.getStockTransaction({ path: { id } }));
+    return await call(api.getStockTransaction({ path: { id }, headers: requestTimeout(CONFIRMATION_TIMEOUT_MS) }));
   } catch (error) {
     if (!isApiError(error)) {
       throw error;

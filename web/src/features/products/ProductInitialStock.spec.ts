@@ -1,6 +1,6 @@
-import { screen, waitFor, within } from '@testing-library/vue';
+import { screen, waitFor } from '@testing-library/vue';
 import { afterEach, describe, expect, it } from 'vitest';
-import type { Permission, ProductCreateRequest } from '@/api';
+import type { ProductCreateRequest } from '@/api';
 import { FEATURES } from '@/app/features/registry';
 import { stockChanged, useStockRevision } from '@/shared/booking';
 import { openProductCreation } from '@/shared/composables/productCreation';
@@ -15,44 +15,18 @@ import {
 import { problem } from '@/test/masterData/masterDataServer';
 import { LOCATIONS_PATH } from '@/test/locations/locationsServer';
 import { CHOCOLATE } from '@/test/products/lookupServer';
+import {
+  ADD, add, amount, answered, bodyOf, BOOKED, booker, BOOKER, dateOf, entry, inEntry, PREVIEW_PATH, save,
+} from '@/test/products/stockCreation';
 import { button, check, choice, optionsOf, renderProducts, text, WRITER, type ProductPageOptions } from '@/test/products/productPages';
 import { STOCK_TRANSACTIONS_PATH, type InitialBooking, type InitialRow } from '@/test/products/initialStock';
 import { PRODUCTS_PATH, type ProductsState } from '@/test/products/productsServer';
 
-const BOOKER: Permission[] = [...WRITER, 'STOCK_READ', 'STOCK_BOOK'];
 const scan = handScanner();
 afterEach(() => openProductCreation().value?.answer(undefined));
 
-const booker = (options: ProductPageOptions = {}): ProductPageOptions => ({ permissions: BOOKER, ...options });
-const entry = (number: number) => within(screen.getByRole('group', { name: `Stock entry ${number}` }));
-const amount = (number: number) => entry(number).getByRole('textbox', { name: 'Amount' });
-const inEntry = (number: number, label: string, role = 'textbox') => entry(number).getByRole(role, { name: label });
-const dateOf = (number: number, label: string) => entry(number).getByLabelText(label);
-const ADD = 'Add a stock entry';
-/** W00.8: the confirmation, which names what the server has booked. */
-const BOOKED = 'Initial stock booked: ';
-const PREVIEW_PATH = `${PRODUCTS_PATH}/preview`;
 /** The server has proposed a unit for the entry. */
 const proposed = (number = 1) => pageHas(() => (inEntry(number, 'Unit', 'combobox') as HTMLSelectElement).value !== '' || undefined);
-
-/** The server has answered to what is entered now, so that a press saves at once. */
-const answered = () => pageHas(() => (screen.queryAllByRole('group', { name: /^Stock entry \d+$/ })
-  .every((group) => group.textContent.includes('Goes into the stock as')) || undefined));
-async function save(user: User, label = 'Save & next'): Promise<void> {
-  await answered();
-  await user.click(button(label));
-}
-
-async function add(user: User, number: number, entered?: string): Promise<void> {
-  await user.click(button(ADD));
-  await focused(() => amount(number));
-  if (entered !== undefined) {
-    await user.type(amount(number), entered);
-  }
-}
-async function bodyOf(server: FakeServer): Promise<ProductCreateRequest> {
-  return await (created(server).at(-1) as Request).clone().json() as ProductCreateRequest;
-}
 
 describe('the first stock of a new product (W05.4, FM-P-6)', () => {
   it('W05.4, FM-P-6: is offered only to a user who may book stock', async () => {
@@ -184,7 +158,7 @@ describe('what the page shows is what is booked (W05.4, D66)', () => {
     await add(user, 1, '500');
     await user.click(button('Save & next'));
     await pageShows(`${NOTHING}: the proposals for the initial stock have been adapted to your input.`);
-    await pageShows('Changed: Unit, Location, Purchase date.');
+    await pageShows('Changed: Unit, Location, Purchase date, Key.');
     expect(created(server)).toEqual([]);
     await save(user);
     await pageShows(BOOKED);
@@ -298,14 +272,24 @@ describe('the confirmation of the first stock (W00.8, W05.5)', () => {
     expect(state.products.some((product) => product.name === 'Barley')).toBe(true);
   });
 
-  it('Q-SEC-7: who may read neither stock nor journal gets the name of the product, without "undo"', async () => {
-    const { user, server } = await open({ permissions: [...WRITER, 'STOCK_BOOK', 'STOCK_REVERSE'] });
+  it('Q-SEC-7: who may read neither stock nor journal gets the name of the product, and can undo it all the same', async () => {
+    const { user, server, state } = await open({ permissions: [...WRITER, 'STOCK_BOOK', 'STOCK_REVERSE'] });
     await user.type(name(), 'Barley');
     await add(user, 1, '500');
     await save(user);
     await pageShows(`${BOOKED}Barley`);
-    expect(screen.queryByRole('button', { name: /^Undo/ })).toBeNull();
     expect(server.requests.filter(({ url }) => url.includes(STOCK_TRANSACTIONS_PATH))).toEqual([]);
+    await user.click(await pageHas(() => screen.queryByRole('button', { name: /^Undo/ }) ?? undefined));
+    await pageBecomes(() => expect(state.initialBookings.map(({ type }) => type)).toEqual(['INVENTORY', 'REVERSAL']));
+  });
+
+  it('W00.8, Q-SEC-7: who may not reverse gets no "undo"', async () => {
+    const { user } = await open(booker());
+    await user.type(name(), 'Barley');
+    await add(user, 1, '500');
+    await save(user);
+    await pageShows(`${BOOKED}500 g Barley`);
+    expect(screen.queryByRole('button', { name: /^Undo/ })).toBeNull();
   });
 });
 
@@ -541,8 +525,8 @@ describe('a creation with stock whose answer is lost (W05.5, FM-P-6)', () => {
     await pageShows('Please have the stock checked by someone who may see it');
   });
 
-  it('W05.5, D74: an equal product that is older than the press is not the one created', async () => {
-    await saveBarley({ arrange: (state, server) => {
+  it('W05.5, D74: an equal product that is older than the press: nobody knows, which is said with the product, and nothing is sent again', async () => {
+    const { user, state: products } = await saveBarley({ arrange: (state, server) => {
       takenBefore(server, state, {}, {});
       const post = server.handlerFor('POST', PRODUCTS_PATH);
       server.on('POST', PRODUCTS_PATH, async (request) => {
@@ -553,8 +537,20 @@ describe('a creation with stock whose answer is lost (W05.5, FM-P-6)', () => {
         }
       });
     } });
-    await pageBecomes(() => expect(document.getElementById('product-status')).toHaveTextContent('The server cannot be reached.'));
-    expect(plain(document.body.textContent)).not.toMatch(/“Barley” has been created|Initial stock booked/);
+    const uncertain = async () => {
+      await pageShows('“Barley” is there with everything you entered, but it is not known whether your attempt to save created it.');
+      expect(plain(document.body.textContent)).not.toMatch(/“Barley” has been created|Initial stock booked|is already used/);
+    };
+    await uncertain();
+    expect(screen.getByRole('link', { name: 'Go to “Barley”' })).toHaveAttribute('href', '/products/100');
+    await user.click(button('Save & next')); // the name is taken, perhaps by the product of this very page
+    await pageBecomes(() => expect(button('Save & next')).not.toHaveAttribute('aria-busy'));
+    await settle();
+    await uncertain();
+    expect(products.products.filter((product) => product.name === 'Barley')).toHaveLength(1);
+    await user.click(button('Discard the input and go on'));
+    await pageBecomes(() => expect(name()).toHaveValue(''));
+    expect(plain(document.body.textContent)).not.toContain('“Barley” has been created');
   });
 
   it('W05.5: a journal that cannot be read now proves nothing', async () => {
@@ -666,7 +662,7 @@ describe('a creation with stock whose answer is lost (W05.5, FM-P-6)', () => {
     await pageBecomes(() => expect(document.getElementById('product-status')).toHaveTextContent('The server cannot be reached.'));
     isDown = false;
     await user.type(text('Description'), 'Pearled');
-    await save(user);
+    await user.click(button('Save & next'));
     await pageShows('“Barley” has already been created by your earlier attempt to save.');
     await pageShows('The initial stock sent with it has been booked.');
     expect(state.initialBookings).toHaveLength(1);
