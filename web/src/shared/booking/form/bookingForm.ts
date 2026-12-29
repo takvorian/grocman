@@ -57,7 +57,8 @@ export interface BookingNotice {
   /**
    * `changed`: these fields have another proposal by now, or ask for something; `unchecked`: the proposals could not be asked for.
    * `effect`: the booking does something beyond the input that the page had not said yet; `unforeseen`: that could not be asked for.
-   * `entryChanged`, `entryGone`: the server refused the booking because the entry is not as it was shown, or not in stock any more.
+   * `entryChanged`, `entryGone`: the server refused the booking because the entry is not as it was shown, or not in stock any more;
+   * `entryChanged` also: the form has taken a newer state of the entry beside input (`useEntryBooking`), and nothing was sent.
    * `entryUnread`: the form could not show the entry, so nobody has seen what would be booked.
    * `entryNotShown`: it is not as it was shown, and the form could not read how it is now.
    * `shownNow`: what would be booked is on the page only since this press; `undetermined`: it could not be asked for, and without that

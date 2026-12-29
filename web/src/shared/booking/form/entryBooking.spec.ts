@@ -1,5 +1,5 @@
 import { render, screen } from '@testing-library/vue';
-import userEvent from '@testing-library/user-event';
+import userEvent, { type UserEvent as User } from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { defineComponent, h, shallowRef } from 'vue';
 import { ApiError, ErrorCode, type StockEntryResponse } from '@/api';
@@ -65,6 +65,7 @@ async function renderForm({ answer = () => jsonResponse(JAM), isApplicable, whol
     stockChanged();
   } };
 }
+const CHANGED = /This time nothing was booked: the stock entry has changed in the meantime\. It is shown as it is now; what you have entered is kept\./;
 const amount = () => screen.queryByRole('textbox', { name: 'Amount' });
 const versionOf = ({ booking }: EntryBooking<Values>) => booking.form.values.entries[0]?.version;
 
@@ -88,6 +89,49 @@ describe('a booking about one entry (W03.7, FM-BK-16, D59)', () => {
     await onPage(() => screen.queryByText(/moved/));
     await pageBecomes(() => expect(versionOf(subject)).toBe('5'));
     expect(amount()).toHaveValue('5');
+  });
+
+  it('D59: a newer state beside input stops the next press once, and says so; the press after it books against that state', async () => {
+    const { user, send, answerWith } = await renderForm();
+    await user.type(amount() as HTMLElement, '5');
+    answerWith(() => jsonResponse({ ...JAM, version: 4, note: 'moved' }));
+    await onPage(() => screen.queryByText(/moved/));
+    await user.click(screen.getByRole('button', { name: 'Book' }));
+    await onPage(() => screen.queryByText(CHANGED));
+    expect(send).not.toHaveBeenCalled();
+    expect(amount()).toHaveValue('5');
+    await user.click(screen.getByRole('button', { name: 'Book' }));
+    await pageBecomes(() => expect(send).toHaveBeenCalledTimes(1));
+    expect(send.mock.calls[0]?.[0]).toMatchObject({ entries: [{ version: '4', amount: '5' }] });
+  });
+
+  it.each([
+    ['the same version read again', '5', { ...JAM, note: 'moved' }, async () => {}],
+    ['a newer state before anything was entered', '', { ...JAM, version: 4, note: 'moved' }, async () => {}],
+    ['input taken back since and entered anew', '5', { ...JAM, version: 4, note: 'moved' }, (user: User) => user.clear(amount() as HTMLElement)],
+  ])('D59: %s stops no press', async (_case, before, state, meanwhile) => {
+    const { user, send, answerWith } = await renderForm();
+    if (before !== '') {
+      await user.type(amount() as HTMLElement, before);
+    }
+    answerWith(() => jsonResponse(state));
+    await onPage(() => screen.queryByText(/moved/));
+    await meanwhile(user);
+    await user.type(amount() as HTMLElement, '6');
+    await user.click(screen.getByRole('button', { name: 'Book' }));
+    await pageBecomes(() => expect(send).toHaveBeenCalledTimes(1));
+    expect(send.mock.calls[0]?.[0]).toMatchObject({ entries: [{ version: String(state.version) }] });
+  });
+
+  it('D59: a form given up and filled in again is not stopped for what came before', async () => {
+    const { user, send, subject, answerWith } = await renderForm();
+    await user.type(amount() as HTMLElement, '5');
+    answerWith(() => jsonResponse({ ...JAM, version: 4, note: 'moved' }));
+    await onPage(() => screen.queryByText(/moved/));
+    subject.booking.clear();
+    subject.booking.form.set('entries[0]', { id: '9', version: '4', amount: '6', unit: '1' });
+    await user.click(screen.getByRole('button', { name: 'Book' }));
+    await pageBecomes(() => expect(send).toHaveBeenCalledTimes(1));
   });
 
   it('D59, Q-UX-1: an entry used up or gone leaves nothing to fill in, and the frame has the focus', async () => {

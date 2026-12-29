@@ -45,6 +45,7 @@ function statusesAnnounced(box: HTMLElement): string[] {
   return announced;
 }
 const readsOf = (server: FakeServer) => server.requestsTo('GET', entryPath(101)).length + server.requestsTo('GET', entryPath(105)).length;
+const CHANGED = 'This time nothing was booked: the stock entry has changed in the meantime.';
 const because = async (user: User) => {
   await onPage(() => within(reason()).queryByRole('option', { name: 'Counted' }));
   await user.selectOptions(reason(), 'Counted');
@@ -157,6 +158,24 @@ describe('an entry that changes meanwhile (D59)', () => {
     await said('100 ml less than recorded');
     expect(counted()).toHaveValue('800');
     expect(document.body).not.toHaveFocus();
+    await correct(user);
+    await confirmation('Amount corrected: 800 ml Milk');
+    expect(await sent(bookingsTo(server, CORRECTIONS).at(-1))).toMatchObject({ lines: [{ version: 4, amount: 800 }] });
+  });
+
+  it('D59: a newer state the page has read beside the count: the first press books nothing and says so, the second books what is shown', async () => {
+    const { user, server, booking: state } = await renderEntries();
+    const box = await openFromMenu(user, MILK, 'Correct amount');
+    await user.type(counted(), '800');
+    await because(user);
+    changedByOthers(state);
+    stockChanged();
+    await pageBecomes(() => expect(box).toHaveTextContent(/900\sml/));
+    await said('100 ml less than recorded');
+    await correct(user);
+    await said(CHANGED);
+    expect(bookingsTo(server, CORRECTIONS)).toHaveLength(0);
+    expect(counted()).toHaveValue('800');
     await correct(user);
     await confirmation('Amount corrected: 800 ml Milk');
     expect(await sent(bookingsTo(server, CORRECTIONS).at(-1))).toMatchObject({ lines: [{ version: 4, amount: 800 }] });
@@ -625,6 +644,9 @@ describe('sending a correction (FM-BK-6, D54, D66)', () => {
     await said('nobody knows whether it was booked. What you have entered now');
     expect(field()).toHaveValue(value);
     await correct(user);
+    await said(CHANGED);
+    expect(bookingsTo(server, CORRECTIONS)).toHaveLength(1);
+    await correct(user);
     await said('This is already the case, so there is nothing to correct.');
     expect(bookingsTo(server, CORRECTIONS)).toHaveLength(requests);
     expect(state.transactions).toHaveLength(1);
@@ -671,12 +693,17 @@ describe('sending a correction (FM-BK-6, D54, D66)', () => {
     stockChanged();
     return app;
   }
-  /** The same number once more: a correction of its own against the present state. */
-  async function correctAgain({ user, server, booking: state }: Awaited<ReturnType<typeof lostAndChanged>>, [, , field, value]: Again) {
+  /** The same number once more: a correction of its own against the present state. `isStopped`: that state came beside input, so one press is stopped first. */
+  async function correctAgain({ user, server, booking: state }: Awaited<ReturnType<typeof lostAndChanged>>, [, , field, value]: Again, isStopped: boolean) {
     await fireEvent.update(field(), value);
     await pageBecomes(() => expect(effect()).not.toEqual([]));
     await said('What you have entered now would be booked in addition.');
     await because(user);
+    if (isStopped) {
+      await correct(user);
+      await said(CHANGED);
+      expect(bookingsTo(server, CORRECTIONS)).toHaveLength(1);
+    }
     await correct(user);
     await confirmation(/corrected|changed/);
     const [first, last] = [bookingsTo(server, CORRECTIONS)[0], bookingsTo(server, CORRECTIONS).at(-1)];
@@ -691,7 +718,7 @@ describe('sending a correction (FM-BK-6, D54, D66)', () => {
     await said('What you have entered now would be booked in addition.');
     await fireEvent.update(field(), other);
     await pageBecomes(() => expect(effect()).not.toEqual([]));
-    await correctAgain(app, one);
+    await correctAgain(app, one, true);
   });
 
   it.each(AGAIN)('D59, D66: "%s" after a lost answer and a change by others, everything taken back: the form takes the present state by itself, the same value is a correction of its own', async (...one) => {
@@ -700,7 +727,7 @@ describe('sending a correction (FM-BK-6, D54, D66)', () => {
     await app.user.selectOptions(reason(), 'Please choose');
     await fireEvent.update(field(), before);
     await said('What you have entered now would be booked in addition.');
-    await correctAgain(app, one);
+    await correctAgain(app, one, false);
   });
 
   it('D54, D59, FM-CH-1: a lost due date that has moved "chill from" along, then the date of before: the form holds what is there now, and a press is a correction of its own against that', async () => {
@@ -716,6 +743,8 @@ describe('sending a correction (FM-BK-6, D54, D66)', () => {
     await said('What you have entered now would be booked in addition.');
     await fireEvent.update(due(), '2026-12-20');
     await said('Due date: 01/10/2027 before, 12/20/2026 afterwards');
+    await correct(user);
+    await said(CHANGED);
     await correct(user);
     await confirmation(/^Due date changed: /);
     expect(state.transactions).toHaveLength(2);

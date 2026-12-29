@@ -71,7 +71,8 @@ export interface EntryBooking<V extends BookingHeadValues> {
 /**
  * W03.7, FM-BK-16, D59: a booking form about one entry the page hands over, against the newest state of it the page has read: that is what
  * `<EntrySummary>` shows, so what is shown and the version sent always agree. A newer state is taken at once, also beside input, which stays,
- * and while a booking has no answer. The server refuses (409) what was entered against a state the page has not read again yet.
+ * and while a booking has no answer; the input was made for another state then, so the next press books nothing, once, and says so, unless the
+ * user has asked for the newer state ("reload"). The server refuses (409) what was entered against a state the page has not read again yet.
  * After a lost answer the same input is the same booking (FM-BK-6) only while the newest state is the one it was sent against, however often
  * it was changed and changed back; against another state it is a booking of its own.
  */
@@ -80,7 +81,12 @@ export function useEntryBooking<V extends BookingHeadValues, Body>({ entry: hand
   const entry = useStockEntry(handedOver);
   /** The state the form holds; taken once, or a proposal would clear what the server has said at a field. */
   let held: StockEntryResponse | undefined;
+  /** D59: a newer state has come beside input, and no press has stopped for it yet. */
+  let isInputOlder = false;
   function take(): void {
+    if (held !== undefined && held.version !== entry.current.value.version && booking.form.dirty.value) {
+      isInputOlder = true;
+    }
     held = entry.current.value;
     taken(entry.current.value).forEach(({ path, value }) => booking.form.propose(path, value));
   }
@@ -89,10 +95,19 @@ export function useEntryBooking<V extends BookingHeadValues, Body>({ entry: hand
     refresh: async () => {
       await entry.reading.load();
       take();
+      isInputOlder = false; // the user has asked for it
       return undefined;
     },
   });
   const { form } = booking;
+  watch(form.dirty, (hasInput) => {
+    isInputOlder &&= hasInput;
+  }, { flush: 'sync' });
+  booking.beforeSending(() => {
+    const isStopped = isInputOlder;
+    isInputOlder = false;
+    return Promise.resolve(isStopped ? { reason: 'entryChanged', fields: [] } : undefined);
+  });
   // not between a press and its answer. After the page has drawn what was typed: a value put in its place before that would never reach the
   // field, which would go on showing the typed one
   watch(() => (form.busy.value ? undefined : entry.current.value), (now) => {
