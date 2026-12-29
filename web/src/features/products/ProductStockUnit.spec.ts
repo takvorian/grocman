@@ -181,6 +181,17 @@ describe('another stock unit in the master data of a product (W04.2, FM-U-6, D68
     expect(choice('Purchase unit')).toBeValid();
   });
 
+  it('W04.3, FM-U-3, D68: a conversion of the product into exactly the same content is the way out the refusal names', async () => {
+    const { save, stored, user } = await open(1, 'Milk', { arrange: ({ recordedPackages, locations }) => {
+      recordedPackages.push({ barcodeId: 11, unitId: PACKAGE });
+      locations.units.conversions.push({ id: 70, version: 0, scope: 'PRODUCT', productId: 1, fromUnitId: PACKAGE, factor: 1000, toUnitId: MILLILITRE });
+    } });
+    await user.selectOptions(choice('Purchase unit'), 'Piece');
+    await save();
+    expect(choice('Purchase unit')).toBeValid();
+    await vi.waitFor(() => expect(stored().purchaseUnitId).not.toBe(PACKAGE));
+  });
+
   it('FM-U-6, D68: stock without a way into the unit refuses the change at the stock unit; the input stays', async () => {
     const { chooseUnit, save, stored, user } = await open(1, 'Milk');
     await chooseUnit('Piece');

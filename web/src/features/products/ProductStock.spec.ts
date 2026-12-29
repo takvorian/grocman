@@ -280,7 +280,7 @@ describe('the tab "stock" of a product (W04.6, W03)', () => {
 });
 
 describe('the numbers in the tabs (W04.1)', () => {
-  it('W04.1, D73: the entries in stock are known when the page opens, from the key figures; the tab need not be opened', async () => {
+  it('W04.1, D73, D79: the entries in stock are known when the page opens, from the key figures; the tab need not be opened', async () => {
     const { server } = await renderStocked('1', 'Milk');
     await pageBecomes(() => expect([tabOf('Stock'), tabOf('Journal')]).toEqual(['Stock (2)', 'Journal (3)']));
     expect(server.requestsTo('GET', STOCK_PATH)).toEqual([]);

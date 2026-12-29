@@ -756,7 +756,7 @@ describe('keyboard, scanner and dialog in the first stock (W05.4, W05.6, Q-UX-1)
     expect(server.requestsTo('POST', PREVIEW_PATH), 'the booking changed the stock, but Barley is no new product now').toHaveLength(asked);
   });
 
-  it('W05.4, FM-P-6: a preview answered after the product was created says nothing about it, whatever the server refuses then', async () => {
+  it('W05.4, FM-P-6, D45: a preview answered after the product was created says nothing about it, whatever the server refuses then', async () => {
     let isCreated = false;
     let isHeld = false;
     const refused: number[] = [];
