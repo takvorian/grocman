@@ -33,15 +33,24 @@ const messages = useStoredMessages();
 const session = useSessionStore();
 const booked = useBookedTexts();
 const root = useTemplateRef<HTMLElement>('root');
-const transactionId = props.notice.result.transaction?.id;
-const undoing = useUndoing(transactionId ?? 0);
-const mayUndo = computed(() => transactionId !== undefined && undoing.offered.value && session.holdsAny(['STOCK_REVERSE']));
+const { transaction, later = [], detailsChanged = false } = props.notice.result;
+/** The bookings, the last one first: this is the order in which they can be undone. */
+const transactions = transaction === undefined ? [] : [transaction, ...later].reverse();
+const undoing = useUndoing(transactions.map(({ id }) => id));
+const mayUndo = computed(() => transactions.length > 0 && undoing.offered.value && session.holdsAny(['STOCK_REVERSE']));
 const router = useRouter();
 /** FM-BK-4: the booking in the journal, where it can be reversed with a reason. */
-const inJournal = journalOf(transactionId ?? 0);
+const inJournal = computed(() => journalOf(transactions[undoing.undone.value]?.id ?? 0));
 /** The page of the journal exists and the user may open it. */
-const leadsToJournal = computed(() => router.hasRoute(inJournal.name)
-  && routePermitted(router.resolve(inJournal), (permissions) => session.holdsAny(permissions)));
+const leadsToJournal = computed(() => router.hasRoute(inJournal.value.name)
+  && routePermitted(router.resolve(inJournal.value), (permissions) => session.holdsAny(permissions)));
+
+/** Some of the bookings are undone, others are not: what is still booked. */
+const stillBooked = computed(() => {
+  const [first, ...others] = transactions.slice(undoing.undone.value).reverse();
+  return undoing.undone.value === 0 || first === undefined ? undefined
+    : booked({ ...props.notice, result: { transaction: first, later: others } });
+});
 
 const hasPointer = ref(false);
 const hasFocus = ref(false);
@@ -108,6 +117,7 @@ const tone = computed(() => (undoing.state.value.is === 'refused' || undoing.sta
         <span>
           {{ undoing.state.value.is === 'done' ? t('web.booking.undo.done', [booked(notice)]) : booked(notice) }}
         </span>
+        <span v-if="stillBooked !== undefined">{{ t('web.booking.undo.partly', [stillBooked]) }}</span>
         <span v-if="undoing.state.value.is === 'lost'">{{ t('web.booking.undo.lost') }}</span>
         <template v-if="undoing.state.value.is === 'refused'">
           <span>{{ messages.text(undoing.state.value.reason, undoing.state.value.again ? TRY_AGAIN : REFUSED) }}</span>
@@ -117,6 +127,7 @@ const tone = computed(() => (undoing.state.value.is === 'refused' || undoing.sta
           </template>
           <BlockingBookings :bookings="undoing.state.value.blockedBy" />
         </template>
+        <small v-if="detailsChanged && (mayUndo || undoing.undone.value > 0)">{{ t('web.booking.undo.detailsStay') }}</small>
         <span v-if="mayUndo" data-undo class="booked-notice__undo">
           <UiButton variant="secondary" icon="undo" :label="t('web.booking.undo.label')"
             :busy="undoing.state.value.is === 'running'" :aria-keyshortcuts="namesShortcut ? UNDO_SHORTCUT : undefined" @click="undo" />
