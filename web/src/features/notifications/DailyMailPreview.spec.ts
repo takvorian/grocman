@@ -174,9 +174,9 @@ describe('preview of the daily mail (W23.2, W23.5, D69 (b))', () => {
     await verdict(WOULD_BE_SENT);
     await switchLanguage(server, user, 'Deutsch');
     await pageBecomes(() => expect(screen.queryByText('GrocMan: <b>Hinweise</b>')).toBeNull());
-    await user.click(screen.getByRole('button', { name: 'Vorschau der täglichen E-Mail' }));
-    expect(await verdict('Soweit es jetzt bekannt ist, würde die nächste tägliche E-Mail an Sie gesendet. Darin stünde:'))
+    await user.click(screen.getByRole('button', { name: 'Vorschau der täglichen Sammelmail' }));
+    expect(await verdict('Soweit es jetzt bekannt ist, würde die nächste tägliche Sammelmail an Sie gesendet. Darin stünde:'))
       .toBeInTheDocument();
-    expect(screen.getByRole('region', { name: 'Die tägliche E-Mail' })).toHaveTextContent('Betreff: GrocMan: <b>Hinweise</b>');
+    expect(screen.getByRole('region', { name: 'Die tägliche Sammelmail' })).toHaveTextContent('Betreff: GrocMan: <b>Hinweise</b>');
   });
 });
