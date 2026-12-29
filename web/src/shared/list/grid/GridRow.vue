@@ -51,7 +51,7 @@ const cells = computed(() => props.columns.map((column, index) => {
   const invalid = errors.has(column.key);
   const text = shown(column, value, invalid);
   return {
-    column, key: column.key, text, invalid,
+    column, key: column.key, text, invalid, detail: index === 0 ? column.detail?.(state.value.row) : undefined,
     // no character is wider than 1rem; cutting off every text would make painting a large table slow
     long: text.length > column.width - 1,
     classes: ['grid__cell', {
@@ -97,6 +97,7 @@ function commit(value: GridValue, move: EditMove): void {
         @commit="commit" @cancel="grid.cancelEditing()" />
       <span v-else class="grid__text" :class="{ 'grid__text--long': cell.long }"
         :title="cell.long ? cell.text : undefined">{{ cell.text }}</span>
+      <small v-if="cell.detail !== undefined" class="grid__detail" :title="cell.detail">{{ ' ' }}{{ cell.detail }}</small>
     </component>
   </tr>
 </template>

@@ -656,6 +656,24 @@ describe('the open changes of an editable table (W06.2, W06.4)', () => {
     expect(edits.mayBeOwnSave({ ...ROW, version: 1, note: 'New', quantity: '3' }), 'somebody took some').toBe(false);
   });
 
+  it('D51, W00.8: input follows what the user changed in another way, also input an undo brings back; what others did stays theirs', () => {
+    const { edits, set, changes } = table();
+    set('note', 'mine');
+    set('quantity', '5');
+    set('quantity', '6');
+    edits.follow([{ ...ROW, version: 1, quantity: '9' }]);
+    expect(changes()).toEqual({ note: 'mine', quantity: '6' });
+    expect(edits.conflictCount.value).toBe(0);
+    edits.undo();
+    expect([changes(), edits.conflictCount.value]).toEqual([{ note: 'mine', quantity: '5' }, 0]);
+    edits.rebase([{ ...ROW, version: 2, quantity: '9', note: 'theirs' }]);
+    expect([...edits.stateOf(ROW).conflicts]).toEqual(['note']);
+    edits.follow([{ ...ROW, version: 3, quantity: '5', note: 'theirs' }]); // what was entered is there now
+    expect([changes(), [...edits.stateOf(ROW).conflicts]]).toEqual([{ note: 'mine' }, ['note']]);
+    edits.follow([{ ...ROW, version: 2, quantity: '1' }]); // older than what is known
+    expect(edits.rowOf(1)).toMatchObject({ version: 3 });
+  });
+
   it('W06.6: what is no date is marked with an example in the language, and never a change to send', () => {
     const due = { key: 'due', label: textKey('web.demo.name'), type: 'date' as const, width: 8, read: () => '' };
     const edits = useGridEdits<DemoRow>({ columns: [due], rowKey: ({ id }) => id, versionOf: ({ version }) => version,
@@ -664,5 +682,8 @@ describe('the open changes of an editable table (W06.2, W06.4)', () => {
     expect(edits.stateOf(ROW).invalid).toBe(true);
     expect(edits.stateOf(ROW).errors.get('due')).toEqual([{ code: 'NOT_A_DATE', key: 'web.grid.notADate',
       args: ['soon', { date: '2026-12-31' }] }]);
+    edits.set([{ row: ROW, column: 'due', value: { invalid: '01/01/1899', outOfRange: true } }]);
+    expect(edits.stateOf(ROW).errors.get('due')).toEqual([{ code: 'DATE_OUT_OF_RANGE', key: 'web.grid.dateOutOfRange',
+      args: ['01/01/1899', { date: '1900-01-01' }, { date: '9999-12-31' }] }]);
   });
 });

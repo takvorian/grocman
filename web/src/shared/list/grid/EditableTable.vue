@@ -383,6 +383,16 @@ function headTabindex(column: number): 0 | -1 {
   text-overflow: ellipsis;
 }
 
+.grid__detail {
+  display: block;
+  overflow: hidden;
+  font-size: 0.75rem;
+  font-weight: 400;
+  color: var(--app-text-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .grid__table .grid__cell--end {
   text-align: end;
   font-variant-numeric: tabular-nums;

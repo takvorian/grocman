@@ -1,9 +1,9 @@
 import { computed, shallowReactive, shallowRef, type ComputedRef } from 'vue';
 import type { FormRules, StoredFieldMessage } from '@/shared/form';
-import { NOT_A_DECIMAL } from '@/shared/format';
+import { MAX_DATE, MIN_DATE, NOT_A_DECIMAL } from '@/shared/format';
 import { textKey } from '@/shared/i18n';
 import {
-  emptyValue, isInvalidInput, sameValue, type CellBlock, type GridColumn, type GridValue, type ReadCell,
+  emptyValue, isInvalidInput, sameValue, type CellBlock, type GridColumn, type GridValue, type InvalidInput, type ReadCell,
 } from './columns';
 
 /** One cell of the table, whether it is on the page or not. */
@@ -166,6 +166,11 @@ export interface GridEdits<Row> {
    * a conflict. Returns the cells that show a new value.
    */
   rebase(rows: readonly Row[]): readonly CellRef[];
+  /**
+   * The user has changed the rows in another way than by a save of the table (an undone booking): the input stays on top of these states as if
+   * it had been made against them; what someone else had changed before stays theirs.
+   */
+  follow(rows: readonly Row[]): void;
   /** A save of these cells got no answer: until the rows are read in a newer state, nobody knows what became of it. */
   unanswered(rows: readonly RowState<Row>[]): void;
   /** Whether a save of this row got no answer and no newer state of the row was read since. */
@@ -200,9 +205,12 @@ const READ_ONLY: CellBlock = { reason: textKey('web.grid.readOnly'), clears: fal
 const EXAMPLE_DATE = '2026-12-31';
 
 /** What is wrong with a text that is no value of its column; a decimal is explained by its own rules. */
-function unreadable<Row>(column: GridColumn<Row>, text: string): StoredFieldMessage | undefined {
+function unreadable<Row>(column: GridColumn<Row>, { invalid: text, outOfRange = false }: InvalidInput): StoredFieldMessage | undefined {
   if (column.type === 'boolean') {
     return { code: 'NOT_A_BOOLEAN', key: textKey('web.grid.notYesOrNo'), args: [text] };
+  }
+  if (column.type === 'date' && outOfRange) {
+    return { code: 'DATE_OUT_OF_RANGE', key: textKey('web.grid.dateOutOfRange'), args: [text, { date: MIN_DATE }, { date: MAX_DATE }] };
   }
   if (column.type === 'date') {
     return { code: 'NOT_A_DATE', key: textKey('web.grid.notADate'), args: [text, { date: EXAMPLE_DATE }] };
@@ -236,9 +244,9 @@ export function useGridEdits<Row>(options: GridEditsOptions<Row>): GridEdits<Row
 
   function messagesOf(column: GridColumn<Row>, value: GridValue, rules: FormRules, context: { values: unknown }):
     readonly StoredFieldMessage[] {
-    const text = isInvalidInput(value) ? value.invalid : undefined;
-    const checked = text === undefined ? value : NOT_A_DECIMAL;
-    const message = (text === undefined ? undefined : unreadable(column, text))
+    const input = isInvalidInput(value) ? value : undefined;
+    const checked = input === undefined ? value : NOT_A_DECIMAL;
+    const message = (input === undefined ? undefined : unreadable(column, input))
       ?? rules[column.key]?.map((rule) => rule(checked, context)).find((found) => found !== undefined);
     return message === undefined ? [] : [message];
   }
@@ -680,6 +688,19 @@ export function useGridEdits<Row>(options: GridEditsOptions<Row>): GridEdits<Row
     return elsewhere.filter(({ key }) => !changes.has(key)).map(({ key }) => ({ row: id, column: key }));
   }
 
+  function followRow(row: Row): void {
+    const id = rowKey(row);
+    const input = inputs.get(id);
+    newest.set(id, current(row));
+    if (input === undefined || versionOf(row) <= versionOf(input.row)) {
+      return;
+    }
+    steps.value = steps.value.map((step) => step.map((cell) => (cell.row !== id || cell.before === undefined ? cell
+      : { ...cell, before: { ...cell.before, known: row } })));
+    inputs.set(id, { ...input, row, entries: new Map([...input.entries].filter(([key, { value }]) => !isSaved(row, key, value))
+      .map(([key, entry]) => [key, { ...entry, known: row }])) });
+  }
+
   return {
     stateOf,
     rowOf: (id) => inputs.get(id)?.row ?? newest.get(id),
@@ -724,6 +745,7 @@ export function useGridEdits<Row>(options: GridEditsOptions<Row>): GridEdits<Row
       named.forEach((input) => inputs.set(rowKey(input.row), input));
     },
     rebase: (rows) => rows.flatMap(rebaseRow),
+    follow: (rows) => rows.forEach(followRow),
     unanswered: (rows) => rows.forEach(({ row, changes }) => sent.set(rowKey(row), { version: versionOf(row),
       values: allSent(unansweredOf(rowKey(row)), new Map([...changes].map(([key, value]) => [key, [value]]))) })),
     isUnanswered: (row) => unansweredOf(row) !== undefined,

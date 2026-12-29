@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { formatDate } from './formatters';
-import { parseDateInput } from './dateInput';
+import { isDateOutOfRange, parseDateInput } from './dateInput';
 
 describe('dates typed or pasted into a cell (W06.2, Q-I18N-6)', () => {
   it('Q-I18N-6: are read as the language writes them, and as YYYY-MM-DD in any', () => {
@@ -19,5 +19,15 @@ describe('dates typed or pasted into a cell (W06.2, Q-I18N-6)', () => {
     }
     expect(parseDateInput('en', '29.12.2026')).toBeUndefined();
     expect(parseDateInput('en', '29/12/2026')).toBeUndefined();
+  });
+
+  it('W06.2: a day outside 1900 to 9999 is no date to store, but told apart from what is no date', () => {
+    for (const text of ['01/01/1899', '12/31/1899', '1899-12-31']) {
+      expect(parseDateInput('en', text), text).toBeUndefined();
+      expect(isDateOutOfRange('en', text), text).toBe(true);
+    }
+    for (const text of ['01/01/1900', '12/31/9999', '02/30/1899', 'soon', '']) {
+      expect(isDateOutOfRange('en', text), text).toBe(false);
+    }
   });
 });

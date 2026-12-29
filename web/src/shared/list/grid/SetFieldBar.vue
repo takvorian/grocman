@@ -2,12 +2,13 @@
 import { computed, nextTick, ref, shallowRef, useId, watch } from 'vue';
 import { returnFocusWhenDisabled } from '@/shared/composables/focusReturn';
 import { useStoredMessages, type StoredFieldMessage } from '@/shared/form';
-import { NOT_A_DECIMAL, parseDateInput, useFormat } from '@/shared/format';
+import { NOT_A_DECIMAL, useFormat } from '@/shared/format';
 import { useText } from '@/shared/i18n';
 import {
   UiButton, UiDecimalField, UiMultiSelect, UiSelectField, UiTextArea, UiTextField, type ChoiceOption,
 } from '@/shared/ui';
 import type { FilterDefinitions } from '../filters';
+import { readDate } from './cellText';
 import { emptyValue, isInvalidInput, type ColumnOf, type GridColumn, type GridValue } from './columns';
 import type { EditableTable } from './editableTable';
 
@@ -86,9 +87,9 @@ const value = computed<GridValue | undefined>(() => {
     case 'decimal':
       return text.value === NOT_A_DECIMAL ? { invalid: text.value } : text.value;
     case 'date': // typed as into a cell: a date picker does not tell one filled in halfway from an empty one
-      return text.value.trim() === '' ? '' : parseDateInput(props.grid.language.value.locale, text.value) ?? { invalid: text.value.trim() };
-    default:
-      return text.value === '' ? emptyValue(now as GridColumn<Row, S>) : text.value;
+      return readDate(props.grid.language.value.locale, text.value);
+    default: // white space around a text is dropped, as in a cell
+      return text.value.trim() === '' ? emptyValue(now as GridColumn<Row, S>) : text.value.trim();
   }
 });
 const possible = computed(() => count.value > 0 && value.value !== undefined && !props.grid.locked.value);

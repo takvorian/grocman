@@ -1,4 +1,4 @@
-import { isCalendarDate } from './calendarDate';
+import { isCalendarDate, isExistingDate } from './calendarDate';
 
 type DatePart = 'day' | 'month' | 'year';
 
@@ -32,14 +32,11 @@ function notationOf(locale: string): DateNotation {
   return notation;
 }
 
-/**
- * A date typed or pasted as the language writes it (`9.1.27`, `01/09/2027`), or as `YYYY-MM-DD`: the calendar date, or
- * `undefined` for anything else. The order of day and month is that of the language, never guessed.
- */
-export function parseDateInput(locale: string, text: string): string | undefined {
+/** The day a text names, whatever its year; `undefined`: it names none. */
+function readDate(locale: string, text: string): string | undefined {
   const trimmed: string = text.trim();
   const asIs: unknown = trimmed;
-  if (isCalendarDate(asIs)) {
+  if (isExistingDate(asIs)) {
     return asIs;
   }
   const { order, separator } = notationOf(locale);
@@ -50,5 +47,20 @@ export function parseDateInput(locale: string, text: string): string | undefined
   const partOf = (part: DatePart): string => numbers[order.indexOf(part)] ?? '';
   const year = partOf('year').length === SHORT_YEAR_LENGTH ? CENTURY + partOf('year') : partOf('year');
   const date = [year, partOf('month').padStart(2, '0'), partOf('day').padStart(2, '0')].join('-');
-  return year.length === YEAR_LENGTH && isCalendarDate(date) ? date : undefined;
+  return year.length === YEAR_LENGTH && isExistingDate(date) ? date : undefined;
+}
+
+/**
+ * A date typed or pasted as the language writes it (`9.1.27`, `01/09/2027`), or as `YYYY-MM-DD`: the calendar date, or
+ * `undefined` for anything else. The order of day and month is that of the language, never guessed.
+ */
+export function parseDateInput(locale: string, text: string): string | undefined {
+  const date = readDate(locale, text);
+  return isCalendarDate(date) ? date : undefined;
+}
+
+/** The text names a day there is, but none the application stores (`01/01/1899`). */
+export function isDateOutOfRange(locale: string, text: string): boolean {
+  const date = readDate(locale, text);
+  return date !== undefined && !isCalendarDate(date);
 }

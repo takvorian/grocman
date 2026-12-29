@@ -123,6 +123,7 @@ describe('the texts of the cells (W06.2)', () => {
     expect(parseCell(due, '2027-01-09', DE)).toBe('2027-01-09');
     expect(parseCell(due, '', DE)).toBe('');
     expect(parseCell(due, '9.1.2027', EN)).toEqual({ invalid: '9.1.2027' });
+    expect(parseCell(due, '1.1.1899', DE)).toEqual({ invalid: '1.1.1899', outOfRange: true });
     expect([inputText(due, '2027-01-09', DE), inputText(due, '2027-01-09', EN), inputText(due, '', DE)])
       .toEqual(['09.01.2027', '01/09/2027', '']);
     expect(parseCell(due, copiedText(due, '2027-01-09', EN), EN)).toBe('2027-01-09');

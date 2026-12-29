@@ -5,6 +5,8 @@ import type { ListColumn } from '../columns';
 /** What was typed or pasted and is no value of its column: kept as it was, marked, and never sent. */
 export interface InvalidInput {
   readonly invalid: string;
+  /** It is a date, but none the application can store. */
+  readonly outOfRange?: boolean;
 }
 
 /**
@@ -44,6 +46,8 @@ interface ColumnBase<Row, S extends string> {
   sortField?: S;
   hideable?: boolean;
   hiddenByDefault?: boolean;
+  /** Of the column that names the row, which stays in view: what tells rows of the same name apart, in a short line below it. */
+  detail?: (row: Row) => string;
   /** The value of a row as the server sent it. */
   read: (row: Row) => GridValue;
   blocked?: (read: ReadCell, row: Row) => CellBlock | undefined;

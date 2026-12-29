@@ -1,4 +1,4 @@
-import { decimalToInput, formatDate, isCalendarDate, isCanonicalDecimal, parseDateInput, parseDecimalInput } from '@/shared/format';
+import { decimalToInput, formatDate, isCalendarDate, isCanonicalDecimal, isDateOutOfRange, parseDateInput, parseDecimalInput } from '@/shared/format';
 import { comparisonKey } from '../comparisonKey';
 import { isInvalidInput, type ColumnOf, type GridColumn, type GridOption, type GridValue, type ReadCell } from './columns';
 
@@ -145,6 +145,13 @@ function readChoices(options: readonly GridOption[], text: string, keyOf: NameKe
   return ids === undefined ? undefined : [...new Set(ids)];
 }
 
+/** A date typed or pasted; one the application cannot store is told apart from what is no date. */
+export function readDate(locale: string, text: string): GridValue {
+  const trimmed = text.trim();
+  return trimmed === '' ? '' : parseDateInput(locale, trimmed)
+    ?? { invalid: trimmed, ...(isDateOutOfRange(locale, trimmed) ? { outOfRange: true } : {}) };
+}
+
 /**
  * W06.2: the value of a text typed or pasted into a cell, in the user's language (`'1.234,5'`, "Ja", the name of a
  * record). What is no value of the column is kept as `InvalidInput`: nothing is guessed and nothing dropped.
@@ -159,7 +166,7 @@ export function parseCell<Row>(column: GridColumn<Row>, text: string, language: 
     case 'decimal':
       return trimmed === '' ? '' : parseDecimalInput(language.locale, trimmed) ?? invalid;
     case 'date':
-      return trimmed === '' ? '' : parseDateInput(language.locale, trimmed) ?? invalid;
+      return readDate(language.locale, trimmed);
     case 'boolean':
       return readBoolean(trimmed, language, keyOf) ?? invalid;
     case 'choice':
