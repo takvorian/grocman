@@ -731,6 +731,21 @@ describe('proposals and lost answers (FM-BK-6, D54, D66)', () => {
     expect(entry(state, 101).chillFrom).toBe('2026-12-18');
   });
 
+  it('D62: the hint of a day known to be empty stays while the server is asked about the next input', async () => {
+    let previews: HeldRequests | undefined;
+    const { user } = await renderMilk((_state, fake) => { previews = holdBookings(fake, MERGES, 'preview'); });
+    await proposed();
+    await pageBecomes(() => expect(chill()).toHaveAccessibleDescription('Empty: no day to chill from'));
+    previews?.arm();
+    await user.selectOptions(location(), 'Pantry');
+    await pageBecomes(() => expect(previews?.waiting).toHaveLength(1));
+    expect(effect()).toEqual([]);
+    expect(chill()).toHaveAccessibleDescription('Empty: no day to chill from');
+    previews?.waiting[0]?.();
+    await said('Moves it from Fridge to Pantry');
+    expect(chill()).toHaveAccessibleDescription('Empty: no day to chill from');
+  });
+
   it('D62: a day the user has emptied stays so with other entries, also when the preview fails', async () => {
     let isDown = false;
     const { user, server } = await renderMilk((household, fake) => {
