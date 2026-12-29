@@ -17,7 +17,9 @@ import type { StockedProduct } from '@/test/stock/stockServer';
  */
 export const NOTIFICATIONS = '/api/v1/notifications';
 export const TRANSFERS = '/api/v1/stock/transfers';
-export const readOf = (id: number): string => `${NOTIFICATIONS}/${id}/read`;
+export const READ = `${NOTIFICATIONS}/read`;
+/** NotificationReadRequest. */
+export const MAX_READ = 500;
 
 type Type = NotificationResponse['type'];
 const TYPES: readonly Type[] = ['TO_CHILL', 'EXPIRING', 'EXPIRED', 'BELOW_MIN'];
@@ -214,6 +216,20 @@ export function move(state: NotificationState, entryId: number, locationId: numb
       ? ['TO_CHILL' as const] : [])];
 }
 
+/** NotificationService.markRead: one that does not exist, is read already or is named twice is no error. */
+function markRead(state: NotificationState, { ids }: { ids?: (number | null)[] }): Response {
+  if (ids === undefined) {
+    return invalid({ field: 'ids', code: 'NOT_NULL' });
+  }
+  const violations: Violation[] = [...(ids.length > MAX_READ ? [{ field: 'ids', code: 'SIZE', args: [String(MAX_READ), '0'] }] : []),
+    ...ids.flatMap((id, index) => (id === null ? [{ field: `ids[${index}]`, code: 'NOT_NULL' }] : []))];
+  if (violations.length > 0) {
+    return invalid(...violations);
+  }
+  state.stored.filter(({ id }) => ids.includes(id)).forEach(({ id }) => state.read.add(id));
+  return noContent();
+}
+
 export function installNotificationServer(server: FakeServer, state: NotificationState): NotificationState {
   server.on('GET', NOTIFICATIONS, (request) => {
     const params = new URL(request.url).searchParams;
@@ -228,13 +244,11 @@ export function installNotificationServer(server: FakeServer, state: Notificatio
     // newest first; those of one run in the order of their ids, which the server appends
     return page(shown, params, { createdAt: ({ createdAt }) => createdAt, type: ({ type }) => type }, (shownOne) => shownOne);
   });
-  server.on('POST', /^\/api\/v1\/notifications\/(\d+)\/read$/, (_request, match) => {
-    const id = Number(match[1]);
-    if (!state.stored.some((stored) => stored.id === id)) {
-      return problem(404, 'NOT_FOUND');
+  server.on('POST', READ, async (request) => {
+    if (server.user?.permissions.includes('STOCK_READ') === false) {
+      return problem(403, 'FORBIDDEN');
     }
-    state.read.add(id);
-    return noContent();
+    return markRead(state, await request.json() as { ids?: (number | null)[] });
   });
   server.on('POST', TRANSFERS, (request) => once(state.booking, request, (body) => transfer(state, body)));
   installReversal(server, state);

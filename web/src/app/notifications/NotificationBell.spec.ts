@@ -12,7 +12,7 @@ import { problem } from '@/test/masterData/masterDataServer';
 import {
   announced, bell, endSession, HOLDER, homeList, itemOf, itemsOf, nextUser, panel, QUIET, readText, renderNotified,
 } from '@/test/notifications/notificationPages';
-import { move, NOTIFICATIONS, readOf, run, TRANSFERS, type NotificationState } from '@/test/notifications/notificationsServer';
+import { move, NOTIFICATIONS, READ, run, TRANSFERS, type NotificationState } from '@/test/notifications/notificationsServer';
 import { expectBusyWithFocus, holdAnswers, plain, sent } from '@/test/pageActions';
 import { removeEntry, stockedEntry } from '@/test/stock/stockServer';
 import { REGULAR_REFRESH_MS } from '@/shared/composables/regularRefresh';
@@ -128,19 +128,34 @@ describe('bell (W00.5, FM-N-1, FM-N-2)', () => {
 
   it('FM-N-2: a mark that fails leaves the number, is no message and is made once per opening', async () => {
     const { server, user, button } = await openedBell({ arrange: (_state, server) =>
-      server.on('POST', readOf(1), () => problemResponse(500, 'INTERNAL_ERROR', 'Internal error.')) });
-    await pageBecomes(() => expect(server.requestsTo('POST', readOf(1))).toHaveLength(1));
+      server.on('POST', READ, () => problemResponse(500, 'INTERNAL_ERROR', 'Internal error.')) });
+    await pageBecomes(() => expect(server.requestsTo('POST', READ)).toHaveLength(1));
     await pageBecomes(() => expect(reads(server)).toBe(4));
     expect(await bell(OPEN)).toBe(button);
     expect(screen.queryByRole('alert')).toBeNull();
     await user.click(button);
     await user.click(button);
-    await pageBecomes(() => expect(server.requestsTo('POST', readOf(1))).toHaveLength(2));
+    await pageBecomes(() => expect(server.requestsTo('POST', READ)).toHaveLength(2));
   });
 
-  it('FM-N-2: a notification that is gone needs no mark', async () => {
-    await openedBell({ arrange: (_state, server) => server.on('POST', readOf(1), () => problem(404, 'NOT_FOUND')) });
-    expect(await bell(1)).toBeInTheDocument();
+  it('W00.5, D70 (a): what the panel shows is marked by its ids in one request; the others are not', async () => {
+    const { server, state } = await openedBell({ stock: ({ booking }) => {
+      const [milk] = booking.stock.products;
+      for (let id = 200; id < 206; id += 1) {
+        milk?.entries.push(stockedEntry(id, { id: 1, name: 'Milk' }, 'Fridge', { amount: 1, unit: milk.unit }, {}, { statuses: ['EXPIRED'] }));
+      }
+    } });
+    expect(await bell(2)).toBeInTheDocument();
+    expect(server.requestsTo('POST', READ)).toHaveLength(1);
+    expect(state.read).toEqual(new Set([1, 2, 3, 4, 5, 6, 7, 8]));
+  });
+
+  it('W00.5: marks refused because of another request of the same user (409) leave the number, too', async () => {
+    const { server } = await openedBell({ arrange: (_state, server) =>
+      server.on('POST', READ, () => problem(409, 'CONCURRENT_MODIFICATION')) });
+    await pageBecomes(() => expect(reads(server)).toBe(4));
+    expect(await bell(OPEN)).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it('W00.5: shows the newest eight and leads to the start page for the others', async () => {
