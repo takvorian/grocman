@@ -666,8 +666,9 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
 - No test asks a name server or an outside address: connections go to a loopback address or `localhost`, other names
   appear only as stored values, and validation never resolves a name. Liquibase's usage analytics stay off
   (`spring.liquibase.analytics-enabled: false`); a new library is checked for calls home before it is added.
-- The test JVMs of the backend run with 1 GB of heap (`backend/build.gradle.kts`); a test that needs more is wrong. They
-  keep at most 12 Spring contexts (`spring.test.context.cache.maxSize`): a test that needs another clock imports
+- The test JVMs of the backend run with 1.5 GB of heap (`backend/build.gradle.kts`: about 870 MB stay alive for the
+  whole run, most of it the cached Spring contexts; measured there); a test that needs much memory of its own is wrong.
+  They keep at most 12 Spring contexts (`spring.test.context.cache.maxSize`): a test that needs another clock imports
   `testsupport.MutableClockConfiguration` (one shared context; set the time absolutely before every test) instead of a
   nested configuration, which would be a context of its own.
 - `backend/openapi/openapi.json` is the committed API contract. Whoever changes it runs `npm run generate:api` in `web/`
