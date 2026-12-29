@@ -1,7 +1,7 @@
 import { expect, test as setup } from '@playwright/test';
 import { Api } from '../support/api';
 import { PasswordPage, SignInPage } from '../support/app';
-import { releaseProductGroups } from '../support/exclusive';
+import { releaseAll } from '../support/exclusive';
 import { ADMINISTRATOR, ADMINISTRATOR_SESSION } from '../support/stack';
 import { loadWebTexts } from '../support/texts';
 
@@ -12,7 +12,7 @@ const UNAUTHORIZED = 401;
  * stack that was kept the password is changed already, and the administrator just signs in.
  */
 setup('Q-QA-5 W01.3: the bootstrap administrator chooses a new password at the first sign-in', async ({ page }) => {
-  await releaseProductGroups();
+  await releaseAll();
   const { username, initialPassword, password } = ADMINISTRATOR;
   const api = new Api(page.request);
   const signIn = await api.send('POST', '/auth/login', { username, password });
