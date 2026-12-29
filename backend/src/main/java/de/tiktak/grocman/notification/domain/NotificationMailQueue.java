@@ -16,6 +16,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.SequencedMap;
 import java.util.TreeMap;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
@@ -120,7 +121,21 @@ class NotificationMailQueue {
 
     /** What was in a mail that was given up goes into the next collected mail, never into another one at once. */
     private static boolean isNews(@Nullable MailedNotification before, @Nullable LocalDate day) {
-        return before == null || day != null && before.getMail().isGivenUp();
+        return before == null || day != null && before.getMail().yieldsTo(day);
+    }
+
+    /**
+     * W23.2: what of these the collected mail to the user would name if it were planned now. Plans nothing.
+     *
+     * @param open open or about to be reported, of events the user gets mails for
+     */
+    @Transactional(readOnly = true)
+    public List<Notification> news(long userId, List<Notification> open) {
+        LocalDate today = LocalDate.ofInstant(clock.instant(), settings.timeZone());
+        Map<Long, MailedNotification> mailed = contents.findOfOpenNotifications().stream()
+                .filter(one -> one.getUserId() == userId)
+                .collect(Collectors.toMap(MailedNotification::getNotificationId, Function.identity()));
+        return open.stream().filter(one -> isNews(mailed.get(one.getId()), today)).toList();
     }
 
     private void put(Notification notification, @Nullable MailedNotification before, NotificationMail mail) {

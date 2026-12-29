@@ -5,7 +5,9 @@ import de.tiktak.grocman.common.api.PageResponse;
 import de.tiktak.grocman.common.api.Paging;
 import de.tiktak.grocman.common.api.SortableFields;
 import de.tiktak.grocman.common.domain.TimePrecision;
+import de.tiktak.grocman.notification.domain.DailyMailPreviewService;
 import de.tiktak.grocman.notification.domain.NotificationChannel;
+import de.tiktak.grocman.notification.domain.NotificationRecipients;
 import de.tiktak.grocman.notification.domain.NotificationService;
 import de.tiktak.grocman.notification.domain.TestMailService;
 import de.tiktak.grocman.security.domain.Permission;
@@ -13,6 +15,7 @@ import de.tiktak.grocman.security.domain.RequiresPermission;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import java.time.Instant;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
@@ -21,13 +24,14 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-/** Notifications (FM-N, W00.5, API-SYS) and the test of the mail settings (W23.2). */
+/** Notifications (FM-N, W00.5, API-SYS), and what the page of the mail settings needs beside them (W23.2). */
 @RestController
 @RequestMapping("/api/v1/notifications")
 @Tag(name = "notifications")
@@ -40,11 +44,15 @@ public class NotificationController {
 
     private final TestMailService testMails;
     private final NotificationService notifications;
+    private final NotificationRecipients recipients;
+    private final DailyMailPreviewService previews;
     private final NotificationMapper mapper;
 
     public NotificationController(TestMailService testMails, NotificationService notifications,
-            NotificationMapper mapper) {
+            NotificationRecipients recipients, DailyMailPreviewService previews, NotificationMapper mapper) {
         this.testMails = testMails;
+        this.recipients = recipients;
+        this.previews = previews;
         this.notifications = notifications;
         this.mapper = mapper;
     }
@@ -84,6 +92,42 @@ public class NotificationController {
             description = "For the signed-in user only. Marking it again changes nothing.")
     public void markRead(@PathVariable long id) {
         notifications.markRead(id);
+    }
+
+    @PostMapping("/read")
+    @RequiresPermission(Permission.STOCK_READ)
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Operation(operationId = "markNotificationsRead", summary = "Mark several notifications as read, all or nothing",
+            description = "For the signed-in user only. Exactly the ones named: what was reported after the client "
+                    + "read its list stays unread. Marking one again changes nothing, and one that does not exist any more "
+                    + "needs no mark. At most 500; for more unread ones read the next page and send again.")
+    public void markAllRead(@Valid @RequestBody NotificationReadRequest request) {
+        notifications.markRead(request.ids());
+    }
+
+    @GetMapping("/mail-recipients")
+    @RequiresPermission(Permission.SETTINGS_ADMIN)
+    @Operation(operationId = "listMailRecipientChoices",
+            summary = "The users to choose from for the setting notifications.mailRecipients",
+            description = "All users, by name, inactive ones and those without address too. An id of the setting that "
+                    + "is not listed belongs to a user who has been deleted.")
+    public List<MailRecipientResponse> listMailRecipients() {
+        return recipients.candidates().stream().map(mapper::toResponse).toList();
+    }
+
+    @GetMapping("/daily-mail-preview")
+    @RequiresPermission(Permission.SETTINGS_ADMIN)
+    @Operation(operationId = "previewDailyMail", summary = "What the next daily mail to the signed-in user "
+            + "would say, as far as it is known now",
+            description = "With the saved settings and the stock as it is, in the language of the user; sends and "
+                    + "changes nothing. It does not consider the time of day nor that there is at most one daily mail "
+                    + "a day: when today's has been sent, it speaks of tomorrow's. It names what is so now and has not "
+                    + "been in a mail to the user yet, nor is in one that is about to be sent or tried again. An "
+                    + "obstacle that holds for some events only leaves these out; one that holds for all is named. As "
+                    + "the mail itself does, it names products, amounts, locations and dates whether or not the "
+                    + "caller holds STOCK_READ.")
+    public DailyMailPreviewResponse previewDailyMail() {
+        return mapper.toResponse(previews.forCurrentUser());
     }
 
     @PostMapping("/test-mail")

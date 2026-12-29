@@ -10,8 +10,6 @@ import org.springframework.data.repository.query.Param;
 
 public interface NotificationReadRepository extends JpaRepository<NotificationRead, Long> {
 
-    boolean existsByNotificationIdAndUserId(long notificationId, long userId);
-
     @Query("select r.notificationId from NotificationRead r where r.userId = :userId and r.notificationId in :ids")
     Set<Long> findReadIds(@Param("userId") long userId, @Param("ids") Collection<Long> ids);
 

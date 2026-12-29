@@ -26,7 +26,8 @@ class NotificationMailTexts {
     /** What is most urgent comes first. */
     private static final Comparator<NotificationView> BY_DATE = Comparator
             .comparing(NotificationMailTexts::date, Comparator.nullsLast(Comparator.naturalOrder()))
-            .thenComparing(view -> view.product().name()).thenComparing(NotificationView::id);
+            .thenComparing(view -> view.product().name())
+            .thenComparing(NotificationMailTexts::entryId, Comparator.nullsFirst(Comparator.naturalOrder()));
 
     private final NotificationViews views;
 
@@ -94,6 +95,10 @@ class NotificationMailTexts {
     /** Exact, but without the zeros with which it is stored. */
     private static BigDecimal shown(BigDecimal amount) {
         return amount.stripTrailingZeros();
+    }
+
+    private static @Nullable Long entryId(NotificationView view) {
+        return view.entry() == null ? null : view.entry().id();
     }
 
     private static @Nullable LocalDate date(NotificationView view) {

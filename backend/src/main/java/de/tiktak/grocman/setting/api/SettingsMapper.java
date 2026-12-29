@@ -18,7 +18,8 @@ public class SettingsMapper {
     public SettingResponse toResponse(SettingState state) {
         return new SettingResponse(state.key(), state.type(), state.value(), state.defaultValue(),
                 state.allowedValues().isEmpty() ? null : state.allowedValues(), state.enumName(), state.secret(),
-                state.stored(), state.version(), state.changeable());
+                state.stored(), state.version(), state.changeable(),
+                state.destinationKeys().isEmpty() ? null : state.destinationKeys());
     }
 
     public ViewStateResponse toViewResponse(ViewState state) {

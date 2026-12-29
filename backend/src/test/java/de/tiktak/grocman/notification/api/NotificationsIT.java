@@ -23,9 +23,12 @@ import de.tiktak.grocman.testsupport.TestUsers;
 import jakarta.persistence.EntityManagerFactory;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.Callable;
+import java.util.stream.LongStream;
 import org.hibernate.SessionFactory;
 import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.AfterEach;
@@ -47,6 +50,7 @@ import tools.jackson.databind.JsonNode;
 class NotificationsIT {
 
     private static final String PATH = "/api/v1/notifications";
+    private static final String READ_ALL = PATH + "/read";
     private static final String UNKNOWN = PATH + "/999999999/read";
 
     @Autowired
@@ -272,6 +276,103 @@ class NotificationsIT {
         }
     }
 
+    private ResultActions readAll(List<Long> ids, RequestPostProcessor user) throws Exception {
+        return stock.post(READ_ALL, body("ids", ids), null, user);
+    }
+
+    /** What is to be read of a number of new notifications. */
+    private List<Long> report(int count) throws Exception {
+        for (int index = 0; index < count; index++) {
+            fixture.buyToChill(stock.product());
+        }
+        return ids(list(anna, "unread=true&size=500"));
+    }
+
+    @Test // W00.5, W02, FM-N: exactly the ones the user saw; what came afterwards and other users stay as they are
+    void readAll_marksWhatWasSeen() throws Exception {
+        List<Long> seen = report(3);
+        List<Long> all = report(1);
+        assertThat(seen).hasSize(3);
+        assertThat(all).hasSize(4).containsAll(seen);
+
+        stock.expect(readAll(seen, anna), 204);
+
+        assertThat(ids(list(anna, "unread=true"))).hasSize(1).doesNotContainAnyElementsOf(seen);
+        assertThat(list(ben, "unread=true").get("totalElements").asInt()).isEqualTo(4);
+    }
+
+    @Test // W00.5: again, partly read already, one twice, one that is gone: nothing of this is an error
+    void readAll_isIdempotent() throws Exception {
+        List<Long> seen = report(3);
+        stock.expect(read(seen.get(1), anna), 204);
+        long rows = reads.count();
+        List<Long> named = new ArrayList<>(seen);
+        named.addAll(List.of(seen.getFirst(), 999_999_999L));
+
+        stock.expect(readAll(named, anna), 204);
+        stock.expect(readAll(named, anna), 204);
+        stock.expect(readAll(List.of(), anna), 204);
+
+        assertThat(list(anna, "unread=true").get("totalElements").asInt()).isZero();
+        assertThat(reads.count()).isEqualTo(rows + 2);
+    }
+
+    @Test // W00.5: as many as a page of the list holds
+    void readAll_hasALimit() throws Exception {
+        List<Long> most = LongStream.rangeClosed(1, 500).map(index -> 900_000_000 + index).boxed().toList();
+        stock.expect(readAll(most, anna), 204);
+        List<Long> more = new ArrayList<>(most);
+        more.add(1L);
+        assertThat(stock.expect(readAll(more, anna), 400).at("/errors/0/field").asString()).isEqualTo("ids");
+        stock.expect(stock.post(READ_ALL, body(), null, anna), 400);
+        stock.expect(stock.post(READ_ALL, body("ids", Collections.singletonList(null)), null, anna), 400);
+    }
+
+    @Test // W00.5: forced: one of them is being marked by another request; it is not lost, nor are the others
+    void readAll_whileOneIsBeingMarked() throws Exception {
+        AuthenticatedUser user = users.existing(Permission.STOCK_READ);
+        List<Long> seen = report(3);
+        List<Integer> answers = new ArrayList<>();
+
+        HeldTransactions.defaultIsolation(transactionManager).race(
+                () -> reads.saveAndFlush(NotificationFixture.read(seen.get(1), user.id())),
+                () -> answers.add(statusOfReadAll(seen, user)));
+
+        assertThat(answers).containsExactly(204);
+        assertThat(reads.findReadIds(user.id(), seen)).containsExactlyInAnyOrderElementsOf(seen);
+    }
+
+    private int statusOfReadAll(List<Long> ids, AuthenticatedUser user) {
+        try {
+            return readAll(ids, TestUsers.as(user)).andReturn().getResponse().getStatus();
+        } catch (Exception failed) {
+            throw new IllegalStateException(failed);
+        }
+    }
+
+    @Test // W00.5: two tabs at once
+    void readAllTwiceAtOnce_succeeds() throws Exception {
+        List<Long> seen = report(3);
+
+        assertThat(ParallelRequests.run(2, () -> readAll(seen, anna).andReturn().getResponse().getStatus()))
+                .containsExactly(204, 204);
+        assertThat(list(anna, "unread=true").get("totalElements").asInt()).isZero();
+    }
+
+    @Test // W00.5, Q-NF-1: the marks are written in batches; nothing is read or locked per notification
+    void readAll_needsNoStatementPerNotification() throws Exception {
+        List<Long> seen = report(12);
+        long few = statementsOfReadAll(seen.subList(0, 2));
+        long many = statementsOfReadAll(seen.subList(2, 12));
+
+        assertThat(many).isLessThanOrEqualTo(few + 1); // the ids of new rows come in blocks of 50
+        assertThat(list(anna, "unread=true").get("totalElements").asInt()).isZero();
+    }
+
+    private long statementsOfReadAll(List<Long> ids) throws Exception {
+        return statementsOf(() -> stock.expect(readAll(ids, anna), 204));
+    }
+
     @Test // API-SYS
     void unknownNotification_isNotFound() throws Exception {
         stock.assertProblem(stock.post(UNKNOWN, body(), null, anna), 404, "NOT_FOUND");
@@ -373,11 +474,15 @@ class NotificationsIT {
     }
 
     private long statementsOf(String parameters) throws Exception {
+        return statementsOf(() -> list(anna, parameters));
+    }
+
+    private long statementsOf(Callable<?> request) throws Exception {
         Statistics statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
         statistics.setStatisticsEnabled(true);
         try {
             statistics.clear();
-            list(anna, parameters);
+            request.call();
             return statistics.getPrepareStatementCount();
         } finally {
             statistics.setStatisticsEnabled(false);
@@ -389,6 +494,19 @@ class NotificationsIT {
     private static RequestPostProcessor allButStockRead() {
         return TestUsers.withPermissions(EnumSet.complementOf(EnumSet.of(Permission.STOCK_READ))
                 .toArray(Permission[]::new));
+    }
+
+    @Test // Q-SEC-5: marking several needs the same as marking one, with a session as with a token
+    void readAll_needsStockRead() throws Exception {
+        List<Long> seen = report(1);
+        stock.assertProblem(readAll(seen, allButStockRead()), 403, "FORBIDDEN");
+        stock.assertProblem(readAll(seen, users.anonymous()), 401, "UNAUTHENTICATED");
+
+        for (RequestPostProcessor user : List.of(users.loginWithPermissions(Permission.STOCK_READ),
+                users.tokenWithPermissions(Permission.STOCK_READ))) {
+            stock.expect(readAll(seen, user), 204);
+            assertThat(list(user, "unread=true").get("totalElements").asInt()).isZero();
+        }
     }
 
     @Test // Q-SEC-5: both endpoints need STOCK_READ and nothing else; a session and a token of the app are the same

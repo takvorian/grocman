@@ -98,6 +98,20 @@ class NotificationSettingsIT {
                 .noneMatch(key -> key.startsWith("notifications."));
     }
 
+    @Test // Q-SEC-9, D56 b, W23.4: the contract names what the password is bound to, in both answers; nothing else is
+    void boundSecret_namesItsDestinations() throws Exception {
+        String changed = data.change(Map.of("notifications.senderName", "Pantry")).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        for (Map<String, JsonNode> listed : List.of(data.read(SETTINGS, ADMIN), NotificationTestData.byKey(changed))) {
+            assertThat(listed.get(PASSWORD).get("destinationKeys")).extracting(JsonNode::asString)
+                    .containsExactly(HOST, PORT, SECURITY);
+            assertThat(listed).allSatisfy((key, entry) ->
+                    assertThat(entry.has("destinationKeys")).as(key).isEqualTo(key.equals(PASSWORD)));
+        }
+        assertThat(data.read(MY_SETTINGS, ADMIN).values()).isNotEmpty()
+                .noneMatch(entry -> entry.has("destinationKeys"));
+    }
+
     @ParameterizedTest // FM-SET: refused at the field, in the language of the request
     @CsvSource(quoteCharacter = '"', value = {
         "notifications.smtpHost, smtp.example.org:587, HOST_NAME_INVALID",

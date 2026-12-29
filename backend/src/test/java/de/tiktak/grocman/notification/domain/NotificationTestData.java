@@ -42,17 +42,15 @@ public class NotificationTestData {
     private static final String GROUP = "notifications.";
 
     private final MockMvc mvc;
-    private final JsonMapper json;
     private final UserAccountService accounts;
     private final RoleService roles;
     private final UserAccountRepository users;
     private final SettingRepository rows;
     private final SettingsService settings;
 
-    public NotificationTestData(MockMvc mvc, JsonMapper json, UserAccountService accounts, RoleService roles,
+    public NotificationTestData(MockMvc mvc, UserAccountService accounts, RoleService roles,
             UserAccountRepository users, SettingRepository rows, SettingsService settings) {
         this.mvc = mvc;
-        this.json = json;
         this.accounts = accounts;
         this.roles = roles;
         this.users = users;
@@ -115,9 +113,13 @@ public class NotificationTestData {
 
     /** The settings by key, as the API shows them. */
     public Map<String, JsonNode> read(String path, RequestPostProcessor user) throws Exception {
-        String body = mvc.perform(get(path).with(user)).andReturn().getResponse().getContentAsString();
+        return byKey(mvc.perform(get(path).with(user)).andReturn().getResponse().getContentAsString());
+    }
+
+    /** The settings of an answer by key. */
+    public static Map<String, JsonNode> byKey(String answer) {
         Map<String, JsonNode> byKey = new LinkedHashMap<>();
-        json.readTree(body).forEach(entry -> byKey.put(entry.get("key").asString(), entry));
+        JsonMapper.shared().readTree(answer).forEach(entry -> byKey.put(entry.get("key").asString(), entry));
         return byKey;
     }
 

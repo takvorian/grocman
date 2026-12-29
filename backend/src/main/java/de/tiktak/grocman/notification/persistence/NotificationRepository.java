@@ -26,6 +26,10 @@ public interface NotificationRepository
     @Query("select n from Notification n where n.openKey is not null and n.productId in :productIds order by n.id")
     List<Notification> findOpenOfProducts(@Param("productIds") Collection<Long> productIds);
 
+    /** Those of the ids that name a notification, in ascending order. */
+    @Query("select n.id from Notification n where n.id in :ids order by n.id")
+    List<Long> findExistingIds(@Param("ids") Collection<Long> ids);
+
     /** What the mail is about and still is so. */
     @Query("""
             select n from Notification n where n.openKey is not null

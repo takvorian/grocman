@@ -39,12 +39,14 @@ class MailTexts {
     }
 
     String body(MailContent content, Locale language) {
-        return content.paragraphs().stream().map(lines -> paragraph(lines, language))
+        return paragraphs(content, language).stream().map(lines -> String.join(LINE_BREAK, lines))
                 .collect(Collectors.joining(LINE_BREAK + LINE_BREAK, "", LINE_BREAK));
     }
 
-    private String paragraph(List<MailText> lines, Locale language) {
-        return lines.stream().map(line -> resolve(line, language)).collect(Collectors.joining(LINE_BREAK));
+    /** The lines of every paragraph of the body. */
+    List<List<String>> paragraphs(MailContent content, Locale language) {
+        return content.paragraphs().stream()
+                .map(lines -> lines.stream().map(line -> resolve(line, language)).toList()).toList();
     }
 
     private String resolve(MailText text, Locale language) {
