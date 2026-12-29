@@ -206,6 +206,8 @@ class StockUnitChangeIT {
         stock.purchase("productId", id(product), "amount", new BigDecimal("0.04"), "unit", "g");
 
         assertRefused(put(product, kilogram), OUT_OF_RANGE, "stockUnitId");
+        assertThat(stock.expect(put(product, kilogram), 422).at("/errors/0/message").asString())
+                .as("names a way out").contains("Choose a stock unit closer in size to", "correct the amount");
         assertEntry(large, "500", "0.004", "2");
         assertUnit(product, gram);
 
