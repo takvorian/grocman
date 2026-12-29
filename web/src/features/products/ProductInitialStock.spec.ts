@@ -260,9 +260,31 @@ describe('refusals of the first stock (W05.4, FM-P-6)', () => {
     await user.click(check('Track stock'));
     await pageShows('No stock is tracked for this product');
     expect(screen.queryByRole('button', { name: ADD })).toBeNull();
+    await user.click(button('Go to “Track stock”'));
+    expect(check('Track stock')).toHaveFocus();
     await user.click(button('Remove stock entry 1'));
     await settle();
     expect(document.body).not.toHaveFocus();
+  });
+});
+
+describe('a product that cannot take stock (W05.4, FM-P-6)', () => {
+  it('FM-P-6: an inactive product takes none: said at once, nothing is sent until it is active or the entries are gone', async () => {
+    const { user, server } = await open(booker());
+    await user.type(name(), 'Barley');
+    await add(user, 1, '1');
+    await user.click(button('Show all fields'));
+    await user.click(check('Active'));
+    await pageShows('An inactive product takes no stock.');
+    expect(screen.queryByRole('button', { name: ADD })).toBeNull();
+    await user.click(button('Go to “Active”'));
+    expect(check('Active')).toHaveFocus();
+    await user.keyboard(' ');
+    await pageHas(() => screen.queryByRole('button', { name: ADD }) ?? undefined);
+    expect(screen.queryByText(/An inactive product takes no stock/)).toBeNull();
+    await user.click(button('Save & next'));
+    await pageShows('The initial stock of “Barley” has been booked.');
+    expect(await bodyOf(server)).toMatchObject({ active: true, initialStock: [{ amount: 1 }] });
   });
 });
 

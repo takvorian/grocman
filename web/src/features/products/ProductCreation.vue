@@ -385,10 +385,11 @@ function use(product: RecordRef): void {
   leaveWith(product);
 }
 
-async function showAllFields(): Promise<void> {
+/** @param first the field to go on with, which may be one shown only now */
+async function showAllFields(first: 'parentProductId' | 'active' | 'stockTracked' = 'parentProductId'): Promise<void> {
   allFields.value = true;
   await nextTick();
-  document.getElementById(form.idOf('parentProductId'))?.focus();
+  document.getElementById(form.idOf(first))?.focus();
 }
 
 /** What is typed or pasted while a save runs is not part of it. */
@@ -451,11 +452,11 @@ defineExpose({
       </template>
     </ProductFields>
     <div v-if="!allFields">
-      <UiButton variant="secondary" :label="t('web.lookup.allFields')" @click="showAllFields" />
+      <UiButton variant="secondary" :label="t('web.lookup.allFields')" @click="showAllFields()" />
     </div>
     <PackageFields v-model:take-picture="takePicture" :form="form" :choices="choices" :unit-choice="unitChoice"
       :code="code" :suggestion="suggestion" />
-    <InitialStockSection v-if="stock.isOffered" :stock="stock" :code="code" />
+    <InitialStockSection v-if="stock.isOffered" :stock="stock" :code="code" @lead="showAllFields" />
     <FormStatus :form="form" />
     <p v-if="followUps.running.value && form.busy.value" class="product-creation__note" role="status">
       {{ t('web.lookup.takingOver') }}
