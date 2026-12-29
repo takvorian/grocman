@@ -23,6 +23,8 @@ export interface BookingFormOptions<V extends BookingHeadValues, Body> {
   fieldOf?: (serverField: string) => string;
   /** The server refused the booking: a choice whose records are older than the server's is read again (`useRecordField`). */
   refused?: (error: ApiError) => void;
+  /** What is said of a conflict (409) in place of the usual text, for a booking that can say more about it. */
+  conflictText?: (error: ApiError) => TextKey | undefined;
   /**
    * Makes the request of `values`: what the form held when the button was pressed. It reads nothing of the form itself, least of
    * all after an `await`. For a repetition after a lost answer it is not asked again.
@@ -148,7 +150,7 @@ export function useBookingForm<V extends BookingHeadValues, Body>(options: Booki
       isLossSaid.value = true;
       return textKey('web.booking.form.lost');
     }
-    return error.code === ErrorCode.CONCURRENT_MODIFICATION ? textKey('web.booking.form.conflict') : undefined;
+    return error.code === ErrorCode.CONCURRENT_MODIFICATION ? options.conflictText?.(error) ?? textKey('web.booking.form.conflict') : undefined;
   }
 
   /** The key proposed stays, whatever the user chose for the booking before. */

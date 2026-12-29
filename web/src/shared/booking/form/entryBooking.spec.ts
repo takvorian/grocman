@@ -196,4 +196,10 @@ describe('what a booking changes, in words (D57)', () => {
     expect(textsOf({ location: { id: 2, name: 'Freezer' }, locationFrom: FRIDGE, freezing: true, dueDateOld: '2027-01-02', chillFrom: '2027-01-01' })).toEqual([
       'Moves it from Fridge to Freezer', 'It is frozen by this', 'Due date: 01/02/2027 before, none afterwards', 'Chill from: none before, 01/01/2027 afterwards']);
   });
+
+  it('Q-UX-1: what is announced has one mark at the end of every sentence, whatever its text ends with', async () => {
+    const { pinia } = setUpApp();
+    const { container } = render(EffectList, { props: { label: 'Effect', sentences: ['No price.', 'Moves it', 'Is it frozen?', 'Used up'] }, global: { plugins: [pinia, appI18n] } });
+    await pageBecomes(() => expect(container.querySelector('[aria-live]')).toHaveTextContent(/^No price\. Moves it\. Is it frozen\? Used up\.$/));
+  });
 });

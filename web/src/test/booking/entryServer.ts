@@ -40,7 +40,7 @@ interface Rules {
   isPreview: boolean;
 }
 
-interface Part {
+export interface Part {
   content: Content;
   freezing: boolean;
   thawing: boolean;
@@ -48,7 +48,7 @@ interface Part {
 }
 
 /** ChillDates.following: only with DAYS_BEFORE_DUE, and only if the due date changes. */
-const chillFollowing = (product: ProductResponse, entry: StockEntryResponse, dueDate: string | undefined): string | undefined =>
+export const chillFollowing = (product: ProductResponse, entry: StockEntryResponse, dueDate: string | undefined): string | undefined =>
   (product.chillMode !== 'DAYS_BEFORE_DUE' || dueDate === entry.dueDate ? entry.chillFrom : chillDay(product, dueDate, entry.purchasedOn));
 
 /** PartChange.appliedTo */
@@ -77,13 +77,13 @@ function applied(change: PartChange, entry: StockEntryResponse, { products, loca
       frozenOn: passage === 'FREEZING' ? day : passage === 'THAWING' ? undefined : entry.frozenOn }) } };
 }
 
-interface Taken {
+export interface Taken {
   stockAmount: number;
   entered?: { amount: number; unit: UnitRef };
 }
 
 /** EntryAmounts.take: amount and unit of the parts, then what is there; the parts of one entry are served one after another. */
-function take(state: BookingState, asked: readonly { path: string; entry: StockEntryResponse; amount?: number | undefined; unit?: string | undefined }[],
+export function take(state: BookingState, asked: readonly { path: string; entry: StockEntryResponse; amount?: number | undefined; unit?: string | undefined }[],
   records: Records, violations: Violation[]): Taken[] | Response {
   const units = asked.map(({ path, entry, amount, unit }) => {
     if ((amount === undefined) !== (unit === undefined)) {
@@ -127,18 +127,18 @@ interface Division {
   rest?: Part & Taken;
 }
 
-const valueOf = (entry: StockEntryResponse, amount: number): { value?: number } =>
+export const valueOf = (entry: StockEntryResponse, amount: number): { value?: number } =>
   (entry.value === undefined ? {} : { value: round(entry.value * amount / entry.stockAmount.amount) });
 
 /** EntryBookings.part */
-function previewed(entry: StockEntryResponse, { content, stockAmount, freezing, thawing, notFreezable }: Part & Taken, newEntry: boolean):
+export function previewed(entry: StockEntryResponse, { content, stockAmount, freezing, thawing, notFreezable }: Part & Taken, newEntry: boolean):
   DivisionPreviewPartResponse {
   return { ...content, newEntry, stockAmount: { amount: stockAmount, unit: entry.stockAmount.unit }, ...valueOf(entry, stockAmount),
     locationFrom: entry.location, freezing, thawing, notFreezable, ...withoutUndefined({ dueDateOld: entry.dueDate, chillFromOld: entry.chillFrom }) };
 }
 
 /** The entry with another content; what this one lacks is gone. */
-function withContent(entry: StockEntryResponse, { content, stockAmount }: Part & Taken): StockEntryResponse {
+export function withContent(entry: StockEntryResponse, { content, stockAmount }: Part & Taken): StockEntryResponse {
   return { ...structuredClone(without(entry, 'dueDate', 'chillFrom', 'frozenOn', 'openedOn', 'containerType', 'tareWeight')), ...structuredClone(content), stockAmount: { amount: stockAmount, unit: entry.stockAmount.unit },
     ...valueOf(entry, stockAmount) };
 }
@@ -182,13 +182,13 @@ function divide(state: BookingState, records: Records, type: 'TRANSFER' | 'SPLIT
 }
 
 /** EntryBookings.requireNoneUsedUp, before anything else. */
-function refusedClosed(state: BookingState, named: readonly { path: string; id: number }[]): Response | undefined {
+export function refusedClosed(state: BookingState, named: readonly { path: string; id: number }[]): Response | undefined {
   const errors = named.filter(({ id }) => state.closed.has(id)).map(({ path }): FieldError => ({ field: `${path}stockEntryId`,
     code: 'STOCK_ENTRY_CLOSED', message: serverText('server.validation.STOCK_ENTRY_CLOSED') }));
   return errors.length === 0 ? undefined : refusal(422, 'STOCK_ENTRY_CLOSED', [], { errors });
 }
 
-function found(state: BookingState, named: readonly { path: string; id: number }[], violations: Violation[]): (StockEntryResponse | undefined)[] {
+export function found(state: BookingState, named: readonly { path: string; id: number }[], violations: Violation[]): (StockEntryResponse | undefined)[] {
   return named.map(({ path, id }, index) => {
     const entry = entriesOf(state).find((one) => one.id === id);
     const isRepeated = named.findIndex((other) => other.id === id) < index;
@@ -231,7 +231,7 @@ function transfer(state: BookingState, records: Records, body: TransferRequest, 
   }));
 }
 
-const contentOf = ({ location, opened, dueDate, chillFrom, frozenOn, openedOn, containerType, tareWeight }: StockEntryResponse): Content =>
+export const contentOf = ({ location, opened, dueDate, chillFrom, frozenOn, openedOn, containerType, tareWeight }: StockEntryResponse): Content =>
   ({ location, opened, ...withoutUndefined({ dueDate, chillFrom, frozenOn, openedOn, containerType, tareWeight }) });
 
 function split(state: BookingState, records: Records, body: SplitRequest, isPreview: boolean): Response {
@@ -371,7 +371,7 @@ function carryOutCorrection(state: BookingState, body: CorrectionRequest, change
   return jsonResponse({ entries: changes.map(({ entry }) => withClosing(state, entry)), transaction: { ...transaction, rows } } satisfies CorrectionResponse);
 }
 
-const withClosing = (state: BookingState, entry: StockEntryResponse): StockEntryResponse =>
+export const withClosing = (state: BookingState, entry: StockEntryResponse): StockEntryResponse =>
   (state.closed.has(entry.id) ? { ...entry, stockAmount: { ...entry.stockAmount, amount: 0 }, closedAt: '2026-12-26T12:00:00Z' } : entry);
 
 const tooLongNote = (note: string | null | undefined): Response | undefined =>

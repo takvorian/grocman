@@ -8,6 +8,9 @@
  * A booking about one entry the page hands over, against the version the user has seen, is `useEntryBooking` with `<EntrySummary>`
  * (`useStockEntry` alone follows an entry). What the preview changes is worded with `useChangeTexts` and drawn with `<EffectList>`.
  * A booking whose request cannot name the version of its entry checks it at the press with `useSeenEntry`.
+ * A booking about several entries, each with the version shown, is `useEntrySelection` with `<EntriesChoice>`; which due date a mixture gets
+ * is `useDueDateChoice` with `<DueDateChoice>`.
+ * Which fields there are, if that follows from what was read, is asked through `whileOpen`: it stays while a lost request can be repeated.
  * `<BookingDialog>` and `<BookingPage>` are the two frames around the same form component. Example: `features/bookings`.
  */
 export { default as AmountFields } from './AmountFields.vue';
@@ -24,12 +27,19 @@ export {
 export { default as BookingHeadFields } from './BookingHeadFields.vue';
 export { default as BookingPage } from './BookingPage.vue';
 export { useChangeTexts, type EntryChange } from './changeTexts';
+export { useDueDateChoice, type DueDateChoiceValues, type DueDateRule } from './dueDateChoice';
+export { default as DueDateChoice } from './DueDateChoice.vue';
 export { default as EffectList } from './EffectList.vue';
 export { useEntryOptions, useProductEntries, type EntryOption, type UsableEntries } from './entries';
+export { default as EntriesChoice } from './EntriesChoice.vue';
+export {
+  conflictOfEntries, fieldOfEntries, seenEntries, useEntrySelection, type EntrySelection, type EntrySelectionValues, type SelectableEntry,
+} from './entrySelection';
 export {
   useEntryBooking, useStockEntry, type EntryBooking, type EntryBookingOptions, type FollowedEntry,
 } from './entryBooking';
 export { default as EntryChoice } from './EntryChoice.vue';
+export { default as EntryFacts } from './EntryFacts.vue';
 export { default as EntrySummary } from './EntrySummary.vue';
 export { FREEZER_RULE, useFreezerConfirmations, type FreezerConfirmations, type StockTarget } from './freezer';
 export { default as FreezerConfirmation } from './FreezerConfirmation.vue';
@@ -40,7 +50,7 @@ export { PREVIEW_DELAY_MS, useBookingPreview, type BookingPreview, type BookingP
 export { default as PreviewStatus } from './PreviewStatus.vue';
 export { default as ProductChoice } from './ProductChoice.vue';
 export { resolveCode, type ResolvedCode } from './productSearch';
-export { isEmptied, isEntered, useProposals, type FieldProposal, type ProposalOptions, type Proposals } from './proposals';
+export { isEmptied, isEntered, useProposals, withdrawInput, type FieldProposal, type ProposalOptions, type Proposals } from './proposals';
 export {
   loadContainerTypes, loadLocations, loadStores, useRecordField, type RecordField, type RecordFieldOptions,
 } from './recordField';
@@ -48,3 +58,4 @@ export { dateOf, idOf, numberOf, present, textOf } from './requestValues';
 export { useSeenEntry, type SeenEntryOptions } from './seenEntry';
 export { default as ShortageNote } from './ShortageNote.vue';
 export { useStockTexts, type DueType } from './stockTexts';
+export { whileOpen } from './whileOpen';

@@ -13,6 +13,8 @@ import { BOOKER, named, renderStock } from '@/test/stock/stockPages';
 import { installStockServer, stockHousehold } from '@/test/stock/stockServer';
 import { bookingHousehold, installBookingServer, type BookingState } from './bookingServer';
 import { installEntryServer } from './entryServer';
+import { installMergeServer } from './mergeServer';
+import { installStateChangeServer, type StateChangesState } from './stateChangeServer';
 import { installStockInServer } from './stockInServer';
 
 /** Test support only: the forms of the bookings in the whole application, as pages and as dialogs. */
@@ -23,7 +25,8 @@ export interface BookingPageOptions {
   german?: boolean;
   /** With test-only features beside the shipped ones. */
   features?: readonly Feature[];
-  arrange?: (state: BookingState, server: FakeServer) => void;
+  /** Before the page is shown; `changes`: the actions, states and state changes maintained. */
+  arrange?: (state: BookingState, server: FakeServer, changes: StateChangesState) => void;
 }
 
 /** The page of a route, with the search field on it. */
@@ -40,7 +43,9 @@ export async function renderBooking(path: string, { permissions = UNDOER, german
       installBookingServer(server, state);
       installStockInServer(server, state);
       installEntryServer(server, state);
-      arrange?.(state, server);
+      installMergeServer(server, state);
+      const changes = installStateChangeServer(server, state);
+      arrange?.(state, server, changes);
     },
   });
   await titleShown(/./);
@@ -55,7 +60,9 @@ export async function renderStockForBooking({ permissions = UNDOER, german = fal
     state = installBookingServer(server, bookingHousehold(stock));
     installStockInServer(server, state);
     installEntryServer(server, state);
-    arrange?.(state, server);
+    installMergeServer(server, state);
+    const changes = installStateChangeServer(server, state);
+    arrange?.(state, server, changes);
   } });
   return { ...app, booking: state as BookingState };
 }
@@ -112,6 +119,9 @@ export const confirmation = (text: string | RegExp): Promise<HTMLElement> => onP
     .find((notice) => (typeof text === 'string' ? plain(notice.textContent).includes(text) : text.test(plain(notice.textContent))));
   return found ?? null;
 });
+
+/** Everything the confirmation says was booked, to the letter: a row too many is seen. */
+export const confirmed = (): string => plain(document.querySelector('.booked-notice__content > span')?.textContent).trim();
 
 /** A sentence of the form or the page, wherever it stands; an effect also stands in the region that announces it. */
 export const said = (text: string): Promise<HTMLElement> => onPage(() => screen.queryAllByText((_, element) => element !== null
