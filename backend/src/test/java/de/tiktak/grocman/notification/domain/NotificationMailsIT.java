@@ -5,19 +5,27 @@ import static de.tiktak.grocman.notification.domain.NotificationTestData.mailSer
 import static de.tiktak.grocman.stock.api.StockClient.body;
 import static de.tiktak.grocman.stock.api.StockClient.id;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.AdditionalAnswers.delegatesTo;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mock;
 
 import com.icegreen.greenmail.util.GreenMail;
 import com.icegreen.greenmail.util.ServerSetup;
 import de.tiktak.grocman.masterdata.domain.Product;
 import de.tiktak.grocman.masterdata.persistence.ProductRepository;
+import de.tiktak.grocman.notification.persistence.NotificationGuardRepository;
 import de.tiktak.grocman.notification.persistence.NotificationMailRepository;
 import de.tiktak.grocman.notification.persistence.NotificationReadRepository;
 import de.tiktak.grocman.notification.persistence.NotificationRepository;
+import de.tiktak.grocman.security.domain.AuthenticatedUser;
+import de.tiktak.grocman.security.domain.CurrentUser;
 import de.tiktak.grocman.security.domain.Permission;
 import de.tiktak.grocman.security.domain.UserAdministrationService;
+import de.tiktak.grocman.security.domain.UserDirectory;
 import de.tiktak.grocman.security.persistence.UserAccountRepository;
 import de.tiktak.grocman.stock.api.DivisionClient;
 import de.tiktak.grocman.stock.api.StockClient;
+import de.tiktak.grocman.stock.domain.StockStatusService;
 import de.tiktak.grocman.stock.persistence.StockBookingRepository;
 import de.tiktak.grocman.stock.persistence.StockEntryRepository;
 import de.tiktak.grocman.testsupport.MutableClockConfiguration;
@@ -27,11 +35,16 @@ import jakarta.mail.Message;
 import jakarta.mail.internet.MimeMessage;
 import java.net.InetAddress;
 import java.net.ServerSocket;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -46,8 +59,11 @@ import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
+import org.springframework.security.authentication.TestingAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.ContextConfiguration;
+import org.springframework.transaction.PlatformTransactionManager;
 import tools.jackson.databind.JsonNode;
 
 /**
@@ -111,6 +127,22 @@ class NotificationMailsIT {
     private StockEntryRepository entries;
     @Autowired
     private ProductRepository products;
+    @Autowired
+    private CurrentUser currentUser;
+    @Autowired
+    private NotificationRecipients recipients;
+    @Autowired
+    private NotificationGuardRepository guard;
+    @Autowired
+    private StockStatusService statuses;
+    @Autowired
+    private Clock clock;
+    @Autowired
+    private MailTexts mailTexts;
+    @Autowired
+    private UserDirectory directory;
+    @Autowired
+    private PlatformTransactionManager transactionManager;
 
     private StockClient stock;
     private GreenMail mailbox;
@@ -455,6 +487,62 @@ class NotificationMailsIT {
         assertThat(text(preview)).startsWith("Expired:").doesNotContain("Expiring soon");
         mails.sendDue();
         assertThat(text(preview)).isEqualTo(textTo("anna"));
+    }
+
+    @Test // FM-N-2, W23.2: same product, same date: by stock entry, whichever was reported first, in mail and preview
+    void linesOfTheSameProductAndDate_areInTheOrderOfTheEntries() throws Exception {
+        JsonNode product = stock.product();
+        String date = TODAY.plusDays(3).toString();
+        JsonNode first = fixture.buy(product, 1, "dueDate", TODAY.plusYears(1).toString());
+        fixture.buy(product, 2, "dueDate", date);
+        assertThat(fixture.reported(product)).containsExactly("EXPIRING");
+        fixture.correct(first, "dueDate", date);
+        assertThat(fixture.of(product)).extracting(Notification::getStockEntryId).last().isEqualTo(id(first));
+
+        JsonNode preview = preview(anna);
+        runAt(SEVEN);
+
+        assertThat(textTo("anna")).isEqualTo(text(preview)).containsSubsequence(": 1 g,", ": 2 g,");
+    }
+
+    @Test // W23.2, D64: a booking committed while the preview reads does not mix what was so with what is so
+    void preview_isOfOneMoment() throws Exception {
+        JsonNode product = stock.product();
+        JsonNode entry = fixture.buy(product, 1, "dueDate", TODAY.plusDays(3).toString());
+        NotificationRepository between = mock(NotificationRepository.class, delegatesTo(notifications));
+        doAnswer(_ -> {
+            inAnotherThread(() -> {
+                fixture.correct(entry, "dueDate", TODAY.minusDays(1).toString());
+                return null;
+            });
+            return notifications.findOpen();
+        }).when(between).findOpen();
+        DailyMailPreviewService service = new DailyMailPreviewService(currentUser, recipients,
+                new NotificationRun(between, guard, statuses, clock, transactionManager), queue, texts, mailTexts,
+                directory, transactionManager);
+
+        DailyMailPreview preview = as(anna, service::forCurrentUser);
+
+        assertThat(fixture.reported(product)).as("booked meanwhile").containsExactly("-EXPIRING", "EXPIRED");
+        assertThat(preview.mail().paragraphs().getFirst()).satisfiesExactly(
+                heading -> assertThat(heading).isEqualTo("Expiring soon:"),
+                line -> assertThat(line).endsWith("best before Mar 14, 2026"));
+    }
+
+    private static void inAnotherThread(Callable<?> action) throws Exception {
+        try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
+            executor.submit(action).get();
+        }
+    }
+
+    private static <T> T as(long user, Callable<T> action) throws Exception {
+        SecurityContextHolder.getContext().setAuthentication(new TestingAuthenticationToken(new AuthenticatedUser(user,
+                "reader", Set.of(Permission.SETTINGS_ADMIN), false), null));
+        try {
+            return action.call();
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
     }
 
     @Test // W23.2: nothing is sent, stored or noted, and the mail of the day comes as if nobody had looked

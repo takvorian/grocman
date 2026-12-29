@@ -117,11 +117,15 @@ public class NotificationController {
 
     @GetMapping("/daily-mail-preview")
     @RequiresPermission(Permission.SETTINGS_ADMIN)
-    @Operation(operationId = "previewDailyMail", summary = "The daily mail to the signed-in user as it would be now",
+    @Operation(operationId = "previewDailyMail", summary = "What the next daily mail to the signed-in user "
+            + "would say, as far as it is known now",
             description = "With the saved settings and the stock as it is, in the language of the user; sends and "
-                    + "changes nothing. It names what a mail of this moment would name: what is so now and has not "
+                    + "changes nothing. It does not consider the time of day nor that there is at most one daily mail "
+                    + "a day: when today's has been sent, it speaks of tomorrow's. It names what is so now and has not "
                     + "been in a mail to the user yet, nor is in one that is about to be sent or tried again. An "
-                    + "obstacle that holds for some events only leaves these out; one that holds for all is named.")
+                    + "obstacle that holds for some events only leaves these out; one that holds for all is named. As "
+                    + "the mail itself does, it names products, amounts, locations and dates whether or not the "
+                    + "caller holds STOCK_READ.")
     public DailyMailPreviewResponse previewDailyMail() {
         return mapper.toResponse(previews.forCurrentUser());
     }

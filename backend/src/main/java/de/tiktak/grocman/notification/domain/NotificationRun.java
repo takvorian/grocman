@@ -80,7 +80,8 @@ public class NotificationRun {
 
     /**
      * What would be open if a run had just been, the new ones not stored and without id; changes and locks nothing
-     * (W23.2). The caller's transaction must be a snapshot ({@code REPEATABLE_READ}).
+     * (W23.2). The caller's transaction must be a snapshot ({@code REPEATABLE_READ}): what is read here and
+     * what the caller reads about it afterwards belong together (NotificationMailsIT.preview_isOfOneMoment).
      */
     List<Notification> openAfterwards() {
         Comparison comparison = Comparison.of(stock.statuses(), notifications.findOpen());

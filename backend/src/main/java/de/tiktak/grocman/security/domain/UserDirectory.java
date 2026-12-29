@@ -61,4 +61,16 @@ public class UserDirectory {
     public boolean lock(long userId) {
         return users.findForUpdateById(userId).isPresent();
     }
+
+    /**
+     * Keeps the user from being deleted until the end of the caller's transaction, for a user's own request that adds
+     * records which go with them. It waits for whoever holds {@link #lock}, but not for others that only refer to the
+     * user, such as a running booking, nor they for it. Take it before any other lock.
+     *
+     * @return whether the user still exists
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean lockShared(long userId) {
+        return users.findForShareById(userId).isPresent();
+    }
 }

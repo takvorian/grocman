@@ -1,6 +1,7 @@
 package de.tiktak.grocman.notification.domain;
 
 import de.tiktak.grocman.common.domain.UniqueViolations;
+import de.tiktak.grocman.common.error.ConflictException;
 import de.tiktak.grocman.common.error.ErrorCodes;
 import de.tiktak.grocman.common.error.NotFoundException;
 import de.tiktak.grocman.notification.persistence.NotificationReadRepository;
@@ -117,12 +118,17 @@ public class NotificationService {
     }
 
     /**
-     * The marks go with their user, so the user is locked before anything else (as {@link NotificationCleanUp} does):
-     * requests of one user follow one another. The marks are written in the order of the notifications, as a run writes
-     * these.
+     * The marks go with their user, so the user is locked before anything else, as {@link NotificationCleanUp} does: it
+     * would otherwise hold the user and wait for a notification while this holds the notification and waits for the
+     * user. The lock is shared, so that no booking of the user is waited for. The marks are written in the order of the
+     * notifications, in which these are written and removed too.
+     *
+     * @throws ConflictException 409 {@code CONCURRENT_MODIFICATION} when the user was deleted meanwhile
      */
     private List<Long> mark(Collection<Long> ids, long userId) {
-        users.lock(userId);
+        if (!users.lockShared(userId)) {
+            throw new ConflictException(ErrorCodes.CONCURRENT_MODIFICATION);
+        }
         List<Long> existing = notifications.findExistingIds(ids);
         if (!existing.isEmpty()) {
             Set<Long> read = reads.findReadIds(userId, existing);

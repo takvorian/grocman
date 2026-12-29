@@ -1279,7 +1279,7 @@
             "type" : "string"
           },
           "wouldBeSent" : {
-            "description" : "Whether a mail would be sent now: nothing is in its way and there is something to say.",
+            "description" : "Whether the next daily mail would be sent, as far as it is known now: nothing is in its way and there is something to say. The time of day does not count, nor that there is at most one a day: after today's mail it speaks of tomorrow's.",
             "type" : "boolean"
           }
         },
@@ -13420,7 +13420,7 @@
     },
     "/api/v1/notifications/daily-mail-preview" : {
       "get" : {
-        "description" : "With the saved settings and the stock as it is, in the language of the user; sends and changes nothing. It names what a mail of this moment would name: what is so now and has not been in a mail to the user yet, nor is in one that is about to be sent or tried again. An obstacle that holds for some events only leaves these out; one that holds for all is named.",
+        "description" : "With the saved settings and the stock as it is, in the language of the user; sends and changes nothing. It does not consider the time of day nor that there is at most one daily mail a day: when today's has been sent, it speaks of tomorrow's. It names what is so now and has not been in a mail to the user yet, nor is in one that is about to be sent or tried again. An obstacle that holds for some events only leaves these out; one that holds for all is named. As the mail itself does, it names products, amounts, locations and dates whether or not the caller holds STOCK_READ.",
         "operationId" : "previewDailyMail",
         "responses" : {
           "200" : {
@@ -13449,7 +13449,7 @@
         }, {
           "bearerToken" : [ ]
         } ],
-        "summary" : "The daily mail to the signed-in user as it would be now",
+        "summary" : "What the next daily mail to the signed-in user would say, as far as it is known now",
         "tags" : [ "notifications" ],
         "x-access" : "permission",
         "x-required-permission" : "SETTINGS_ADMIN"

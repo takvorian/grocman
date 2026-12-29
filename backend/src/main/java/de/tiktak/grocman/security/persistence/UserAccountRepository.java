@@ -27,6 +27,11 @@ public interface UserAccountRepository extends JpaRepository<UserAccount, Long>,
     @Query("select u from UserAccount u where u.id = :id")
     Optional<UserAccount> findForUpdateById(@Param("id") long id);
 
+    /** The user, kept from being changed or deleted until the end of the transaction; others may do the same at once. */
+    @Lock(LockModeType.PESSIMISTIC_READ)
+    @Query("select u from UserAccount u where u.id = :id")
+    Optional<UserAccount> findForShareById(@Param("id") long id);
+
     /** The users with their roles in one query (a page of the user list without N+1). */
     @Query("select distinct u from UserAccount u left join fetch u.roles where u.id in :ids")
     List<UserAccount> findWithRolesByIdIn(@Param("ids") Collection<Long> ids);

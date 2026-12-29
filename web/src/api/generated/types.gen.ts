@@ -638,7 +638,7 @@ export type DailyMailPreviewResponse = {
      */
     obstacle?: 'USER_INACTIVE' | 'NOT_A_RECIPIENT' | 'ADDRESS_MISSING' | 'EVENT_NOT_MAILED' | 'UNSUBSCRIBED' | 'NO_MAIL_SERVER' | 'ADDRESS_INVALID';
     /**
-     * Whether a mail would be sent now: nothing is in its way and there is something to say.
+     * Whether the next daily mail would be sent, as far as it is known now: nothing is in its way and there is something to say. The time of day does not count, nor that there is at most one a day: after today's mail it speaks of tomorrow's.
      */
     wouldBeSent: boolean;
 };

@@ -5,9 +5,11 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
 
-/** The daily mail to the signed-in user as it would be now (W23.2). */
+/** What the next daily mail to the signed-in user would say, as far as it is known now (W23.2). */
 public record DailyMailPreviewResponse(
-        @Schema(description = "Whether a mail would be sent now: nothing is in its way and there is something to say.")
+        @Schema(description = "Whether the next daily mail would be sent, as far as it is known now: nothing "
+                + "is in its way and there is something to say. The time of day does not count, nor that there is at "
+                + "most one a day: after today's mail it speaks of tomorrow's.")
         Boolean wouldBeSent,
         @Schema(description = "Why the signed-in user would get no mail whatever there is to say. Absent: nothing is "
                 + "in the way; without mail there is then nothing new to say.") @Nullable MailObstacle obstacle,

@@ -83,7 +83,7 @@ public class NotificationCleanUp {
         List<Long> old = notifications.findIdsResolvedBefore(limit, Limit.of(size));
         if (!old.isEmpty()) {
             lock(Stream.concat(reads.findReaders(old).stream(), contents.findUsers(old).stream()));
-            old.forEach(notifications::removeById);
+            old.stream().sorted().forEach(notifications::removeById); // the order in which a user marks them as read
         }
         return old.size();
     }
