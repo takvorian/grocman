@@ -7,7 +7,7 @@ import { renderApp, settle } from '@/test/app';
 import { onPage, pageBecomes } from '@/test/events';
 import { jsonResponse, problemResponse, testUser, type FakeServer } from '@/test/fakeServer';
 import { switchLanguage } from '@/test/languageSwitch';
-import { expectBusyWithFocus, expectReady, holdAnswers } from '@/test/pageActions';
+import { expectBusyWithFocus, expectReady, holdAnswers, type User } from '@/test/pageActions';
 import { DAILY_MAIL_PREVIEW, installDailyMailPreview, installMailRecipients } from '@/test/settings/notificationMails';
 import { installNotificationSettings, ownSettings } from '@/test/settings/notificationSettings';
 import { installOwnSettingsServer } from '@/test/settings/settingsServer';
@@ -21,7 +21,7 @@ const CONFIGURED = {
   'notifications.mailRecipients': { value: '1', ...STORED },
 };
 const MAIL = { language: 'de', subject: 'GrocMan: <b>Hinweise</b>',
-  paragraphs: [['Abgelaufen:', 'Milch: 1 l, Kühlschrank'], ['Sie erhalten diese E-Mail als Empfänger.']] };
+  paragraphs: [['Abgelaufen:', 'Milch: 1 l, Kühlschrank', '<b>Käse</b> {0} & Co: 2 St., Kühlschrank'], ['Sie erhalten diese E-Mail als Empfänger.']] };
 
 interface Options {
   settings?: Record<string, Partial<SettingResponse>>;
@@ -47,6 +47,12 @@ async function open(options: Options = {}) {
 
 const button = () => screen.getByRole('button', { name: 'Preview the daily mail' });
 const shownMail = () => screen.queryByRole('region', { name: 'The daily mail' });
+const GONE = 'The preview shown before is gone: settings were saved or the language was changed since.';
+const LIMITS = /^The stock is taken as it is now\. The mail names only what was not in a mail to you yet and is not in one that is about to be sent or tried again\. The time of day is not considered, nor that there is at most one daily mail a day: after today’s mail this is about tomorrow’s\.$/;
+const changeAndSave = async (user: User): Promise<void> => {
+  await user.click(screen.getByRole('checkbox', { name: 'Expired: App' }));
+  await user.click(screen.getByRole('button', { name: 'Save' }));
+};
 const verdict = (text: string | RegExp) => screen.findByText(text);
 const WOULD_BE_SENT = 'As far as is known now, the next daily mail to you would be sent. It would say this:';
 
@@ -62,24 +68,27 @@ describe('preview of the daily mail (W23.2, W23.5, D69 (b))', () => {
     expect(subject).toHaveAttribute('lang', 'de');
     expect(mail.querySelector('b')).toBeNull();
     const [, first, second] = [...mail.querySelectorAll('p')];
-    expect(first?.textContent).toBe('Abgelaufen:\nMilch: 1 l, Kühlschrank');
+    expect(first?.textContent).toBe('Abgelaufen:\nMilch: 1 l, Kühlschrank\n<b>Käse</b> {0} & Co: 2 St., Kühlschrank');
     expect(first).toHaveAttribute('lang', 'de');
     expect(second?.textContent).toBe('Sie erhalten diese E-Mail als Empfänger.');
     expect(button()).toHaveFocus();
     expect(reportedMissingKeys()).toEqual(new Set());
   });
 
-  it('W23.2: says beside the button what the preview leaves out', async () => {
-    await open();
-    expect(button()).toHaveAccessibleDescription(/with the saved settings and the stock as it is now\. Nothing is sent\./);
-    expect(button()).toHaveAccessibleDescription(/does not consider the time of day, nor that there is at most one daily mail a day/);
-    expect(button()).toHaveAccessibleDescription(/after today’s mail it is about tomorrow’s\.$/);
+  it('W23.2: the button says in one sentence what it does; what the preview leaves out stands at its result', async () => {
+    const { user } = await open();
+    expect(button()).toHaveAccessibleDescription(
+      'Shows what the next daily mail to you would say with the saved settings; nothing is sent.');
+    expect(screen.queryByText(LIMITS)).toBeNull();
+    await user.click(button());
+    expect(await verdict(LIMITS)).toBeInTheDocument();
   });
 
   it('W23.2: nothing is in the way, but there is nothing new to say', async () => {
     const { user } = await open({ mail: undefined });
     await user.click(button());
     expect(await verdict('There is nothing new to tell you at present, so no daily mail would be sent to you.')).toBeInTheDocument();
+    expect(screen.getByText(LIMITS)).toBeInTheDocument();
     expect(shownMail()).toBeNull();
   });
 
@@ -98,6 +107,7 @@ describe('preview of the daily mail (W23.2, W23.5, D69 (b))', () => {
     await user.click(button());
     expect(await verdict(`No daily mail would be sent to you. Reason: ${reason}.`)).toBeInTheDocument();
     expect(shownMail()).toBeNull();
+    expect(screen.queryByText(LIMITS)).toBeNull();
   });
 
   it.each<[string, Options, string]>([
@@ -121,21 +131,66 @@ describe('preview of the daily mail (W23.2, W23.5, D69 (b))', () => {
     await user.click(screen.getByRole('button', { name: 'Save' }));
     await pageBecomes(() => expect(shownMail()).toBeNull());
     expect(screen.queryByText(WOULD_BE_SENT)).toBeNull();
+    expect(screen.queryByText(LIMITS)).toBeNull();
+    expect((await verdict(GONE)).closest('[role="status"]')).toHaveAttribute('aria-live', 'polite');
     expect(button()).not.toHaveAccessibleDescription(/unsaved/);
   });
 
-  it('W23.2: settings saved while it is read: the answer about those before is not shown', async () => {
+  it('W23.2, Q-UX-1: settings saved while it is read: it is read again with them, and nothing of before is shown', async () => {
     const held = holdAnswers('GET', DAILY_MAIL_PREVIEW);
     const { user, server } = await open({ before: held.before });
     await user.click(button());
     await vi.waitFor(() => expect(server.requestsTo('GET', DAILY_MAIL_PREVIEW)).toHaveLength(1));
-    await user.click(screen.getByRole('checkbox', { name: 'Expired: App' }));
-    await user.click(screen.getByRole('button', { name: 'Save' }));
-    await pageBecomes(() => expect(server.requestsTo('GET', DAILY_MAIL_PREVIEW)[0]?.signal.aborted).toBe(true));
+    await changeAndSave(user);
+    await pageBecomes(() => expect(server.requestsTo('GET', DAILY_MAIL_PREVIEW)).toHaveLength(2));
+    expect(server.requestsTo('GET', DAILY_MAIL_PREVIEW)[0]?.signal.aborted).toBe(true);
+    expect(button()).toHaveAttribute('aria-busy', 'true');
+    expect(shownMail()).toBeNull();
     held.open();
+    await verdict(WOULD_BE_SENT);
+    expect(screen.queryByText(GONE)).toBeNull();
+    expectReady(button());
+  });
+
+  it('W23.2, Q-UX-1: asked for while settings are saved: button and focus stay, and it is read again with them', async () => {
+    const saving = holdAnswers('PUT', '/api/v1/settings');
+    const reading = holdAnswers('GET', DAILY_MAIL_PREVIEW);
+    const { user, server } = await open({ before: (fake) => {
+      saving.before(fake);
+      reading.before(fake);
+    } });
+    await changeAndSave(user);
+    const pressed = button();
+    await user.click(pressed);
+    await vi.waitFor(() => expect(server.requestsTo('GET', DAILY_MAIL_PREVIEW)).toHaveLength(1));
+    saving.open();
+    await pageBecomes(() => expect(server.requestsTo('GET', DAILY_MAIL_PREVIEW)).toHaveLength(2));
+    await settle();
+    expect(button()).toBe(pressed);
+    expectBusyWithFocus(pressed);
+    reading.open();
+    await verdict(WOULD_BE_SENT);
+    expect(shownMail()).toBeInTheDocument();
+    expect(pressed).toHaveFocus();
+  });
+
+  it('W23.2, Q-UX-1: answered while settings are saved: it goes with the reason, and button and focus stay', async () => {
+    const saving = holdAnswers('PUT', '/api/v1/settings');
+    const { user, server } = await open({ before: saving.before });
+    await changeAndSave(user);
+    const pressed = button();
+    await user.click(pressed);
+    await verdict(WOULD_BE_SENT);
+    saving.open();
+    await verdict(GONE);
     await settle();
     expect(shownMail()).toBeNull();
-    expectReady(button());
+    expect(button()).toBe(pressed);
+    expect(pressed).toHaveFocus();
+    expect(server.requestsTo('GET', DAILY_MAIL_PREVIEW)).toHaveLength(1);
+    await user.click(pressed);
+    await verdict(WOULD_BE_SENT);
+    expect(screen.queryByText(GONE)).toBeNull();
   });
 
   it('Q-UX-1: the button is busy meanwhile and keeps the focus; a second press asks nothing more', async () => {
@@ -164,16 +219,39 @@ describe('preview of the daily mail (W23.2, W23.5, D69 (b))', () => {
     await pageBecomes(() => expect(button()).toHaveFocus());
   });
 
-  it('Q-I18N-3: in German; the mail of the language before goes with the switch', async () => {
-    const { user, server } = await open({ before: (fake) => fake.on('PATCH', '/api/v1/me', async (request) => {
+  const storeLanguage = (fake: FakeServer): void => {
+    fake.on('PATCH', '/api/v1/me', async (request) => {
       const { language } = await request.json() as { language: string };
       fake.user = { ...ADMIN, language, version: 1 };
       return jsonResponse(fake.user);
-    }) });
+    });
+  };
+
+  it('Q-I18N-3: the language switched while it is read: it is read again, in the new one', async () => {
+    const held = holdAnswers('GET', DAILY_MAIL_PREVIEW);
+    const { user, server } = await open({ before: (fake) => {
+      storeLanguage(fake);
+      held.before(fake);
+    } });
+    const pressed = button();
+    await user.click(pressed);
+    await vi.waitFor(() => expect(server.requestsTo('GET', DAILY_MAIL_PREVIEW)).toHaveLength(1));
+    await switchLanguage(server, user, 'Deutsch');
+    await pageBecomes(() => expect(server.requestsTo('GET', DAILY_MAIL_PREVIEW)).toHaveLength(2));
+    expect(server.requestsTo('GET', DAILY_MAIL_PREVIEW)[0]?.signal.aborted).toBe(true);
+    held.open();
+    await onPage(() => screen.queryByRole('region', { name: 'Die tägliche Sammelmail' }));
+    expect(screen.getByRole('button', { name: 'Vorschau der täglichen Sammelmail' })).toBe(pressed);
+  });
+
+  it('Q-I18N-3: in German; the mail of the language before goes with the switch', async () => {
+    const { user, server } = await open({ before: storeLanguage });
     await user.click(button());
     await verdict(WOULD_BE_SENT);
     await switchLanguage(server, user, 'Deutsch');
-    await pageBecomes(() => expect(screen.queryByText('GrocMan: <b>Hinweise</b>')).toBeNull());
+    expect(await verdict('Die zuvor gezeigte Vorschau wurde entfernt: Seitdem wurden Einstellungen gespeichert oder die Sprache gewechselt.'))
+      .toBeInTheDocument();
+    expect(screen.queryByText('GrocMan: <b>Hinweise</b>')).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Vorschau der täglichen Sammelmail' }));
     expect(await verdict('Soweit es jetzt bekannt ist, würde die nächste tägliche Sammelmail an Sie gesendet. Darin stünde:'))
       .toBeInTheDocument();

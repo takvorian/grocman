@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, useId } from 'vue';
+import { computed, ref, useId, watch } from 'vue';
 import { api, call, type DailyMailPreviewResponse } from '@/api';
 import { useReading } from '@/shared/composables/useReading';
 import { enumKey, useText } from '@/shared/i18n';
@@ -9,11 +9,14 @@ import { UiButton, UiMessage } from '@/shared/ui';
 /**
  * W23.2, W23.5: what the next daily mail to the signed-in user would say, with the settings as saved, and whether it would be
  * sent. It says no more than the server knows: neither the time of day nor "at most one a day" is considered. The mail is
- * plain text in its own language. The page draws this part anew when settings are saved: what it showed is over then.
+ * plain text in its own language. A preview belongs to the settings and the language it was asked with: when others are saved,
+ * what is shown goes, and one still being read is read again.
  */
-defineProps<{
+const props = defineProps<{
   /** Settings on the page differ from the saved ones. */
   unsaved: boolean;
+  /** Changes whenever settings or the language of the user are saved. */
+  savedState: string;
 }>();
 type Obstacle = NonNullable<DailyMailPreviewResponse['obstacle']>;
 
@@ -21,7 +24,22 @@ const { t } = useText();
 const noteId = useId();
 const unsavedId = useId();
 const buttonId = useId();
-const preview = useReading((signal) => call(api.previewDailyMail({ signal })));
+/** Counts the changes of the saved state, so that a language chosen again does not bring an old preview back. */
+const revision = ref(0);
+const preview = useReading(async (signal) => {
+  const askedAt = revision.value;
+  return { askedAt, answer: await call(api.previewDailyMail({ signal })) };
+});
+watch(() => props.savedState, () => {
+  revision.value += 1;
+  if (preview.loading.value) {
+    void preview.load();
+  }
+});
+const current = computed(() => {
+  const read = preview.value.value;
+  return read?.askedAt === revision.value ? read.answer : undefined;
+});
 
 /** The labels of the enum speak of one event; the preview is about all of them. */
 function reasonOf(obstacle: Obstacle): string {
@@ -43,8 +61,15 @@ function verdictOf({ wouldBeSent, obstacle, mail }: DailyMailPreviewResponse): s
     : t('web.notificationSettings.preview.notSendable', [reasonOf(obstacle)]);
 }
 
-const verdict = computed(() => (preview.value.value === undefined ? undefined : verdictOf(preview.value.value)));
-const mail = computed(() => preview.value.value?.mail);
+const message = computed(() => {
+  if (current.value !== undefined) {
+    return verdictOf(current.value);
+  }
+  return preview.value.value === undefined ? undefined : t('web.notificationSettings.preview.outdated');
+});
+const mail = computed(() => current.value?.mail);
+/** What the preview leaves out matters for a mail and for "nothing new", not where a mail is ruled out. */
+const hasLimits = computed(() => current.value !== undefined && (mail.value !== undefined || current.value.obstacle === undefined));
 const linesOf = (paragraph: readonly string[]): string => paragraph.join('\n');
 </script>
 
@@ -58,7 +83,8 @@ const linesOf = (paragraph: readonly string[]): string => paragraph.join('\n');
       :busy="preview.loading.value" :aria-describedby="unsaved ? `${noteId} ${unsavedId}` : noteId"
       @click="preview.load()" />
     <ReferenceFailure :list="preview" :text="t('web.notificationSettings.preview.failed')" :next-field="buttonId" />
-    <UiMessage v-if="verdict !== undefined" tone="info" politeness="polite">{{ verdict }}</UiMessage>
+    <UiMessage v-if="message !== undefined" tone="info" politeness="polite">{{ message }}</UiMessage>
+    <p v-if="hasLimits" class="daily-mail-preview__note">{{ t('web.notificationSettings.preview.limits') }}</p>
     <section v-if="mail !== undefined" class="daily-mail-preview__mail"
       :aria-label="t('web.notificationSettings.preview.mail')">
       <p class="daily-mail-preview__subject">

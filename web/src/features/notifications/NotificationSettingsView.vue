@@ -58,7 +58,7 @@ const previewState = computed(() => `${versionsOf(settings.entries.value)}|${ses
     :waiting="isWaiting">
     <template #after-sender>
       <TestMail :unsaved="isMailUnsaved" :saved-state="savedMailState" />
-      <DailyMailPreview :key="previewState" :unsaved="settings.dirty.value" />
+      <DailyMailPreview :unsaved="settings.dirty.value" :saved-state="previewState" />
     </template>
     <template #after-events>
       <RouterLink :to="{ name: 'settingsStock' }">{{ t('web.notificationSettings.leadDays') }}</RouterLink>
