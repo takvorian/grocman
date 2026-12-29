@@ -9,7 +9,6 @@ import {
 import { useCombinedFailure, useReferenceList } from '@/shared/record';
 import type { ChoiceOption } from '@/shared/ui';
 import { findProducts, loadBookingKeys, loadLocations, loadUsers, nameOfProduct } from './journalApi';
-import type { BookingMoment } from './bookingMoment';
 
 /**
  * W21.3: what to do with reversed bookings. The sums count neither them nor their reversals, so both go together: what is left
@@ -34,8 +33,8 @@ const LABELS = {
 /** W04.6: what links from other pages call the filters by these records; every other filter is called by its key. */
 export const ADDRESS_NAMES = { product: 'productId', location: 'locationId' } as const;
 
-/** W21.1, FM-BK-18. @param moment the page shows one booking: its moment takes the place of the period. */
-export function useJournalFilters(access: PageAccess, moment: BookingMoment | undefined) {
+/** W21.1, FM-BK-18. @param transactionId the list shows this booking alone: it has one time, no period. */
+export function useJournalFilters(access: PageAccess, transactionId: number | undefined) {
   const { t } = useText();
   /** Q-SEC-7, D63: what the contract asks for locations and products; without it none can be chosen and nothing is read. */
   const readsRecords = (): boolean => access.holdsAny(['MASTERDATA_READ', 'STOCK_READ']);
@@ -54,7 +53,7 @@ export function useJournalFilters(access: PageAccess, moment: BookingMoment | un
     .map(({ id, name }) => ({ value: String(id), label: name ?? t('web.journal.deletedUser', [String(id)]) }));
 
   const filters = {
-    period: { ...dateRangeFilter(textKey('web.journal.period')), offered: () => moment === undefined },
+    period: { ...dateRangeFilter(textKey('web.journal.period')), offered: () => transactionId === undefined },
     type: multiChoiceFilter(textKey('web.journal.type'),
       () => BOOKING_TYPES.map((type) => ({ value: type, label: t(enumKey('BookingType', type)) }))),
     product: { ...recordFilter(textKey('web.journal.product'), { search: findProducts, nameOf: nameOfProduct }), choosable: readsRecords },
@@ -86,13 +85,12 @@ const idOf = (value: string): number | undefined => (value === '' ? undefined : 
 
 /** The filter parameters of the list, its sums and its export: one and the same for all three. */
 export function journalParams({ period, type, product, key, location, user, source, reversals }: JournalFilterValues,
-  moment: BookingMoment | undefined) {
+  transactionId: number | undefined) {
   const types = BOOKING_TYPES.filter((name) => type.includes(name));
   return {
-    ...(moment === undefined ? dayRangeInstants(installationTimeZone.value, period.from, period.to)
-      : { from: moment.from, before: moment.before }),
+    ...dayRangeInstants(installationTimeZone.value, period.from, period.to),
     type: types.length === 0 ? undefined : types,
-    keyId: idOf(key), productId: idOf(product), locationId: idOf(location), userId: idOf(user),
+    keyId: idOf(key), productId: idOf(product), locationId: idOf(location), userId: idOf(user), transactionId,
     source: BOOKING_SOURCES.find((name) => name === source),
     ...(isReversals(reversals) ? REVERSALS[reversals] : {}),
   };

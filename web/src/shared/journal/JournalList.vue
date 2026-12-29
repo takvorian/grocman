@@ -13,7 +13,6 @@ import {
 } from '@/shared/list';
 import { ReferenceFailure } from '@/shared/record';
 import { UiBadge, UiColorMarker, UiIcon, UiMessage } from '@/shared/ui';
-import type { BookingMoment } from './bookingMoment';
 import { loadTransaction } from './journalApi';
 import { ADDRESS_NAMES, inLatestFirst, journalParams, useJournalFilters } from './journalFilters';
 import { hasBefore, isRecordedLater, lineId, lineOf, LIST_ID, partsOf, type JournalLine } from './journalLines';
@@ -30,7 +29,11 @@ import { TYPE_ICONS } from './typeIcons';
  * W21, FM-BK-18, FM-BK-3: the bookings of the stock, a line per row, with their sums. List, sums and file ask the server with the same
  * filters; nothing is added up here. One instance per booking shown alone (`JournalView`).
  */
-const props = defineProps<{ access: PageAccess; preset: PresetSource; moment?: BookingMoment | undefined }>();
+const props = defineProps<{ access: PageAccess; preset: PresetSource; transactionId?: number | undefined }>();
+const emit = defineEmits<{
+  /** FM-BK-4: there is no booking `transactionId`. */
+  missing: [];
+}>();
 const CSV = 'text/csv';
 const PRODUCT_ROUTE = 'product';
 const { t } = useText();
@@ -38,7 +41,7 @@ const format = useFormat();
 const texts = useJournalTexts();
 const sums = useJournalSums();
 const sayElsewhere = useLeftNotice(props.access);
-const { filters, choices } = useJournalFilters(props.access, props.moment);
+const { filters, choices } = useJournalFilters(props.access, props.transactionId);
 
 /** W21.4: the pages of the products can be opened. */
 const leadsToProducts = (): boolean => props.access.leadsTo(PRODUCT_ROUTE, { id: 1 });
@@ -72,7 +75,7 @@ const journal = useListView({
   compact: true,
   rowKey: ({ lineKey }) => lineKey,
   rowName: texts.name,
-  isSelected: ({ transactionId }) => transactionId === props.moment?.transactionId,
+  isSelected: ({ transactionId }) => transactionId === props.transactionId,
   defaultSort: { field: 'occurredAt', direction: 'desc' },
   subRowsOnDemand: {
     has: ({ transactionRows, isPart }) => transactionRows > 1 && !isPart,
@@ -86,17 +89,20 @@ const journal = useListView({
   preset: () => props.preset,
   presetNames: ADDRESS_NAMES,
   async load(query, signal) {
-    const params = journalParams(query.filters, props.moment);
+    const params = journalParams(query.filters, props.transactionId);
     sums.follow(params);
     const page = await call(api.listStockJournal({ query: { ...pageParams(query), sort: inLatestFirst(query.sort), ...params }, signal,
       headers: listHeaders(query) }));
     if (!signal.aborted) {
       sums.shown(params);
+      if (props.transactionId !== undefined && page.totalElements === 0 && !journal.filtersSet.value) {
+        emit('missing');
+      }
     }
     return { ...page, content: page.content.map(lineOf) };
   },
   exportFile: async (query, signal) => (await callForFile(api.exportStockJournal({
-    query: { sort: inLatestFirst(query.sort), ...journalParams(query.filters, props.moment) }, parseAs: 'blob', signal,
+    query: { sort: inLatestFirst(query.sort), ...journalParams(query.filters, props.transactionId) }, parseAs: 'blob', signal,
     headers: requestTimeout(EXPORT_REQUEST_TIMEOUT_MS) }), CSV)).file,
 });
 
@@ -181,7 +187,7 @@ onBeforeRouteUpdate(async () => {
   return goes;
 });
 
-const isWanted = ({ transactionId, isPart }: JournalLine): boolean => !isPart && transactionId === props.moment?.transactionId;
+const isWanted = ({ transactionId, isPart }: JournalLine): boolean => !isPart && transactionId === props.transactionId;
 const isReversed = ({ reversedByTransactionId }: JournalLine): boolean => reversedByTransactionId !== undefined;
 </script>
 
