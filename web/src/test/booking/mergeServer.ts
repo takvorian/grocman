@@ -4,9 +4,9 @@ import type {
 import { jsonResponse, type FakeServer } from '@/test/fakeServer';
 import { invalid, serverText, type Violation } from '@/test/masterData/masterDataServer';
 import { entriesOf, headViolations, refusal, replaceContent, setAmount, type BookingState } from './bookingServer';
-import { found, refusedClosed, withClosing } from './entryServer';
+import { found, refusedClosed, refusedStale, withClosing } from './entryServer';
 import {
-  bookingInstaller, chillDay, dayOf, dueProposal, find, isKeyRequired, isStorableAmount, passageOf, refOf, round, transactionOf, without, withoutUndefined, type Records,
+  bookingInstaller, chillDay, dayOf, dueProposal, find, isKeyRequired, isStorableAmount, leftEmpty, passageOf, refOf, round, transactionOf, without, withoutUndefined, type Records,
 } from './stockInServer';
 
 /**
@@ -31,16 +31,19 @@ interface Mixture {
 function mixed(target: StockEntryResponse, entries: StockEntryResponse[], location: LocationResponse | undefined, body: MergeRequest, records: Records): Mixture {
   const product = records.products.get(target.product.id) as ProductResponse;
   const day = dayOf(body.occurredAt);
-  const opened = entries.some((entry) => entry.opened);
+  const hasOpened = entries.some((entry) => entry.opened);
+  const opened = hasOpened || body.opened === true;
+  const openedNow = opened && !hasOpened ? day : undefined; // poured together and opened by it: what an opening gives
   const passages = entries.map((entry) => passageOf(records.locations.find(({ id }) => id === entry.location.id), location));
   const proposed = entries.flatMap(({ dueDate }, index) => (body.useDefaults === false ? dueDate
-    : dueProposal(product, dueDate, passages[index] ?? 'NONE', opened, undefined, day)) ?? []).sort();
+    : dueProposal(product, dueDate, passages[index] ?? 'NONE', opened, openedNow, day)) ?? []).sort();
   const [first, last] = [proposed[0], proposed.at(-1)];
   const dueDate = body.dueDate ?? (body.dueDateRule === 'LATEST' ? last : first);
   const purchasedOn = earliest(entries.map((entry) => entry.purchasedOn));
   // ChillDates.following: a due date other than the earliest one takes "chill from" along
-  const chillFrom = product.chillMode !== 'DAYS_BEFORE_DUE' || dueDate === earliest(entries.map((entry) => entry.dueDate))
+  const following = product.chillMode !== 'DAYS_BEFORE_DUE' || dueDate === earliest(entries.map((entry) => entry.dueDate))
     ? earliest(entries.map((entry) => entry.chillFrom)) : chillDay(product, dueDate, purchasedOn);
+  const chillFrom = body.chillFrom ?? (body.leaveEmpty?.includes('CHILL_FROM') === true ? undefined : following);
   const frozenOn = earliest(entries.map((entry, index) => (passages[index] === 'FREEZING' ? day : passages[index] === 'THAWING' ? undefined : entry.frozenOn)));
   const amount = round(entries.reduce((sum, { stockAmount }) => sum + stockAmount.amount, 0));
   const isPriced = entries.every(({ value }) => value !== undefined);
@@ -51,7 +54,7 @@ function mixed(target: StockEntryResponse, entries: StockEntryResponse[], locati
   return { target, entries, earliest: first, latest: last, result: { stockAmount: { amount, unit: target.stockAmount.unit },
     location: location === undefined ? target.location : refOf(location), opened, freezing, thawing: passages.includes('THAWING'), notFreezable: freezing && !product.freezable,
     priceMissing: !isPriced && entries.some((entry) => entry.value !== undefined), ...withoutUndefined({ dueDate, chillFrom, purchasedOn, frozenOn, value,
-      pricePerUnit: value === undefined ? undefined : round(value / amount), openedOn: earliest(entries.map((entry) => entry.openedOn)),
+      pricePerUnit: value === undefined ? undefined : round(value / amount), openedOn: openedNow ?? earliest(entries.map((entry) => entry.openedOn)),
       store: agreed(({ store }) => store, (store) => store?.id), productBarcodeId: agreed((entry) => entry.productBarcodeId, (id) => id),
       containerType: target.containerType, tareWeight: target.tareWeight, note: target.note }) } };
 }
@@ -69,9 +72,9 @@ function planned(state: BookingState, records: Records, body: MergeRequest, isPr
     const entry = entriesOf(state).find(({ id }) => id === one.id);
     return entry === undefined ? [] : [{ ...one, entry }];
   });
-  const stale = known.filter(({ version, entry }) => version !== entry.version);
-  if (stale.length > 0) {
-    return refusal(409, 'CONCURRENT_MODIFICATION', [], { errors: errorsAt(stale, 'version', 'CONCURRENT_MODIFICATION') });
+  const stale = refusedStale(state, named);
+  if (stale !== undefined) {
+    return stale;
   }
   const entries = all.filter((entry) => entry !== undefined);
   const largest = [...entries].sort((left, right) => right.stockAmount.amount - left.stockAmount.amount || left.id - right.id)[0];
@@ -96,6 +99,10 @@ function planned(state: BookingState, records: Records, body: MergeRequest, isPr
     violations.push({ field: 'dueDate', code: 'INVALID' });
   } else if (body.dueDate !== undefined && product.neverExpires && !entries.some(({ dueDate }) => dueDate === body.dueDate)) {
     violations.push({ field: 'dueDate', code: 'NEVER_EXPIRES' });
+  }
+  leftEmpty(body, ['CHILL_FROM'], '', violations);
+  if (body.opened === false && entries.some(({ opened }) => opened)) {
+    violations.push({ field: 'opened', code: 'MERGE_HAS_OPENED' });
   }
   const mixture = mixed(target, entries, location, body, records);
   if (!isStorableAmount(mixture.result.stockAmount.amount)) {

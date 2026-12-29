@@ -92,6 +92,56 @@ describe('the test server of purchases (FM-BK-7)', () => {
       .toEqual(['lines[0].locationId UNKNOWN_ID', 'lines[1].unit UNIT_UNKNOWN', 'lines[2].storeId UNKNOWN_ID', 'lines[0].unit CONVERSION_NOT_FOUND']);
   });
 
+  // PurchasesIT.purchaseUnit_isProposedOnlyWhereItConverts, amountTooLargeForTheProposedUnit_isRefused
+  it('D62: the purchase unit is proposed only where it converts for the line; a booking names the unit it lacks', async () => {
+    const pack = state.details[1]?.purchaseUnit ?? { id: 4, name: 'Pack', plural: 'Packs', abbreviation: 'pack', decimals: 0, kind: 'PACKAGE' as const };
+    state.details[2] = { ...state.details[2], purchaseUnit: pack };
+    state.barcodes.push({ id: 21, productId: 2, code: '4009876543227', content: 500 });
+    const unitOf = async (request: PurchaseLineRequest) => (await line(request))?.unit?.id;
+    expect(await unitOf({ productId: 2, amount: 2 })).toBe(1);
+    expect(await unitOf({ productId: 2 })).toBe(1);
+    expect(await unitOf({ productId: 2, productBarcodeId: 21 })).toBe(4);
+    expect(await unitOf({ productId: 1 })).toBe(4);
+    expect(await violations(PURCHASES, { lines: [{ productId: 2, amount: 2 }] })).toEqual(['lines[0].unit CONVERSION_NOT_FOUND']);
+    const large = { lines: [{ productId: 1, amount: 99_999_999_999 }] };
+    expect(await violations(PURCHASES, large, true)).toEqual(['lines[0].amount CONVERSION_OUT_OF_RANGE']);
+    expect(await violations(PURCHASES, large)).toEqual(['lines[0].amount CONVERSION_OUT_OF_RANGE']);
+  });
+
+  // PurchasesIT.fieldsLeftEmpty_getNoProposal
+  it('D62, D66: a field left empty on purpose gets no proposal, and nothing is counted from it; a value beside it is refused', async () => {
+    state.details[7] = { ...state.details[7], defaultDueDays: 30, chillMode: 'DAYS_BEFORE_DUE', chillDays: 5, tareWeight: 42 };
+    const left = async (...leaveEmpty: NonNullable<PurchaseLineRequest['leaveEmpty']>) => {
+      const shown = await line({ productId: 7, leaveEmpty });
+      return (['dueDate', 'chillFrom', 'purchasedOn', 'containerType', 'tareWeight'] as const).filter((field) => shown?.[field] === undefined);
+    };
+    expect(await left()).toEqual([]);
+    expect(await left('DUE_DATE')).toEqual(['dueDate', 'chillFrom']);
+    expect(await left('CHILL_FROM')).toEqual(['chillFrom']);
+    expect(await left('PURCHASED_ON')).toEqual(['dueDate', 'chillFrom', 'purchasedOn']);
+    expect(await left('CONTAINER_TYPE')).toEqual(['containerType', 'tareWeight']);
+    expect(await left('TARE_WEIGHT')).toEqual(['tareWeight']);
+    expect(await line({ productId: 7, leaveEmpty: ['CONTAINER_TYPE'], tareWeight: 7 })).toMatchObject({ tareWeight: 7 });
+    expect(await violations(PURCHASES, { lines: [{ productId: 7, dueDate: '2030-01-01', tareWeight: 1, leaveEmpty: ['DUE_DATE', 'TARE_WEIGHT'] }] }, true))
+      .toEqual(['lines[0].leaveEmpty[0] NOT_APPLICABLE', 'lines[0].leaveEmpty[1] NOT_APPLICABLE']);
+  });
+
+  // PurchasesIT.openedWithoutPurchaseDate_countsFromTheBooking, frozenWithoutPurchaseDate_countsFromTheBooking
+  it('D62, D66: opening and freezing count from the day of the booking without a purchase date', async () => {
+    const bought: PurchaseLineRequest = { productId: 1, leaveEmpty: ['PURCHASED_ON'] };
+    expect(await line({ ...bought, opened: true })).toMatchObject({ openedOn: '2026-12-26', dueDate: '2026-12-29', chillFrom: '2026-12-27' });
+    state.details[1] = { ...state.details[1], dueDaysAfterFreezing: 90 };
+    expect(await line({ ...bought, locationId: 2 })).toMatchObject({ frozenOn: '2026-12-26', dueDate: '2027-03-26' });
+  });
+
+  // PurchasePricesIT.proposal_isNotBooked
+  it('D62: a proposed price comes with what it is per stock unit, and neither is booked', async () => {
+    expect(await line({ productId: 1, amount: 2, unit: '4' })).toMatchObject({ priceProposal: { price: 2.38 }, proposedPricePerUnit: 0.0012 });
+    const { body } = await post<PurchaseResponse>(PURCHASES, { lines: [{ productId: 1, amount: 2, unit: '4' }] });
+    expect(body.entries[0]).not.toHaveProperty('proposedPricePerUnit');
+    expect(body.entries[0]).not.toHaveProperty('pricePerUnit');
+  });
+
   it('FM-PR-2, D62: what was paid is the next proposal, of the product and of its package; not for a dish', async () => {
     const buy = (request: PurchaseLineRequest) => post(PURCHASES, { lines: [request] });
     const proposal = async (request: PurchaseLineRequest) => (await line({ amount: 1, unit: '4', ...request }))?.priceProposal;
