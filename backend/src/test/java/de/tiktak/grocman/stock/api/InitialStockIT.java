@@ -359,6 +359,12 @@ class InitialStockIT {
         return keys.findShipped(key).orElseThrow();
     }
 
+    private void change(ShippedKey shipped, boolean defaultKey, boolean active) {
+        KeyView key = shipped(shipped);
+        keys.update(key.keyType().id(), key.id(), key.version(), new KeyDraft(key.name(), key.color(), defaultKey,
+                active));
+    }
+
     private void change(String name, boolean active) {
         KeyView key = shipped(ShippedKey.INVENTORY_REASON_INITIAL_STOCK);
         keys.update(key.keyType().id(), key.id(), key.version(), new KeyDraft(name, key.color(), key.defaultKey(),
@@ -389,6 +395,26 @@ class InitialStockIT {
         long found = shipped(ShippedKey.INVENTORY_REASON_FOUND).id();
         request.put("initialStockBooking", body("keyId", found));
         assertThat(journal(create(request)).at("/0/key/id").asLong()).isEqualTo(found);
+    }
+
+    @Test // FM-P-6, FM-BK-4, W05.4: neither the preview nor the creation takes the default key of the key type instead
+    void defaultKey_isNeverProposed() throws Exception {
+        try {
+            change(ShippedKey.INVENTORY_REASON_INITIAL_STOCK, false, false);
+            change(ShippedKey.INVENTORY_REASON_FOUND, true, true);
+            JsonNode offered = stock.master("/api/v1/booking-types").at("/content/" + BookingType.INVENTORY.ordinal());
+            assertThat(offered.get("keys")).anyMatch(key -> key.get("isDefault").asBoolean());
+
+            JsonNode shown = stock.expect(stock.post(PRODUCTS + "/preview", with(grams(1)), null, user), 200)
+                    .get("initialStock");
+
+            assertThat(shown.has("key")).isFalse();
+            assertThat(shown.get("keyRequired").asBoolean()).isTrue();
+            stock.assertViolations(send(with(grams(1))), "initialStockBooking.keyId:REQUIRED");
+        } finally {
+            change(ShippedKey.INVENTORY_REASON_FOUND, false, true);
+            change(ShippedKey.INVENTORY_REASON_INITIAL_STOCK, false, true);
+        }
     }
 
     // --- sent again --------------------------------------------------------------------------------------------

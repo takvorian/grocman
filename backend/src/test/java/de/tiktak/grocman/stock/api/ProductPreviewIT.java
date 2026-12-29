@@ -12,6 +12,15 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tiktak.grocman.key.domain.BookingKeyService;
 import de.tiktak.grocman.key.domain.ShippedKey;
+import de.tiktak.grocman.masterdata.domain.ChillMode;
+import de.tiktak.grocman.masterdata.domain.DueType;
+import de.tiktak.grocman.masterdata.domain.ProductAmounts;
+import de.tiktak.grocman.masterdata.domain.ProductBehaviour;
+import de.tiktak.grocman.masterdata.domain.ProductDraft;
+import de.tiktak.grocman.masterdata.domain.ProductKind;
+import de.tiktak.grocman.masterdata.domain.ProductLinks;
+import de.tiktak.grocman.masterdata.domain.ProductService;
+import de.tiktak.grocman.masterdata.domain.ShelfLife;
 import de.tiktak.grocman.masterdata.domain.ShippedUnit;
 import de.tiktak.grocman.masterdata.domain.UnitService;
 import de.tiktak.grocman.security.domain.Permission;
@@ -37,7 +46,6 @@ import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
-import org.springframework.transaction.UnexpectedRollbackException;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -64,6 +72,8 @@ class ProductPreviewIT {
     private EntityManager entityManager;
     @Autowired
     private PlatformTransactionManager transactions;
+    @Autowired
+    private ProductService products;
 
     private StockClient stock;
     private RequestPostProcessor user;
@@ -205,6 +215,23 @@ class ProductPreviewIT {
                 "initialStock[1].confirmNotFreezable:NOT_FREEZABLE");
     }
 
+    @Test // W05.4, D62: as for a purchase, a unit is proposed that converts, but never booked without being named
+    void purchaseUnitThatDoesNotConvert_theStockUnitIsProposed() throws Exception {
+        request.put("purchaseUnitId", id(stock.packageUnit()));
+        lines(body("amount", 1));
+
+        JsonNode shown = preview().at("/initialStock/lines/0");
+
+        assertThat(shown.at("/unit/abbreviation").asString()).isEqualTo("g");
+        assertNumber(shown.at("/stockAmount/amount"), "1");
+        stock.assertViolations(send(PRODUCTS), "initialStock[0].unit:CONVERSION_NOT_FOUND");
+        lines(body("amount", 1, "unit", Long.toString(id(shown.get("unit")))));
+        assertThat(preview().at("/initialStock/lines/0")).isEqualTo(shown);
+        JsonNode entry = stock.expect(stock.getAs(ENTRIES + "?productId=" + id(create()), stock.user()), 200)
+                .at("/content/0");
+        assertThat(entry.get("stockAmount")).isEqualTo(shown.get("stockAmount"));
+    }
+
     @Test // W05.4, FM-BK-4: a key asked for is shown
     void chosenKey_isShown() throws Exception {
         long found = keys.findShipped(ShippedKey.INVENTORY_REASON_FOUND).orElseThrow().id();
@@ -283,16 +310,14 @@ class ProductPreviewIT {
         TransactionTemplate outer = new TransactionTemplate(transactions);
         outer.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
 
-        assertThatThrownBy(() -> outer.execute(_ -> previewQuietly())).isInstanceOf(UnexpectedRollbackException.class);
-        assertThat(previewQuietly()).as("alone").isEqualTo(200);
-    }
+        ProductDraft draft = new ProductDraft(unique("Product"), null, ProductKind.FOOD, null, true,
+                new ProductLinks(null, null, gram, null, null, null, location, null, null), ProductBehaviour.DEFAULT,
+                new ProductAmounts(null, null, null), new ShelfLife(DueType.BEST_BEFORE, false,
+                null, null, null, null, ChillMode.NONE, null), null, List.of());
 
-    private int previewQuietly() {
-        try {
-            return send(PREVIEW).andReturn().getResponse().getStatus();
-        } catch (Exception failed) {
-            throw new IllegalStateException(failed);
-        }
+        assertThatThrownBy(() -> outer.execute(_ -> products.preview(draft, List.of(), null, true)))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("takes its transaction back");
+        assertThat(products.preview(draft, List.of(), null, true).units()).as("alone").isNotEmpty();
     }
 
     /** Lines that all take packages of the one new barcode. */
