@@ -1078,7 +1078,7 @@
             "type" : "string"
           },
           "leaveEmpty" : {
-            "description" : "Fields the user has left empty on purpose: they get no proposal, while absent ones do. Only stock that was found; an entry that is set right has clearDueDate and clearChillFrom. None that is given (NOT_APPLICABLE on leaveEmpty[i]). Nothing is proposed from what is empty: no due date without PURCHASED_ON, no day to chill from that counts from an empty date, no tare without CONTAINER_TYPE.",
+            "description" : "Fields the user has left empty on purpose: they get no proposal, while absent ones do. Naming a field twice is accepted. Only stock that was found; an entry that is set right has clearDueDate and clearChillFrom. None that is given (NOT_APPLICABLE on leaveEmpty[i]). What counts from an empty field is not proposed either: without PURCHASED_ON no date that counts from the purchase, without DUE_DATE no day to chill from that counts back from it, without CONTAINER_TYPE no tare. Opening and freezing have a day of their own, that of the booking: without PURCHASED_ON their due dates (dueDaysAfterOpen, dueDaysAfterFreezing) are still proposed, and a day to chill from that counts back from them.",
             "items" : {
               "enum" : [ "DUE_DATE", "CHILL_FROM", "PURCHASED_ON", "CONTAINER_TYPE", "TARE_WEIGHT" ],
               "type" : "string"
@@ -1158,7 +1158,7 @@
             "type" : "number"
           },
           "unit" : {
-            "description" : "Id (digits only) or abbreviation. Required beside amount with stockEntryId; for stock that was found the proposal is the purchase unit of the product, else its stock unit.",
+            "description" : "Id (digits only) or abbreviation. Required beside amount with stockEntryId; for stock that was found the proposal is the purchase unit of the product, else its stock unit. Where the purchase unit does not convert for this line, the preview proposes the stock unit, but a booking without a unit is refused with CONVERSION_NOT_FOUND on unit.",
             "maxLength" : 100,
             "minLength" : 0,
             "type" : "string"
@@ -3059,7 +3059,7 @@
             "type" : "integer"
           },
           "leaveEmpty" : {
-            "description" : "Fields the user has left empty on purpose: they get no proposal, while absent ones do. Only CHILL_FROM, and not beside chillFrom (NOT_APPLICABLE on leaveEmpty[i]).",
+            "description" : "Fields the user has left empty on purpose: they get no proposal, while absent ones do. Naming a field twice is accepted. Only CHILL_FROM, and not beside chillFrom (NOT_APPLICABLE on leaveEmpty[i]).",
             "items" : {
               "enum" : [ "DUE_DATE", "CHILL_FROM", "PURCHASED_ON", "CONTAINER_TYPE", "TARE_WEIGHT" ],
               "type" : "string"
@@ -5842,7 +5842,7 @@
             "type" : "string"
           },
           "leaveEmpty" : {
-            "description" : "Fields the user has left empty on purpose: they get no proposal, while absent ones do. None that is given (NOT_APPLICABLE on leaveEmpty[i]). Nothing is proposed from what is empty: no due date without PURCHASED_ON, no day to chill from that counts from an empty date, no tare without CONTAINER_TYPE.",
+            "description" : "Fields the user has left empty on purpose: they get no proposal, while absent ones do. Naming a field twice is accepted. None that is given (NOT_APPLICABLE on leaveEmpty[i]). What counts from an empty field is not proposed either: without PURCHASED_ON no date that counts from the purchase, without DUE_DATE no day to chill from that counts back from it, without CONTAINER_TYPE no tare. Opening and freezing have a day of their own, that of the booking: without PURCHASED_ON their due dates (dueDaysAfterOpen, dueDaysAfterFreezing) are still proposed, and a day to chill from that counts back from them.",
             "items" : {
               "enum" : [ "DUE_DATE", "CHILL_FROM", "PURCHASED_ON", "CONTAINER_TYPE", "TARE_WEIGHT" ],
               "type" : "string"
@@ -5911,7 +5911,7 @@
             "type" : "number"
           },
           "unit" : {
-            "description" : "Id (digits only) or abbreviation. Proposal: the purchase unit of the product, else its stock unit; the preview proposes the purchase unit only if it converts for this line, and a booking without a unit is CONVERSION_NOT_FOUND where it does not.",
+            "description" : "Id (digits only) or abbreviation. Proposal: the purchase unit of the product, else its stock unit. Where the purchase unit does not convert for this line, the preview proposes the stock unit, but a booking without a unit is refused with CONVERSION_NOT_FOUND on unit.",
             "maxLength" : 100,
             "minLength" : 0,
             "type" : "string"
@@ -6485,7 +6485,7 @@
             "type" : "string"
           },
           "leaveEmpty" : {
-            "description" : "Fields the user has left empty on purpose: they get no proposal, while absent ones do. Only DUE_DATE and CHILL_FROM, and none that is given (NOT_APPLICABLE on leaveEmpty[i]).",
+            "description" : "Fields the user has left empty on purpose: they get no proposal, while absent ones do. Naming a field twice is accepted. Only DUE_DATE and CHILL_FROM, and none that is given (NOT_APPLICABLE on leaveEmpty[i]).",
             "items" : {
               "enum" : [ "DUE_DATE", "CHILL_FROM", "PURCHASED_ON", "CONTAINER_TYPE", "TARE_WEIGHT" ],
               "type" : "string"
@@ -6578,7 +6578,7 @@
             "type" : "string"
           },
           "leaveEmpty" : {
-            "description" : "Fields the user has left empty on purpose: they get no proposal, while absent ones do. Only DUE_DATE and CHILL_FROM, and none that is given (NOT_APPLICABLE on leaveEmpty[i]).",
+            "description" : "Fields the user has left empty on purpose: they get no proposal, while absent ones do. Naming a field twice is accepted. Only DUE_DATE and CHILL_FROM, and none that is given (NOT_APPLICABLE on leaveEmpty[i]).",
             "items" : {
               "enum" : [ "DUE_DATE", "CHILL_FROM", "PURCHASED_ON", "CONTAINER_TYPE", "TARE_WEIGHT" ],
               "type" : "string"
@@ -6714,7 +6714,7 @@
             "type" : "string"
           },
           "leaveEmpty" : {
-            "description" : "Fields the user has left empty on purpose: they get no proposal, while absent ones do. Only CHILL_FROM, and not beside chillFrom (NOT_APPLICABLE on leaveEmpty[i]).",
+            "description" : "Fields the user has left empty on purpose: they get no proposal, while absent ones do. Naming a field twice is accepted. Only CHILL_FROM, and not beside chillFrom (NOT_APPLICABLE on leaveEmpty[i]).",
             "items" : {
               "enum" : [ "DUE_DATE", "CHILL_FROM", "PURCHASED_ON", "CONTAINER_TYPE", "TARE_WEIGHT" ],
               "type" : "string"
@@ -8251,7 +8251,7 @@
             "type" : "string"
           },
           "leaveEmpty" : {
-            "description" : "Fields the user has left empty on purpose: they get no proposal, while absent ones do. Only CHILL_FROM, and not beside chillFrom (NOT_APPLICABLE on leaveEmpty[i]).",
+            "description" : "Fields the user has left empty on purpose: they get no proposal, while absent ones do. Naming a field twice is accepted. Only CHILL_FROM, and not beside chillFrom (NOT_APPLICABLE on leaveEmpty[i]).",
             "items" : {
               "enum" : [ "DUE_DATE", "CHILL_FROM", "PURCHASED_ON", "CONTAINER_TYPE", "TARE_WEIGHT" ],
               "type" : "string"
@@ -18534,7 +18534,7 @@
     },
     "/api/v1/stock/corrections" : {
       "post" : {
-        "description" : "Books an INVENTORY transaction, all lines or none. A line with stockEntryId says what is there now: the amount, the due date, the day to chill from; the row shows the difference, 0 when only dates change. A line with productId creates an entry by the rules of a purchase. 400 names every violated rule on lines[i].…: REQUIRED (neither stockEntryId nor productId, version, unit beside amount; what a purchase needs), NOT_APPLICABLE (a property of the other kind of line, false included, or a date both given and cleared), UNKNOWN_ID, DUPLICATE (an entry twice), NOTHING_CHANGED, NEVER_EXPIRES, CONVERSION_NOT_FOUND on unit, CONVERSION_OUT_OF_RANGE on amount, and those of a purchase line for stock that was found, which has to be of an active product whose stock is tracked (REFERENCE_INACTIVE, PRODUCT_NOT_STOCK_TRACKED); REQUIRED on keyId. 422 NAME_NOT_RESOLVED, judged before the records are looked at, when a name does not name exactly one active record: NAME_UNKNOWN, NAME_AMBIGUOUS or REFERENCE_INACTIVE on each such name and what it may have meant in candidates. 422 STOCK_ENTRY_CLOSED on lines[i].stockEntryId, before all of these but the form of the single values, to which a record given twice or by a blank name belongs: the entry is used up; reverse the booking that closed it, or enter the stock as found. With preview=true the answer has only preview, and the same is refused with three exceptions: a missing confirmNotFreezable (shown as notFreezable), a missing key (keyRequired), and a missing amount, unit or location of stock that was found, which gets the proposals as in the preview of a purchase. 409 CONCURRENT_MODIFICATION when a record involved was changed or deleted meanwhile. It names lines[i].version when the entry is not as the user has seen it, also when only its note, container or tare was changed.",
+        "description" : "Books an INVENTORY transaction, all lines or none. A line with stockEntryId says what is there now: the amount, the due date, the day to chill from; the row shows the difference, 0 when only dates change. A line with productId creates an entry by the rules of a purchase. 400 names every violated rule on lines[i].…: REQUIRED (neither stockEntryId nor productId, version, unit beside amount; what a purchase needs), NOT_APPLICABLE (a property of the other kind of line, false included, or a date both given and cleared), NOT_APPLICABLE on leaveEmpty[i] (a field that is given as well, or cannot be left empty here), UNKNOWN_ID, DUPLICATE (an entry twice), NOTHING_CHANGED, NEVER_EXPIRES, CONVERSION_NOT_FOUND on unit, CONVERSION_OUT_OF_RANGE on amount, and those of a purchase line for stock that was found, which has to be of an active product whose stock is tracked (REFERENCE_INACTIVE, PRODUCT_NOT_STOCK_TRACKED); REQUIRED on keyId. 422 NAME_NOT_RESOLVED, judged before the records are looked at, when a name does not name exactly one active record: NAME_UNKNOWN, NAME_AMBIGUOUS or REFERENCE_INACTIVE on each such name and what it may have meant in candidates. 422 STOCK_ENTRY_CLOSED on lines[i].stockEntryId, before all of these but the form of the single values, to which a record given twice or by a blank name belongs: the entry is used up; reverse the booking that closed it, or enter the stock as found. With preview=true the answer has only preview, and the same is refused with three exceptions: a missing confirmNotFreezable (shown as notFreezable), a missing key (keyRequired), and a missing amount, unit or location of stock that was found, which gets the proposals as in the preview of a purchase. A line without a unit whose purchase unit does not convert is shown by the preview in the stock unit but refused by the booking with CONVERSION_NOT_FOUND on unit: send the unit the preview has shown. 409 CONCURRENT_MODIFICATION when a record involved was changed or deleted meanwhile. It names lines[i].version when the entry is not as the user has seen it, also when only its note, container or tare was changed.",
         "operationId" : "bookCorrection",
         "parameters" : [ {
           "description" : "true: only show what would be booked; nothing is booked and Idempotency-Key is not needed.",
@@ -18778,7 +18778,7 @@
     },
     "/api/v1/stock/merges" : {
       "post" : {
-        "description" : "The target takes up the other entries, which are used up. 422 STOCK_ENTRY_CLOSED comes before everything else, then 409 CONCURRENT_MODIFICATION on entries[i].version, then 422 MERGE_NOT_POSSIBLE with MERGE_PRODUCT_DIFFERS or MERGE_STATE_DIFFERS on entries[i].stockEntryId, compared with the target. 400 names every other rule violated: UNKNOWN_ID and DUPLICATE on entries[i].stockEntryId, MERGE_TARGET_UNKNOWN on targetEntryId, RESULT_AMOUNT_OUT_OF_RANGE on entries, REFERENCE_INACTIVE and UNKNOWN_ID on locationId, NEVER_EXPIRES and INVALID on dueDate, MERGE_HAS_OPENED on opened, NOT_FREEZABLE on confirmNotFreezable. All of it also with preview=true, except NOT_FREEZABLE. 409 CONCURRENT_MODIFICATION when a record involved was changed or deleted meanwhile.",
+        "description" : "The target takes up the other entries, which are used up. 422 STOCK_ENTRY_CLOSED comes before everything else, then 409 CONCURRENT_MODIFICATION on entries[i].version, then 422 MERGE_NOT_POSSIBLE with MERGE_PRODUCT_DIFFERS or MERGE_STATE_DIFFERS on entries[i].stockEntryId, compared with the target. 400 names every other rule violated: UNKNOWN_ID and DUPLICATE on entries[i].stockEntryId, MERGE_TARGET_UNKNOWN on targetEntryId, RESULT_AMOUNT_OUT_OF_RANGE on entries, REFERENCE_INACTIVE and UNKNOWN_ID on locationId, NEVER_EXPIRES and INVALID on dueDate, MERGE_HAS_OPENED on opened, NOT_APPLICABLE on leaveEmpty[i] (a field that is given as well, or cannot be left empty here), NOT_FREEZABLE on confirmNotFreezable. All of it also with preview=true, except NOT_FREEZABLE. 409 CONCURRENT_MODIFICATION when a record involved was changed or deleted meanwhile.",
         "operationId" : "bookMerge",
         "parameters" : [ {
           "description" : "true: only show what would be booked, with all proposals; nothing is booked and Idempotency-Key is not needed.",
@@ -18974,7 +18974,7 @@
     },
     "/api/v1/stock/purchases" : {
       "post" : {
-        "description" : "All lines or none. 400 names every violated rule on lines[i].…: REQUIRED (amount, unit and location without a proposal; keyId when the key type requires one), UNKNOWN_ID, UNIT_UNKNOWN, REFERENCE_INACTIVE, BARCODE_NOT_OF_PRODUCT, PRODUCT_NOT_STOCK_TRACKED, NEVER_EXPIRES, DATE_IN_FUTURE, CONVERSION_NOT_FOUND on unit (it does not convert into the stock unit), CONVERSION_OUT_OF_RANGE on amount (too large or too small in the stock unit), NOT_FREEZABLE on confirmNotFreezable, NOT_APPLICABLE on leaveEmpty[i]. 422 NAME_NOT_RESOLVED, judged before the records are looked at, when a name does not name exactly one active record: NAME_UNKNOWN, NAME_AMBIGUOUS or REFERENCE_INACTIVE on each such name and what it may have meant in candidates. With preview=true the answer has only preview; amount, unit, location and key may then be missing. 409 CONCURRENT_MODIFICATION when a record involved was changed or deleted meanwhile.",
+        "description" : "All lines or none. 400 names every violated rule on lines[i].…: REQUIRED (amount, unit and location without a proposal; keyId when the key type requires one), UNKNOWN_ID, UNIT_UNKNOWN, REFERENCE_INACTIVE, BARCODE_NOT_OF_PRODUCT, PRODUCT_NOT_STOCK_TRACKED, NEVER_EXPIRES, DATE_IN_FUTURE, CONVERSION_NOT_FOUND on unit (it does not convert into the stock unit), CONVERSION_OUT_OF_RANGE on amount (too large or too small in the stock unit), NOT_FREEZABLE on confirmNotFreezable, NOT_APPLICABLE on leaveEmpty[i] (a field that is given as well, or cannot be left empty here). 422 NAME_NOT_RESOLVED, judged before the records are looked at, when a name does not name exactly one active record: NAME_UNKNOWN, NAME_AMBIGUOUS or REFERENCE_INACTIVE on each such name and what it may have meant in candidates. With preview=true the answer has only preview; amount, unit, location and key may then be missing. A line without a unit whose purchase unit does not convert is shown by the preview in the stock unit but refused by the booking with CONVERSION_NOT_FOUND on unit: send the unit the preview has shown. 409 CONCURRENT_MODIFICATION when a record involved was changed or deleted meanwhile.",
         "operationId" : "bookPurchase",
         "parameters" : [ {
           "description" : "true: only show what would be booked, with all proposals; nothing is booked and Idempotency-Key is not needed.",
@@ -19049,7 +19049,7 @@
     },
     "/api/v1/stock/splits" : {
       "post" : {
-        "description" : "Every part becomes an entry of its own, the rest stays in the entry. Parts inherit everything they do not name, the note included. 400 names every violated rule: UNKNOWN_ID, REFERENCE_INACTIVE, UNIT_UNKNOWN, REQUIRED (amount without unit or the other way round), CONVERSION_NOT_FOUND on unit, CONVERSION_OUT_OF_RANGE on amount, NEVER_EXPIRES on dueDate, NOT_FREEZABLE on confirmNotFreezable. 422 STOCK_ENTRY_CLOSED (used up) and STOCK_AMOUNT_EXCEEDED (not that much left), with the fields in errors and, for STOCK_AMOUNT_EXCEEDED, the available amounts in shortages; also with preview=true. Besides, 422 SPLIT_NOTHING_LEFT. 409 CONCURRENT_MODIFICATION when a record involved was changed or deleted meanwhile.",
+        "description" : "Every part becomes an entry of its own, the rest stays in the entry. Parts inherit everything they do not name, the note included. 400 names every violated rule: UNKNOWN_ID, REFERENCE_INACTIVE, UNIT_UNKNOWN, REQUIRED (amount without unit or the other way round), CONVERSION_NOT_FOUND on unit, CONVERSION_OUT_OF_RANGE on amount, NEVER_EXPIRES on dueDate, NOT_FREEZABLE on confirmNotFreezable. 422 STOCK_ENTRY_CLOSED (used up) and STOCK_AMOUNT_EXCEEDED (not that much left), with the fields in errors and, for STOCK_AMOUNT_EXCEEDED, the available amounts in shortages; also with preview=true. Besides, 400 NOT_APPLICABLE on leaveEmpty[i] (a field that is given as well, or cannot be left empty here) and 422 SPLIT_NOTHING_LEFT. 409 CONCURRENT_MODIFICATION when a record involved was changed or deleted meanwhile.",
         "operationId" : "bookSplit",
         "parameters" : [ {
           "description" : "true: only show what would be booked, with all proposals; nothing is booked and Idempotency-Key is not needed.",
@@ -19199,7 +19199,7 @@
     },
     "/api/v1/stock/state-changes" : {
       "post" : {
-        "description" : "All lines or none. A part becomes an entry of its own; the value stays, whatever the amount that comes out. 422 STATE_CHANGE_NOT_POSSIBLE on actionId when the product has no such action in the present state of the entry, after STOCK_ENTRY_CLOSED and an outdated version and before everything else. 400 names every violated rule: UNKNOWN_ID, REFERENCE_INACTIVE, UNIT_UNKNOWN, REQUIRED (amount without unit or the other way round), CONVERSION_NOT_FOUND on unit, CONVERSION_OUT_OF_RANGE on amount, NEVER_EXPIRES on dueDate, NOT_FREEZABLE on confirmNotFreezable. 422 STOCK_ENTRY_CLOSED (used up) and STOCK_AMOUNT_EXCEEDED (not that much left), with the fields in errors and, for STOCK_AMOUNT_EXCEEDED, the available amounts in shortages; also with preview=true. Besides, 400 DUPLICATE on stockEntryId (an entry may be named once), REFERENCE_INACTIVE on actionId, TARGET_STATE_INACTIVE there (the new state is inactive), and on resultAmount RESULT_AMOUNT_OUT_OF_RANGE (0 after rounding, or too large) and PRICE_OUT_OF_RANGE. 409 CONCURRENT_MODIFICATION when a record involved was changed or deleted meanwhile.",
+        "description" : "All lines or none. A part becomes an entry of its own; the value stays, whatever the amount that comes out. 422 STATE_CHANGE_NOT_POSSIBLE on actionId when the product has no such action in the present state of the entry, after STOCK_ENTRY_CLOSED and an outdated version and before everything else. 400 names every violated rule: UNKNOWN_ID, REFERENCE_INACTIVE, UNIT_UNKNOWN, REQUIRED (amount without unit or the other way round), CONVERSION_NOT_FOUND on unit, CONVERSION_OUT_OF_RANGE on amount, NEVER_EXPIRES on dueDate, NOT_FREEZABLE on confirmNotFreezable. 422 STOCK_ENTRY_CLOSED (used up) and STOCK_AMOUNT_EXCEEDED (not that much left), with the fields in errors and, for STOCK_AMOUNT_EXCEEDED, the available amounts in shortages; also with preview=true. Besides, 400 NOT_APPLICABLE on leaveEmpty[i] (a field that is given as well, or cannot be left empty here), DUPLICATE on stockEntryId (an entry may be named once), REFERENCE_INACTIVE on actionId, TARGET_STATE_INACTIVE there (the new state is inactive), and on resultAmount RESULT_AMOUNT_OUT_OF_RANGE (0 after rounding, or too large) and PRICE_OUT_OF_RANGE. 409 CONCURRENT_MODIFICATION when a record involved was changed or deleted meanwhile.",
         "operationId" : "bookStateChange",
         "parameters" : [ {
           "description" : "true: only show what would be booked, with all proposals; nothing is booked and Idempotency-Key is not needed.",
@@ -19311,7 +19311,7 @@
     },
     "/api/v1/stock/transfers" : {
       "post" : {
-        "description" : "All lines or none. A part becomes an entry of its own; nothing is merged with stock that is there already. 400 names every violated rule: UNKNOWN_ID, REFERENCE_INACTIVE, UNIT_UNKNOWN, REQUIRED (amount without unit or the other way round), CONVERSION_NOT_FOUND on unit, CONVERSION_OUT_OF_RANGE on amount, NEVER_EXPIRES on dueDate, NOT_FREEZABLE on confirmNotFreezable. 422 STOCK_ENTRY_CLOSED (used up) and STOCK_AMOUNT_EXCEEDED (not that much left), with the fields in errors and, for STOCK_AMOUNT_EXCEEDED, the available amounts in shortages; also with preview=true. Besides, 400 SAME_LOCATION on locationId and DUPLICATE on stockEntryId (an entry may be named once). 409 CONCURRENT_MODIFICATION when a record involved was changed or deleted meanwhile.",
+        "description" : "All lines or none. A part becomes an entry of its own; nothing is merged with stock that is there already. 400 names every violated rule: UNKNOWN_ID, REFERENCE_INACTIVE, UNIT_UNKNOWN, REQUIRED (amount without unit or the other way round), CONVERSION_NOT_FOUND on unit, CONVERSION_OUT_OF_RANGE on amount, NEVER_EXPIRES on dueDate, NOT_FREEZABLE on confirmNotFreezable. 422 STOCK_ENTRY_CLOSED (used up) and STOCK_AMOUNT_EXCEEDED (not that much left), with the fields in errors and, for STOCK_AMOUNT_EXCEEDED, the available amounts in shortages; also with preview=true. Besides, 400 NOT_APPLICABLE on leaveEmpty[i] (a field that is given as well, or cannot be left empty here), SAME_LOCATION on locationId and DUPLICATE on stockEntryId (an entry may be named once). 409 CONCURRENT_MODIFICATION when a record involved was changed or deleted meanwhile.",
         "operationId" : "bookTransfer",
         "parameters" : [ {
           "description" : "true: only show what would be booked, with all proposals; nothing is booked and Idempotency-Key is not needed.",

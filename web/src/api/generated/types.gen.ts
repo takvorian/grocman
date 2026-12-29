@@ -502,7 +502,7 @@ export type CorrectionLineRequest = {
      */
     dueDate?: string;
     /**
-     * Fields the user has left empty on purpose: they get no proposal, while absent ones do. Only stock that was found; an entry that is set right has clearDueDate and clearChillFrom. None that is given (NOT_APPLICABLE on leaveEmpty[i]). Nothing is proposed from what is empty: no due date without PURCHASED_ON, no day to chill from that counts from an empty date, no tare without CONTAINER_TYPE.
+     * Fields the user has left empty on purpose: they get no proposal, while absent ones do. Naming a field twice is accepted. Only stock that was found; an entry that is set right has clearDueDate and clearChillFrom. None that is given (NOT_APPLICABLE on leaveEmpty[i]). What counts from an empty field is not proposed either: without PURCHASED_ON no date that counts from the purchase, without DUE_DATE no day to chill from that counts back from it, without CONTAINER_TYPE no tare. Opening and freezing have a day of their own, that of the booking: without PURCHASED_ON their due dates (dueDaysAfterOpen, dueDaysAfterFreezing) are still proposed, and a day to chill from that counts back from them.
      */
     leaveEmpty?: Array<'DUE_DATE' | 'CHILL_FROM' | 'PURCHASED_ON' | 'CONTAINER_TYPE' | 'TARE_WEIGHT'>;
     /**
@@ -559,7 +559,7 @@ export type CorrectionLineRequest = {
      */
     tareWeight?: number;
     /**
-     * Id (digits only) or abbreviation. Required beside amount with stockEntryId; for stock that was found the proposal is the purchase unit of the product, else its stock unit.
+     * Id (digits only) or abbreviation. Required beside amount with stockEntryId; for stock that was found the proposal is the purchase unit of the product, else its stock unit. Where the purchase unit does not convert for this line, the preview proposes the stock unit, but a booking without a unit is refused with CONVERSION_NOT_FOUND on unit.
      */
     unit?: string;
     /**
@@ -1512,7 +1512,7 @@ export type MergeRequest = {
     entries: Array<MergeEntryRequest>;
     keyId?: number;
     /**
-     * Fields the user has left empty on purpose: they get no proposal, while absent ones do. Only CHILL_FROM, and not beside chillFrom (NOT_APPLICABLE on leaveEmpty[i]).
+     * Fields the user has left empty on purpose: they get no proposal, while absent ones do. Naming a field twice is accepted. Only CHILL_FROM, and not beside chillFrom (NOT_APPLICABLE on leaveEmpty[i]).
      */
     leaveEmpty?: Array<'DUE_DATE' | 'CHILL_FROM' | 'PURCHASED_ON' | 'CONTAINER_TYPE' | 'TARE_WEIGHT'>;
     /**
@@ -2629,7 +2629,7 @@ export type PurchaseLineRequest = {
      */
     dueDate?: string;
     /**
-     * Fields the user has left empty on purpose: they get no proposal, while absent ones do. None that is given (NOT_APPLICABLE on leaveEmpty[i]). Nothing is proposed from what is empty: no due date without PURCHASED_ON, no day to chill from that counts from an empty date, no tare without CONTAINER_TYPE.
+     * Fields the user has left empty on purpose: they get no proposal, while absent ones do. Naming a field twice is accepted. None that is given (NOT_APPLICABLE on leaveEmpty[i]). What counts from an empty field is not proposed either: without PURCHASED_ON no date that counts from the purchase, without DUE_DATE no day to chill from that counts back from it, without CONTAINER_TYPE no tare. Opening and freezing have a day of their own, that of the booking: without PURCHASED_ON their due dates (dueDaysAfterOpen, dueDaysAfterFreezing) are still proposed, and a day to chill from that counts back from them.
      */
     leaveEmpty?: Array<'DUE_DATE' | 'CHILL_FROM' | 'PURCHASED_ON' | 'CONTAINER_TYPE' | 'TARE_WEIGHT'>;
     /**
@@ -2675,7 +2675,7 @@ export type PurchaseLineRequest = {
      */
     tareWeight?: number;
     /**
-     * Id (digits only) or abbreviation. Proposal: the purchase unit of the product, else its stock unit; the preview proposes the purchase unit only if it converts for this line, and a booking without a unit is CONVERSION_NOT_FOUND where it does not.
+     * Id (digits only) or abbreviation. Proposal: the purchase unit of the product, else its stock unit. Where the purchase unit does not convert for this line, the preview proposes the stock unit, but a booking without a unit is refused with CONVERSION_NOT_FOUND on unit.
      */
     unit?: string;
     /**
@@ -2975,7 +2975,7 @@ export type SplitPartRequest = {
      */
     dueDate?: string;
     /**
-     * Fields the user has left empty on purpose: they get no proposal, while absent ones do. Only DUE_DATE and CHILL_FROM, and none that is given (NOT_APPLICABLE on leaveEmpty[i]).
+     * Fields the user has left empty on purpose: they get no proposal, while absent ones do. Naming a field twice is accepted. Only DUE_DATE and CHILL_FROM, and none that is given (NOT_APPLICABLE on leaveEmpty[i]).
      */
     leaveEmpty?: Array<'DUE_DATE' | 'CHILL_FROM' | 'PURCHASED_ON' | 'CONTAINER_TYPE' | 'TARE_WEIGHT'>;
     /**
@@ -3036,7 +3036,7 @@ export type SplitRestRequest = {
      */
     dueDate?: string;
     /**
-     * Fields the user has left empty on purpose: they get no proposal, while absent ones do. Only DUE_DATE and CHILL_FROM, and none that is given (NOT_APPLICABLE on leaveEmpty[i]).
+     * Fields the user has left empty on purpose: they get no proposal, while absent ones do. Naming a field twice is accepted. Only DUE_DATE and CHILL_FROM, and none that is given (NOT_APPLICABLE on leaveEmpty[i]).
      */
     leaveEmpty?: Array<'DUE_DATE' | 'CHILL_FROM' | 'PURCHASED_ON' | 'CONTAINER_TYPE' | 'TARE_WEIGHT'>;
     /**
@@ -3115,7 +3115,7 @@ export type StateChangeLineRequest = {
      */
     dueDate?: string;
     /**
-     * Fields the user has left empty on purpose: they get no proposal, while absent ones do. Only CHILL_FROM, and not beside chillFrom (NOT_APPLICABLE on leaveEmpty[i]).
+     * Fields the user has left empty on purpose: they get no proposal, while absent ones do. Naming a field twice is accepted. Only CHILL_FROM, and not beside chillFrom (NOT_APPLICABLE on leaveEmpty[i]).
      */
     leaveEmpty?: Array<'DUE_DATE' | 'CHILL_FROM' | 'PURCHASED_ON' | 'CONTAINER_TYPE' | 'TARE_WEIGHT'>;
     /**
@@ -3943,7 +3943,7 @@ export type TransferLineRequest = {
      */
     dueDate?: string;
     /**
-     * Fields the user has left empty on purpose: they get no proposal, while absent ones do. Only CHILL_FROM, and not beside chillFrom (NOT_APPLICABLE on leaveEmpty[i]).
+     * Fields the user has left empty on purpose: they get no proposal, while absent ones do. Naming a field twice is accepted. Only CHILL_FROM, and not beside chillFrom (NOT_APPLICABLE on leaveEmpty[i]).
      */
     leaveEmpty?: Array<'DUE_DATE' | 'CHILL_FROM' | 'PURCHASED_ON' | 'CONTAINER_TYPE' | 'TARE_WEIGHT'>;
     /**
