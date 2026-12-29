@@ -32,6 +32,15 @@ export interface ProductFields {
   /** FM-BK-12: `false` asks before it goes into a freezer. */
   freezable?: boolean;
   dueDaysAfterFreezing?: number;
+  /** FM-P-3: `false` books nothing in or out. */
+  stockTracked?: boolean;
+}
+
+/** FM-CT-1. */
+export interface ContainerType extends NamedRecord {
+  version: number;
+  tareWeight: number;
+  active: boolean;
 }
 
 /** What a package with a barcode holds. */
@@ -74,6 +83,10 @@ export class MasterData {
     return this.api.post('/locations', { name: uniqueName(name), type, active: true });
   }
 
+  containerType(name: string, tareWeight: number): Promise<ContainerType> {
+    return this.api.post('/container-types', { name: uniqueName(name), tareWeight, active: true });
+  }
+
   productGroup(name: string): Promise<NamedRecord> {
     return withProductGroupsAlone(() => this.api.post('/product-groups', { name: uniqueName(name), active: true }));
   }
@@ -85,6 +98,12 @@ export class MasterData {
   /** The name is taken as it is, so that a test can choose what a search finds. */
   product(name: string, stockUnit: Unit, fields: ProductFields = {}): Promise<NamedRecord> {
     return this.api.post('/products', { ...fields, name, stockUnitId: stockUnit.id });
+  }
+
+  /** FM-P-8: an inactive product is kept, but no longer offered. */
+  async setActive({ id }: NamedRecord, active: boolean): Promise<void> {
+    const { version } = await this.api.get<{ version: number }>(`/products/${id}`);
+    await this.api.patch('/products', { products: [{ id, version, active }] });
   }
 
   async barcode(product: NamedRecord, barcode: string, content?: Content): Promise<void> {

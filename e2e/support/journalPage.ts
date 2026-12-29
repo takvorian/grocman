@@ -1,27 +1,31 @@
 import { expect, type Locator } from '@playwright/test';
 import type { App } from './app';
-import { numberIn, priceIn } from './formats';
+import { dateIn, numberIn, priceIn } from './formats';
 import type { NamedRecord, Unit } from './masterData';
 import { beginningWith } from './patterns';
 import type { Language } from './texts';
 
-export type JournalType = 'PURCHASE' | 'CONSUME' | 'SPOIL' | 'INVENTORY' | 'REVERSAL';
+export type JournalType = 'PURCHASE' | 'CONSUME' | 'SPOIL' | 'INVENTORY' | 'TRANSFER' | 'REVERSAL';
 
 /** The sums, in the order of the page. */
 const SUMS = ['receipts', 'consumption', 'spoilage', 'increase', 'decrease'] as const;
 
 /** What a line says about its booking (W21.2). */
 export interface ShownBooking {
-  /** With its sign, in the unit it was entered in. */
+  /** With its sign, in the unit it was entered in; what the entry holds, where none of it was added or taken. */
   amount: number;
   /** What the entry held before, in the same unit; a new entry held nothing. */
   before?: number | undefined;
   unit: Unit;
   location: NamedRecord;
-  /** What the stock is worth more, or less, by it. */
-  value: number;
-  /** The time, or how it begins where the test knows only the day. */
-  time: string;
+  /** Where it was moved to. */
+  movedTo?: NamedRecord;
+  /** The due date before and afterwards, where the booking changed it. */
+  dueDates?: readonly [string, string];
+  /** What the stock is worth more, or less, by it; nothing is said of stock without a price. */
+  value?: number;
+  /** The time, or how it begins where the test knows only the day; not looked at where it is no matter of the test. */
+  time?: string;
 }
 
 /** The lines of the journal (W21). */
@@ -51,19 +55,43 @@ export class JournalPage {
 
   /** There is one booking of this type about the product, and its line says this. */
   async expectRow(type: JournalType, product: NamedRecord, booking: ShownBooking): Promise<void> {
-    const { t } = this.app;
+    await this.expectRows(type, product, [booking]);
+  }
+
+  /** There are these bookings of this type about the product and no other; each has an amount of its own. */
+  async expectRows(type: JournalType, product: NamedRecord, bookings: readonly ShownBooking[]): Promise<void> {
+    const rows = this.rows(type, product);
+    await expect(rows).toHaveCount(bookings.length);
+    for (const booking of bookings) {
+      await this.expectBooking(rows, booking);
+    }
+  }
+
+  private async expectBooking(rows: Locator, booking: ShownBooking): Promise<void> {
+    const { page, t } = this.app;
     const amountOf = (value: number): string => `${numberIn(this.language, value)} ${booking.unit.abbreviation}`;
-    const { amount, before } = booking;
+    const { amount, before, location, movedTo, dueDates } = booking;
     const change = before === undefined ? []
       : [t('web.journal.change', [amountOf(before), amountOf(before + amount)])];
-    const row = this.rows(type, product);
+    const moved = [amountOf(amount), ...change].join(' ');
+    const row = rows.filter({ has: page.getByRole('cell', { name: moved, exact: true }) });
     await expect(row).toHaveCount(1);
     // Not anywhere in it: a booking of another day also names the time it was recorded.
-    await expect(row.getByRole('rowheader', { name: beginningWith(booking.time) })).toBeVisible();
-    for (const shown of [[amountOf(amount), ...change].join(' '), booking.location.name,
-      t('web.journal.value', [priceIn(this.language, booking.value)])]) {
+    await expect(row.getByRole('rowheader', { name: beginningWith(booking.time ?? '') })).toBeVisible();
+    const [dueBefore, dueAfter] = (dueDates ?? []).map((date) => dateIn(this.language, date));
+    const details = [
+      ...(dueBefore === undefined || dueAfter === undefined ? [] : [t('web.journal.dueDate', [dueBefore, dueAfter])]),
+      ...(booking.value === undefined ? [] : [t('web.journal.value', [priceIn(this.language, booking.value)])])];
+    for (const shown of [...(details.length === 0 ? [] : [details.join(' ')]),
+      movedTo === undefined ? location.name : t('web.journal.change', [location.name, movedTo.name])]) {
       await expect(row.getByRole('cell', { name: shown, exact: true })).toBeVisible();
     }
+  }
+
+  /** So many bookings are listed, of whatever type and product. */
+  async expectNumber(bookings: number): Promise<void> {
+    await expect(this.list.getByRole('row').filter({ has: this.app.page.getByRole('rowheader') }))
+      .toHaveCount(bookings);
   }
 
   /** W21.1: with the filter for the types, as a user sets it: list and sums are about these alone. */
