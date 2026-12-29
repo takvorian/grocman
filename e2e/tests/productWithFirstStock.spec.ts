@@ -153,10 +153,15 @@ test('Q-QA-5 W05.4 W00.8 W04.9 FM-P-6 FM-K FM-BK-3 FM-PR-2 D74: a first stock th
   const beside = new App(await context.newPage(), texts, 'de');
   const journal = new JournalPage(beside, 'de');
 
-  await test.step('the journal shows a purchase with its key and value', async () => {
+  await test.step('the stock tab holds the entry as it was entered, the journal a purchase with key and value',
+    async () => {
+    await beside.page.goto(`/products/${product.id}?tab=stock`);
+    await new StockPage(beside, 'de', product, jar, { isInTab: true, priceOfOne })
+      .expectEntries([{ amount: jars, location: shelf, store: shop, purchasedOn }]);
     await beside.page.goto(`/journal?productId=${product.id}`);
     await journal.expectRow('PURCHASE', product,
       { amount: jars, unit: jar, location: shelf, key: key.name, value: price });
+    await journal.expectNumber(1);
   });
 
   await test.step('"undo" takes stock and price away (W00.8, FM-BK-3, FM-PR-2)', async () => {
@@ -174,6 +179,9 @@ test('Q-QA-5 W05.4 W00.8 W04.9 FM-P-6 FM-K FM-BK-3 FM-PR-2 D74: a first stock th
     await expect(priceRow).toHaveCount(0);
     await beside.page.goto(`/journal?productId=${product.id}`);
     await journal.expectReversed('PURCHASE', product);
+    await journal.expectRow('REVERSAL', product, { amount: -jars, before: jars, unit: jar, location: shelf,
+      value: -price, isReversal: true });
+    await journal.expectNumber(2);
   });
 });
 
