@@ -115,8 +115,10 @@ export class StockPage {
     await expect(this.rows).toHaveCount(entries.length);
   }
 
+  /** Nothing is found; in the tab, where nothing is searched for, there is nothing at all. */
   async expectNothing(): Promise<void> {
-    await expect(this.list.getByText(this.app.t('web.list.noMatch'))).toBeVisible();
+    const nothing = this.shown.isInTab === true ? 'web.list.empty' : 'web.list.noMatch';
+    await expect(this.list.getByText(this.app.t(nothing))).toBeVisible();
     await expect(this.rows).toHaveCount(0);
   }
 

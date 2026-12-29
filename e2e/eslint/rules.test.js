@@ -60,6 +60,8 @@ const REFUSED = {
   'the menu of a row of the frame': [TEXT, `await app.chooseRowAction('Kilogram', 'web.list.delete');`],
   'the choices of a booking': [TEXT, `await dialog.expectChoices(['Use first', name]);`],
   'the confirmation of a booking': [TEXT, `await dialog.book('2 packs of butter');`],
+  'the name of a new product': [TEXT, `await creation.create('Honey');`],
+  'the confirmation of a first stock': [TEXT, `await creation.createWithStock(name, '2 jars of honey');`],
   'the sums of the journal': [TEXT, `await journal.expectSums([...sumOf(4), 'none']);`],
   'a cell of an editable table': [TEXT, `await table.cell('Lentils', 'web.products.labelText');`],
   'an input in an editable table': [TEXT, `await table.edit('Lentils', 'web.products.labelText', 'Red');`],
@@ -120,6 +122,8 @@ const ACCEPTED = {
     await view.expectPlanned(entry, 'none', said);`,
   'the key of a booking by its key': `await journal.expectRow('SPOIL', product, { amount: 1, key: reason });
     await journal.expectRows('SPOIL', product, [{ key: t('common.key.SPOILAGE_REASON_MOULD') }]);`,
+  'a new product with its first stock': `await creation.create(name);
+    await creation.createWithStock(name, t('web.booking.done.row', [amount, name]));`,
   'the menu of a record that stays open': `await app.openRowMenu(product.name);`,
   'the states of several bookings by record': `await journal.expectRows('STATE_CHANGE', product,
     [{ amount: 1, states: [] }, { amount: 2, states: [cooked.name] }]);`,

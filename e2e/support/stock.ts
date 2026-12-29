@@ -86,7 +86,7 @@ export class Stock {
   }
 
   /** The key of this name that a booking of this type can have (FM-K-2). */
-  async keyFor(bookingType: 'SPOIL' | 'INVENTORY', name: string): Promise<NamedRecord> {
+  async keyFor(bookingType: 'SPOIL' | 'INVENTORY' | 'PURCHASE', name: string): Promise<NamedRecord> {
     const { content } = await this.api.get<{ content: BookingType[] }>('/booking-types');
     const key = content.find((entry) => entry.bookingType === bookingType)?.keys.find((one) => one.name === name);
     if (key === undefined) {
