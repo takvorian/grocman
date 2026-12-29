@@ -19,6 +19,8 @@ const props = defineProps<{
   done: { product: RecordRef; attached: string | undefined } | undefined;
   /** Created by an attempt whose answer was lost, without what was entered since. */
   earlier: RecordRef | undefined;
+  /** Nobody knows whether that attempt created it; it holds what is entered now, or only what was entered then. */
+  uncertain?: 'asEntered' | 'changedSince' | undefined;
   /** What became of the stock sent with it. */
   earlierStock?: TextKey | undefined;
   followUps: FollowUps;
@@ -31,6 +33,14 @@ const props = defineProps<{
 const emit = defineEmits<{ dismiss: []; discard: []; use: [product: RecordRef] }>();
 const { t } = useText();
 const messages = useStoredMessages();
+
+function earlierText(name: string): string {
+  switch (props.uncertain) {
+    case 'asEntered': return t('web.lookup.earlier.uncertain', [name]);
+    case 'changedSince': return t('web.lookup.earlier.uncertainChanged', [name]);
+    default: return t('web.lookup.earlier.text', [name]);
+  }
+}
 
 const hasNotices = computed(() => props.done !== undefined || props.earlier !== undefined
   || props.followUps.missing.value.length > 0 || props.followUps.completed.value.length > 0);
@@ -59,7 +69,7 @@ const hasNotices = computed(() => props.done !== undefined || props.earlier !== 
   <div v-if="hasNotices" class="creation-notices">
     <UiMessage v-if="earlier !== undefined">
       <span :id="EARLIER_NOTICE_ID" class="creation-notices__row" tabindex="-1">
-        <span>{{ t('web.lookup.earlier.text', [earlier.name]) }} <template v-if="earlierStock !== undefined">{{ t(earlierStock) }}</template></span>
+        <span>{{ earlierText(earlier.name) }} <template v-if="earlierStock !== undefined">{{ t(earlierStock) }}</template></span>
         <UiButton v-if="called" :label="t('web.lookup.use', [earlier.name])" :blocked="busy"
           @click="emit('use', earlier)" />
         <template v-else>

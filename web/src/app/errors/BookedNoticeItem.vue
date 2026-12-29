@@ -33,14 +33,16 @@ const messages = useStoredMessages();
 const session = useSessionStore();
 const booked = useBookedTexts();
 const root = useTemplateRef<HTMLElement>('root');
-const { transaction, later = [], detailsChanged = false } = props.notice.result;
+const { transaction, transactionId, later = [], detailsChanged = false } = props.notice.result;
 /** The bookings, the last one first: this is the order in which they can be undone. */
 const transactions = transaction === undefined ? [] : [transaction, ...later].reverse();
-const undoing = useUndoing(transactions);
-const mayUndo = computed(() => transactions.length > 0 && undoing.offered.value && session.holdsAny(['STOCK_REVERSE']));
+/** The same, or the only one by its number, where its content is not known. */
+const undoable = transactions.length === 0 && transactionId !== undefined ? [{ id: transactionId }] : transactions;
+const undoing = useUndoing(undoable);
+const mayUndo = computed(() => undoable.length > 0 && undoing.offered.value && session.holdsAny(['STOCK_REVERSE']));
 const router = useRouter();
 /** FM-BK-4: the booking in the journal, where it can be reversed with a reason. */
-const inJournal = computed(() => journalOf(transactions[undoing.undone.value]?.id ?? 0));
+const inJournal = computed(() => journalOf(undoable[undoing.undone.value]?.id ?? 0));
 /** The page of the journal exists and the user may open it. */
 const leadsToJournal = computed(() => router.hasRoute(inJournal.value.name)
   && routePermitted(router.resolve(inJournal.value), (permissions) => session.holdsAny(permissions)));
@@ -53,7 +55,7 @@ function namesOf(some: typeof transactions): string {
 /** Some of the bookings are undone, others are not, or nobody knows; nothing is said of it while the undoing goes on. */
 const partly = computed(() => {
   const count = undoing.undone.value;
-  if (count === 0 || count === transactions.length || undoing.state.value.is === 'running') {
+  if (count === 0 || count === undoable.length || undoing.state.value.is === 'running') {
     return undefined;
   }
   const [undone, others] = [namesOf(transactions.slice(0, count)), namesOf(transactions.slice(count))];

@@ -1,8 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { NEW_CREATION, takenOverParts, type CreationForm } from './creationForm';
+import { creationRules, missingForPreview, NEW_CREATION, takenOverParts, type CreationForm } from './creationForm';
 
 const NUTRITION = { ...NEW_CREATION.nutrition, refAmount: '100', refUnitId: '1', energyKcal: '535', sugar: '57' };
 const VALUES: CreationForm = { ...NEW_CREATION, nutrition: NUTRITION };
+
+describe('what keeps the server from being asked about the first stock (W05.4, D66)', () => {
+  const none = () => undefined;
+  const paths = Object.keys(creationRules(none, none, none, [() => none, none, none]))
+    .filter((path) => !path.startsWith('initialStock'));
+  it.each(paths)('W05.4: %s has a name on the page', (path) => {
+    expect(missingForPreview({ invalidFields: () => [path.replace('[]', '[0]')] })).toHaveLength(1);
+  });
+});
 
 describe('what is taken over from the barcode search (W05.3)', () => {
   it.each([

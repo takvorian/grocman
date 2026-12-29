@@ -86,9 +86,9 @@ export function journalHousehold(): JournalState {
       booked(507, 'REVERSAL', '2026-12-25T10:00:00Z', [bookedRow(9, 105, CHEESE, GRAM, { amount: 50, amountOld: 450, amountNew: 500 })],
         { reversesTransactionId: 505 }),
       booked(508, 'STATE_CHANGE', '2026-12-26T12:00:00Z', [
-        bookedRow(10, 104, FLOUR, GRAM, { amount: -100, amountOld: 250, amountNew: 150, locationTo: FRIDGE, stateFrom: THAWED,
-          stateTo: THAWED, dueDateOld: '2027-06-26', dueDateNew: '2027-06-26' }),
-        bookedRow(11, 107, FLOUR, GRAM, partOfEntry({ amount: 180, amountNew: 180, enteredAmount: 100, enteredUnit: GRAM,
+        bookedRow(10, 104, FLOUR, GRAM, { amount: -100, amountOld: 250, amountNew: 150, enteredAmount: 100, enteredUnit: GRAM,
+          locationTo: FRIDGE, stateFrom: THAWED, stateTo: THAWED, dueDateOld: '2027-06-26', dueDateNew: '2027-06-26' }),
+        bookedRow(11, 107, FLOUR, GRAM, partOfEntry({ amount: 180, amountNew: 180, enteredAmount: 180, enteredUnit: GRAM, // the result, as `StateChangeService.Plan`
           locationFrom: FRIDGE, locationTo: FRIDGE, stateFrom: THAWED, stateTo: COOKED, dueDateOld: '2027-06-26' }))]),
       booked(509, 'CONSUME', '2026-12-27T07:15:30.123456Z', [bookedRow(12, 101, MILK, MILLILITRE, { amount: -100, amountOld: 800,
         amountNew: 700, locationTo: FRIDGE, ...MILK_DATES })], { source: 'ANDROID', userId: 9, referenceType: 'RECIPE_STEP', referenceId: 3 }),

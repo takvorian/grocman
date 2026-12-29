@@ -160,7 +160,8 @@ describe('the test server when a product is created with stock (FM-P-6, D68)', (
     expect([first?.amount, first?.locationId, second?.amount, second?.locationId, second?.price]).toEqual([1000, 1, 1000, 2, 2.5]);
     expect(state.initialBookings).toEqual([{ productId: first?.productId, type: 'INVENTORY', key: 'Initial stock', keyId: 44, note: undefined,
       occurredAt: undefined, createdAt: expect.any(String) as string, userId: server.user?.id, rows: [
-        { enteredAmount: 2, unitId: Number(PACKAGE), locationId: 1, opened: false }, { enteredAmount: 1, unitId: 2, locationId: 2, opened: false, price: 2.5 }] }]);
+        { stockEntryId: first?.id, enteredAmount: 2, unitId: Number(PACKAGE), stockAmount: 1000, locationId: 1, opened: false },
+        { stockEntryId: second?.id, enteredAmount: 1, unitId: 2, stockAmount: 1000, locationId: 2, opened: false, price: 2.5 }] }]);
     const { totalElements } = await (await send('GET', `${STOCK_ENTRIES_PATH}?productId=${first?.productId}`)).json() as { totalElements: number };
     expect(totalElements).toBe(2);
   });
@@ -191,7 +192,7 @@ describe('the test server when a product is created with stock (FM-P-6, D68)', (
     };
     expect(await booked('A', { keyId: 41 })).toBe('Count correction');
     expect(await booked('B', { type: 'PURCHASE' })).toBe('Initial purchase');
-    state.keys.keys.filter(({ id }) => state.initialStockKeys.includes(id)).forEach((key) => Object.assign(key, { active: false }));
+    state.keys.keys.filter(({ id }) => [13, 44].includes(id)).forEach((key) => Object.assign(key, { active: false }));
     expect(await create({ name: 'C', initialStock: [{ amount: 1 }] })).toEqual([400, 'VALIDATION_FAILED', 'initialStockBooking.keyId REQUIRED']);
     expect(await booked('C', { type: 'PURCHASE' })).toBeUndefined();
   });
@@ -202,6 +203,136 @@ describe('the test server when a product is created with stock (FM-P-6, D68)', (
     expect(await create({ initialStock: [{ amount: 1 }] })).toEqual([201]);
     expect(await create({ initialStock: [{ amount: 1 }] })).toEqual([409, 'NAME_NOT_UNIQUE', 'name NAME_NOT_UNIQUE']);
     expect(state.initialBookings).toHaveLength(1);
+  });
+
+  const answered = async (path: string, changes: object) =>
+    await (await send('POST', path, { ...rice, ...changes })).json() as Record<string, unknown> & { id: number };
+
+  it('W05.4, W00.8: the answer of the creation names its booking, and no other answer does; the booking can be undone once', async () => {
+    const { id, initialStockBooking } = await answered(PRODUCTS_PATH, { initialStock: [{ amount: 2, unit: 'kg' }],
+      initialStockBooking: { type: 'PURCHASE' } });
+    expect(initialStockBooking).toEqual({ transactionId: 1, type: 'PURCHASE' });
+    expect(await (await send('GET', `${PRODUCTS_PATH}/${id}`)).json()).not.toHaveProperty('initialStockBooking');
+    expect(await answered(PRODUCTS_PATH, { name: 'Millet' })).not.toHaveProperty('initialStockBooking');
+    const transaction = async () => await (await send('GET', '/api/v1/stock-transactions/1')).json() as object;
+    expect(await transaction()).toMatchObject({ type: 'PURCHASE', key: { id: 13 }, rows: [{ product: { name: 'Rice' }, amount: 2000,
+      enteredAmount: 2, enteredUnit: { abbreviation: 'kg' }, entryCreated: true }] });
+    expect(await said(await send('POST', '/api/v1/stock-transactions/1/reversal', {}))).toEqual([403, 'FORBIDDEN']);
+    signedIn('STOCK_READ', 'STOCK_REVERSE');
+    expect(await (await send('POST', '/api/v1/stock-transactions/1/reversal', {})).json())
+      .toMatchObject({ type: 'REVERSAL', reversesTransactionId: 1, rows: [{ amount: -2000 }] });
+    expect(await transaction()).toMatchObject({ reversedByTransactionId: 2 });
+    expect(state.stock.at(-1)).toMatchObject({ closed: true });
+  });
+
+  it('W04.1: a product says when it was created, and lists sort by it', async () => {
+    const before = Date.now();
+    const { createdAt } = await answered(PRODUCTS_PATH, {});
+    expect(Date.parse(String(createdAt))).toBeGreaterThanOrEqual(before);
+    const { content } = await (await send('GET', `${PRODUCTS_PATH}?sort=createdAt,desc`)).json() as { content: { name: string }[] };
+    expect(content[0]?.name).toBe('Rice');
+  });
+
+  /** `ProductPreviewIT`. */
+  describe('the preview of a product', () => {
+    const PREVIEW = `${PRODUCTS_PATH}/preview`;
+    const preview = async (changes: object) => said(await send('POST', PREVIEW, { ...rice, ...changes }));
+    const names = (units: unknown) => (units as { name: string }[]).map((unit) => unit.name);
+
+    it('W05.4, FM-P-4: names the units of an amount, of no package and of the package of every barcode, and writes nothing', async () => {
+      const [before, { nextId }] = [count(), state];
+      const shown = await answered(PREVIEW, { purchaseUnitId: PACKAGE, barcodes: [{ barcode: 'rice', amount: 500, unitId: GRAM }, { barcode: 'loose' }] });
+      expect(names(shown.units)).toEqual(['Gram', 'Kilogram']);
+      expect((shown.barcodes as { barcode: string; units: unknown }[]).map(({ barcode, units }) => [barcode, names(units)]))
+        .toEqual([['rice', ['Gram', 'Package', 'Kilogram']], ['loose', ['Gram', 'Kilogram']]]);
+      expect(shown).not.toHaveProperty('initialStock');
+      expect([count(), state.nextId, state.initialBookings]).toEqual([before, nextId, []]);
+    });
+
+    it('W05.4, FM-BK-7: shows the lines as they would be booked, with every proposal', async () => {
+      const freezer = state.locations.locations.find(({ type }) => type === 'FREEZER')?.id;
+      const shown = await answered(PREVIEW, { defaultDueDays: 10, dueDaysAfterFreezing: 90, chillMode: 'DAYS_BEFORE_DUE', chillDays: 2,
+        purchaseUnitId: KILOGRAM, initialStock: [{ amount: 2, price: 4, purchasedOn: '2026-12-01' }, { amount: 1, locationId: freezer, opened: true }],
+        initialStockBooking: { type: 'PURCHASE', occurredAt: '2026-12-20T09:00:00Z' } });
+      expect(shown.initialStock).toMatchObject({ key: { id: 13 }, keyRequired: false, occurredAt: '2026-12-20T09:00:00Z', lines: [
+        { amount: 2, unit: { name: 'Kilogram' }, stockAmount: { amount: 2000 }, location: { id: 1 }, purchasedOn: '2026-12-01', dueDate: '2026-12-11',
+          chillFrom: '2026-12-09', pricePerUnit: 0.002, opened: false, notFreezable: false },
+        { location: { id: freezer }, purchasedOn: '2026-12-20', openedOn: '2026-12-20', frozenOn: '2026-12-20', dueDate: '2027-03-20', opened: true }] });
+    });
+
+    it('W05.4: names what is still missing instead of refusing it: amount, location, key and the confirmation of the freezer', async () => {
+      state.keys.keys.splice(state.keys.keys.findIndex(({ id }) => id === 44), 1);
+      const freezer = state.locations.locations.find(({ type }) => type === 'FREEZER')?.id;
+      const shown = await answered(PREVIEW, { defaultLocationId: undefined, freezable: false,
+        initialStock: [{}, { amount: 1, locationId: freezer }, { amount: 1, locationId: freezer, confirmNotFreezable: true }] });
+      const { lines, ...head } = shown.initialStock as { lines: object[] };
+      expect(head).toEqual({ keyRequired: true, occurredAt: expect.any(String) as string });
+      expect(lines).toEqual([{ notFreezable: false, opened: false, unit: expect.objectContaining({ id: GRAM }) as object, purchasedOn: expect.any(String) as string },
+        expect.objectContaining({ notFreezable: true }), expect.objectContaining({ notFreezable: true })]);
+    });
+
+    it('W05.4: a purchase unit that does not convert gives way to the stock unit, which the creation does not do', async () => {
+      const body = { purchaseUnitId: PACKAGE, initialStock: [{ amount: 1 }] };
+      expect((await answered(PREVIEW, body)).initialStock).toMatchObject({ lines: [{ unit: { id: GRAM } }] });
+      expect(await create(body)).toEqual([400, 'VALIDATION_FAILED', 'initialStock[0].unit CONVERSION_NOT_FOUND']);
+    });
+
+    it('FM-BK-7: without the defaults a line keeps what is missing', async () => {
+      const shown = await answered(PREVIEW, { defaultDueDays: 5, initialStock: [{ amount: 1 }], initialStockBooking: { useDefaults: false } });
+      expect((shown.initialStock as { lines: object[] }).lines).toEqual([{ amount: 1, notFreezable: false, opened: false }]);
+    });
+
+    it('W05.4: refuses whatever else the creation refuses, with the same answer', async () => {
+      for (const body of [{ name: '' }, { name: 'Milk' }, { stockUnitId: 99 }, { active: false, initialStock: [{ amount: 1 }] },
+        { initialStock: [{ amount: 1, unit: 'cup' }] }, { initialStock: [{ amount: 1, unit: String(PACKAGE) }] },
+        { initialStock: [{ amount: 1, purchasedOn: '2999-01-01' }] }, { barcodes: [{ barcode: 'MILK-2' }] }]) {
+        const refusal = await create(body);
+        expect(refusal[0]).toBeGreaterThanOrEqual(400);
+        expect(await preview(body)).toEqual(refusal);
+      }
+    });
+
+    it('W05.4: needs the permissions of the creation', async () => {
+      signedIn();
+      expect(await preview({})).toEqual([200]);
+      expect(await preview({ initialStock: [{ amount: 1 }] })).toEqual([403, 'FORBIDDEN']);
+      server.user = withPermissions('MASTERDATA_READ');
+      expect(await preview({})).toEqual([403, 'FORBIDDEN']);
+    });
+  });
+});
+
+/** `PackageContentsIT`. */
+describe('the test server when a product gets another purchase unit (FM-U-3, D68)', () => {
+  const refused = ['purchaseUnitId PACKAGE_CONTENT_IN_USE'];
+
+  it('FM-U-3: refuses it while something was recorded in packages of a barcode, alone with 422, else with the others', async () => {
+    expect(await put(MILK, { purchaseUnitId: PIECE })).toEqual([200]);
+    expect(await put(MILK, { purchaseUnitId: PACKAGE })).toEqual([200]);
+    state.recordedPackages.push({ barcodeId: 11, unitId: PACKAGE });
+    expect(await put(MILK, { purchaseUnitId: PIECE })).toEqual([422, 'PACKAGE_CONTENT_IN_USE', ...refused]);
+    expect(await put(MILK, { purchaseUnitId: undefined })).toEqual([422, 'PACKAGE_CONTENT_IN_USE', ...refused]);
+    expect(await put(MILK, { purchaseUnitId: 99 })).toEqual([400, 'VALIDATION_FAILED', 'purchaseUnitId UNIT_UNKNOWN']);
+    expect((await put(MILK, { purchaseUnitId: PIECE, minStockAmount: -1 }))[0]).toBe(400);
+    expect(await put(MILK, { name: 'Whole milk' })).toEqual([200]);
+  });
+
+  it('FM-U-3: a conversion of the product with exactly the same content lets it go, another content does not', async () => {
+    state.recordedPackages.push({ barcodeId: 11, unitId: PACKAGE });
+    const own = { id: 70, version: 0, scope: 'PRODUCT' as const, productId: MILK, fromUnitId: PACKAGE, factor: 900, toUnitId: MILLILITRE };
+    state.locations.units.conversions.push(own);
+    expect((await put(MILK, { purchaseUnitId: PIECE }))[1]).toBe('PACKAGE_CONTENT_IN_USE');
+    own.factor = 1000;
+    expect(await put(MILK, { purchaseUnitId: PIECE })).toEqual([200]);
+  });
+
+  it('FM-U-3, W06.5: the bulk change and the import say it at their cell', async () => {
+    await enableUploads();
+    state.recordedPackages.push({ barcodeId: 11, unitId: PACKAGE });
+    expect(await patch({ id: MILK, version: product(MILK).version, purchaseUnitId: PIECE }))
+      .toEqual([422, 'PACKAGE_CONTENT_IN_USE', 'products[0].purchaseUnitId PACKAGE_CONTENT_IN_USE']);
+    expect(await said(await importRows(false, 'name,purchaseUnit', 'Milk,Piece')))
+      .toEqual([422, 'PACKAGE_CONTENT_IN_USE', 'rows[0].purchaseUnit PACKAGE_CONTENT_IN_USE']);
   });
 });
 

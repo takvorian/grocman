@@ -3,6 +3,7 @@ import { computed } from 'vue';
 import { useFormat } from '@/shared/format';
 import { useText } from '@/shared/i18n';
 import type { StockOverview } from './stockApi';
+import { useValueKnown } from './valueKnown';
 
 /**
  * W03.6, FM-S-5: the sums of everything the filters leave, on all pages, as the server gives them, and in words how far
@@ -12,15 +13,8 @@ const props = defineProps<{ totals: StockOverview['totals']; ofOneProduct?: bool
 const { t } = useText();
 const format = useFormat();
 
-const known = computed(() => {
-  const { entriesAtLastPrice, entriesWithoutPrice } = props.totals;
-  return [
-    ...(entriesAtLastPrice === 0 ? [] : [entriesAtLastPrice === 1 ? t('web.stock.totals.oneAtLastPrice')
-      : t('web.stock.totals.atLastPrice', [format.number(entriesAtLastPrice)])]),
-    ...(entriesWithoutPrice === 0 ? [] : [entriesWithoutPrice === 1 ? t('web.stock.totals.oneWithoutPrice')
-      : t('web.stock.totals.withoutPrice', [format.number(entriesWithoutPrice)])]),
-  ];
-});
+const valueKnown = useValueKnown();
+const known = computed(() => valueKnown(props.totals));
 </script>
 
 <template>

@@ -1,7 +1,7 @@
-import { screen, within } from '@testing-library/vue';
+import { render, screen, within } from '@testing-library/vue';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
-import { defineComponent, h, nextTick } from 'vue';
+import { computed, defineComponent, h, nextTick, ref } from 'vue';
 import { defineFeature } from '@/app/features/feature';
 import { FEATURES } from '@/app/features/registry';
 import { renderApp, setUpApp, settle, withSetup, type AppOptions } from '@/test/app';
@@ -11,12 +11,13 @@ import {
   DEMO_PATH, demoItem, installDemoServer, TAKEN_NAME, UNSHOWN_FIELD_TRIGGER, type DemoItem,
 } from '@/test/demo/demoServer';
 import { api, ApiError, call } from '@/api';
-import { textKey } from '@/shared/i18n';
-import { UiTextField } from '@/shared/ui';
+import { appI18n, textKey } from '@/shared/i18n';
+import { installUiKit, UiTextField } from '@/shared/ui';
 import FormActions from './FormActions.vue';
 import FormStatus from './FormStatus.vue';
 import { hasUnsavedChanges } from './unsavedChanges';
 import { useForm } from './useForm';
+import { required } from './validators';
 import { RELEASE_WITHOUT_CLICK_MS } from './pointerInteraction';
 import { jsonResponse, problemResponse, testUser } from '@/test/fakeServer';
 
@@ -1026,5 +1027,32 @@ describe('messages of a form in the language of the page (Q-I18N-3)', () => {
     await vi.waitFor(() => expect(field('Quantity')).toHaveAccessibleDescription(/1,234\.5/));
     await user.click(screen.getByRole('radio', { name: 'Deutsch' }));
     await vi.waitFor(() => expect(field('Menge')).toHaveAccessibleDescription(/1\.234,5/));
+  });
+});
+
+describe('the fields that would keep a form from being saved (W05.4, D66)', () => {
+  it('W05.4: only fields on the page count, as they come and go, and nothing is said at them', async () => {
+    const isOnPage = ref(true);
+    let form: ReturnType<typeof useForm<{ name: string; days: string }>> | undefined;
+    render(defineComponent(() => {
+      const made = useForm({ id: 'asked', initial: { name: '', days: '' }, save: () => Promise.resolve({}),
+        rules: { name: [required()], days: [required()] } });
+      form = made;
+      return () => [h(UiTextField, { ...made.bind('name'), label: 'Name' }),
+        isOnPage.value ? h(UiTextField, { ...made.bind('days'), label: 'Days' }) : null];
+    }), { global: { plugins: [appI18n, { install: installUiKit }] } });
+    const invalid = computed(() => form?.invalidFields(() => true));
+    await nextTick();
+    expect(invalid.value).toEqual(['name', 'days']);
+    expect(form?.invalidFields((path) => path !== 'name')).toEqual(['days']);
+    expect(form?.errorsOf('name')).toEqual([]);
+    isOnPage.value = false;
+    await nextTick();
+    expect(invalid.value).toEqual(['name']);
+    form?.set('name', 'Milk');
+    expect(invalid.value).toEqual([]);
+    isOnPage.value = true;
+    await nextTick();
+    expect(invalid.value).toEqual(['days']);
   });
 });

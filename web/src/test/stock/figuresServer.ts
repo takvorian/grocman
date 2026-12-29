@@ -1,8 +1,10 @@
-import type { ProductFiguresResponse, StockTransactionResponse, UnitRef } from '@/api';
+import type { ConversionResponse, ProductFiguresResponse, StockTransactionResponse, UnitRef, UnitResponse } from '@/api';
 import { dateIn } from '@/shared/format';
+import { comparisonKey } from '@/shared/list';
 import type { BookingState } from '@/test/booking/bookingServer';
 import { jsonResponse, type FakeServer } from '@/test/fakeServer';
 import { problem } from '@/test/masterData/masterDataServer';
+import { CONVERSIONS_PATH, UNITS_PATH } from '@/test/units/unitsServer';
 import type { StockedProduct } from './stockServer';
 
 /**
@@ -51,6 +53,27 @@ function stockFiguresOf(stocked: StockedProduct | undefined, unit: UnitRef): Pro
     ...(entries.length > 0 && entriesWithoutPrice === entries.length ? {}
       : { value: sum(entries.map(({ stockValue }) => stockValue)) }),
   };
+}
+
+const MEASURES: readonly string[] = ['WEIGHT', 'VOLUME', 'KITCHEN'];
+/** Below this a price has too few digits to tell apart (`ReadablePrices`, D46). */
+const TOO_SMALL = 0.1;
+const LARGER = 1000;
+
+type Average = NonNullable<ProductFiguresResponse['averagePrice']>;
+
+/**
+ * PriceHistoryService: the mean of the prices, and the same in the unit 1,000 times as large (a global conversion between measures of
+ * the same kind) when one of them is above 0 and below 0.10; a unit that is no such measure keeps its price.
+ */
+function averageOf(prices: readonly { perUnit: number }[], unit: UnitRef, larger: UnitRef | undefined): Partial<Average> {
+  if (prices.length === 0) {
+    return {};
+  }
+  const mean = prices.reduce((total, { perUnit }) => total + perUnit, 0) / prices.length;
+  const isSmall = prices.some(({ perUnit }) => perUnit > 0 && rounded(perUnit) < TOO_SMALL);
+  const read = isSmall && larger !== undefined ? { price: rounded(mean * LARGER), unit: larger } : { price: rounded(mean), unit };
+  return { price: rounded(mean), readable: { ...read, count: prices.length } };
 }
 
 const counts = ({ reversedByTransactionId, type }: StockTransactionResponse): boolean =>
@@ -104,6 +127,21 @@ function usageOf(state: BookingState, productId: number, stockUnit: UnitRef, typ
     notConverted: others.map((unit) => ({ amount: inUnit(unit), unit })) };
 }
 
+async function largerUnit(server: FakeServer, unit: UnitRef): Promise<UnitRef | undefined> {
+  if (!MEASURES.includes(unit.kind)) {
+    return undefined;
+  }
+  const read = async <T>(path: string): Promise<T[]> =>
+    (await (await server.handlerFor('GET', path)(new Request(`http://localhost${path}?size=200`))).json() as { content: T[] }).content;
+  const [units, conversions] = await Promise.all([read<UnitResponse>(UNITS_PATH), read<ConversionResponse>(CONVERSIONS_PATH)]);
+  const ids = conversions.filter(({ scope, factor, toUnit }) => scope === 'GLOBAL' && factor === LARGER && toUnit.id === unit.id)
+    .map(({ fromUnit }) => fromUnit.id);
+  const found = units.filter(({ id, active, kind }) => ids.includes(id) && active && kind === unit.kind)
+    .sort((left, right) => (comparisonKey(left.name) < comparisonKey(right.name) ? -1 : 1))[0];
+  return found === undefined ? undefined
+    : { id: found.id, name: found.name, namePlural: found.namePlural, abbreviation: found.abbreviation, decimals: found.decimals, kind: found.kind };
+}
+
 /** Installed after the products and the bookings; a product without stock has an amount of 0. */
 export function installFiguresServer(server: FakeServer, state: BookingState): void {
   server.on('GET', /^\/api\/v1\/stock\/products\/(\d+)$/, async (_request, match) => {
@@ -128,8 +166,7 @@ export function installFiguresServer(server: FakeServer, state: BookingState): v
       stockFigures: stockFiguresOf(stocked, stockUnit),
       ...(holds('MASTERDATA_READ')
         ? { averagePrice: { from: daysAgo(PRICE_DAYS), to: daysAgo(0), unit: stockUnit, count: prices.length,
-        notComparable: 0, ...(prices.length === 0 ? {}
-          : { price: rounded(prices.reduce((total, { perUnit }) => total + perUnit, 0) / prices.length) }) } } : {}),
+        notComparable: 0, ...averageOf(prices, stockUnit, await largerUnit(server, stockUnit)) } } : {}),
       lastPurchase: lastPurchase(state, id),
       usage: { from: daysAgo(USAGE_DAYS - 1), to: daysAgo(0), consumption: usageOf(state, id, stockUnit, 'CONSUME'),
         spoilage: usageOf(state, id, stockUnit, 'SPOIL') },

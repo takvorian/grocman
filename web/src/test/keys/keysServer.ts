@@ -17,10 +17,34 @@ export const KEYS_PATH = '/api/v1/key-types';
 export interface KeysState {
   types: KeyTypeResponse[];
   keys: KeyResponse[];
+  /** The ids of the shipped keys, whatever they are called now; one that is not among `keys` any more was deleted. */
+  shipped: Partial<Record<ShippedKey, number>>;
   nextId: number;
 }
 
 type BookingType = BookingTypeResponse['bookingType'];
+type InitialStockKey = NonNullable<BookingTypeResponse['initialStockKey']>;
+type ShippedKey = InitialStockKey['shippedKey'];
+
+/** `ShippedKey.ofInitialStock`. */
+const INITIAL_STOCK_KEYS: Partial<Record<BookingType, ShippedKey>> = {
+  PURCHASE: 'PURCHASE_KIND_INITIAL_STOCK', INVENTORY: 'INVENTORY_REASON_INITIAL_STOCK',
+};
+
+/** `InitialStockKey.State` (FM-P-6): the key the first stock of a new product gets without a choice, if it still can. */
+export function initialStockKey({ types, keys, shipped }: KeysState, bookingType: BookingType): InitialStockKey | undefined {
+  const shippedKey = INITIAL_STOCK_KEYS[bookingType];
+  if (shippedKey === undefined) {
+    return undefined;
+  }
+  const found = keys.find(({ id }) => id === shipped[shippedKey]);
+  if (found === undefined) {
+    return { shippedKey, state: 'DELETED' };
+  }
+  const isOfType = types.find(({ id }) => id === found.keyType.id)?.bookingTypes.includes(bookingType) === true;
+  return { shippedKey, state: !isOfType ? 'OTHER_BOOKING_TYPE' : found.active ? 'OFFERED' : 'INACTIVE',
+    key: { id: found.id, name: found.name } };
+}
 
 function keyType(id: number, name: string, extra: Partial<KeyTypeResponse> = {}): KeyTypeResponse {
   return { id, version: 0, name, usage: 'BOOKING', system: true, required: false, bookingTypes: [], keyCount: 0,
@@ -50,6 +74,8 @@ export function shippedKeys(): KeysState {
       key(tags, 81, 'Organic', '#2E7D32', { usageCount: 3 }),
       key(tags, 82, 'Basic supply', '#1565C0'),
     ],
+    shipped: { PURCHASE_KIND_WEEKLY_SHOPPING: 11, PURCHASE_KIND_GIFT: 12, SPOILAGE_REASON_EXPIRED: 31, SPOILAGE_REASON_MOULD: 32,
+      SPOILAGE_REASON_DROPPED: 33, PRODUCT_TAGS_ORGANIC: 81, PRODUCT_TAGS_BASIC_SUPPLY: 82 },
     nextId: 100,
   };
 }
@@ -106,11 +132,14 @@ export function installKeysServer(server: FakeServer, state: KeysState): KeysSta
     const usage = new URL(request.url).searchParams.get('usage');
     return page(state.types.filter((type) => usage === null || type.usage === usage).map(withCount));
   });
-  server.on('GET', '/api/v1/booking-types', () => page(BOOKING_TYPES.map((bookingType) => {
+  const shippedAs = (id: number) => (Object.entries(state.shipped) as [ShippedKey, number][]).find(([, known]) => known === id)?.[0];
+  server.on('GET', '/api/v1/booking-types', () => page(BOOKING_TYPES.map((bookingType): BookingTypeResponse => {
     const type = owner(bookingType, -1);
+    const ofInitialStock = initialStockKey(state, bookingType);
     return { bookingType, required: type?.required ?? false,
       keys: type === undefined ? [] : keysOf(type.id).filter(({ active }) => active)
-        .map(({ id, name, color, isDefault }) => ({ id, name, color, isDefault })),
+        .map(({ id, name, color, isDefault }) => ({ id, name, color, isDefault, ...(shippedAs(id) === undefined ? {} : { shippedKey: shippedAs(id) }) })),
+      ...(ofInitialStock === undefined ? {} : { initialStockKey: ofInitialStock }),
       ...(type === undefined ? {} : { keyType: { id: type.id, name: type.name } }) };
   })));
   server.on('GET', /^\/api\/v1\/key-types\/(\d+)$/, (_request, match) => {

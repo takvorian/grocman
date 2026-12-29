@@ -8,8 +8,10 @@ import { confirmation, openedDialog, pressButton } from '@/test/booking/bookingP
 import { onPage, pageBecomes, routeIs } from '@/test/events';
 import { problem } from '@/test/masterData/masterDataServer';
 import { plain, type User } from '@/test/pageActions';
+import { jsonResponse } from '@/test/fakeServer';
 import { renderStocked, STOCK_READER, type StockedPageOptions } from '@/test/products/stockedProductPages';
 import { buttonsOf, heads, named, rowOf, table } from '@/test/stock/stockPages';
+import { figuresPath } from '@/test/stock/figuresServer';
 import { STOCK_PATH } from '@/test/stock/stockServer';
 
 /** W04.6, W03, D73: the stock of one product on its page, from the same list as the stock page. */
@@ -279,17 +281,15 @@ describe('the tab "stock" of a product (W04.6, W03)', () => {
 });
 
 describe('the numbers in the tabs (W04.1)', () => {
-  it('W04.1: the entries in stock are not known before the tab has shown them; the bookings are', async () => {
-    const { user } = await renderStocked('1', 'Milk');
-    await pageBecomes(() => expect([tabOf('Stock'), tabOf('Journal')]).toEqual(['Stock', 'Journal (3)']));
-    await user.click(screen.getByRole('tab', { name: 'Stock' }));
-    await pageBecomes(() => expect(tabOf('Stock')).toBe('Stock (2)'));
-    await user.click(screen.getByRole('tab', { name: 'Master data' }));
-    expect(tabOf('Stock')).toBe('Stock (2)');
+  it('W04.1, D73, D79: the entries in stock are known when the page opens, from the key figures; the tab need not be opened', async () => {
+    const { server } = await renderStocked('1', 'Milk');
+    await pageBecomes(() => expect([tabOf('Stock'), tabOf('Journal')]).toEqual(['Stock (2)', 'Journal (3)']));
+    expect(server.requestsTo('GET', STOCK_PATH)).toEqual([]);
+    expect(server.requestsTo('GET', figuresPath(1))).toHaveLength(1);
   });
 
   describe('W04.1: what is not known any more is not shown', () => {
-    /** The stock is read again only once `answer` is called; `fail`: never. */
+    /** The key figures are answered only once `answer` is called; `fail`: never. */
     function interrupted() {
       const state = { isDown: false, open: (): void => undefined };
       let gate: Promise<void> | undefined;
@@ -304,117 +304,124 @@ describe('the numbers in the tabs (W04.1)', () => {
           state.isDown = true;
         },
         arrange: ((_booking, server) => {
-          const overview = server.handlerFor('GET', STOCK_PATH);
-          server.on('GET', STOCK_PATH, async (request) => {
+          const figures = server.handlerFor('GET', figuresPath(1));
+          server.on('GET', figuresPath(1), async (request) => {
             await gate;
-            return state.isDown ? problem(500, 'INTERNAL_ERROR') : overview(request);
+            return state.isDown ? problem(500, 'INTERNAL_ERROR') : figures(request);
           });
         }) satisfies StockedPageOptions['arrange'],
       };
     }
 
-    it('W04.1: a booking in the tab, left before the list has answered: no number until the tab is opened again',
-      async () => {
-      const stock = interrupted();
-      const { user } = await openStock(1, 'Milk', stock);
-      expect(tabOf('Stock')).toBe('Stock (2)');
-      stock.hold();
+    it('W04.1: after a booking there is no number until the server has answered, whatever tab is shown', async () => {
+      const figures = interrupted();
+      const { user } = await openStock(1, 'Milk', figures);
+      await pageBecomes(() => expect(tabOf('Stock')).toBe('Stock (2)'));
+      figures.hold();
       await consumeOpened(user);
       await pageBecomes(() => expect(tabOf('Journal')).toBe('Journal (4)')); // the booking is known, the stock is not
       expect(tabOf('Stock')).toBe('Stock');
       await showTab(user, 'Prices');
-      stock.answer();
-      await onPage(() => screen.queryByRole('heading', { name: 'Prices' }));
       expect(tabOf('Stock')).toBe('Stock');
-      await showTab(user, 'Stock');
+      figures.answer();
       await pageBecomes(() => expect(tabOf('Stock')).toBe('Stock (1)'));
     });
 
-    it('W04.1: a list that cannot be read again after a booking leaves no number', async () => {
-      const stock = interrupted();
-      const { user } = await openStock(1, 'Milk', stock);
-      stock.fail();
+    it('W04.1: figures that cannot be read again leave no number', async () => {
+      const figures = interrupted();
+      const { user } = await openStock(1, 'Milk', figures);
+      figures.fail();
       await consumeOpened(user);
-      await onPage(() => screen.queryByText('The list could not be loaded.'));
-      expect(tabOf('Stock')).toBe('Stock');
+      await pageBecomes(() => expect(tabOf('Journal')).toBe('Journal (4)'));
+      await pageBecomes(() => expect(tabOf('Stock')).toBe('Stock'));
     });
 
-    it('W04.1: a change of the stock made elsewhere ends the number in every tab', async () => {
-      const { user } = await openStock(1, 'Milk');
-      await showTab(user, 'Master data');
+    it('W04.1: a change of the stock made elsewhere is followed in every tab', async () => {
+      const { booking } = await renderStocked('1', 'Milk');
+      await pageBecomes(() => expect(tabOf('Stock')).toBe('Stock (2)'));
+      useUp(booking, 102);
+      stockChanged();
+      await pageBecomes(() => expect(tabOf('Stock')).toBe('Stock (1)'));
+    });
+
+    it('W04.1: a filter of the list does not touch the number', async () => {
+      const { user, server } = await openStock(1, 'Milk');
+      await filterByPantry(user);
       expect(tabOf('Stock')).toBe('Stock (2)');
       stockChanged();
-      await pageBecomes(() => expect(tabOf('Stock')).toBe('Stock'));
-    });
-
-    it('W04.1: neither a count under a filter nor one from before a change is the number', async () => {
-      const { user } = await openStock(1, 'Milk');
-      await filterByPantry(user);
-      expect(tabOf('Stock')).toBe('Stock (2)'); // still that of all entries
-      stockChanged();
-      await pageBecomes(() => expect(tabOf('Stock')).toBe('Stock'));
-      await user.selectOptions(screen.getByRole('combobox', { name: 'Location' }), 'Fridge');
-      await pageBecomes(() => expect(heads()).toHaveLength(2));
-      expect(tabOf('Stock')).toBe('Stock');
-      await user.click(screen.getByRole('button', { name: 'Reset filters' }));
+      await pageBecomes(() => expect(server.requestsTo('GET', figuresPath(1))).toHaveLength(2));
       await pageBecomes(() => expect(tabOf('Stock')).toBe('Stock (2)'));
     });
 
-    it('W04.1: 0 of a product that has never had stock ends with its first purchase, also when all reading fails',
-      async () => {
-      const stock = interrupted();
-      let isProductDown = false;
-      await renderStocked('5', 'Salt', { arrange: (state, server) => {
-        state.details[5] = { ...state.details[5], stockTracked: true };
-        const product = server.handlerFor('GET', '/api/v1/products/5');
-        server.on('GET', '/api/v1/products/5',
-          (request) => (isProductDown ? problem(500, 'INTERNAL_ERROR') : product(request)));
-        stock.arrange(state, server);
-      } });
-      await pageBecomes(() => expect(tabOf('Stock')).toBe('Stock (0)')); // the product says it, without the list
-      isProductDown = true;
-      stockChanged();
-      await pageBecomes(() => expect(tabOf('Stock')).toBe('Stock'));
-    });
-
-    it('W04.1: a reading of the product that began before a change of the stock says nothing about it', async () => {
+    it('W04.1: an answer from before a change of the stock says nothing about it', async () => {
       const held: (() => void)[] = [];
       let isHeld = false;
-      await renderStocked('5', 'Salt', { arrange: (_state, server) => {
-        const product = server.handlerFor('GET', '/api/v1/products/5');
-        server.on('GET', '/api/v1/products/5', async (request) => {
+      const { booking } = await renderStocked('1', 'Milk', { arrange: (_state, server) => {
+        const figures = server.handlerFor('GET', figuresPath(1));
+        server.on('GET', figuresPath(1), async (request) => {
+          const answer = await figures(request);
           if (isHeld) {
             await new Promise<void>((resolve) => { held.push(resolve); });
           }
-          return product(request);
+          return answer;
         });
       } });
-      await pageBecomes(() => expect(tabOf('Stock')).toBe('Stock (0)'));
+      await pageBecomes(() => expect(tabOf('Stock')).toBe('Stock (2)'));
       isHeld = true;
       stockChanged();
-      await pageBecomes(() => expect(held).not.toHaveLength(0));
-      const before = [...held];
+      await pageBecomes(() => expect(held).toHaveLength(1));
+      useUp(booking, 102);
       stockChanged();
-      before.forEach((answer) => answer());
-      await new Promise((resolve) => { setTimeout(resolve, 20); }); // the late answer has been read
+      await pageBecomes(() => expect(held).toHaveLength(2));
+      held[0]?.();
+      await new Promise((resolve) => { setTimeout(resolve, 20); }); // the late answer has arrived
       expect(tabOf('Stock')).toBe('Stock');
+      held[1]?.();
+      await pageBecomes(() => expect(tabOf('Stock')).toBe('Stock (1)'));
     });
 
-    it('W04.1: a booking by someone else, seen when the product is read again, ends the number too', async () => {
-      const { user, booking } = await openStock(1, 'Milk');
-      await showTab(user, 'Master data');
+    it('W04.1, D79: a booking by someone else, seen when the list is read again, ends the number until the figures are read again', async () => {
+      const figures = interrupted();
+      const { user, booking, server } = await openStock(1, 'Milk', figures);
+      await pageBecomes(() => expect(tabOf('Stock')).toBe('Stock (2)'));
+      const asked = server.requestsTo('GET', figuresPath(1)).length;
       useUp(booking, 102);
-      booking.transactions.push(structuredClone(booking.transactions[0]!));
+      figures.hold();
+      await user.click(within(table()).getByRole('button', { name: /^Amount/ })); // sorting reads the list anew
+      await pageBecomes(() => expect(heads()).toHaveLength(1));
+      await pageBecomes(() => expect(tabOf('Stock')).toBe('Stock'));
+      figures.answer();
+      await pageBecomes(() => expect(tabOf('Stock')).toBe('Stock (1)'));
+      expect(server.requestsTo('GET', figuresPath(1))).toHaveLength(asked + 1);
+    });
+
+    it('W04.1: figures that keep differing from the list are read again once, not for ever', async () => {
+      const { user, server } = await openStock(1, 'Milk', { arrange: (_state, fake) => {
+        const figures = fake.handlerFor('GET', figuresPath(1));
+        fake.on('GET', figuresPath(1), async (request) => {
+          const body = await (await figures(request)).json() as { stockFigures: object };
+          return jsonResponse({ ...body, stockFigures: { ...body.stockFigures, entries: 7 } });
+        });
+      } });
+      await pageBecomes(() => expect(server.requestsTo('GET', figuresPath(1))).toHaveLength(2));
+      await filterByPantry(user);
+      await new Promise((resolve) => { setTimeout(resolve, 20); }); // a filtered answer asks for nothing
+      expect(server.requestsTo('GET', figuresPath(1))).toHaveLength(2);
+    });
+
+    it('W04.1: a booking by someone else is followed when the product is saved', async () => {
+      const { user, booking } = await renderStocked('1', 'Milk');
+      await pageBecomes(() => expect(tabOf('Stock')).toBe('Stock (2)'));
+      useUp(booking, 102);
       await user.type(await onPage(() => screen.queryByRole('textbox', { name: 'Description' })), '!');
       await user.click(screen.getByRole('button', { name: 'Save' }));
-      await pageBecomes(() => expect(tabOf('Journal')).not.toBe('Journal (3)'));
-      expect(tabOf('Stock')).toBe('Stock');
+      await pageBecomes(() => expect(tabOf('Stock')).toBe('Stock (1)'));
     });
   });
 
   it('W04.1: used-up entries do not count as stock', async () => {
     await openStock(1, 'Milk', { arrange: (state) => useUp(state, 102) });
-    expect(tabOf('Stock')).toBe('Stock (1)');
+    await pageBecomes(() => expect(tabOf('Stock')).toBe('Stock (1)'));
   });
 
   it('Q-SEC-7: without the right to read stock or journal neither tab is there, and its address shows the master data',
