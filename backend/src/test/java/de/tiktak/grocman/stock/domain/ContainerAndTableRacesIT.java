@@ -343,7 +343,12 @@ class ContainerAndTableRacesIT {
                 "H2 does not see the uncommitted rows of a concurrent transaction in its foreign keys");
     }
 
-    @Test // W06.6, FM-L-1, Q-NF-2: a location is deleted or gets the entry, never both
+    /**
+     * W06.6, FM-L-1, Q-NF-2: a location is deleted or gets the entry, never both. The table only changes entries, and
+     * Hibernate inserts the booking rows before it updates the entries: so it is always the row's foreign key that
+     * refuses, never that of the entry. That one refuses new entries ({@code BookingRacesIT}, {@code DivisionsIT}).
+     */
+    @Test
     void tableAndDeletionOfTheLocation_excludeEachOther() throws Exception {
         assumeForeignKeysSeeOpenTransactions();
         long deleted = id(stock.location());
