@@ -9,12 +9,16 @@ import type { Language } from './texts';
 export interface ShownEntry {
   amount: number;
   location: NamedRecord;
+  /** FM-ST-2; an entry without one says nothing about it. */
+  state?: NamedRecord;
   opened?: boolean;
   purchasedOn?: string;
   store?: NamedRecord;
   dueDate?: string;
   /** It has a day to chill from and is in a fridge. */
   isChilled?: boolean;
+  /** What one stock unit of it costs, where the entries of the product differ in that. */
+  priceOfOne?: number;
 }
 
 /** What the page shows of the product besides its entries. */
@@ -66,9 +70,10 @@ export class StockPage {
     this.app.t('web.booking.done.row', [this.amount(value), this.product.name]);
 
   /** What the buttons of the line of an entry call it. */
-  nameOf({ amount, location, opened, purchasedOn, store, dueDate, isChilled }: ShownEntry): string {
+  nameOf({ amount, location, state, opened, purchasedOn, store, dueDate, isChilled }: ShownEntry): string {
     const { t } = this.app;
     return [this.product.name, this.amount(amount), location.name,
+      ...(state === undefined ? [] : [state.name]),
       ...(opened === true ? [t('common.enum.StockStatus.OPENED')] : []),
       ...(purchasedOn === undefined ? [] : [t('web.stock.named.purchasedOn', [dateIn(this.language, purchasedOn)])]),
       ...(store === undefined ? [] : [store.name]),
@@ -77,13 +82,21 @@ export class StockPage {
     ].join(', ');
   }
 
-  /** What the dialogs of the bookings say about the entry: place, amount, date and, from a preview, what is taken. */
-  choiceOf({ amount, location, purchasedOn, dueDate }: ShownEntry, taken?: number): string {
+  /** What tells an entry apart in the dialogs of the bookings beside its amount and its due date. */
+  placeOf({ location, state, opened, purchasedOn }: ShownEntry): string {
     const { t } = this.app;
-    const dateOf = (key: string, date: string | undefined): string[] =>
-      (date === undefined ? [] : [t(key, [dateIn(this.language, date)])]);
-    return [[location.name, ...dateOf('web.booking.stock.purchased', purchasedOn)].join(' · '), this.amount(amount),
-      ...dateOf('web.booking.stock.due', dueDate),
+    return [location.name, ...(state === undefined ? [] : [state.name]),
+      ...(opened === true ? [t('web.booking.stock.opened')] : []),
+      ...(purchasedOn === undefined ? [] : [t('web.booking.stock.purchased', [dateIn(this.language, purchasedOn)])]),
+    ].join(' · ');
+  }
+
+  /** What the dialogs of the bookings say about the entry: place, amount, date and, from a preview, what is taken. */
+  choiceOf(entry: ShownEntry, taken?: number): string {
+    const { t } = this.app;
+    const { amount, dueDate } = entry;
+    return [this.placeOf(entry), this.amount(amount),
+      ...(dueDate === undefined ? [] : [t('web.booking.stock.due', [dateIn(this.language, dueDate)])]),
       ...(taken === undefined ? []
         : [t('web.booking.entry.taken', [this.amount(taken), this.amount(amount - taken)])])].join(' ');
   }
@@ -94,6 +107,9 @@ export class StockPage {
       const row = this.rows.filter({ has: this.menuOf(this.nameOf(entry)) });
       for (const shown of this.cellsOf(entry)) {
         await expect(row.getByRole('cell', { name: shown, exact: true })).toBeVisible();
+      }
+      for (const mark of this.marksOf(entry)) {
+        await expect(row.getByText(mark, { exact: true })).toBeVisible();
       }
     }
     await expect(this.rows).toHaveCount(entries.length);
@@ -117,6 +133,29 @@ export class StockPage {
     return await this.opened(kind);
   }
 
+  /** W03.4: marks the entries, which go together, and opens the dialog that merges them. */
+  async startMerge(entries: readonly ShownEntry[]): Promise<BookingDialog> {
+    for (const entry of entries) {
+      await this.app.field('web.list.mark', this.list, [this.nameOf(entry)]).check();
+    }
+    await this.app.button('web.stock.mergeOf', this.app.page.getByRole('main'),
+      [this.app.t('web.booking.merge'), this.product.name]).click();
+    return await this.opened('merge');
+  }
+
+  /** The menu of the line of an entry, which stays open. */
+  async openMenu(entry: ShownEntry): Promise<Locator> {
+    await this.app.openRowMenu(this.nameOf(entry), this.list);
+    return this.app.page.getByRole('menu');
+  }
+
+  /** Opens the dialog of a state change with its action in the menu of the line. */
+  async startStateChange(entry: ShownEntry, action: NamedRecord): Promise<BookingDialog> {
+    const menu = await this.openMenu(entry);
+    await menu.getByRole('menuitem', { name: action.name, exact: true }).click();
+    return await this.opened('stateChange');
+  }
+
   private async showEntries(): Promise<void> {
     await this.app.page.getByRole('radio', { name: this.app.t('web.stock.byEntry'), exact: true }).check();
   }
@@ -128,13 +167,19 @@ export class StockPage {
   }
 
   /** Amount, place, due date and value (W03.2). */
-  private cellsOf({ amount, location, dueDate }: ShownEntry): string[] {
-    const { priceOfOne = 0, secondOf } = this.shown;
+  private cellsOf({ amount, location, dueDate, priceOfOne = this.shown.priceOfOne ?? 0 }: ShownEntry): string[] {
+    const { secondOf } = this.shown;
     return [
       secondOf === undefined ? this.amount(amount)
         : `${this.amount(amount)} ${this.app.t('web.stock.secondAmount', [secondOf(amount)])}`,
       location.name, ...(dueDate === undefined ? [] : [dateIn(this.language, dueDate)]),
       priceIn(this.language, amount * priceOfOne)];
+  }
+
+  /** What the line says of the entry in words of their own: its state, and that it is opened. */
+  private marksOf({ state, opened }: ShownEntry): string[] {
+    return [...(state === undefined ? [] : [state.name]),
+      ...(opened === true ? [this.app.t('common.enum.StockStatus.OPENED')] : [])];
   }
 
   private menuOf(name: string): Locator {

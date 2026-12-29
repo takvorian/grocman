@@ -15,7 +15,7 @@ const FIRST_ARGUMENT = new Set([
   'getByText', 'getByLabel', 'getByTitle', 'getByPlaceholder', 'getByAltText', 'selectOption',
   'toHaveText', 'toContainText', 'toHaveTitle',
   'toHaveAccessibleName', 'toHaveAccessibleDescription', 'toHaveAccessibleErrorMessage',
-  'heading', 'expectPicture', 'row', 'chooseRowAction', // of support/app.ts
+  'heading', 'expectPicture', 'row', 'chooseRowAction', 'openRowMenu', // of support/app.ts
   'expectChoices', 'book', // of support/booking.ts
   'expectSums', // of support/journalPage.ts
   'cell', 'edit', // of support/editableTable.ts: the row
@@ -30,8 +30,8 @@ const OPTIONS = {
   filter: ['hasText', 'hasNotText'],
   locator: ['hasText', 'hasNotText'],
   selectOption: ['label'],
-  expectRow: ['key'], // of support/journalPage.ts: the key of the booking
-  expectRows: ['key'],
+  expectRow: ['key', 'states'], // of support/journalPage.ts: the key of the booking, the states of its product
+  expectRows: ['key', 'states'],
 };
 const TEXT_ATTRIBUTES = new Set(['aria-label', 'aria-description', 'aria-roledescription', 'aria-valuetext',
   'aria-placeholder', 'title', 'placeholder', 'alt']);
