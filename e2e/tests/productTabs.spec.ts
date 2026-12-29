@@ -26,6 +26,9 @@ test('Q-QA-5 W04.1 W04.2 W04.6 W19.2 W21.2 FM-U-5 FM-BK-8 D73 D79: the page of a
   await masterData.conversionOf(product, crate, 6, bottle);
   const opened = { amount: 5, location: cellar, store: shop, purchasedOn: daysAgo(20), dueDate: DUE, opened: true };
   const closed = { amount: 8, location: cellar, store: shop, purchasedOn: daysAgo(10), dueDate: DUE };
+  /** A present: it counts with the last price of the product (FM-S-5). */
+  const unpriced = { amount: 3, location: cellar, purchasedOn: daysAgo(15), dueDate: DUE };
+  await stock.purchase(product, { ...unpriced, unit: bottle });
   for (const { amount, ...entry } of [opened, closed]) {
     await stock.purchase(product, { ...entry, amount, unit: bottle, price: amount * EACH });
   }
@@ -37,15 +40,17 @@ test('Q-QA-5 W04.1 W04.2 W04.6 W19.2 W21.2 FM-U-5 FM-BK-8 D73 D79: the page of a
 
   await test.step('key figures and numbers of the tabs are those of the server (W04.1, W04.2)', async () => {
     await page.goto(`/products/${product.id}`);
-    await productPage.expectFigures(await figures());
-    await productPage.expectNumber('journal', 2);
+    await productPage.expectNumber('stock', 3);
+    await productPage.expectNumber('journal', 3);
+    const read = await figures();
+    expect(read.stockFigures).toMatchObject({ openedAmount: { amount: opened.amount }, entriesAtLastPrice: 1 });
+    await productPage.expectFigures(read);
   });
 
-  await test.step('the stock tab lists the entries of the product and no other, and counts them', async () => {
-    await productPage.show('stock');
-    await stockTab.expectEntries([opened, closed]);
-    // Known once the list has been read (D79 b).
-    await productPage.expectNumber('stock', 2);
+  await test.step('the key figures lead to the stock tab: the entries of the product and no other', async () => {
+    await productPage.followFigure('toStock');
+    await productPage.expectShown('stock');
+    await stockTab.expectEntries([opened, unpriced, closed]);
   });
 
   /** All there is of the opened entry, which is used first (FM-S-4). */
@@ -66,26 +71,39 @@ test('Q-QA-5 W04.1 W04.2 W04.6 W19.2 W21.2 FM-U-5 FM-BK-8 D73 D79: the page of a
   });
 
   await test.step('list, numbers and key figures follow without a reload', async () => {
-    await stockTab.expectEntries([closed]);
-    await productPage.expectNumber('stock', 1);
-    await productPage.expectNumber('journal', 3);
+    await stockTab.expectEntries([unpriced, closed]);
+    await productPage.expectNumber('stock', 2);
+    await productPage.expectNumber('journal', 4);
     await productPage.show('data');
     const now = await figures();
     expect(now.usage.consumption.amount.amount).toBe(consumed);
+    expect(now.stockFigures.openedAmount.amount).toBe(0);
     await productPage.expectFigures(now);
+  });
+
+  const shown = { unit: bottle, location: cellar };
+
+  await test.step('the key figures lead to the booking of the last purchase, and to no other', async () => {
+    const { lastPurchase } = await figures();
+    await productPage.followFigure('last.booking');
+    await expect(page).toHaveURL(`/journal?transactionId=${lastPurchase.transactionId}`);
+    await expect(page.getByText(t('web.journal.one.shown'))).toBeVisible();
+    await journalTab.expectRow('PURCHASE', product,
+      { ...shown, amount: closed.amount, value: closed.amount * EACH });
+    await journalTab.expectNumber(1);
+    await page.goBack();
   });
 
   await test.step('the journal tab holds the bookings of this product alone, and leads to the journal', async () => {
     await productPage.show('journal');
-    const shown = { unit: bottle, location: cellar };
-    await journalTab.expectRows('PURCHASE', product, [opened, closed].map(({ amount }) =>
-      ({ ...shown, amount, value: amount * EACH })));
+    await journalTab.expectRows('PURCHASE', product, [{ ...shown, amount: unpriced.amount },
+      ...[opened, closed].map(({ amount }) => ({ ...shown, amount, value: amount * EACH }))]);
     await journalTab.expectRow('CONSUME', product,
       { ...shown, amount: -consumed, before: opened.amount, value: -consumed * EACH });
-    await journalTab.expectNumber(3);
+    await journalTab.expectNumber(4);
     await page.getByRole('link', { name: t('web.products.journal.open'), exact: true }).click();
     await expect(page).toHaveURL(`/journal?productId=${product.id}`);
-    await journalTab.expectNumber(3);
+    await journalTab.expectNumber(4);
   });
 });
 

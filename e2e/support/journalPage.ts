@@ -5,7 +5,8 @@ import type { NamedRecord, Unit } from './masterData';
 import { beginningWith } from './patterns';
 import type { Language } from './texts';
 
-export type JournalType = 'PURCHASE' | 'CONSUME' | 'SPOIL' | 'INVENTORY' | 'TRANSFER' | 'REVERSAL';
+export type JournalType = 'PURCHASE' | 'CONSUME' | 'SPOIL' | 'INVENTORY' | 'TRANSFER' | 'MERGE' | 'STATE_CHANGE'
+  | 'REVERSAL';
 
 /** The sums, in the order of the page. */
 const SUMS = ['receipts', 'consumption', 'spoilage', 'increase', 'decrease'] as const;
@@ -20,6 +21,15 @@ export interface ShownBooking {
   location: NamedRecord;
   /** Where it was moved to. */
   movedTo?: NamedRecord;
+  /**
+   * The states of what was booked: before and afterwards where the booking changed it, else the one it has; empty where
+   * the line shows none.
+   */
+  states?: readonly string[];
+  /** What the user entered as going into a state change. */
+  wentIn?: number;
+  /** What the user entered as counted, where another unit or amount was booked for it. */
+  counted?: { amount: number; unit: Unit };
   /** The due date before and afterwards, where the booking changed it. */
   dueDates?: readonly [string, string];
   /** The name of its key (FM-K). */
@@ -67,17 +77,20 @@ export class JournalPage {
     const rows = this.rows(type, product);
     await expect(rows).toHaveCount(bookings.length);
     for (const booking of bookings) {
-      await this.expectBooking(rows, booking);
+      await this.expectBooking(rows, product, booking);
     }
   }
 
-  private async expectBooking(rows: Locator, booking: ShownBooking): Promise<void> {
+  private async expectBooking(rows: Locator, product: NamedRecord, booking: ShownBooking): Promise<void> {
     const { page, t } = this.app;
     const amountOf = (value: number): string => `${numberIn(this.language, value)} ${booking.unit.abbreviation}`;
-    const { amount, before, location, movedTo, dueDates } = booking;
+    const { amount, before, location, movedTo, dueDates, states } = booking;
     const change = before === undefined ? []
       : [t('web.journal.change', [amountOf(before), amountOf(before + amount)])];
-    const moved = [amountOf(amount), ...change].join(' ');
+    const counted = booking.counted === undefined ? [] : [t('web.journal.counted',
+      [`${numberIn(this.language, booking.counted.amount)} ${booking.counted.unit.abbreviation}`])];
+    const wentIn = booking.wentIn === undefined ? [] : [t('web.journal.wentIn', [amountOf(booking.wentIn)])];
+    const moved = [amountOf(amount), ...counted, ...wentIn, ...change].join(' ');
     const row = rows.filter({ has: page.getByRole('cell', { name: moved, exact: true }) });
     await expect(row).toHaveCount(1);
     // Not anywhere in it: a booking of another day also names the time it was recorded.
@@ -89,18 +102,25 @@ export class JournalPage {
       ...(booking.value === undefined ? [] : [t('web.journal.value', [priceIn(this.language, booking.value)])])];
     for (const shown of [...(details.length === 0 ? [] : [details.join(' ')]),
       ...(booking.key === undefined ? [] : [booking.key]),
+      ...(states === undefined ? []
+        : [[product.name, ...(states.length === 0 ? [] : [states.join(` ${t('web.journal.becomes')} `)])].join(' ')]),
       movedTo === undefined ? location.name : t('web.journal.change', [location.name, movedTo.name])]) {
       await expect(row.getByRole('cell', { name: shown, exact: true })).toBeVisible();
     }
   }
 
-  /** W21.3: the one booking of this type about the product is marked as reversed, and leads to its reversal. */
-  async expectReversed(type: JournalType, product: NamedRecord): Promise<void> {
+  /**
+   * W21.3: the one booking of this type about the product, with so many lines, is marked as reversed in each of them,
+   * and each leads to its reversal.
+   */
+  async expectReversed(type: JournalType, product: NamedRecord, lines = 1): Promise<void> {
     const { page, t } = this.app;
-    const row = this.rows(type, product);
-    await expect(row.getByRole('cell').filter({ has: page.getByText(t('web.journal.reversed'), { exact: true }) }))
-      .toHaveCount(1);
-    await expect(row.getByRole('link', { name: beginningWith(t('web.journal.reversedAt', [''])) })).toBeVisible();
+    const rows = this.rows(type, product);
+    await expect(rows).toHaveCount(lines);
+    await expect(rows.getByRole('cell').filter({ has: page.getByText(t('web.journal.reversed'), { exact: true }) }))
+      .toHaveCount(lines);
+    await expect(rows.getByRole('link', { name: beginningWith(t('web.journal.reversedAt', [''])) }))
+      .toHaveCount(lines);
   }
 
   /** So many bookings are listed, of whatever type and product. */

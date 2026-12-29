@@ -75,13 +75,18 @@ export class Stock {
     return await this.send('consumptions', { lines: [{ productId: product.id, amount, unit: String(unit.id) }] });
   }
 
+  /** Turns the whole entry into the state its product gets by this action (FM-ST-4). */
+  async changeState(entry: StockEntry, action: NamedRecord): Promise<Booked> {
+    return await this.send('state-changes', { lines: [{ stockEntryId: entry.id, actionId: action.id }] });
+  }
+
   async spoil(entry: StockEntry, amount: number, unit: Unit, reason: NamedRecord): Promise<Booked> {
     return await this.send('spoilages', { keyId: reason.id,
       lines: [{ stockEntryId: entry.id, amount, unit: String(unit.id) }] });
   }
 
   /** The key of this name that a booking of this type can have (FM-K-2). */
-  async keyFor(bookingType: 'SPOIL' | 'INVENTORY', name: string): Promise<NamedRecord> {
+  async keyFor(bookingType: 'SPOIL' | 'INVENTORY' | 'PURCHASE', name: string): Promise<NamedRecord> {
     const { content } = await this.api.get<{ content: BookingType[] }>('/booking-types');
     const key = content.find((entry) => entry.bookingType === bookingType)?.keys.find((one) => one.name === name);
     if (key === undefined) {

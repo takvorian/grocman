@@ -15,23 +15,27 @@ const FIRST_ARGUMENT = new Set([
   'getByText', 'getByLabel', 'getByTitle', 'getByPlaceholder', 'getByAltText', 'selectOption',
   'toHaveText', 'toContainText', 'toHaveTitle',
   'toHaveAccessibleName', 'toHaveAccessibleDescription', 'toHaveAccessibleErrorMessage',
-  'heading', 'expectPicture', 'row', 'chooseRowAction', // of support/app.ts
+  'heading', 'expectPicture', 'row', 'chooseRowAction', 'openRowMenu', // of support/app.ts
   'expectChoices', 'book', // of support/booking.ts
+  'create', 'createWithStock', // of support/productCreation.ts: the name of the product
   'expectSums', // of support/journalPage.ts
   'cell', 'edit', // of support/editableTable.ts: the row
 ]);
 /** The helpers of support/ that take a key, and the place of the arguments (`args`) of its text. */
 const KEY_ARGUMENTS = { field: 2, button: 2, dialog: 1, region: 1, input: 1, effects: 1 };
 /** The helpers of support/ that take texts of the page, or a list of them, in another place than the first. */
-const TEXTS_AT = { expectPlanned: 2 }; // of support/entryTable.ts
+const TEXTS_AT = {
+  expectPlanned: 2, // of support/entryTable.ts
+  createWithStock: 1, // of support/productCreation.ts: what the confirmation names
+};
 /** Options whose value is a text of the page, by the methods that take them. */
 const OPTIONS = {
   getByRole: ['name', 'description'],
   filter: ['hasText', 'hasNotText'],
   locator: ['hasText', 'hasNotText'],
   selectOption: ['label'],
-  expectRow: ['key'], // of support/journalPage.ts: the key of the booking
-  expectRows: ['key'],
+  expectRow: ['key', 'states'], // of support/journalPage.ts: the key of the booking, the states of its product
+  expectRows: ['key', 'states'],
 };
 const TEXT_ATTRIBUTES = new Set(['aria-label', 'aria-description', 'aria-roledescription', 'aria-valuetext',
   'aria-placeholder', 'title', 'placeholder', 'alt']);

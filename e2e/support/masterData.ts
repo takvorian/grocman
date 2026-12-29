@@ -41,6 +41,19 @@ export interface ContainerType extends NamedRecord {
   active: boolean;
 }
 
+/** What an action makes of a product (FM-ST-1). */
+export interface Transition {
+  action: NamedRecord;
+  /** Without one: fresh. */
+  from?: NamedRecord;
+  to: NamedRecord;
+  /** The day of the action and so many days are the new due date; without them the due date stays. */
+  dueDays?: number;
+  target?: NamedRecord;
+  /** The amount that comes out of 1. */
+  yieldFactor?: number;
+}
+
 /** What a package with a barcode holds. */
 export interface Content {
   amount: number;
@@ -91,6 +104,23 @@ export class MasterData {
 
   store(name: string): Promise<NamedRecord> {
     return this.api.post('/stores', { name: uniqueName(name), color: '#336699', active: true });
+  }
+
+  state(name: string): Promise<NamedRecord> {
+    return this.api.post('/states', { name: uniqueName(name), color: '#C0392B', active: true });
+  }
+
+  action(name: string): Promise<NamedRecord> {
+    return this.api.post('/actions', { name: uniqueName(name), icon: 'COOK', active: true });
+  }
+
+  async transition(product: NamedRecord,
+    { action, from, to, dueDays, target, yieldFactor }: Transition): Promise<void> {
+    await this.api.post('/product-transitions', { productId: product.id, actionId: action.id, toStateId: to.id,
+      ...(from === undefined ? {} : { fromStateId: from.id }),
+      ...(dueDays === undefined ? { dueMode: 'KEEP' } : { dueMode: 'REPLACE', dueDays }),
+      ...(target === undefined ? {} : { targetLocationId: target.id }),
+      ...(yieldFactor === undefined ? {} : { yieldFactor }) });
   }
 
   /** The name is taken as it is, so that a test can choose what a search finds. */

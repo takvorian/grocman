@@ -4,7 +4,8 @@ import type { NamedRecord } from './masterData';
 import { onlyInOrder } from './patterns';
 
 /** The kinds of bookings, as their texts and dialogs are called (`web.booking.<kind>`, W00.9). */
-export type BookingKind = 'purchase' | 'consumption' | 'spoilage' | 'opening' | 'transfer' | 'split' | 'amount';
+export type BookingKind = 'purchase' | 'consumption' | 'spoilage' | 'opening' | 'transfer' | 'split' | 'merge'
+  | 'stateChange' | 'amount';
 
 /** The text of the button that books, where it is not the name of the booking. */
 const BOOK: Record<BookingKind, string> = {
@@ -14,11 +15,13 @@ const BOOK: Record<BookingKind, string> = {
   opening: 'web.bookings.opening.book',
   transfer: 'web.bookings.transfer.book',
   split: 'web.bookings.split.book',
+  merge: 'web.bookings.merge.book',
+  stateChange: 'web.bookings.stateChange.book',
   amount: 'web.bookings.correction.book',
 };
 
 /** The bookings of the navigation (W00.2) that a test opens there. */
-const ENTRIES = { opening: 'web.nav.bookingOpen' } as const;
+const ENTRIES = { opening: 'web.nav.bookingOpen', stateChange: 'web.nav.bookingStateChange' } as const;
 
 /** The form of a booking, wherever it stands. */
 abstract class BookingForm {

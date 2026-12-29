@@ -9,24 +9,36 @@ interface UnitAmount {
   unit: Unit;
 }
 
+interface PricePerUnit {
+  price: number;
+  unit: Unit;
+  count: number;
+}
+
 /** `GET /stock/products/{id}` (D73), as far as a product without states and conversions of its past has it. */
 export interface Figures {
   stock: { stockAmount: UnitAmount };
-  averagePrice?: { price: number; unit: Unit; count: number; from: string; to: string };
-  lastPurchase: { amount: UnitAmount; date: string; price: number; store: NamedRecord };
-  usage: { consumption: { amount: UnitAmount }; spoilage: { amount: UnitAmount } };
+  stockFigures: { entries: number; openedAmount: UnitAmount; value: number; entriesAtLastPrice: number;
+    entriesWithoutPrice: number };
+  /** `readable` is there where the price is too small to be told apart in the stock unit (D46). */
+  averagePrice?: PricePerUnit & { from: string; to: string; notComparable: number; readable?: PricePerUnit };
+  lastPurchase: { transactionId: number; amount: UnitAmount; date: string; price: number; store: NamedRecord };
+  usage: { from: string; to: string; consumption: { amount: UnitAmount }; spoilage: { amount: UnitAmount } };
 }
 
-export type ProductTab = 'data' | 'stock' | 'journal';
+export type ProductTab = 'data' | 'stock' | 'prices' | 'journal';
 
 /** The page of a product (W04) with its tabs. */
 export class ProductPage {
   constructor(private readonly app: App, private readonly language: Language) {}
 
   async show(tab: ProductTab): Promise<void> {
-    const button = this.app.tab(`web.products.tab.${tab}`);
-    await button.click();
-    await expect(button).toHaveAttribute('aria-selected', 'true');
+    await this.app.tab(`web.products.tab.${tab}`).click();
+    await this.expectShown(tab);
+  }
+
+  async expectShown(tab: ProductTab): Promise<void> {
+    await expect(this.app.tab(`web.products.tab.${tab}`)).toHaveAttribute('aria-selected', 'true');
   }
 
   /** W04.1: the number in brackets. */
@@ -35,23 +47,49 @@ export class ProductPage {
       .toHaveText(`${this.app.t(`web.products.tab.${tab}`)} (${entries})`);
   }
 
-  /** W04.2: every key figure as the server computes it, in the order of the page. */
-  async expectFigures({ stock, averagePrice, lastPurchase, usage }: Figures): Promise<void> {
+  /** W04.2: every key figure as the server computes it, in the order of the page, and nothing else. */
+  async expectFigures({ stock, stockFigures, averagePrice, lastPurchase, usage }: Figures): Promise<void> {
     const t = (key: string, args: readonly (string | number)[] = []): string =>
       this.app.t(`web.products.figures.${key}`, args);
     const amount = (of: UnitAmount): string => `${numberIn(this.language, of.amount)} ${of.unit.abbreviation}`;
     const date = (day: string): string => dateIn(this.language, day);
     const price = (value: number): string => priceIn(this.language, value);
     const region = this.app.region('web.products.figures.title');
-    await expect(region.getByRole('term')).toHaveText([t('stock'),
+    await expect(region.getByRole('term')).toHaveText([t('stock'), t('opened'), this.app.t('web.stock.totals.value'),
       ...(averagePrice === undefined ? [] : [t('average.name')]),
       t('last.name'), t('usage.consumption'), t('usage.spoilage')]);
     await expect(region.getByRole('definition')).toHaveText([amount(stock.stockAmount),
-      ...(averagePrice === undefined ? [] : [t('average.perUnit', [price(averagePrice.price), averagePrice.unit.name]),
-        t('average.of', [averagePrice.count,
-          t('average.period', [date(averagePrice.from), date(averagePrice.to)])])]),
+      amount(stockFigures.openedAmount), price(stockFigures.value), ...this.valueKnown(stockFigures),
+      ...(averagePrice === undefined ? [] : this.average(averagePrice)),
       t('last.value', [date(lastPurchase.date), amount(lastPurchase.amount)]),
       t('last.price', [price(lastPurchase.price)]), t('last.store', [lastPurchase.store.name]),
       amount(usage.consumption.amount), amount(usage.spoilage.amount)]);
+    await expect(region.getByText(t('usage.period', [date(usage.from), date(usage.to)]), { exact: true }))
+      .toBeVisible();
+  }
+
+  /** W04.2: a link below the key figures: to the single entries, or to the booking of the last purchase. */
+  async followFigure(link: 'toStock' | 'last.booking'): Promise<void> {
+    await this.app.region('web.products.figures.title')
+      .getByRole('link', { name: this.app.t(`web.products.figures.${link}`), exact: true }).click();
+  }
+
+  /** How far the value is known: what counts with the last price of the product, and what has none at all (FM-S-5). */
+  private valueKnown({ entriesAtLastPrice, entriesWithoutPrice }: Figures['stockFigures']): string[] {
+    const said = (entries: number, one: string, several: string): string[] => (entries === 0 ? []
+      : [entries === 1 ? this.app.t(one) : this.app.t(several, [entries])]);
+    return [...said(entriesAtLastPrice, 'web.stock.totals.oneAtLastPrice', 'web.stock.totals.atLastPrice'),
+      ...said(entriesWithoutPrice, 'web.stock.totals.oneWithoutPrice', 'web.stock.totals.withoutPrice')];
+  }
+
+  private average({ from, to, notComparable, readable, ...inStockUnit }: NonNullable<Figures['averagePrice']>):
+    string[] {
+    const { t } = this.app;
+    const { price, unit, count } = readable ?? inStockUnit;
+    const period = t('web.products.figures.average.period', [dateIn(this.language, from), dateIn(this.language, to)]);
+    return [t('web.products.figures.average.perUnit', [priceIn(this.language, price), unit.name]),
+      t('web.products.figures.average.of', [count, period]),
+      ...(readable !== undefined || notComparable === 0 ? []
+        : [t('web.products.figures.average.notComparable', [notComparable])])];
   }
 }

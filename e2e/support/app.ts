@@ -130,10 +130,15 @@ export class App {
 
   /** An entry of the menu of a row (W00.6). */
   async chooseRowAction(row: string, key: string, within: Scope = this.page): Promise<void> {
+    await this.openRowMenu(row, within);
+    await this.page.getByRole('menuitem', { name: this.t(key), exact: true }).click();
+  }
+
+  /** The menu of a row, which stays open. */
+  async openRowMenu(row: string, within: Scope = this.page): Promise<void> {
     const button = within.getByRole('button', { name: this.t('web.list.rowActions', [row]), exact: true });
     await scrolledTo(button);
     await button.click();
-    await this.page.getByRole('menuitem', { name: this.t(key), exact: true }).click();
   }
 
   /** An entry of the navigation (W00.2). */
