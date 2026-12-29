@@ -94,7 +94,7 @@ describe('the test server of purchases (FM-BK-7)', () => {
 
   // PurchasesIT.purchaseUnit_isProposedOnlyWhereItConverts, amountTooLargeForTheProposedUnit_isRefused
   it('D62: the purchase unit is proposed only where it converts for the line; a booking names the unit it lacks', async () => {
-    const pack = state.details[1]?.purchaseUnit ?? { id: 4, name: 'Pack', plural: 'Packs', abbreviation: 'pack', decimals: 0, kind: 'PACKAGE' as const };
+    const pack = state.details[1]?.purchaseUnit ?? { id: 4, name: 'Pack', namePlural: 'Packs', abbreviation: 'pack', decimals: 0, kind: 'PACKAGE' as const };
     state.details[2] = { ...state.details[2], purchaseUnit: pack };
     state.barcodes.push({ id: 21, productId: 2, code: '4009876543227', content: 500 });
     const unitOf = async (request: PurchaseLineRequest) => (await line(request))?.unit?.id;

@@ -19,7 +19,6 @@ import BookingFields from './BookingFields.vue';
 import EffectList from './EffectList.vue';
 import { useChangeTexts } from './changeTexts';
 import { useEntryBooking, type EntryBooking } from './entryBooking';
-import { useSeenEntry } from './seenEntry';
 import EntrySummary from './EntrySummary.vue';
 
 interface Values extends BookingHeadValues {
@@ -33,13 +32,11 @@ const JAM: StockEntryResponse = { id: 9, version: 3, product: { id: 2, name: 'Ja
 type Answer = () => Response | Promise<Response>;
 
 /** The smallest booking about one entry, as a merge or a state change builds it from the shared parts. */
-async function renderForm({ answer = () => jsonResponse(JAM), isApplicable, whole = false, unnamed = false }: {
+async function renderForm({ answer = () => jsonResponse(JAM), isApplicable, whole = false }: {
   answer?: Answer;
   isApplicable?: (entry: StockEntryResponse) => boolean;
   /** The form holds everything there is, so it can be booked without input. */
   whole?: boolean;
-  /** The request does not name the version, as that of a state change. */
-  unnamed?: boolean;
 } = {}) {
   let answers = answer;
   const { pinia, server } = setUpApp({ before: (fake) => fake
@@ -57,9 +54,6 @@ async function renderForm({ answer = () => jsonResponse(JAM), isApplicable, whol
       ...(isApplicable === undefined ? {} : { isApplicable }),
       request: ({ entries }) => ({ entries }), send, events: { booked: vi.fn(), changed: vi.fn() } });
     subject = made;
-    if (unnamed) {
-      useSeenEntry(made.booking, { seen: made.seen, refresh: made.refresh, changed: stockChanged });
-    }
     const { form } = made.booking;
     return () => h('main', h(BookingFields, { booking: made.booking, bookLabel: 'Book', incomplete: !made.isBookable.value }, () => [
       h(EntrySummary, { entry: made.entry, nextField: made.booking.frameId }),
@@ -116,33 +110,6 @@ describe('a booking about one entry (W03.7, FM-BK-16, D59)', () => {
     await pageBecomes(() => expect(send).toHaveBeenCalledTimes(2));
     expect(send.mock.calls[1]?.[0]).toEqual(send.mock.calls[0]?.[0]);
     expect(subject.booking.form.dirty.value).toBe(false);
-  });
-
-  it('D59, D66: where the request names no version, a press reads the entry: changed by others, nothing is booked until that was seen', async () => {
-    const { user, send, subject, answerWith } = await renderForm({ unnamed: true });
-    await user.type(amount() as HTMLElement, '5');
-    answerWith(() => jsonResponse({ ...JAM, version: 4, note: 'moved' }));
-    await onPage(() => screen.queryByText(/moved/));
-    await user.click(screen.getByRole('button', { name: 'Book' }));
-    await onPage(() => screen.queryByText(/the stock entry has changed in the meantime/));
-    expect(send).not.toHaveBeenCalled();
-    expect([versionOf(subject), subject.booking.form.values.entries[0]?.amount]).toEqual(['4', '5']);
-    await user.click(screen.getByRole('button', { name: 'Book' }));
-    await pageBecomes(() => expect(send).toHaveBeenCalledTimes(1));
-  });
-
-  it('D59: changed by others, but not read again: that is said, not that it is shown; the next press tries again', async () => {
-    const { user, send, server } = await renderForm({ unnamed: true });
-    await user.type(amount() as HTMLElement, '5');
-    let readings = 0;
-    server.on('GET', '/api/v1/stock-entries/9', () => (++readings === 1 ? jsonResponse({ ...JAM, version: 4 }) : problem(503, 'UNAVAILABLE')));
-    await user.click(screen.getByRole('button', { name: 'Book' }));
-    await onPage(() => screen.queryByText(/how it is now could not be loaded/));
-    expect(screen.queryByText(/It is shown as it is now/)).toBeNull();
-    server.on('GET', '/api/v1/stock-entries/9', () => jsonResponse({ ...JAM, version: 4 }));
-    await user.click(screen.getByRole('button', { name: 'Book' }));
-    await onPage(() => screen.queryByText(/It is shown as it is now/));
-    expect(send).not.toHaveBeenCalled();
   });
 
   it('D59: a state that cannot be read is said; what was known stays and can be read again', async () => {

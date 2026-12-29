@@ -2,7 +2,7 @@ import { computed, watch } from 'vue';
 import { api, call, type DivisionPreviewLineResponse, type TransferLineRequest, type TransferRequest } from '@/api';
 import type { BookingResult, BookingStart } from '@/shared/booking';
 import {
-  AMOUNT_RULES, amountRequest, dateOf, EMPTY_HEAD, FREEZER_RULE, headRequest, isEmptied, isEntered, loadLocations, present, useBookingPreview,
+  AMOUNT_RULES, amountRequest, dateOf, EMPTY_HEAD, FREEZER_RULE, headRequest, idOf, isEmptied, isEntered, loadLocations, present, useBookingPreview,
   useFreezerConfirmations, useProductBooking, useProposals, useRecordField, useSeenEntry, useUnitsOfEntry,
   type AmountInput, type BookingPreview,
   type EnterableUnits, type EntryOption,
@@ -14,6 +14,8 @@ import { textKey } from '@/shared/i18n';
 
 interface TransferLine extends AmountInput {
   stockEntryId: string;
+  /** D72: that of the entry as shown; no input. */
+  version: string;
   locationId: string;
   dueDate: string;
   confirmNotFreezable: boolean;
@@ -25,7 +27,7 @@ export interface TransferValues extends ProductBookingValues {
   whole: boolean;
 }
 
-const NO_LINE: TransferLine = { stockEntryId: '', amount: '', unit: '', locationId: '', dueDate: '', confirmNotFreezable: false };
+const NO_LINE: TransferLine = { stockEntryId: '', version: '', amount: '', unit: '', locationId: '', dueDate: '', confirmNotFreezable: false };
 const INITIAL: TransferValues = { ...EMPTY_HEAD, productId: '', lines: [NO_LINE], whole: true };
 const DUE_DATE = 'lines[0].dueDate';
 
@@ -55,8 +57,8 @@ export function useTransfer(start: BookingStart, events: { booked: (result: Book
     },
     refused: (error) => [locations, units].forEach((field) => field.refused(error)),
     request: (values) => {
-      const { dueDate, confirmNotFreezable } = lineIn(values);
-      return { ...headRequest(values), useDefaults: false, lines: [present<TransferLineRequest>({ ...movedPart(values), dueDate: dateOf(dueDate),
+      const { version, dueDate, confirmNotFreezable } = lineIn(values);
+      return { ...headRequest(values), useDefaults: false, lines: [present<TransferLineRequest>({ ...movedPart(values), version: idOf(version), dueDate: dateOf(dueDate),
         confirmNotFreezable: confirmNotFreezable ? true : undefined })] };
     },
     send: (body, headers) => call(api.bookTransfer({ body, headers })),
@@ -84,23 +86,25 @@ export function useTransfer(start: BookingStart, events: { booked: (result: Book
     const { values } = form;
     return { ...headRequest({ keyId: '', note: '', occurredAt: isLocalDateTime(values.occurredAt) ? values.occurredAt : '' }),
       useDefaults: !isEmptied(form, DUE_DATE),
-      lines: [present<TransferLineRequest>({ ...movedPart(values), dueDate: isEntered(form, DUE_DATE) ? dateOf(line.value.dueDate) : undefined })] };
+      lines: [present<TransferLineRequest>({ ...movedPart(values), version: entry.value?.version,
+        dueDate: isEntered(form, DUE_DATE) ? dateOf(line.value.dueDate) : undefined })] };
   }
+
+  const seenEntry = useSeenEntry(booking, { entry: () => entry.value, entryField: 'lines[0].stockEntryId', versionField: 'lines[0].version',
+    refresh: () => entries.load(), changed: events.changed });
 
   const effect: BookingPreview<DivisionPreviewLineResponse | undefined> = useBookingPreview<DivisionPreviewLineResponse | undefined>({
     subject: () => (line.value.stockEntryId === '' || line.value.locationId === ''
       || (!form.values.whole && amountRequest(line.value) === undefined) ? undefined : line.value.stockEntryId),
-    // another state of the entry is another question: what was said of the one before is outdated
-    input: () => JSON.stringify([asked(), entry.value?.version]),
-    read: async (signal) => (await call(api.bookTransfer({ query: { preview: true }, body: asked(), signal }))).preview?.lines[0],
+    // with the version shown: another state of the entry is another question, and what was said of the one before is outdated
+    input: () => JSON.stringify(asked()),
+    read: (signal) => seenEntry.watched(async () => (await call(api.bookTransfer({ query: { preview: true }, body: asked(), signal }))).preview?.lines[0]),
   });
   const proposals: Proposals = useProposals<TransferValues, DivisionPreviewLineResponse | undefined>(booking, effect, {
     proposed: (answer) => (answer?.parts ?? []).slice(0, 1).map((part) => ({ path: DUE_DATE, value: part.dueDate ?? '' })),
     fields: () => [DUE_DATE],
     demanded: () => freezer.unconfirmed(),
   });
-  useSeenEntry(booking, { seen: () => (line.value.stockEntryId === '' ? undefined
-    : { id: Number(line.value.stockEntryId), version: entry.value?.version }), refresh: () => entries.load(), changed: events.changed });
 
   const locations = useRecordField({ load: loadLocations, field: 'locationId', isRepeat: () => booking.isRepeat(),
     chosen: () => [line.value.locationId] });

@@ -66,9 +66,6 @@ export interface EntryBooking<V extends BookingHeadValues> {
   readonly entry: FollowedEntry;
   /** The entry is there with something to book about it, or something was sent that can still be repeated. Else the form shows no fields. */
   readonly isBookable: ComputedRef<boolean>;
-  /** The state the values of the form were taken from, and how it is taken anew: for `useSeenEntry`, if the request names no version. */
-  readonly seen: () => StockEntryResponse;
-  readonly refresh: () => Promise<void>;
 }
 
 /**
@@ -80,19 +77,14 @@ export interface EntryBooking<V extends BookingHeadValues> {
 export function useEntryBooking<V extends BookingHeadValues, Body>({ entry: handedOver, taken, firstField, isApplicable = () => true, ...options }:
   EntryBookingOptions<V, Body>): EntryBooking<V> {
   const entry = useStockEntry(handedOver);
-  let seen = handedOver;
   function take(): void {
-    seen = entry.current.value;
-    taken(seen).forEach(({ path, value }) => booking.form.propose(path, value));
-  }
-  async function refresh(): Promise<void> {
-    await entry.reading.load();
-    take();
+    taken(entry.current.value).forEach(({ path, value }) => booking.form.propose(path, value));
   }
   const booking: BookingForm<V> = useBookingForm<V, Body>({
     ...options,
     refresh: async () => {
-      await refresh();
+      await entry.reading.load();
+      take();
       return undefined;
     },
   });
@@ -124,5 +116,5 @@ export function useEntryBooking<V extends BookingHeadValues, Body>({ entry: hand
       }
     }
   });
-  return { booking, entry, isBookable, seen: () => seen, refresh };
+  return { booking, entry, isBookable };
 }

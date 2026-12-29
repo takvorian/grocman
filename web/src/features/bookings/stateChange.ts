@@ -17,6 +17,8 @@ import { useStateActions, type StateAction } from './stateActions';
 
 interface StateChangeLine extends AmountInput {
   stockEntryId: string;
+  /** D72: that of the entry as shown; no input. */
+  version: string;
   actionId: string;
   resultAmount: AmountInput;
   locationId: string;
@@ -31,7 +33,7 @@ export interface StateChangeValues extends ProductBookingValues {
 }
 
 const NO_AMOUNT: AmountInput = { amount: '', unit: '' };
-const NO_LINE: StateChangeLine = { ...NO_AMOUNT, stockEntryId: '', actionId: '', resultAmount: NO_AMOUNT, locationId: '', dueDate: '', confirmNotFreezable: false };
+const NO_LINE: StateChangeLine = { ...NO_AMOUNT, stockEntryId: '', version: '', actionId: '', resultAmount: NO_AMOUNT, locationId: '', dueDate: '', confirmNotFreezable: false };
 const INITIAL: StateChangeValues = { ...EMPTY_HEAD, productId: '', lines: [NO_LINE], whole: true };
 const ENTRY = 'lines[0].stockEntryId';
 const ACTION = 'lines[0].actionId';
@@ -80,8 +82,8 @@ export function useStateChange(start: Omit<BookingRequest<'stateChange'>, 'kind'
       }
     },
     request(values) {
-      const { confirmNotFreezable, dueDate, resultAmount } = lineIn(values);
-      return { ...headRequest(values), useDefaults: false, lines: [present<StateChangeLineRequest>({ ...changedPart(values), locationId: idOf(lineIn(values).locationId),
+      const { version, locationId, confirmNotFreezable, dueDate, resultAmount } = lineIn(values);
+      return { ...headRequest(values), useDefaults: false, lines: [present<StateChangeLineRequest>({ ...changedPart(values), version: idOf(version), locationId: idOf(locationId),
         dueDate: dateOf(dueDate), resultAmount: amountRequest(resultAmount), confirmNotFreezable: confirmNotFreezable ? true : undefined })] };
     },
     send: (body, headers) => call(api.bookStateChange({ body, headers })),
@@ -114,7 +116,7 @@ export function useStateChange(start: Omit<BookingRequest<'stateChange'>, 'kind'
     const { values } = form;
     const { locationId, dueDate, resultAmount } = line.value;
     return { ...headRequest({ keyId: '', note: '', occurredAt: isLocalDateTime(values.occurredAt) ? values.occurredAt : '' }), useDefaults: !isEmptied(form, DUE_DATE),
-      lines: [present<StateChangeLineRequest>({ ...changedPart(values), locationId: isEntered(form, LOCATION) ? idOf(locationId) : undefined,
+      lines: [present<StateChangeLineRequest>({ ...changedPart(values), version: entry.value?.version, locationId: isEntered(form, LOCATION) ? idOf(locationId) : undefined,
         dueDate: isEntered(form, DUE_DATE) ? dateOf(dueDate) : undefined, resultAmount: isEntered(form, RESULT) ? amountRequest(resultAmount) : undefined })] };
   }
 
@@ -135,12 +137,15 @@ export function useStateChange(start: Omit<BookingRequest<'stateChange'>, 'kind'
     return previewOf({ ...question, lines: [present<StateChangeLineRequest>({ ...of, locationId: proposed?.result.location.id })] }, signal);
   }
 
+  const seenEntry = useSeenEntry(booking, { entry: () => entry.value, entryField: ENTRY, versionField: 'lines[0].version',
+    refresh: () => entries.load(), changed: events.changed });
+
   const effect: BookingPreview<StateChangePreviewLineResponse | undefined> = useBookingPreview<StateChangePreviewLineResponse | undefined>({
     subject: () => (line.value.stockEntryId === '' || line.value.actionId === '' || (!form.values.whole && amountRequest(line.value) === undefined) ? undefined
       : `${line.value.stockEntryId}/${line.value.actionId}`),
-    // another state of the entry is another question: what was said of the one before is outdated
-    input: () => JSON.stringify([asked(), entry.value?.version]),
-    read,
+    // with the version shown: another state of the entry is another question, and what was said of the one before is outdated
+    input: () => JSON.stringify(asked()),
+    read: (signal) => seenEntry.watched(() => read(signal)),
   });
 
   const about = computed(() => `${line.value.stockEntryId}/${line.value.actionId}`);
@@ -179,8 +184,6 @@ export function useStateChange(start: Omit<BookingRequest<'stateChange'>, 'kind'
     fields: () => [RESULT, LOCATION, ...(hasDueDate.value ? [DUE_DATE] : [])],
     demanded: () => freezer.unconfirmed(),
   });
-  useSeenEntry(booking, { seen: () => (line.value.stockEntryId === '' ? undefined
-    : { id: Number(line.value.stockEntryId), version: entry.value?.version }), refresh: () => entries.load(), changed: events.changed });
 
   const locations = useRecordField({ load: loadLocations, field: 'locationId', isRepeat: () => booking.isRepeat(),
     named: () => (entry.value === undefined ? [] : [entry.value.location]), chosen: () => [line.value.locationId] });

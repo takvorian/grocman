@@ -7,7 +7,7 @@
  * what must be confirmed before something not freezable goes into a freezer.
  * A booking about one entry the page hands over, against the version the user has seen, is `useEntryBooking` with `<EntrySummary>`
  * (`useStockEntry` alone follows an entry). What the preview changes is worded with `useChangeTexts` and drawn with `<EffectList>`.
- * A booking whose request cannot name the version of its entry checks it at the press with `useSeenEntry`.
+ * A booking about one entry chosen in the form names the version shown with `useSeenEntry`, which says what a refusal because of it means.
  * A booking about several entries, each with the version shown, is `useEntrySelection` with `<EntriesChoice>`; which due date a mixture gets
  * is `useDueDateChoice` with `<DueDateChoice>`.
  * Which fields there are, if that follows from what was read, is asked through `whileOpen`: it stays while a lost request can be repeated.
@@ -57,7 +57,7 @@ export {
   loadContainerTypes, loadLocations, loadStores, useRecordField, type RecordField, type RecordFieldOptions,
 } from './recordField';
 export { dateOf, idOf, numberOf, present, textOf } from './requestValues';
-export { useSeenEntry, type SeenEntryOptions } from './seenEntry';
+export { useSeenEntry, type SeenEntryCheck, type SeenEntryOptions } from './seenEntry';
 export { default as ShortageNote } from './ShortageNote.vue';
 export { useStockTexts, type DueType } from './stockTexts';
 export { whileOpen } from './whileOpen';

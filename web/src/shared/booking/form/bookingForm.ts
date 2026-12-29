@@ -51,7 +51,8 @@ export interface BookingNotice {
   /**
    * `changed`: these fields have another proposal by now, or ask for something; `unchecked`: the proposals could not be asked for.
    * `effect`: the booking does something beyond the input that the page had not said yet; `unforeseen`: that could not be asked for.
-   * `entryChanged`, `entryGone`, `entryUnread`: the entry is not as it was shown, is not in stock any more, could not be read.
+   * `entryChanged`, `entryGone`: the server refused the booking because the entry is not as it was shown, or not in stock any more.
+   * `entryUnread`: the form could not show the entry, so nobody has seen what would be booked.
    * `entryNotShown`: it is not as it was shown, and the form could not read how it is now.
    * `unitsAwaited`: the units of the product were not there yet, so nobody has seen the unit of an amount.
    * `shownNow`: what would be booked is on the page only since this press; `undetermined`: it could not be asked for, and without that
@@ -95,6 +96,11 @@ export interface BookingForm<V extends BookingHeadValues> {
    * nothing is booked, and why. Not asked for a repetition.
    */
   beforeSending(check: () => Promise<BookingNotice | undefined>): void;
+  /**
+   * Asked about every refusal of a booking (`useSeenEntry`), after the pages were told of it and while the form is still `busy`: an answer is
+   * said in place of the message of the form.
+   */
+  explainRefusal(explain: (error: ApiError) => Promise<BookingNotice | undefined>): void;
   /**
    * What must be said of a booking whose answer was lost, for as long as it can still be repeated: until a booking was answered,
    * the repetition was refused, or the user has given it up. `repeat`: the input would repeat it, `another`: it would be another booking.
@@ -152,7 +158,10 @@ export function useBookingForm<V extends BookingHeadValues, Body>(options: Booki
     options.events.changed();
   } });
 
-  function failureText(error: ApiError): TextKey | undefined {
+  function failureText(error: ApiError): TextKey | null | undefined {
+    if (notice.value !== undefined) {
+      return null; // said by the notice
+    }
     if (error === lost) {
       isLossSaid.value = true;
       return textKey('web.booking.form.lost');
@@ -164,6 +173,7 @@ export function useBookingForm<V extends BookingHeadValues, Body>(options: Booki
   const beginning = (): V => ({ ...options.initial, keyId: form.loaded.value.keyId });
 
   const checks: (() => Promise<BookingNotice | undefined>)[] = [];
+  const explanations: ((error: ApiError) => Promise<BookingNotice | undefined>)[] = [];
   const notice = shallowRef<BookingNotice>();
   /** How many bookings have been sent. */
   let sent = 0;
@@ -200,6 +210,9 @@ export function useBookingForm<V extends BookingHeadValues, Body>(options: Booki
         }
         if (error.status !== BAD_REQUEST) {
           options.events.changed();
+        }
+        for (const explain of explanations) {
+          notice.value ??= await explain(error);
         }
       }
       throw error;
@@ -291,6 +304,7 @@ export function useBookingForm<V extends BookingHeadValues, Body>(options: Booki
       notice.value = undefined;
     },
     beforeSending: (check) => checks.push(check),
+    explainRefusal: (explain) => explanations.push(explain),
     namesOf: ({ fields }) => fields.flatMap((path): StoredText[] => {
       const label = labels[rulePathOf(path)];
       const [, rows = '', index] = ROW_OF_PATH.exec(path) ?? [];

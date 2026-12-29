@@ -57,7 +57,7 @@ describe('the transfer (W20.1, FM-BK-11, FM-BK-12)', () => {
     expect(effect()).toEqual(['Moves the whole entry: 1,250 g', 'Moves it from Pantry to Freezer', 'It is frozen by this', 'Due date: none before, 03/26/2027 afterwards']);
     await book(user);
     await confirmation('Moved: 1,250 g Flour');
-    expect(await booked(server)).toEqual({ useDefaults: false, lines: [{ stockEntryId: 103, locationId: 2, dueDate: '2027-03-26' }] });
+    expect(await booked(server)).toEqual({ useDefaults: false, lines: [{ stockEntryId: 103, version: 3, locationId: 2, dueDate: '2027-03-26' }] });
     expect(state.stock.products[1]?.entries[0]?.entry).toMatchObject({ location: { id: 2 }, frozenOn: '2026-12-26' });
     expect(screen.getByRole('searchbox')).toHaveFocus();
   });
@@ -75,7 +75,7 @@ describe('the transfer (W20.1, FM-BK-11, FM-BK-12)', () => {
     await book(user);
     await confirmation('Moved: 250 g Flour');
     expect(await booked(server)).toEqual({ useDefaults: false, keyId: 88, note: 'for bread', occurredAt: '2026-12-25T17:30:00.000Z',
-      lines: [{ stockEntryId: 103, amount: 250, unit: '1', locationId: 1 }] });
+      lines: [{ stockEntryId: 103, version: 3, amount: 250, unit: '1', locationId: 1 }] });
     expect(state.stock.products[1]?.entries.map(({ entry }) => [entry.stockAmount.amount, entry.location.name])).toEqual([[1000, 'Pantry'], [250, 'Fridge']]);
   });
 
@@ -95,7 +95,7 @@ describe('the transfer (W20.1, FM-BK-11, FM-BK-12)', () => {
     await pageBecomes(() => expect(effect()).toEqual(['Moves the whole entry: 1,250 g', 'Moves it from Pantry to Freezer', 'It is frozen by this']));
     await book(user);
     await confirmation('Moved: 1,250 g Flour');
-    expect(await booked(server)).toEqual({ useDefaults: false, lines: [{ stockEntryId: 103, locationId: 2 }] });
+    expect(await booked(server)).toEqual({ useDefaults: false, lines: [{ stockEntryId: 103, version: 3, locationId: 2 }] });
   });
 
   it('FM-CH-3: whether it is chilled at the new location is said for stock that has a day to chill from', async () => {
@@ -146,7 +146,7 @@ describe('the transfer (W20.1, FM-BK-11, FM-BK-12)', () => {
     expect(screen.queryByLabelText('Due date')).toBeNull();
     await book(user);
     await confirmation('Moved: 1,250 g Flour');
-    expect(await booked(server)).toEqual({ useDefaults: false, lines: [{ stockEntryId: 103, locationId: 2 }] });
+    expect(await booked(server)).toEqual({ useDefaults: false, lines: [{ stockEntryId: 103, version: 3, locationId: 2 }] });
   });
 });
 
@@ -337,7 +337,6 @@ describe('proposals and lost answers (FM-BK-6, D54, D66)', () => {
 
 describe('an entry somebody else changes (D59, D66)', () => {
   const flour = (state: BookingState) => state.stock.products[1]?.entries[0]?.entry as StockEntryResponse;
-  const readings = (server: FakeServer) => server.requestsTo('GET', entryPath(103));
   const CHANGED = 'the stock entry has changed in the meantime';
 
   it('D59: a due date set by others is not booked back: said, shown, proposed anew, and booked by the next press', async () => {
@@ -345,19 +344,53 @@ describe('an entry somebody else changes (D59, D66)', () => {
     await chooseProduct(user, 'Flour');
     await user.selectOptions(target(), 'Fridge');
     await said('Moves the whole entry');
-    expect(readings(server)).toHaveLength(0); // not with every change of the form
     Object.assign(flour(state), { dueDate: '2027-02-03', version: flour(state).version + 1 });
     await book(user);
     await said(CHANGED);
-    expect(bookingsTo(server, TRANSFERS)).toHaveLength(0);
-    expect(readings(server)).toHaveLength(1);
+    expect(state.transactions).toHaveLength(0);
+    expect(document.body).not.toHaveTextContent('Reload it to see the current state'); // it is shown already
     expect(target()).toHaveDisplayValue('Fridge'); // input stays
     await pageBecomes(() => expect(entryRadios()[0]?.closest('label')).toHaveTextContent(/02\/03\/2027/));
     await pageBecomes(() => expect(due()).toHaveValue('2027-02-03'));
     await book(user);
     await confirmation('Moved: 1,250 g Flour');
-    expect(await booked(server)).toMatchObject({ lines: [{ dueDate: '2027-02-03' }] });
-    expect(readings(server)).toHaveLength(2);
+    const requests = bookingsTo(server, TRANSFERS);
+    expect(await Promise.all(requests.map(sent))).toMatchObject([{ lines: [{ version: 3 }] }, { lines: [{ version: 4, dueDate: '2027-02-03' }] }]);
+    expect(requests[1]?.headers.get('Idempotency-Key')).not.toBe(requests[0]?.headers.get('Idempotency-Key'));
+    expect(server.requestsTo('GET', entryPath(103))).toHaveLength(0); // the version is enough: the entry is not read for a press
+  });
+
+  it('D54, D72: a lost answer: the repetition names the version sent at first, whatever the form shows by then', async () => {
+    const { user, server, state } = await renderBooking(PAGE, { arrange: (household, fake) => {
+      oneFlour()(household);
+      loseAnswers(fake, TRANSFERS);
+    } });
+    await chooseProduct(user, 'Flour');
+    await user.selectOptions(target(), 'Fridge');
+    await said('Moves the whole entry');
+    await book(user);
+    await said('Nobody knows whether this was booked.');
+    await pageBecomes(() => expect(entryRadios()[0]?.closest('label')).toHaveTextContent('Fridge'));
+    expect(flour(state).version).toBe(4);
+    await book(user);
+    await confirmation('Moved: 1,250 g Flour');
+    const [first, second] = bookingsTo(server, TRANSFERS);
+    expect(await sent(second)).toEqual(await sent(first));
+    expect(await sent(second)).toMatchObject({ lines: [{ version: 3 }] });
+    expect(second?.headers.get('Idempotency-Key')).toBe(first?.headers.get('Idempotency-Key'));
+    expect(state.transactions).toHaveLength(1);
+  });
+
+  it('D72: a preview about an entry that has changed reads it again: the form shows it before the button is pressed', async () => {
+    const { user, server, state } = await renderBooking(PAGE, { arrange: oneFlour() });
+    await chooseProduct(user, 'Flour');
+    Object.assign(flour(state), { dueDate: '2027-02-03', version: 4 });
+    await user.selectOptions(target(), 'Fridge');
+    await pageBecomes(() => expect(entryRadios()[0]?.closest('label')).toHaveTextContent(/02\/03\/2027/));
+    await pageBecomes(() => expect(due()).toHaveValue('2027-02-03'));
+    await book(user);
+    await confirmation('Moved: 1,250 g Flour');
+    expect(bookingsTo(server, TRANSFERS)).toHaveLength(1);
   });
 
   it('W03.7: the stock page behind the dialog is told of it: it is read again once', async () => {
@@ -372,7 +405,7 @@ describe('an entry somebody else changes (D59, D66)', () => {
     await book(user);
     await said(CHANGED);
     await pageBecomes(() => expect(server.requestsTo('GET', STOCK_PATH)).toHaveLength(reads + 1));
-    expect(bookingsTo(server, TRANSFERS)).toHaveLength(0);
+    expect(state.transactions).toHaveLength(0);
   });
 
   it('D59, D66: changed, but the entries cannot be read: it is not claimed to be shown, and nothing is booked until it is', async () => {
@@ -394,32 +427,15 @@ describe('an entry somebody else changes (D59, D66)', () => {
     await book(user);
     await pageBecomes(() => expect(entryRadios()[0]?.closest('label')).toHaveTextContent(/02\/03\/2027/));
     await pageBecomes(() => expect(due()).toHaveValue('2027-02-03'));
-    expect(bookingsTo(server, TRANSFERS)).toHaveLength(0);
+    await said('what would be booked has only now been determined');
+    expect(bookingsTo(server, TRANSFERS)).toHaveLength(1); // the one refused at first
     await book(user);
     await confirmation('Moved: 1,250 g Flour');
-    expect(await booked(server)).toMatchObject({ lines: [{ dueDate: '2027-02-03' }] });
-  });
-
-  it('D59: an entry that cannot be read is not booked; the next press tries again', async () => {
-    const { user, server } = await renderBooking(PAGE, { arrange: oneFlour() });
-    await chooseProduct(user, 'Flour');
-    await user.selectOptions(target(), 'Fridge');
-    await said('Moves the whole entry');
-    const answer = server.handlerFor('GET', entryPath(103));
-    server.on('GET', entryPath(103), () => problem(503, 'UNAVAILABLE'));
-    for (let press = 0; press < 2; press += 1) {
-      await book(user);
-      await said('whether the stock entry is still as shown could not be checked');
-      await pageBecomes(() => expect(readings(server)).toHaveLength(press + 1));
-    }
-    expect(bookingsTo(server, TRANSFERS)).toHaveLength(0);
-    server.on('GET', entryPath(103), answer);
-    await book(user);
-    await confirmation('Moved: 1,250 g Flour');
+    expect(await sent(bookingsTo(server, TRANSFERS)[1])).toMatchObject({ lines: [{ version: 4, dueDate: '2027-02-03' }] });
   });
 
   it('D59: an entry that no longer exists: said, nothing booked, and the choice is read again', async () => {
-    const { user, server, state } = await renderBooking(PAGE, { arrange: oneFlour() });
+    const { user, state } = await renderBooking(PAGE, { arrange: oneFlour() });
     await chooseProduct(user, 'Flour');
     await user.selectOptions(target(), 'Fridge');
     await said('Moves the whole entry');
@@ -427,7 +443,7 @@ describe('an entry somebody else changes (D59, D66)', () => {
     await book(user);
     await said('this stock entry is no longer in stock');
     await said('Nothing of this product is in stock.');
-    expect(bookingsTo(server, TRANSFERS)).toHaveLength(0);
+    expect(state.transactions).toHaveLength(0);
   });
 
   it('D59: what was said of the entry as it was is outdated as soon as the choice shows another state', async () => {

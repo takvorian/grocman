@@ -1,4 +1,4 @@
-import { ErrorCode, isApiError } from '@/api';
+import { ErrorCode, isApiError, type ApiError } from '@/api';
 import { isAnswerLost } from '@/shared/composables/lostAnswer';
 
 /** The header every booking is sent with (FM-BK-6, D54). */
@@ -51,8 +51,11 @@ const ANSWERS_OF_BOOKINGS: readonly number[] = [400, 404, 409, 422];
 /** 4xx of these codes say nothing about it: a lock that was waited for too long, or an answer that is not of the application. */
 const NO_ANSWERS: readonly string[] = [ErrorCode.CONCURRENT_MODIFICATION, ErrorCode.UNEXPECTED_RESPONSE];
 
+/** D72: a conflict that names the version of an entry is found by the booking itself, unlike a lock that was waited for too long. */
+const namesVersion = ({ fieldErrors }: ApiError): boolean => fieldErrors.some(({ field }) => /(^|\.)version$/.test(field));
+
 const isAnswerOfBooking = (error: unknown): boolean => isApiError(error) && ANSWERS_OF_BOOKINGS.includes(error.status)
-  && !NO_ANSWERS.includes(error.code);
+  && (!NO_ANSWERS.includes(error.code) || namesVersion(error));
 
 /**
  * FM-BK-6, D54: sends a booking exactly once. The key belongs to one request: it is made when a booking is sent for the first
@@ -71,7 +74,8 @@ const isAnswerOfBooking = (error: unknown): boolean => isApiError(error) && ANSW
  * - `forget`: the user has given it up.
  *
  * It outlasts every answer that says nothing about the first request: 401 and 403 of the security layer (it answers before the
- * key is looked up), 429, 5xx, network, and 409 `CONCURRENT_MODIFICATION` (the first request may still be running).
+ * key is looked up), 429, 5xx, network, and 409 `CONCURRENT_MODIFICATION` (the first request may still be running) unless that names the
+ * version of an entry: the versions are compared after the key was looked up.
  *
  * A request that is refused at once leaves no key behind, here as on the server: the next one is built anew.
  */

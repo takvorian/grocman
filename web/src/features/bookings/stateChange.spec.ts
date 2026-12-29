@@ -76,7 +76,7 @@ describe('the state change (W20.4, FM-BK-15, FM-ST-4)', () => {
     await book(user);
     await confirmation(DONE);
     expect(confirmed()).toBe(DONE);
-    expect(await booked(server)).toEqual({ useDefaults: false, lines: [{ stockEntryId: 101, actionId: 1, locationId: 2, dueDate: '2026-12-29', resultAmount: { amount: 950, unit: '3' } }] });
+    expect(await booked(server)).toEqual({ useDefaults: false, lines: [{ stockEntryId: 101, version: 3, actionId: 1, locationId: 2, dueDate: '2026-12-29', resultAmount: { amount: 950, unit: '3' } }] });
     expect(milk(state)).toMatchObject({ state: { name: 'cooked' }, stockAmount: { amount: 950 }, value: 1.19 });
     expect(screen.getByRole('searchbox')).toHaveFocus();
   });
@@ -99,7 +99,7 @@ describe('the state change (W20.4, FM-BK-15, FM-ST-4)', () => {
     await book(user);
     await confirmation('State changed: 400 ml Milk');
     expect(confirmed()).toMatch(/^State changed: 400 ml Milk/);
-    expect(await booked(server)).toEqual({ useDefaults: false, keyId: 83, note: 'soup', occurredAt: '2026-12-25T17:30:00.000Z', lines: [{ stockEntryId: 101, actionId: 1, amount: 400,
+    expect(await booked(server)).toEqual({ useDefaults: false, keyId: 83, note: 'soup', occurredAt: '2026-12-25T17:30:00.000Z', lines: [{ stockEntryId: 101, version: 3, actionId: 1, amount: 400,
       unit: '3', locationId: 3, dueDate: '2026-12-31', resultAmount: { amount: 300, unit: '3' } }] });
     expect(state.stock.products[0]?.entries.map(({ entry }) => [entry.stockAmount.amount, entry.state?.name])).toEqual([[600, undefined], [300, 'cooked']]);
   });
@@ -562,11 +562,12 @@ describe('an entry somebody else changes (D59, D66)', () => {
     Object.assign(milk(state), { stockAmount: { ...milk(state).stockAmount, amount: 800 }, version: 4 });
     await book(user);
     await said('the stock entry has changed in the meantime');
-    expect(bookingsTo(server, STATE_CHANGES)).toHaveLength(0);
+    expect(state.transactions).toHaveLength(0);
     expect(location()).toHaveDisplayValue('Pantry');
     await pageBecomes(() => expect(result()).toHaveValue('760'));
     await book(user);
     await confirmation('State changed: 760 ml Milk');
+    expect(await Promise.all(bookingsTo(server, STATE_CHANGES).map(sent))).toMatchObject([{ lines: [{ version: 3 }] }, { lines: [{ version: 4 }] }]);
   });
 
   it('D59: what was said of the entry before it changed is not shown, however long the server takes', async () => {
@@ -593,13 +594,16 @@ describe('an entry somebody else changes (D59, D66)', () => {
     await confirmation('State changed: 1,000 ml Milk');
   });
 
-  it('D66: whether it is unchanged cannot be read: nothing is booked', async () => {
-    const { user, server } = await renderMilk();
+  it('D66: how it is now cannot be read: nothing is booked, also by the next press', async () => {
+    const { user, server, state } = await renderMilk();
     await proposed();
-    server.on('GET', `${ENTRIES}/101`, () => problem(503, 'UNAVAILABLE'));
+    Object.assign(milk(state), { version: 4 });
+    server.on('GET', ENTRIES, () => problem(503, 'UNAVAILABLE'));
+    await book(user);
+    await said('how it is now could not be loaded');
     await book(user);
     await said('whether the stock entry is still as shown could not be checked');
-    expect(bookingsTo(server, STATE_CHANGES)).toHaveLength(0);
+    expect(state.transactions).toHaveLength(0);
   });
 });
 

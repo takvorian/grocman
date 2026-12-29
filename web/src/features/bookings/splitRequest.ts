@@ -17,6 +17,8 @@ export interface SplitPart extends AmountInput {
 
 export interface SplitValues extends ProductBookingValues {
   stockEntryId: string;
+  /** D72: that of the entry as shown; no input. */
+  version: string;
   parts: SplitPart[];
 }
 
