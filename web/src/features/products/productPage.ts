@@ -4,6 +4,7 @@ import type { RecordPanelState } from '@/shared/record';
 import type { ProductChoices } from './productChoices';
 import type { ProductForm } from './productForm';
 import type { Product } from './productsApi';
+import type { StockUnitChange } from './stockUnitChange';
 
 /**
  * W04.1: what the page of a product hands to every tab. The state lives in the page, so input survives a change of the
@@ -14,6 +15,8 @@ export interface ProductPage {
   readonly canWrite: boolean;
   /** What the choices of the form offer; absent for a user who may not change the product. */
   readonly choices: ProductChoices | undefined;
+  /** FM-U-6: what another stock unit does to the amounts of the form; absent like `choices`. */
+  readonly stockUnitChange: StockUnitChange | undefined;
   /** W04.8: the label text while it is edited. */
   readonly labelText: InlineEditing<LabelledProduct, LabelledProduct>;
   /** The product is read again. */

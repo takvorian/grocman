@@ -15,7 +15,7 @@ import { PURCHASE_UNIT_HASH } from './routeNames';
  * looked-up data below it.
  */
 const props = defineProps<{ product: Product; page: ProductPage }>();
-const { panel, choices } = props.page;
+const { panel, choices, stockUnitChange } = props.page;
 const { form } = panel;
 
 const route = useRoute();
@@ -29,7 +29,7 @@ onMounted(() => props.page.arrived((route.hash === PURCHASE_UNIT_HASH
 <template>
   <div ref="root" class="product-data">
     <form v-if="choices !== undefined" class="product-data" novalidate @submit.prevent="panel.submit()">
-      <ProductFields :form="form" :choices="choices" :product="product" />
+      <ProductFields :form="form" :choices="choices" :product="product" :stock-unit-change="stockUnitChange" />
       <FormStatus :form="form" />
       <FormActions :form="form" @cancel="form.reset()" />
     </form>

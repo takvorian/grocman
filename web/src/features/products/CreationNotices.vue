@@ -3,7 +3,7 @@ import { computed } from 'vue';
 import type { Ref as RecordRef } from '@/api';
 import { keepingFocus } from '@/shared/composables/focusReturn';
 import { useStoredMessages } from '@/shared/form';
-import { useText } from '@/shared/i18n';
+import { useText, type TextKey } from '@/shared/i18n';
 import { UiButton, UiMessage } from '@/shared/ui';
 import type { CreationScans } from './creationScans';
 import { EARLIER_NOTICE_ID, type FollowUps } from './followUps';
@@ -19,6 +19,8 @@ const props = defineProps<{
   done: { product: RecordRef; attached: string | undefined } | undefined;
   /** Created by an attempt whose answer was lost, without what was entered since. */
   earlier: RecordRef | undefined;
+  /** What became of the stock sent with it. */
+  earlierStock?: TextKey | undefined;
   followUps: FollowUps;
   scans: CreationScans;
   /** Opened by another page: there is no "save & next". */
@@ -57,7 +59,7 @@ const hasNotices = computed(() => props.done !== undefined || props.earlier !== 
   <div v-if="hasNotices" class="creation-notices">
     <UiMessage v-if="earlier !== undefined">
       <span :id="EARLIER_NOTICE_ID" class="creation-notices__row" tabindex="-1">
-        <span>{{ t('web.lookup.earlier.text', [earlier.name]) }}</span>
+        <span>{{ t('web.lookup.earlier.text', [earlier.name]) }} <template v-if="earlierStock !== undefined">{{ t(earlierStock) }}</template></span>
         <UiButton v-if="called" :label="t('web.lookup.use', [earlier.name])" :blocked="busy"
           @click="emit('use', earlier)" />
         <template v-else>

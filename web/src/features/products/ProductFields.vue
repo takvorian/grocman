@@ -5,7 +5,7 @@ import { enumKey, useText } from '@/shared/i18n';
 import { CHILL_MODES, DUE_TYPES } from '@/shared/i18n/dynamicKeys';
 import { ReferenceFailure } from '@/shared/record';
 import {
-  UiCheckbox, UiDecimalField, UiMultiSelect, UiSelectField, UiTextArea, UiTextField,
+  UiCheckbox, UiDecimalField, UiMessage, UiMultiSelect, UiSelectField, UiTextArea, UiTextField,
 } from '@/shared/ui';
 import { useMarkedFields } from './givenValues';
 import { AMOUNT, MAX_DAYS } from './limits';
@@ -16,6 +16,8 @@ import { DUE_DAYS, type ProductForm } from './productForm';
 import type { Product } from './productsApi';
 import ProductSection from './ProductSection.vue';
 import ReferenceSelect from './ReferenceSelect.vue';
+import StockUnitAmountField from './StockUnitAmountField.vue';
+import type { StockUnitChange } from './stockUnitChange';
 
 /**
  * W04.2: the master data of a product by group, the same for a new one, a copy and the one shown (`product`). W05.2:
@@ -23,7 +25,9 @@ import ReferenceSelect from './ReferenceSelect.vue';
  * their values come from (`provideFieldMarks`).
  */
 const props = defineProps<{ form: Form<ProductForm, Product>; choices: ProductChoices; product?: Product;
-  essential?: boolean }>();
+  essential?: boolean;
+  /** FM-U-6: of a saved product, whose amounts and stock follow another stock unit. */
+  stockUnitChange?: StockUnitChange | undefined }>();
 defineSlots<{
   /** In place of the nutrition table. */
   nutrition?: () => unknown;
@@ -47,15 +51,23 @@ const noTags = computed(() => props.choices.lists.tags.records.value !== undefin
 /** The shelf life of a package just bought is asked for first; the others with all fields. */
 const dueDays = computed(() => DUE_DAYS.filter(({ field }) => field === 'defaultDueDays' || shows(field)));
 
-function inStockUnit(label: string): string {
-  const unit = props.choices.stockUnit.value;
-  return unit === undefined ? label : t('web.products.inUnit', [label, unit]);
-}
+const newStockUnit = computed(() => props.stockUnitChange?.changing.value);
+/** The page does not know whether anything is left of the stock: what it says is true of used-up entries as well. */
+const hasStock = computed(() => props.product !== undefined && props.product.usage.stockEntries + props.product.usage.bookings > 0);
+const keptPackageUnit = computed(() => props.stockUnitChange?.packageUnit.value);
+const inactivePackageUnit = computed(() => props.stockUnitChange?.inactivePackageUnit.value);
 
 /** Whether the chill mode fits depends on the due date (D35). */
 function recheckChilling(): void {
   props.form.touch('chillMode');
 }
+/** What another stock unit does, in whole sentences. */
+const stockUnitNotes = computed(() => (newStockUnit.value === undefined ? '' : [
+  t('web.products.stockUnit.amounts', [newStockUnit.value.to]),
+  ...(hasStock.value ? [t('web.products.stockUnit.stock', [newStockUnit.value.from, newStockUnit.value.to])] : []),
+  ...(keptPackageUnit.value === undefined ? [] : [t('web.products.stockUnit.package', [keptPackageUnit.value])]),
+  ...(inactivePackageUnit.value === undefined ? [] : [t('web.products.stockUnit.inactivePackage', [inactivePackageUnit.value])]),
+].join(' ')));
 </script>
 
 <template>
@@ -93,18 +105,21 @@ function recheckChilling(): void {
       <ProductSection :title="t('web.products.amounts.title')">
         <ReferenceSelect :form="form" :choices="choices" name="stockUnitId" reports-failure required
           :label="t('web.products.amounts.stockUnit')" :none="t('web.products.amounts.chooseUnit')" />
+        <UiMessage v-if="newStockUnit !== undefined" tone="info" politeness="polite">
+          {{ stockUnitNotes }}
+        </UiMessage>
         <ReferenceSelect :form="form" :choices="choices" name="purchaseUnitId"
           :label="t('web.products.amounts.purchaseUnit')" :none="t('web.products.amounts.noUnit')" />
         <ReferenceSelect v-if="!essential" :form="form" :choices="choices" name="consumeUnitId"
           :label="t('web.products.amounts.consumeUnit')" :none="t('web.products.amounts.noUnit')" />
         <template v-if="values.stockTracked">
-          <UiDecimalField v-bind="form.bind('minStockAmount')" :label="inStockUnit(t('web.products.minStock'))"
-            :fraction-digits="AMOUNT.fractionDigits" :min="0" />
+          <StockUnitAmountField :form="form" :choices="choices" name="minStockAmount" :label="t('web.products.minStock')"
+            :change="stockUnitChange" />
           <UiCheckbox v-if="!essential" v-bind="form.bind<boolean>('openedCountsAsMissing')"
             :label="t('web.products.amounts.openedCountsAsMissing')" />
         </template>
-        <UiDecimalField v-if="!essential" v-bind="form.bind('quickConsumeAmount')" :min="0" :fraction-digits="AMOUNT.fractionDigits"
-          :label="inStockUnit(t('web.products.amounts.quickConsume'))" />
+        <StockUnitAmountField v-if="!essential" :form="form" :choices="choices" name="quickConsumeAmount"
+          :label="t('web.products.amounts.quickConsume')" :change="stockUnitChange" />
         <ReferenceSelect :form="form" :choices="choices" name="defaultStoreId" reports-failure
           :label="t('web.products.store')" :none="t('web.products.noStore')" />
         <ReferenceSelect v-if="!essential" :form="form" :choices="choices" name="defaultContainerTypeId" reports-failure
