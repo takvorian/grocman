@@ -33,24 +33,36 @@ const booked = computed<BookingProduct>(() => {
  * same. A dish is no reason: it gets its stock from cooking (FM-CK-9), but the server takes a purchase of it as of any
  * product, only without a price entry.
  */
-const obstacle = computed(() => (!props.product.active ? t('web.products.stock.inactive')
-  : props.product.stockTracked ? undefined : t('web.products.stock.notTracked')));
+const obstacle = computed(() => {
+  if (!props.product.active) {
+    return { reason: t('web.products.stock.inactive'), remedy: t('web.products.stock.inactive.remedy') };
+  }
+  return props.product.stockTracked ? undefined
+    : { reason: t('web.products.stock.notTracked'), remedy: t('web.products.stock.notTracked.remedy') };
+});
 
 /** W03.4: there is something to take from, as far as the list has read; `usage` counts what is used up as well. */
 const hasStock = ref(false);
-/** The stock has changed since all entries were read. */
+/**
+ * The stock has changed since all entries were read: whether there is something then only a list without filters can
+ * say.
+ */
 let isOutdated = false;
 watch(useStockRevision(), () => {
   isOutdated = true;
 }, { flush: 'sync' });
-/** Only an answer without filters tells how many there are; none that match says nothing about the others. */
+/**
+ * Only an answer without filters tells how many there are; none that match says nothing about the others. After a
+ * change of the stock it is not known then whether there are any, and consuming is offered: its dialog says what is in
+ * stock, while a button that is missing would hide stock that is there.
+ */
 function counted(entries: number, isFiltered: boolean): void {
   if (!isFiltered) {
     isOutdated = false;
-    props.page.stockCounted(entries);
-  }
-  if (entries > 0 || !isFiltered || isOutdated) {
     hasStock.value = entries > 0;
+    props.page.stockCounted(entries);
+  } else if (entries > 0 || isOutdated) {
+    hasStock.value = true;
   }
 }
 </script>
@@ -66,7 +78,9 @@ function counted(entries: number, isFiltered: boolean): void {
           <UiButton v-for="action in actions.ofProduct(booked, hasStock && product.stockTracked)" :key="action.id"
             variant="secondary" :icon="action.icon" :label="action.label" @click="action.select()" />
         </SectionHead>
-        <PageNote v-if="obstacle !== undefined && actions.offers(PURCHASE)">{{ obstacle }}</PageNote>
+        <PageNote v-if="obstacle !== undefined && actions.offers(PURCHASE)">
+          {{ obstacle.reason }} <template v-if="page.canWrite">{{ obstacle.remedy }}</template>
+        </PageNote>
         <RelatedStock :product="product" :next-field="headingId" />
       </template>
     </StockList>

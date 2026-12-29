@@ -115,15 +115,15 @@ const stock = useListView({
   rememberFilters: props.product === undefined,
   preset: () => props.preset ?? {},
   async load(query, signal) {
-    const isFiltered = stock.filtersSet.value; // as asked
+    const narrowed = stockFilterParams(query);
     const answer = await call(api.getStockOverview({
-      query: { ...pageParams(query), ...stockFilterParams(query), productId: props.product?.id,
+      query: { ...pageParams(query), ...narrowed, productId: props.product?.id,
         grouped: props.product === undefined && query.arrangement !== Arranged.BY_ENTRY },
       signal, headers: listHeaders(query),
     }));
     if (!query.exporting && !signal.aborted) {
       overview.value = answer;
-      emit('counted', answer.totals.entries, isFiltered);
+      emit('counted', answer.totals.entries, Object.values(narrowed).some((value) => value !== undefined));
     }
     return { ...answer, content: props.product === undefined ? linesOf(answer.content, query.arrangement)
       : answer.content.flatMap((row) => partsOf({ key: '', row, isPart: false })) };

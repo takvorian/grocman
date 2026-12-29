@@ -1,5 +1,6 @@
 import { screen, within } from '@testing-library/vue';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ProductResponse } from '@/api';
 import { stockChanged } from '@/shared/booking';
 import { flushViewSaves } from '@/shared/list';
 import { useUp } from '@/test/booking/bookingServer';
@@ -29,6 +30,11 @@ async function filterByPantry(user: User): Promise<void> {
   await onPage(() => screen.queryByRole('option', { name: 'Pantry' }));
   await user.selectOptions(screen.getByRole('combobox', { name: 'Location' }), 'Pantry');
   await pageBecomes(() => expect(heads()).toEqual([]));
+}
+
+async function showEverywhere(user: User): Promise<void> {
+  // an empty list offers it, too
+  await user.click(screen.getAllByRole('button', { name: 'Reset filters' })[0] as HTMLElement);
 }
 
 async function showTab(user: User, name: string): Promise<void> {
@@ -140,9 +146,9 @@ describe('the tab "stock" of a product (W04.6, W03)', () => {
     expect(screen.queryByRole('button', { name: 'Consume' })).toBeNull();
   });
 
-  it('W03.4: nothing can be consumed once everything is used up, also when a filter hid it; stock that returns can be',
+  it('W03.4: nothing can be consumed once everything is used up, as the whole list says; stock that returns can be',
     async () => {
-    const { user, booking } = await openStock(1, 'Milk');
+    const { user, server, booking } = await openStock(1, 'Milk');
     const consume = () => screen.queryByRole('button', { name: 'Consume' });
     await filterByPantry(user);
     expect(consume()).toBeInTheDocument(); // there is some elsewhere
@@ -152,10 +158,36 @@ describe('the tab "stock" of a product (W04.6, W03)', () => {
     [101, 102].forEach((id) => useUp(booking, id));
     stockChanged();
     await pageBecomes(() => expect(heads()).toEqual([]));
-    expect(consume()).toBeNull();
+    expect(consume()).toBeInTheDocument(); // the filter could hide some
+    await showEverywhere(user);
+    await pageBecomes(() => expect(consume()).toBeNull());
+    await filterByPantry(user);
+    await pageBecomes(() => expect(lastStock(server)).toHaveProperty('locationId'));
+    await new Promise((resolve) => { setTimeout(resolve, 20); }); // the filtered answer has been read
+    expect(consume()).toBeNull(); // known since then
+    await showEverywhere(user);
     booking.stock.products[0]?.entries.push(...entries);
     stockChanged();
     await pageBecomes(() => expect(consume()).toBeInTheDocument());
+  });
+
+  it.each([['more of what is there', 2, 'Flour'], ['the first stock', 5, 'Salt']] as const)(
+    'W03.4: what a filter hides after a booking can be consumed: %s', async (_name, id, name) => {
+    const { user } = await openStock(id, name, { arrange: ({ details }) => {
+      details[5] = { ...details[5], stockTracked: true };
+    } });
+    await user.selectOptions(await onPage(() => screen.queryByRole('combobox', { name: 'Location' })), 'Freezer');
+    await pageBecomes(() => expect(heads()).toEqual([]));
+    await user.click(screen.getByRole('button', { name: 'Book stock' }));
+    const dialog = await openedDialog('Purchase');
+    await user.type(await within(dialog).findByRole('textbox', { name: 'Amount' }), '5');
+    await user.selectOptions(await within(dialog).findByRole('combobox', { name: 'Location' }), 'Pantry');
+    await pageBecomes(() => expect(dialog).toHaveTextContent('Goes into the stock as 5 g'));
+    await user.click(within(dialog).getByRole('button', { name: 'Book purchase' }));
+    await confirmation(`Purchased: 5 g ${name}`);
+    await pageBecomes(() => expect(tabOf('Journal')).not.toBe('Journal (0)'));
+    expect(heads()).toEqual([]);
+    await pageBecomes(() => expect(screen.getByRole('button', { name: 'Consume' })).toBeInTheDocument());
   });
 
   it('FM-P-3: without stock tracking the tab says why nothing can be booked in', async () => {
@@ -174,6 +206,18 @@ describe('the tab "stock" of a product (W04.6, W03)', () => {
       + 'It can be turned on in the master data with “Active”.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Book stock' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Consume' })).toBeInTheDocument();
+  });
+
+  it.each<[string, Partial<ProductResponse>, string]>([
+    ['untracked', { stockTracked: false }, 'No stock is tracked for this product, so none can be booked.'],
+    ['inactive', { active: false }, 'An inactive product takes no stock.'],
+  ])('FM-P-3, Q-SEC-7: who may book but not edit the product is told the reason alone: %s', async (_name, change,
+    reason) => {
+    await openStock(2, 'Flour', { permissions: [...STOCK_READER, 'STOCK_BOOK'], arrange: ({ details }) => {
+      details[2] = { ...details[2], ...change };
+    } });
+    expect(screen.getByText(reason)).toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent('It can be turned on');
   });
 
   it('FM-P-3: what is left of a product that is not tracked any more is consumed entry by entry, never as the product',
@@ -331,6 +375,29 @@ describe('the numbers in the tabs (W04.1)', () => {
       isProductDown = true;
       stockChanged();
       await pageBecomes(() => expect(tabOf('Stock')).toBe('Stock'));
+    });
+
+    it('W04.1: a reading of the product that began before a change of the stock says nothing about it', async () => {
+      const held: (() => void)[] = [];
+      let isHeld = false;
+      await renderStocked('5', 'Salt', { arrange: (_state, server) => {
+        const product = server.handlerFor('GET', '/api/v1/products/5');
+        server.on('GET', '/api/v1/products/5', async (request) => {
+          if (isHeld) {
+            await new Promise<void>((resolve) => { held.push(resolve); });
+          }
+          return product(request);
+        });
+      } });
+      await pageBecomes(() => expect(tabOf('Stock')).toBe('Stock (0)'));
+      isHeld = true;
+      stockChanged();
+      await pageBecomes(() => expect(held).not.toHaveLength(0));
+      const before = [...held];
+      stockChanged();
+      before.forEach((answer) => answer());
+      await new Promise((resolve) => { setTimeout(resolve, 20); }); // the late answer has been read
+      expect(tabOf('Stock')).toBe('Stock');
     });
 
     it('W04.1: a booking by someone else, seen when the product is read again, ends the number too', async () => {
