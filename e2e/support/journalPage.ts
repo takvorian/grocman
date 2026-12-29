@@ -22,6 +22,10 @@ export interface ShownBooking {
   movedTo?: NamedRecord;
   /** The due date before and afterwards, where the booking changed it. */
   dueDates?: readonly [string, string];
+  /** The name of its key (FM-K). */
+  key?: string;
+  /** It is the reversal of another booking, and says so. */
+  isReversal?: boolean;
   /** What the stock is worth more, or less, by it; nothing is said of stock without a price. */
   value?: number;
   /** The time, or how it begins where the test knows only the day; not looked at where it is no matter of the test. */
@@ -80,12 +84,23 @@ export class JournalPage {
     await expect(row.getByRole('rowheader', { name: beginningWith(booking.time ?? '') })).toBeVisible();
     const [dueBefore, dueAfter] = (dueDates ?? []).map((date) => dateIn(this.language, date));
     const details = [
+      ...(booking.isReversal === true ? [t('web.journal.reverses')] : []),
       ...(dueBefore === undefined || dueAfter === undefined ? [] : [t('web.journal.dueDate', [dueBefore, dueAfter])]),
       ...(booking.value === undefined ? [] : [t('web.journal.value', [priceIn(this.language, booking.value)])])];
     for (const shown of [...(details.length === 0 ? [] : [details.join(' ')]),
+      ...(booking.key === undefined ? [] : [booking.key]),
       movedTo === undefined ? location.name : t('web.journal.change', [location.name, movedTo.name])]) {
       await expect(row.getByRole('cell', { name: shown, exact: true })).toBeVisible();
     }
+  }
+
+  /** W21.3: the one booking of this type about the product is marked as reversed, and leads to its reversal. */
+  async expectReversed(type: JournalType, product: NamedRecord): Promise<void> {
+    const { page, t } = this.app;
+    const row = this.rows(type, product);
+    await expect(row.getByRole('cell').filter({ has: page.getByText(t('web.journal.reversed'), { exact: true }) }))
+      .toHaveCount(1);
+    await expect(row.getByRole('link', { name: beginningWith(t('web.journal.reversedAt', [''])) })).toBeVisible();
   }
 
   /** So many bookings are listed, of whatever type and product. */

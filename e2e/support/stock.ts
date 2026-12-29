@@ -26,9 +26,9 @@ interface StockEntry {
 
 /** What the server keeps of an entry besides what the pages show of it. */
 export interface StoredEntry extends StockEntry {
-  tareWeight?: number;
   note?: string;
   dueDate?: string;
+  location: NamedRecord;
 }
 
 /** What the server says about a booking it has made. */

@@ -41,6 +41,7 @@ test('Q-QA-5 W06.6 W00.8 W03.2 W21.2 FM-BK-3 FM-BK-11 FM-BK-16 D76 D78: one save
   const stockPage = new StockPage(german, 'de', product, jar);
   const table = new EntryTable(german, 'de', stockPage);
   const note = uniqueName('Lid is loose');
+  const reason = texts.in(INSTALLATION_LANGUAGE)('common.key.INVENTORY_REASON_COUNT_CORRECTION');
   const transactions = (): Promise<Transaction[]> =>
     administrator.getAll('/stock-transactions', { productId: product.id, sort: 'createdAt,asc' });
 
@@ -71,7 +72,7 @@ test('Q-QA-5 W06.6 W00.8 W03.2 W21.2 FM-BK-3 FM-BK-11 FM-BK-16 D76 D78: one save
     expect((await transactions()).map(({ type }) => type)).toEqual(['PURCHASE', 'PURCHASE', 'PURCHASE']);
     expect(await stock.stored(noted.entry)).not.toHaveProperty('note');
     await german.field('web.stockEntries.save.correctionKey', view.root)
-      .selectOption({ label: texts.in(INSTALLATION_LANGUAGE)('common.key.INVENTORY_REASON_COUNT_CORRECTION') });
+      .selectOption({ label: reason });
     return await view.book([t('web.booking.done.transfer', [stockPage.subject(toMove.amount)]),
       t('web.booking.done.entries', [stockPage.subject(wrong.amount)])].join(' · '));
   });
@@ -80,17 +81,22 @@ test('Q-QA-5 W06.6 W00.8 W03.2 W21.2 FM-BK-3 FM-BK-11 FM-BK-16 D76 D78: one save
   await confirmation.hover();
   const beside = new App(await context.newPage(), texts, 'de');
   const stockBeside = new StockPage(beside, 'de', product, jar);
+  const tableBeside = new EntryTable(beside, 'de', stockBeside);
   const journal = new JournalPage(beside, 'de');
 
   const booked = await test.step('the stock page shows the entries as saved, the journal both bookings', async () => {
     await stockBeside.openByAddress();
     await stockBeside.expectEntries([{ ...wrong, dueDate: CORRECTED }, { ...toMove, location: cellar }, toNote]);
-    expect(await stock.stored(noted.entry)).toMatchObject({ note });
+    await stockBeside.open();
+    await stockBeside.filterByLocation(pantry);
+    await tableBeside.open();
+    await tableBeside.expectEntries([{ ...wrong, dueDate: CORRECTED }, toNote]);
+    await expect(await tableBeside.cell(toNote, 'note')).toHaveText(note);
     await beside.page.goto(`/journal?productId=${product.id}`);
     await journal.expectRow('TRANSFER', product,
       { amount: toMove.amount, unit: jar, location: pantry, movedTo: cellar });
     await journal.expectRow('INVENTORY', product,
-      { amount: wrong.amount, unit: jar, location: pantry, dueDates: [SOONER, CORRECTED] });
+      { amount: wrong.amount, unit: jar, location: pantry, dueDates: [SOONER, CORRECTED], key: reason });
     const [transfer, correction, ...others] = (await transactions()).filter(({ type }) => type !== 'PURCHASE');
     expect([transfer?.type, correction?.type, others.length]).toEqual(['TRANSFER', 'INVENTORY', 0]);
     return { transfer: transfer?.transactionId, correction: correction?.transactionId };
@@ -104,9 +110,14 @@ test('Q-QA-5 W06.6 W00.8 W03.2 W21.2 FM-BK-3 FM-BK-11 FM-BK-16 D76 D78: one save
     const reversals = (await transactions()).filter(({ type }) => type === 'REVERSAL');
     expect(reversals.map(({ reversesTransactionId }) => reversesTransactionId))
       .toEqual([booked.correction, booked.transfer]);
+    await beside.page.goto(`/journal?productId=${product.id}`);
+    await journal.expectReversed('TRANSFER', product);
+    await journal.expectReversed('INVENTORY', product);
+    await journal.expectRows('REVERSAL', product, [
+      { amount: toMove.amount, unit: jar, location: cellar, movedTo: pantry, isReversal: true },
+      { amount: wrong.amount, unit: jar, location: pantry, dueDates: [CORRECTED, SOONER], isReversal: true }]);
     await stockBeside.openByAddress();
     await stockBeside.expectEntries(before);
-    expect(await stock.stored(noted.entry)).toMatchObject({ note });
     await expect(await table.cell(toNote, 'note')).toHaveText(note);
     await table.expectEntries(before);
   });
@@ -141,7 +152,7 @@ test('Q-QA-5 W06.6 W03.2 FM-BK-11 FM-BK-12 D78: what is not meant for freezing g
     await view.press();
     await expect(view.root.getByText(t('web.booking.freezer.required'), { exact: true })).toBeVisible();
     await expect(view.root).toBeVisible();
-    expect(await stock.stored(bought.entry)).toMatchObject({ dueDate: SOONER });
+    expect(await stock.stored(bought.entry)).toMatchObject({ dueDate: SOONER, location: { id: counter.id } });
   });
 
   await test.step('confirmed, the entry has the due date of the view (FM-BK-12, D57)', async () => {
@@ -157,7 +168,8 @@ test('Q-QA-5 W06.6 W03.2 FM-BK-11 FM-BK-12 D78: what is not meant for freezing g
         [t('web.booking.change.due', [dateIn('en', SOONER), dateIn('en', dueDate)])]),
       t('web.booking.freezer.notFreezable', [product.name]), t('web.booking.freezer.confirm')]);
     await view.book(t('web.booking.done.transfer', [stockPage.subject(entry.amount)]));
-    await stockPage.openByAddress();
+    await stockPage.open();
+    await stockPage.filterByLocation(freezer);
     await stockPage.expectEntries([{ ...entry, location: freezer, dueDate }]);
   });
 });
