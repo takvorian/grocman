@@ -45,12 +45,13 @@ const priceOrigin = computed(() => {
     : t('web.bookings.purchase.priceOfStore', [format.date(proposal.date), proposal.store.name]);
 });
 
-/** FM-U-5, FM-BK-7: what the server makes of amount and price. */
+/** FM-U-5, FM-BK-7, D62: what the server makes of the amount and of the price that stands in the field, entered or proposed. */
 const converted = computed(() => {
-  const { stockAmount, pricePerUnit } = answer.value ?? {};
+  const { stockAmount, pricePerUnit: ofEntered, proposedPricePerUnit } = answer.value ?? {};
   if (stockAmount === undefined) {
     return undefined;
   }
+  const pricePerUnit = ofEntered ?? (proposals.isProposed(at.value.price) ? proposedPricePerUnit : undefined);
   return pricePerUnit === undefined ? t('web.bookings.purchase.stockAmount', [texts.amount(stockAmount)])
     : t('web.bookings.purchase.stockAmountAndPrice', [texts.amount(stockAmount), format.price(pricePerUnit), stockAmount.unit.abbreviation]);
 });
@@ -68,7 +69,7 @@ const converted = computed(() => {
       :blocked="form.busy.value" @remove="purchase.removePackage(index)" />
     <AmountFields :amount="form.bind(at.amount)" :unit="{ ...form.bind(at.unit), ...mark(at.unit) }"
       :units="units.choices(at.unit)"
-      :units-loading="units.isLoading(at.unit) || purchase.isUnitAwaited(index)" />
+      :units-loading="units.isLoading(at.unit)" />
     <p v-if="converted !== undefined" class="purchase-line__converted">{{ converted }}</p>
     <div class="purchase-line__fields">
       <UiDecimalField v-bind="{ ...form.bind(at.price), ...mark(at.price) }" :fraction-digits="PRICE.fractionDigits" :min="0"

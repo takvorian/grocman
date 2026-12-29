@@ -77,8 +77,8 @@ describe('one entry (W19.5, FM-BK-7)', () => {
     await pageBecomes(() => expect(price()).toHaveAccessibleDescription('Proposed from the price of 12/14/2026 at ALDI'));
     await book(user);
     await confirmation('Purchased: 2 pack Milk');
-    expect(await booked(server)).toEqual({ keyId: 98, useDefaults: false, lines: [{ productId: 1, amount: 2, unit: '4', locationId: 1, storeId: 1,
-      purchasedOn: '2026-12-26', dueDate: '2027-01-02', chillFrom: '2026-12-31', price: 2.38 }] });
+    expect(await booked(server)).toEqual({ keyId: 98, lines: [{ productId: 1, amount: 2, unit: '4', locationId: 1, storeId: 1,
+      purchasedOn: '2026-12-26', dueDate: '2027-01-02', chillFrom: '2026-12-31', price: 2.38, leaveEmpty: ['CONTAINER_TYPE', 'TARE_WEIGHT'] }] });
     expect(state.stock.products[0]?.entries).toHaveLength(3);
     expect(screen.getByRole('searchbox')).toHaveFocus(); // ready for the next one
   });
@@ -103,7 +103,7 @@ describe('one entry (W19.5, FM-BK-7)', () => {
     await pageBecomes(() => expect(due()).toHaveValue('2027-06-18')); // follows the purchase date
     await book(user);
     await confirmation('Purchased: 500 g Flour');
-    expect(await booked(server)).toEqual({ keyId: 99, note: 'market', useDefaults: false, lines: [{ productId: 2, amount: 500, unit: '1', locationId: 1,
+    expect(await booked(server)).toEqual({ keyId: 99, note: 'market', lines: [{ productId: 2, amount: 500, unit: '1', locationId: 1,
       purchasedOn: '2026-12-20', dueDate: '2027-06-18', chillFrom: '2027-01-01', opened: true, containerTypeId: 1, tareWeight: 345, price: 1.5, note: 'open bag' }] });
   });
 
@@ -184,7 +184,7 @@ describe('proposals (W19.5, FM-BK-12, D57)', () => {
   });
 
   it('W19.5: an emptied field stays empty, also when its proposal changes, and is booked empty', async () => {
-    const { user, server } = await renderBooking(PAGE);
+    const { user, server, state } = await renderBooking(PAGE);
     await findProduct(user, 'Milk');
     await pageBecomes(() => expect(due()).toHaveValue('2027-01-02'));
     await user.clear(due());
@@ -195,8 +195,49 @@ describe('proposals (W19.5, FM-BK-12, D57)', () => {
     expect(due()).toHaveAccessibleDescription('Empty: never expires');
     await book(user);
     await confirmation('Purchased: 1 pack Milk');
-    expect(await booked(server)).toMatchObject({ useDefaults: false });
+    expect(await booked(server)).not.toHaveProperty('useDefaults');
+    expect((await booked(server)).lines[0]).toMatchObject({ leaveEmpty: ['DUE_DATE', 'CHILL_FROM', 'CONTAINER_TYPE', 'TARE_WEIGHT'] });
     expect((await booked(server)).lines[0]).not.toHaveProperty('dueDate');
+    expect(state.stock.products[0]?.entries.at(-1)?.entry).not.toHaveProperty('dueDate');
+    expect(await sent(previews(server).at(-1))).toMatchObject({ lines: [{ leaveEmpty: ['DUE_DATE'] }] }); // the user has emptied only this
+  });
+
+  it('D62, FM-BK-10: without a purchase date nothing counts from the purchase; what is bought opened still has the days after opening', async () => {
+    const { user, server, state } = await renderBooking(PAGE);
+    await findProduct(user, 'Milk');
+    await pageBecomes(() => expect(due()).toHaveValue('2027-01-02'));
+    await user.clear(screen.getByLabelText('Purchase date'));
+    await pageBecomes(() => expect(due()).toHaveValue(''));
+    expect(chill()).toHaveValue('');
+    expect(screen.getByLabelText('Purchase date')).toHaveValue('');
+    await user.click(entry(1).getByRole('checkbox', { name: 'Already opened' }));
+    await pageBecomes(() => expect(due()).toHaveValue('2026-12-29'));
+    await user.type(amount(), '1');
+    await priced('1.19');
+    await book(user);
+    await confirmation('Purchased: 1 pack Milk');
+    expect((await booked(server)).lines[0]).toMatchObject({ dueDate: '2026-12-29', leaveEmpty: ['PURCHASED_ON', 'CONTAINER_TYPE', 'TARE_WEIGHT'] });
+    const [bought] = state.stock.products[0]?.entries.slice(-1) ?? [];
+    expect(bought?.entry).toMatchObject({ dueDate: '2026-12-29', openedOn: '2026-12-26' });
+    expect(bought?.entry).not.toHaveProperty('purchasedOn');
+  });
+
+  it('D62, FM-CT-2: without the container that is proposed no tare is proposed either; both are booked empty', async () => {
+    const { user, server } = await renderBooking(PAGE, { arrange: (state) => {
+      state.details[2] = { ...state.details[2], defaultContainerType: { id: 1, name: 'Clip jar 1 l' } };
+    } });
+    await findProduct(user, 'Flour');
+    const container = () => entry(1).getByRole('combobox', { name: 'Container type' });
+    const tare = () => entry(1).getByRole('textbox', { name: 'Tare (g)' });
+    await pageBecomes(() => expect(tare()).toHaveValue('345'));
+    await user.selectOptions(container(), '');
+    await pageBecomes(() => expect(tare()).toHaveValue(''));
+    await user.type(amount(), '5');
+    await priced('0.005');
+    expect(container()).toHaveValue('');
+    await book(user);
+    await confirmation('Purchased: 5 g Flour');
+    expect((await booked(server)).lines[0]).toMatchObject({ leaveEmpty: ['CHILL_FROM', 'CONTAINER_TYPE', 'TARE_WEIGHT'] });
   });
 
   it('FM-CH-1: "chill from" goes with a due date the user empties and comes back with one; what the user enters there stays', async () => {
@@ -327,6 +368,9 @@ describe('the price (FM-PR-5, D62)', () => {
     await user.type(amount(), '0');
     expect(price()).toHaveValue('');
     await pageBecomes(() => expect(price()).toHaveValue('11.9'));
+    await said('Goes into the stock as 10,000 ml, €0.0012 per ml'); // that of the proposal, as the server says it
+    await user.clear(price());
+    await pageBecomes(() => expect(entry(1).getByText(/Goes into the stock as/)).not.toHaveTextContent('per ml'));
   });
 
   it('D62: a proposal is taken back as soon as the store it was made for changes', async () => {

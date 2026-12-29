@@ -56,7 +56,7 @@ export { isEmptied, isEntered, useProposals, withdrawInput, type FieldProposal, 
 export {
   loadContainerTypes, loadLocations, loadStores, useRecordField, type RecordField, type RecordFieldOptions,
 } from './recordField';
-export { dateOf, idOf, numberOf, present, textOf } from './requestValues';
+export { dateOf, idOf, leftEmpty, numberOf, present, textOf } from './requestValues';
 export { useSeenEntry, type SeenEntryCheck, type SeenEntryOptions } from './seenEntry';
 export { default as ShortageNote } from './ShortageNote.vue';
 export { useStockTexts, type DueType } from './stockTexts';

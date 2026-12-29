@@ -54,12 +54,11 @@ export interface BookingNotice {
    * `entryChanged`, `entryGone`: the server refused the booking because the entry is not as it was shown, or not in stock any more.
    * `entryUnread`: the form could not show the entry, so nobody has seen what would be booked.
    * `entryNotShown`: it is not as it was shown, and the form could not read how it is now.
-   * `unitsAwaited`: the units of the product were not there yet, so nobody has seen the unit of an amount.
    * `shownNow`: what would be booked is on the page only since this press; `undetermined`: it could not be asked for, and without that
    * nothing is booked.
    */
   readonly reason: 'changed' | 'unchecked' | 'effect' | 'unforeseen' | 'entryChanged' | 'entryGone' | 'entryUnread' | 'entryNotShown'
-    | 'shownNow' | 'undetermined' | 'unitsAwaited';
+    | 'shownNow' | 'undetermined';
   /** Paths (`lines[1].dueDate`), called as in `labels`. */
   readonly fields: readonly string[];
 }
