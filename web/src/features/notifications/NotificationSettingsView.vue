@@ -2,9 +2,9 @@
 import { computed, onMounted } from 'vue';
 import { usePreferencesStore } from '@/app/stores/preferences';
 import { installationTimeZone } from '@/shared/format';
-import { enumKey, useText } from '@/shared/i18n';
+import { useText } from '@/shared/i18n';
 import { ReferenceFailure } from '@/shared/record';
-import { settingFieldId, SettingEntriesForm, useSettingEntries, type SettingGroup } from '@/shared/settings';
+import { settingFieldId, SettingEntriesForm, useSettingEntries, type SettingEntry, type SettingGroup } from '@/shared/settings';
 import { UiPageHeader } from '@/shared/ui';
 import { MAIL_SETTINGS, NOTIFICATION_GROUPS, RECIPIENTS_SETTING } from './notificationGroups';
 import { useRecipientChoices } from './recipients';
@@ -18,7 +18,7 @@ import TestMail from './TestMail.vue';
 const GROUP = 'notifications.';
 const { t } = useText();
 const preferences = usePreferencesStore();
-const { users, mayReadUsers, options: recipientOptions } = useRecipientChoices();
+const { users, options: recipientOptions } = useRecipientChoices();
 const settings = useSettingEntries({
   include: ({ key }) => key.startsWith(GROUP),
   texts: SETTING_TEXTS,
@@ -41,8 +41,9 @@ const groups = computed<SettingGroup[]>(() => [
 
 const mailEntries = computed(() => settings.entries.value.filter(({ setting }) => MAIL_SETTINGS.includes(setting.key)));
 const isMailUnsaved = computed(() => mailEntries.value.some(settings.changed));
-const savedMailState = computed(() => mailEntries.value
-  .map(({ setting }) => `${setting.key}:${setting.version ?? ''}`).join());
+const versionsOf = (entries: readonly SettingEntry[]): string => entries
+  .map(({ setting }) => `${setting.key}:${setting.version ?? ''}`).join();
+const savedMailState = computed(() => versionsOf(mailEntries.value));
 </script>
 
 <template>
@@ -63,9 +64,6 @@ const savedMailState = computed(() => mailEntries.value
     <template #after-recipients>
       <ReferenceFailure :list="users" :text="t('web.notificationSettings.usersFailed')"
         :next-field="settingFieldId(RECIPIENTS_SETTING)" />
-      <p v-if="!mayReadUsers" class="notification-settings__note">
-        {{ t('web.notificationSettings.usersNotReadable', [t(enumKey('Permission', 'USER_ADMIN'))]) }}
-      </p>
     </template>
   </SettingEntriesForm>
 </template>
