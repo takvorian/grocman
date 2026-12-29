@@ -18,6 +18,7 @@ const FIRST_ARGUMENT = new Set([
   'heading', 'expectPicture', 'row', 'chooseRowAction', // of support/app.ts
   'expectChoices', 'book', // of support/booking.ts
   'expectSums', // of support/journalPage.ts
+  'cell', 'edit', // of support/editableTable.ts: the row
 ]);
 /** The helpers of support/ that take a key, and the place of the arguments (`args`) of its text. */
 const KEY_ARGUMENTS = { field: 2, button: 2, dialog: 1, region: 1, input: 1, effects: 1 };
