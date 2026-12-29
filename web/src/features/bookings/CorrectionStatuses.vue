@@ -23,10 +23,11 @@ const announced = computed(() => {
     text: statuses.length === 0 ? t('web.bookings.correction.noStatus') : statuses.map((status) => t(enumKey('StockStatus', status))).join(', ') }));
   return words.length < 2 || words[0]?.text === words[1]?.text ? '' : words.map(({ label, text }) => `${label}: ${text}.`).join(' ');
 });
+/** Said last: the preview comes and goes with every pause in typing, and the same again is no news (Q-UX-1). */
+let said = '';
 watch(announced, (text) => {
-  if (text === '') {
-    announcer.clear();
-  } else {
+  if (text !== '' && text !== said) {
+    said = text;
     announcer.announce(text);
   }
 }, { immediate: true });
