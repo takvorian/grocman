@@ -63,6 +63,10 @@ const REFUSED = {
   'the sums of the journal': [TEXT, `await journal.expectSums([...sumOf(4), 'none']);`],
   'a cell of an editable table': [TEXT, `await table.cell('Lentils', 'web.products.labelText');`],
   'an input in an editable table': [TEXT, `await table.edit('Lentils', 'web.products.labelText', 'Red');`],
+  'what is said of an entry before it is saved': [TEXT, `await view.expectPlanned(entry, 'transfer', ['Moved']);`],
+  'the same behind a constant': [TEXT, `const said = ['Moved']; await view.expectPlanned(entry, 'transfer', said);`],
+  'the key of a booking in the journal': [TEXT, `await journal.expectRow('SPOIL', product, { key: 'Mould' });`],
+  'the key of one of several bookings': [TEXT, `await journal.expectRows('SPOIL', product, [{ key: 'Mould' }]);`],
   'an argument of an input of a booking by key': [TEXT, `dialog.input('web.bookings.purchase.price', ['EUR']);`],
   'an argument of the effects of a booking by key': [TEXT, `dialog.effects('web.bookings.split.effect', ['one']);`],
   'a CSS class': [RAW_LOCATOR, `page.locator('.p-button');`],
@@ -108,6 +112,11 @@ const ACCEPTED = {
     dialog.effects('web.bookings.split.effect', ['1']); await dialog.book(stockPage.subject(3));
     await journal.expectSums([...sumOf(4), t('web.journal.totals.none')]);`,
   'a cell of a record of the test': `await table.edit(product.name, 'web.products.labelText', 'Red');`,
+  'what is said of an entry by key': `const said = [t('web.booking.change.freezing')];
+    await view.expectPlanned(entry, 'transfer', [t('web.booking.change.move', [pantry.name, cellar.name])]);
+    await view.expectPlanned(entry, 'none', said);`,
+  'the key of a booking by its key': `await journal.expectRow('SPOIL', product, { amount: 1, key: reason });
+    await journal.expectRows('SPOIL', product, [{ key: t('common.key.SPOILAGE_REASON_MOULD') }]);`,
   'a picture by its key': `await app.expectPicture(t('web.products.picture.alt', [name]));`,
   'data from a fixture': `field('web.products.group').selectOption({ label: group.name });`,
   'an option by its value': `list.selectOption({ value: 'BEST_BEFORE' });`,
