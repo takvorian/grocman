@@ -958,7 +958,9 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   a fixed `styleIndex` (marker shape and dashes besides its colour) that does not depend on filters, a mark that must
   show on any colour is drawn in the text colour, and the page shows the same values as a table and says so in
   `description`. A table that is the text version of something else on the page sets `rememberFilters: false` in
-  `useListView` (sort, page size and columns are still remembered) and says when it is filtered.
+  `useListView` (sort, page size and columns are still remembered) and says when it is filtered. The tab reads again on
+  every change of the stock (`useStockRevision`), in the background: a failure keeps what is shown and says that it may
+  be out of date.
 - How to build an edit page: load the resource in `onMounted` from the route parameter through `useRoutedRecord({
   reload, onGone })` (`@/shared/form`: `record.load(() => call(api.getX(…)))`, `record.guard(…)` in `save`,
   `record.run(…)` for other actions on the record) and show `<RecordUnavailable v-if="record.unavailable.value" :record
@@ -1615,6 +1617,19 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   `rules.test.js`. A confirmation (W00.8) that a test needs for longer than 10 s is hovered; other pages are meanwhile
   looked at in a second tab (`context.newPage()`). Never call `scripts/e2e.sh --stop` while a run of your own may still
   be going on in the background: it takes the stack away from it.
+- Helpers of `e2e/support` for merges, state changes and the creation of a product (W20.3, W20.4, W05.4): entries that
+  differ in price or state say so in `ShownEntry` (`priceOfOne`, `state`). Merges start with
+  `StockPage.startMerge(entries)`, state changes with `startStateChange(entry, action)`; `openMenu(entry)` leaves the
+  menu of a line open to look at what it offers; `expectNothing()` knows the words of the page and of the tab. States,
+  actions and transitions come from `masterData.state` / `action` / `transition`, an entry in a state from
+  `stock.changeState`. `JournalPage`: `states` (empty: none is shown), `wentIn` and `counted` of a row,
+  `expectReversed(type, product, lines)` for a booking with several rows. A product is created on the page with
+  `ProductCreation` (`productCreation.ts`): `addStock`, `input` (a field of the first stock), `expectProposed(key,
+  value)` (the field holds it and is marked as proposed), `create(name)`, and `createWithStock(name, subject)`, which
+  also gives the confirmation. `ProductPage.expectFigures` compares every figure of the region with the answer of the
+  server (a new figure is added there), `followFigure('toStock' | 'last.booking')` follows a link below them,
+  `expectShown(tab)` checks which tab is open. After a booking and before "undo", a flow reads the page that stayed
+  open, not only a second tab: a page that does not follow would otherwise pass.
 - Elements are found by role and accessible name, never by CSS class; names are texts of the application and are given
   by their key, never written out: only what the test types itself is written, made unique by `uniqueName` /
   `uniqueMark`. ESLint (`e2e/eslint/no-written-text.js`, tested with snippets in `rules.test.js`) refuses written texts
