@@ -140,6 +140,53 @@ describe('notifications on the start page (W02.3)', () => {
     expect(state.read.size).toBe(704);
   });
 
+  /** What a user started who is gone: held at its request while the session ends, then answered. */
+  type Leaving = (app: Awaited<ReturnType<typeof home>>) => Promise<unknown>;
+  const leavings: [string, Leaving][] = [
+    ['the session ends', endSession],
+    ['the user signs out', ({ user, router }) => signOut(user).then(() => routeIs(router, (route) => expect(route.name).toBe('login')))],
+    ['somebody else signs in', async (app) => {
+      await endSession(app);
+      await nextUser(app, '/');
+      await homeList();
+    }],
+  ];
+  const isSearch = ({ url }: Request): boolean => new URL(url).searchParams.get('size') === '500';
+
+  it.each(leavings)('W00.5, D70 (a): %s while the first ids are marked: the others are not, and nobody is told', async (_name, leave) => {
+    const held = holdAnswers('POST', READ);
+    const app = await home({ stock: many(700), arrange: (_state, server) => held.before(server) });
+    const { server, user, list, notices } = app;
+    await bell(704);
+    await user.click(markAll(list));
+    await pageBecomes(() => expect(server.requestsTo('POST', READ)).toHaveLength(1));
+    await leave(app);
+    expect(server.requestsTo('POST', READ)[0]?.signal.aborted).toBe(true);
+    const asked = server.requestsTo('GET', NOTIFICATIONS).length;
+    held.open();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(await marked(server)).toEqual([500]);
+    expect(server.requestsTo('GET', NOTIFICATIONS)).toHaveLength(asked);
+    expect(notices.notices).toEqual([]);
+  });
+
+  it.each(leavings)('W00.5, D70 (a): %s while those beyond the list are looked for: none is marked, and nobody is told', async (_name, leave) => {
+    const held = holdAnswers('GET', NOTIFICATIONS, isSearch);
+    const app = await home({ stock: many(700), arrange: (_state, server) => held.before(server) });
+    const { server, user, list, notices, state } = app;
+    await bell(704);
+    await user.click(markAll(list));
+    await pageBecomes(() => expect(server.requestsTo('GET', NOTIFICATIONS).filter(isSearch)).toHaveLength(1));
+    await leave(app);
+    const asked = server.requestsTo('GET', NOTIFICATIONS).length;
+    held.open();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(server.requestsTo('POST', READ)).toHaveLength(0);
+    expect(state.read.size).toBe(0);
+    expect(server.requestsTo('GET', NOTIFICATIONS)).toHaveLength(asked);
+    expect(notices.notices).toEqual([]);
+  });
+
   it('FM-N-2: two presses in the same moment mark once', async () => {
     const { list, server } = await home();
     const button = markAll(list);
