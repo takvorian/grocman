@@ -22,7 +22,7 @@ interface PurchasePreview {
   readonly lines: readonly PurchasePreviewLineResponse[];
 }
 
-const INITIAL: PurchaseValues = { ...EMPTY_HEAD, productId: '', lines: [NO_LINE], storeId: '', purchasedOn: '' };
+const INITIAL: PurchaseValues = { ...EMPTY_HEAD, productId: '', lines: [NO_LINE], storeId: '', purchasedOn: '', answered: false };
 
 /**
  * W19.5, FM-BK-7: the form of a purchase: one product, one or more entries. Everything the user leaves alone follows the
@@ -43,7 +43,7 @@ export function usePurchase(start: Pick<BookingRequest<'purchase'>, 'product'>, 
     kind: 'purchase', type: 'PURCHASE', start, initial: INITIAL, events, withoutEntries: true,
     begin: () => {
       packages.clear();
-      return { lines: [NO_LINE], storeId: '', purchasedOn: '' };
+      return { lines: [NO_LINE], storeId: '', purchasedOn: '', answered: false };
     },
     firstField: () => 'lines[0].amount',
     rules: {
@@ -123,6 +123,7 @@ export function usePurchase(start: Pick<BookingRequest<'purchase'>, 'product'>, 
     fields: () => ['purchasedOn', ...rows.items.flatMap((_line, index) => PROPOSED_FIELDS
       .filter((field) => field !== 'dueDate' || product.details.value.value?.neverExpires !== true).map((field) => fieldOfLine(lineAt(index), field)))],
     demanded: () => [...freezer.unconfirmed(), ...changedUnits()],
+    answered: ({ lines }) => ['answered', ...lines.map((_line, index) => fieldOfLine(lineAt(index), 'answered'))],
   });
 
   /** What the server said of a line last, also of an input before. */

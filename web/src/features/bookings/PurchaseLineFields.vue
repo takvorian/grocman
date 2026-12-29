@@ -12,7 +12,7 @@ const props = defineProps<{ purchase: Purchase; index: number }>();
 const { t } = useText();
 const format = useFormat();
 const texts = useStockTexts();
-const { booking: { form }, product, rows, units, locations, containerTypes, freezer, proposals } = props.purchase;
+const { booking: { form }, product, rows, units, locations, containerTypes, freezer, proposals, effect } = props.purchase;
 const key = computed(() => rows.key(props.index));
 const line = computed(() => rows.items[props.index]);
 /** The paths of the fields of this line. */
@@ -24,10 +24,13 @@ const at = computed(() => {
 });
 const answer = computed(() => props.purchase.shown(key.value));
 
-/** The marks of a proposal; `otherwise`: the hint of the field without one. */
-function mark(path: string, otherwise?: string): { class?: string; hint?: string } {
+/** The marks of a proposal; `otherwise`: the hint of the field without one; `unknown`: of an empty one while nobody knows whether it stays so (D62). */
+function mark(path: string, otherwise?: string, unknown?: string): { class?: string; hint?: string } {
   if (proposals.isProposed(path)) {
     return { class: PREFILLED_FIELD_CLASS, hint: path === at.value.price ? priceOrigin.value : t('web.booking.proposal.hint') };
+  }
+  if (unknown !== undefined && form.bind(path).modelValue === '' && line.value?.answered !== true) {
+    return effect.failed.value ? { hint: unknown } : {};
   }
   return otherwise === undefined ? {} : { hint: otherwise };
 }
@@ -83,16 +86,16 @@ const converted = computed(() => {
       <p v-if="product.details.value.value?.neverExpires === true" class="purchase-line__note">
         {{ t('web.bookings.purchase.neverExpires') }}
       </p>
-      <UiDateField v-else v-bind="{ ...form.bind(at.dueDate), ...mark(at.dueDate, t('web.bookings.purchase.noDueDate')) }"
+      <UiDateField v-else v-bind="{ ...form.bind(at.dueDate), ...mark(at.dueDate, t('web.bookings.purchase.noDueDate'), t('web.booking.proposal.unknownDay')) }"
         :label="t('web.booking.date.due')" />
-      <UiDateField v-bind="{ ...form.bind(at.chillFrom), ...mark(at.chillFrom) }" :label="t('web.booking.date.chillFrom')" />
+      <UiDateField v-bind="{ ...form.bind(at.chillFrom), ...mark(at.chillFrom, undefined, t('web.booking.proposal.unknownDay')) }" :label="t('web.booking.date.chillFrom')" />
     </div>
     <UiCheckbox v-bind="form.bind<boolean>(at.opened)" :label="t('web.bookings.purchase.opened')" />
     <div class="purchase-line__fields">
-      <UiSelectField v-bind="{ ...form.bind(at.containerTypeId), ...mark(at.containerTypeId) }"
+      <UiSelectField v-bind="{ ...form.bind(at.containerTypeId), ...mark(at.containerTypeId, undefined, t('web.booking.proposal.unknown')) }"
         :label="t('web.booking.record.containerType')" :options="containerTypes.options(line.containerTypeId)"
         :placeholder="t('web.booking.record.none')" />
-      <UiDecimalField v-bind="{ ...form.bind(at.tareWeight), ...mark(at.tareWeight) }" :fraction-digits="AMOUNT.fractionDigits"
+      <UiDecimalField v-bind="{ ...form.bind(at.tareWeight), ...mark(at.tareWeight, undefined, t('web.booking.proposal.unknown')) }" :fraction-digits="AMOUNT.fractionDigits"
         :min="0" :label="t('web.booking.record.tareWeight')" />
     </div>
     <UiTextField v-bind="form.bind(at.note)" :label="t('web.bookings.purchase.entryNote')" />

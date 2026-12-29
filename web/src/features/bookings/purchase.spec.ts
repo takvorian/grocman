@@ -588,6 +588,62 @@ describe('from the press to the answer (FM-BK-6, D62)', () => {
 });
 
 describe('several entries (W19.5)', () => {
+  it('D62: what nobody knows, for no preview has answered, is not booked as empty: the booking sets it, and the fields say so', async () => {
+    const { user, server, state } = await renderBooking(PAGE, { arrange: (_state, fake) => {
+      const answer = fake.handlerFor('POST', PURCHASES);
+      fake.on('POST', PURCHASES, (request) => (isBooking(request) ? answer(request) : Promise.reject(new TypeError('no connection'))));
+    } });
+    await findProduct(user, 'Milk');
+    await said('What would be booked could not be determined.');
+    const day = () => screen.getByLabelText('Purchase date');
+    [due(), chill(), day()].forEach((field) => expect(field).toHaveAccessibleDescription('Empty: the booking sets the day'));
+    [entry(1).getByRole('combobox', { name: 'Container type' }), entry(1).getByRole('textbox', { name: 'Tare (g)' })]
+      .forEach((field) => expect(field).toHaveAccessibleDescription('Empty: the booking sets it'));
+    await user.type(amount(), '2');
+    await user.selectOptions(unit(), 'Package (pack)');
+    await user.selectOptions(location(), 'Fridge');
+    await book(user);
+    await said('whether the proposals fit your input could not be checked');
+    await book(user);
+    await confirmation('Purchased: 2 pack Milk');
+    expect((await booked(server)).lines).toEqual([{ productId: 1, amount: 2, unit: '4', locationId: 1 }]);
+    expect(state.stock.products[0]?.entries.at(-1)?.entry).toMatchObject({ dueDate: '2027-01-02', chillFrom: '2026-12-31', purchasedOn: '2026-12-26' });
+  });
+
+  it('D62: a unit proposed anew beside an amount stops one press, but not for an amount entered beside it', async () => {
+    const { user, server, state } = await renderBooking(PAGE);
+    await findProduct(user, 'Milk');
+    await proposed();
+    await user.type(amount(), '3');
+    await priced('3.57');
+    state.details[1] = { ...state.details[1], purchaseUnit: MILLILITRE };
+    stockChanged();
+    await pageBecomes(() => expect(unit()).toHaveDisplayValue('ml'));
+    await user.clear(amount());
+    await user.type(amount(), '400'); // beside the unit that is there now
+    await said('Goes into the stock as 400 ml');
+    await book(user);
+    await confirmation('Purchased: 400 ml Milk');
+    expect(bookingsTo(server, PURCHASES)).toHaveLength(1);
+    expect(screen.queryByText(/This time nothing was booked/)).toBeNull();
+  });
+
+  it('D62: a unit named at a press is not named again at the next one', async () => {
+    const { user, server, state } = await renderBooking(PAGE);
+    await findProduct(user, 'Milk');
+    await proposed();
+    await user.type(amount(), '3');
+    await priced('3.57');
+    state.details[1] = { ...state.details[1], purchaseUnit: MILLILITRE };
+    await user.type(amount(), '0');
+    await book(user);
+    await said('Changed: Unit');
+    await pageBecomes(() => expect(unit()).toHaveDisplayValue('ml'));
+    await book(user);
+    await confirmation('Purchased: 30 ml Milk');
+    expect(bookingsTo(server, PURCHASES)).toHaveLength(1);
+  });
+
   it('W19.5: another entry for another location; store and day are sent with each', async () => {
     const { user, server, state } = await renderBooking(PAGE);
     await findProduct(user, 'Milk');

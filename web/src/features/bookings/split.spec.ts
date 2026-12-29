@@ -2,7 +2,8 @@ import { screen, within } from '@testing-library/vue';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { StockEntryResponse } from '@/api';
 import {
-  chooseProduct, chooseWithKeys, confirmation, discardInput, effectOf, entryRadios, openFromButton, pressButton, renderBooking, renderEntries, said, tabTo,
+  changeAndChangeBack, chooseProduct, chooseWithKeys, confirmation, discardInput, effectOf, entryRadios,
+  expectRepetition, openFromButton, pressButton, renderBooking, renderEntries, said, tabTo,
 } from '@/test/booking/bookingPages';
 import { bookingsTo, ENTRIES, entriesOf, isBooking, loseAnswers, reversalOf, useUp, type BookingState } from '@/test/booking/bookingServer';
 import { SPLITS } from '@/test/booking/entryServer';
@@ -12,7 +13,7 @@ import type { FakeServer } from '@/test/fakeServer';
 import { problem } from '@/test/masterData/masterDataServer';
 import { sent, type User } from '@/test/pageActions';
 import { simulateKeys } from '@/test/products/scannerKeys';
-import { STOCK_PATH } from '@/test/stock/stockServer';
+import { stockedEntry, STOCK_PATH } from '@/test/stock/stockServer';
 
 const keys = simulateKeys();
 const PAGE = '/bookings/split';
@@ -279,6 +280,69 @@ describe('proposals and lost answers (FM-BK-6, D54, D66)', () => {
     expect(state.transactions).toHaveLength(1);
   });
 
+  it('FM-BK-6, D54, D72: a lost answer, the input changed and changed back: the same request again; an input that differs is another with the present version', async () => {
+    const { user, server, state } = await renderBooking(PAGE, { arrange: oneFlour() });
+    loseAnswers(server, SPLITS);
+    await chooseProduct(user, 'Flour');
+    await choicesRead();
+    await user.type(amount(1), '250');
+    await pageBecomes(() => expect(rest()).not.toEqual([]));
+    await book(user);
+    await said('Nobody knows whether this was booked.');
+    await pageBecomes(() => expect(entryRadios()[0]?.closest('label')).toHaveTextContent(/1,000\sg/));
+    await changeAndChangeBack(user);
+    loseAnswers(server, SPLITS); // once more
+    await book(user);
+    await said('Nobody knows whether this was booked.');
+    await expectRepetition(server, SPLITS);
+    expect(await booked(server)).toMatchObject({ version: 3 });
+    expect(state.transactions).toHaveLength(1);
+    await user.clear(amount(1));
+    await user.type(amount(1), '300');
+    await pageBecomes(() => expect(rest()).toEqual(['700 g stays in this entry: Pantry']));
+    await book(user);
+    await confirmation('Split: 300 g Flour');
+    expect(await booked(server)).toMatchObject({ version: 4, parts: [{ amount: 300 }] });
+    expect(new Set(bookingsTo(server, SPLITS).map(({ headers }) => headers.get('Idempotency-Key'))).size).toBe(2);
+    expect(state.transactions).toHaveLength(2);
+  });
+
+  it('D62, D66: a due date nobody knows about, for the preview failed: the booking sets it, which the field says; one the user empties is booked empty', async () => {
+    const { user, server } = await renderBooking(PAGE, { arrange: (state, fake) => {
+      oneFlour({}, { dueDate: '2027-06-01' })(state);
+      state.stock.products[1]?.entries.push(stockedEntry(109, { id: 2, name: 'Flour' }, 'Pantry', { amount: 700, unit: entry(state, 103).stockAmount.unit }));
+      const answer = fake.handlerFor('POST', SPLITS);
+      fake.on('POST', SPLITS, (request) => (isBooking(request) ? answer(request) : problem(503, 'UNAVAILABLE')));
+    } });
+    await chooseProduct(user, 'Flour');
+    await choicesRead();
+    expect(due(1)).not.toHaveAccessibleDescription(); // no entry is chosen: there is nothing to say about one
+    await user.click(entryRadios().find((radio) => /700\sg/.test(radio.closest('label')?.textContent ?? '')) as HTMLElement);
+    expect(due(1)).toHaveValue('');
+    await pageBecomes(() => expect(due(1)).toHaveAccessibleDescription('Empty: the entry never expires')); // it is the content of the entry
+    await user.type(amount(1), '250');
+    await user.selectOptions(location(1), 'Freezer');
+    await pageBecomes(() => expect(due(1)).toHaveAccessibleDescription('Empty: the booking sets the day'));
+    await book(user);
+    await said('whether the proposals fit your input could not be checked');
+    await book(user);
+    await confirmation('Split: 250 g Flour');
+    expect(((await booked(server)) as { parts: object[] }).parts[0]).not.toHaveProperty('leaveEmpty');
+
+    await chooseProduct(user, 'Flour');
+    await choicesRead();
+    await user.click(entryRadios().find((radio) => /1,250\sg/.test(radio.closest('label')?.textContent ?? '')) as HTMLElement);
+    await pageBecomes(() => expect(due(1)).toHaveValue('2027-06-01'));
+    await user.clear(due(1));
+    expect(due(1)).toHaveAccessibleDescription('Empty: the entry never expires');
+    await user.type(amount(1), '100');
+    await book(user);
+    await said('whether the proposals fit your input could not be checked');
+    await book(user);
+    await confirmation('Split: 100 g Flour');
+    expect(await booked(server)).toMatchObject({ parts: [{ leaveEmpty: ['DUE_DATE'] }] });
+  });
+
   it('D66: a preview the server cannot give is said; the press says it once, the next one books what is shown', async () => {
     const { user, server } = await renderBooking(PAGE, { arrange: (state, fake) => {
       oneFlour({}, inJar)(state);
@@ -387,6 +451,19 @@ describe('an entry somebody else changes (D59, D66)', () => {
     await pageBecomes(() => expect(rest()).toEqual(['1,000 g stays in this entry: Pantry']));
     return page;
   };
+
+  it('D59, D72: the preview names the version shown: an entry somebody has changed is read again and shown, which is said once; the next press books that', async () => {
+    const { user, server, state } = await opening();
+    Object.assign(entry(state, 103), { location: { id: 1, name: 'Fridge' }, version: 4 });
+    await user.type(amount(1), '{Backspace}5');
+    await said('The stock entry has changed in the meantime. This is how it is now.');
+    expect(await sent(server.requestsTo('POST', SPLITS)[1])).toMatchObject({ version: 3 });
+    await pageBecomes(() => expect(rest()).toEqual(['995 g stays in this entry: Fridge']));
+    expect(await sent(server.requestsTo('POST', SPLITS).at(-1))).toMatchObject({ version: 4 });
+    await book(user);
+    await confirmation('Split: 255 g Flour');
+    expect(bookingsTo(server, SPLITS)).toHaveLength(1);
+  });
 
   it('D59: moved and dated by others: nothing is booked, the part follows the entry, the amount stays; the next press books that', async () => {
     const { user, server, state } = await opening();

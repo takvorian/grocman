@@ -31,6 +31,8 @@ async function chooseProduct(next: ChosenProduct | undefined): Promise<void> {
   }
 }
 const isDayProposed = computed(() => proposals.isProposed('purchasedOn'));
+const dayHint = computed(() => (isDayProposed.value ? t('web.booking.proposal.hint')
+  : form.values.purchasedOn === '' && !form.values.answered && effect.failed.value ? t('web.booking.proposal.unknownDay') : undefined));
 const isChosen = computed(() => product.chosen.value !== undefined);
 
 defineExpose({ confirmDiscard: () => booking.confirmDiscard(), startAnew: () => choose(undefined) });
@@ -61,7 +63,7 @@ defineExpose({ confirmDiscard: () => booking.confirmDiscard(), startAnew: () => 
         <UiSelectField v-bind="form.bind('storeId')" :label="t('web.booking.record.store')"
           :options="stores.options(form.values.storeId)" :placeholder="t('web.booking.record.unknown')" />
         <UiDateField v-bind="form.bind('purchasedOn')" :label="t('web.bookings.purchase.purchasedOn')" :max="format.today()"
-          :hint="isDayProposed ? t('web.booking.proposal.hint') : undefined"
+          :hint="dayHint"
           :class="{ [PREFILLED_FIELD_CLASS]: isDayProposed }" />
       </div>
       <BookingHeadFields :booking="booking" />

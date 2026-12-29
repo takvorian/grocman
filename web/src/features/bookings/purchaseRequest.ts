@@ -12,6 +12,8 @@ export interface PurchaseLine extends AmountInput {
   locationId: string;
   dueDate: string;
   chillFrom: string;
+  /** An answer of the preview has shown the fields of this entry, also those that are empty (`ProposalOptions.answered`); no input. */
+  answered: boolean;
   opened: boolean;
   containerTypeId: string;
   tareWeight: string;
@@ -31,9 +33,11 @@ export interface PurchaseValues extends ProductBookingValues {
   /** Store and day are those of the whole purchase: one product, bought once. */
   storeId: string;
   purchasedOn: string;
+  /** The same of the day. */
+  answered: boolean;
 }
 
-export const NO_LINE: Readonly<PurchaseLine> = { amount: '', unit: '', locationId: '', dueDate: '', chillFrom: '', opened: false,
+export const NO_LINE: Readonly<PurchaseLine> = { amount: '', unit: '', locationId: '', dueDate: '', chillFrom: '', answered: false, opened: false,
   containerTypeId: '', tareWeight: '', price: '', note: '', productBarcodeId: '', confirmNotFreezable: false, scannedAmount: '',
   scannedUnit: '' };
 
@@ -85,12 +89,14 @@ export function previewRequest(form: Pick<Form<PurchaseValues, unknown>, 'values
 }
 
 /**
- * What is booked: every field as it stands in `values`; what stands empty is said to (`leaveEmpty`). A unit and a location cannot be left
+ * What is booked: every field as it stands in `values`; what the user or an answer left empty is said to be (`leaveEmpty`), and what
+ * nobody knows anything about is the server's to fill in. A unit and a location cannot be left
  * empty: while one is missing nothing is to be proposed, so that the server demands it instead of booking what nobody has seen.
  */
 export function bookingRequest(values: PurchaseValues): PurchaseRequest {
   const isComplete = values.lines.every(({ unit, locationId }) => unit !== '' && locationId !== '');
-  const shown: FieldsOf = { valueOf: (path) => valueAt(values, path) as string | boolean, isLeftEmpty: (path) => valueAt(values, path) === '' };
+  const shown: FieldsOf = { valueOf: (path) => valueAt(values, path) as string | boolean,
+    isLeftEmpty: (path) => valueAt(values, path) === '' && valueAt(values, path.replace(/\w+$/, 'answered')) === true };
   return { ...headRequest(values), ...(isComplete ? {} : { useDefaults: false }), lines: linesOf(values, shown).map((line, index) => {
     const { note = '', confirmNotFreezable } = values.lines[index] ?? {};
     return present<PurchaseLineRequest>({ ...line, note: textOf(note), confirmNotFreezable: confirmNotFreezable === true ? true : undefined });
