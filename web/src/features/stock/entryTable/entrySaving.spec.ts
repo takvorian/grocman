@@ -1,6 +1,7 @@
 import { screen, within } from '@testing-library/vue';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { StockEntriesPatchRequest } from '@/api';
+import type { StockEntriesPatchRequest, StockTransactionResponse } from '@/api';
+import { bookingDone } from '@/shared/booking';
 import { settle } from '@/test/app';
 import { confirmation, pressButton, said, UNDOER } from '@/test/booking/bookingPages';
 import { ENTRIES, isBooking, loseAnswers, reversalOf, type BookingState } from '@/test/booking/bookingServer';
@@ -12,6 +13,7 @@ import { invalid } from '@/test/masterData/masterDataServer';
 import { signOut } from '@/test/notifications/notificationPages';
 import { holdAnswers, lastQuery, plain, sent, type User } from '@/test/pageActions';
 import { simulateKeys } from '@/test/products/scannerKeys';
+import { MILLILITRE } from '@/test/stock/stockServer';
 
 const keys = simulateKeys();
 beforeEach(() => {
@@ -221,6 +223,24 @@ describe('"undo" of the user under the open input of the table (W00.8, D51)', ()
     await pageBecomes(() => expect(problems()).toContain('it is not known who has changed stock entries since: 1'));
     expect(screen.queryByText(/Someone else/)).toBeNull();
     expect(server.requestsTo('POST', reversalOf(501))).toHaveLength(1);
+  });
+
+  it('D51, FM-BK-6: also when the undo without an answer has changed what the table can only show', async () => {
+    const consumed: StockTransactionResponse = { id: 501, type: 'CONSUME', source: 'WEB', occurredAt: '2026-12-26T12:00:00Z', createdAt: '2026-12-26T12:00:00Z',
+      rows: [{ id: 1, stockEntryId: 102, product: { id: 1, name: 'Milk' }, unit: MILLILITRE, entryCreated: false, amount: -100, amountOld: 600,
+        amountNew: 500, locationFrom: { id: 1, name: 'Fridge' }, locationTo: { id: 1, name: 'Fridge' }, openedNew: true, dueDateOld: '2026-12-29' }] };
+    const { user, enter, entry } = await renderEntryTable({ arrange: ({ transactions }, fake) => {
+      transactions.push(consumed);
+      loseAnswers(fake, reversalOf(501));
+    } });
+    bookingDone('consumption', { transaction: consumed });
+    await enter(ROWS.milk, 'Note', 'mine');
+    await user.click(undoButton());
+    await confirmation('Nobody knows whether this was undone.');
+    expect(entry(102).stockAmount.amount).toBe(600);
+    await pressButton(user, 'Check and save');
+    await pageBecomes(() => expect(problems()).toContain('it is not known who has changed stock entries since: 1'));
+    expect(screen.queryByText(/Someone else/)).toBeNull();
   });
 });
 

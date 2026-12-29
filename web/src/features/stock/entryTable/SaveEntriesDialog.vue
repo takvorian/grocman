@@ -56,8 +56,7 @@ const bookLabel = computed(() => (props.saving.arrived.value ? t('web.stockEntri
 const passesFreezer = computed(() => seen.value?.entries.some(({ freezing, thawing }) => freezing || thawing) === true);
 
 /** An unchanged date is not sent, so the freezer changes it: the way to keep it has to be said. */
-const setsDueDates = computed(() => form.values.useDefaults
-  && seen.value?.entries.some(({ freezing, thawing, dueDate, dueDateOld }) => (freezing || thawing) && dueDate !== dueDateOld) === true);
+const setsDueDates = computed(() => seen.value?.entries.some(({ freezing, thawing, dueDate, dueDateOld }) => (freezing || thawing) && dueDate !== dueDateOld) === true);
 
 const confirmations = useTemplateRef<HTMLElement>('confirmations');
 const fields = useTemplateRef<HTMLElement>('fields');
