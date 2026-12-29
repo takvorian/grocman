@@ -10,6 +10,7 @@ import de.tiktak.grocman.masterdata.domain.ShippedUnit;
 import de.tiktak.grocman.masterdata.domain.UnitService;
 import de.tiktak.grocman.testsupport.IntegrationTest;
 import de.tiktak.grocman.testsupport.TestUsers;
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
@@ -104,6 +105,10 @@ class PackageContentsIT {
         assertRefused(change(purchaseUnitId), "products[0].purchaseUnitId");
     }
 
+    private JsonNode firstEntry(JsonNode booked) {
+        return booked.at("/entries/0");
+    }
+
     private void conversion(JsonNode of, JsonNode from, int grams) throws Exception {
         stock.createMaster(CONVERSIONS, "productId", id(of), "fromUnitId", id(from), "toUnitId", gram, "factor",
                 grams);
@@ -149,6 +154,31 @@ class PackageContentsIT {
         assertChangeRefused(id(jar));
     }
 
+    @Test // FM-U-3, FM-BK-14, D68: a merge has emptied the barcode of the entry, its booking still counts in packs
+    void bookingAlone_refusesTheChange() throws Exception {
+        JsonNode packed = firstEntry(buyPack());
+        JsonNode other = firstEntry(stock.purchase("productId", id(product), "amount", 1, "unit",
+                Long.toString(id(pack))));
+        Map<String, Object> merge = TransitionClient.merge(packed, other);
+        merge.put("targetEntryId", id(packed));
+        assertThat(packed.has("productBarcodeId")).isTrue();
+        assertThat(firstEntry(new DivisionClient(mvc, json, units, users).book(TransitionClient.MERGES, merge))
+                .has("productBarcodeId")).isFalse();
+
+        assertChangeRefused(id(jar));
+    }
+
+    @Test // FM-U-3, FM-U-6, D68: bought when the product was kept in grams, the entry alone counts in packs now
+    void entryAlone_refusesTheChange() throws Exception {
+        productWith("purchaseUnitId", id(pack));
+        buyPack();
+        stock.expect(change(id(jar)), 200); // the booking counts in grams, as the entry still does
+        stock.expect(change(id(pack)), 200);
+        stock.expect(change(id(pack), "stockUnitId", id(pack)), 200);
+
+        assertChangeRefused(id(jar));
+    }
+
     @Test // FM-PR-6, D68: and so is a price without any stock; deleted, it refuses nothing any more
     void priceAlone_refusesTheChange() throws Exception {
         String prices = PRODUCTS + "/" + id(product) + "/prices";
@@ -183,6 +213,32 @@ class PackageContentsIT {
         buyPack();
         conversion(product, pack, 500);
         assertChangeRefused(id(jar));
+    }
+
+    @Test // FM-U-3, D68: packages of different contents have no way out, so the message promises none
+    void differentContents_noConversionReplacesThem() throws Exception {
+        buyPack();
+        barcode = stock.barcode(product, 500);
+        buyPack();
+        conversion(product, pack, 400);
+
+        String message = stock.assertProblem(change(id(jar)), 422, IN_USE).at("/errors/0/message").asString();
+        assertThat(message).contains("only if all these packages have the same content");
+    }
+
+    @Test // FM-U-3, D68: 1 g = 0.003333 pack is not 300 g per pack; said from the package it is
+    void inexactConversion_isNoSubstitute() throws Exception {
+        barcode = stock.barcode(product, 300);
+        buyPack();
+        JsonNode inexact = stock.createMaster(CONVERSIONS, "productId", id(product), "fromUnitId", gram, "toUnitId",
+                id(pack), "factor", new BigDecimal("0.003333"));
+
+        String message = stock.assertProblem(change(id(jar)), 422, IN_USE).at("/errors/0/message").asString();
+        assertThat(message).contains("from 1 " + pack.get("name").asString() + " into exactly this content");
+
+        stock.expect(stock.deleteMaster(CONVERSIONS, inexact), 204);
+        conversion(product, pack, 300);
+        stock.expect(change(id(jar)), 200);
     }
 
     @Test // FM-P-2, FM-U-3, D68: the parent counts that the product is to have

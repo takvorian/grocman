@@ -30,9 +30,10 @@ import org.springframework.stereotype.Component;
  * parent product, or a global one) from the package into exactly the same content. One that says something else is no
  * substitute.
  *
- * <p>A change of the stock unit is judged by {@link StockUnitChanges}. Not judged is what takes a conversion away
- * without another purchase unit: a unit whose kind was changed counts with the next save of its products, and a
- * conversion of the product can be deleted afterwards.
+ * <p>A change of the stock unit is judged by {@link StockUnitChanges}. Known limits: not judged is what takes a
+ * conversion away without another purchase unit. A unit whose kind was changed counts with the next save of its
+ * products; a conversion of the product that replaced the barcodes can be deleted afterwards; and a product whose
+ * purchase unit was changed thanks to a conversion of its parent product can lose that parent afterwards.
  */
 @Component
 class PackageContents {
