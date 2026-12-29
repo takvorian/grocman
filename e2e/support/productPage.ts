@@ -22,7 +22,7 @@ export interface Figures {
     entriesWithoutPrice: number };
   /** `readable` is there where the price is too small to be told apart in the stock unit (D46). */
   averagePrice?: PricePerUnit & { from: string; to: string; notComparable: number; readable?: PricePerUnit };
-  lastPurchase: { amount: UnitAmount; date: string; price: number; store: NamedRecord };
+  lastPurchase: { transactionId: number; amount: UnitAmount; date: string; price: number; store: NamedRecord };
   usage: { from: string; to: string; consumption: { amount: UnitAmount }; spoilage: { amount: UnitAmount } };
 }
 
@@ -33,9 +33,12 @@ export class ProductPage {
   constructor(private readonly app: App, private readonly language: Language) {}
 
   async show(tab: ProductTab): Promise<void> {
-    const button = this.app.tab(`web.products.tab.${tab}`);
-    await button.click();
-    await expect(button).toHaveAttribute('aria-selected', 'true');
+    await this.app.tab(`web.products.tab.${tab}`).click();
+    await this.expectShown(tab);
+  }
+
+  async expectShown(tab: ProductTab): Promise<void> {
+    await expect(this.app.tab(`web.products.tab.${tab}`)).toHaveAttribute('aria-selected', 'true');
   }
 
   /** W04.1: the number in brackets. */
@@ -63,6 +66,12 @@ export class ProductPage {
       amount(usage.consumption.amount), amount(usage.spoilage.amount)]);
     await expect(region.getByText(t('usage.period', [date(usage.from), date(usage.to)]), { exact: true }))
       .toBeVisible();
+  }
+
+  /** W04.2: a link below the key figures: to the single entries, or to the booking of the last purchase. */
+  async followFigure(link: 'toStock' | 'last.booking'): Promise<void> {
+    await this.app.region('web.products.figures.title')
+      .getByRole('link', { name: this.app.t(`web.products.figures.${link}`), exact: true }).click();
   }
 
   /** How far the value is known: what counts with the last price of the product, and what has none at all (FM-S-5). */

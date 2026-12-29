@@ -47,8 +47,9 @@ test('Q-QA-5 W04.1 W04.2 W04.6 W19.2 W21.2 FM-U-5 FM-BK-8 D73 D79: the page of a
     await productPage.expectFigures(read);
   });
 
-  await test.step('the stock tab lists the entries of the product and no other', async () => {
-    await productPage.show('stock');
+  await test.step('the key figures lead to the stock tab: the entries of the product and no other', async () => {
+    await productPage.followFigure('toStock');
+    await productPage.expectShown('stock');
     await stockTab.expectEntries([opened, unpriced, closed]);
   });
 
@@ -80,9 +81,21 @@ test('Q-QA-5 W04.1 W04.2 W04.6 W19.2 W21.2 FM-U-5 FM-BK-8 D73 D79: the page of a
     await productPage.expectFigures(now);
   });
 
+  const shown = { unit: bottle, location: cellar };
+
+  await test.step('the key figures lead to the booking of the last purchase, and to no other', async () => {
+    const { lastPurchase } = await figures();
+    await productPage.followFigure('last.booking');
+    await expect(page).toHaveURL(`/journal?transactionId=${lastPurchase.transactionId}`);
+    await expect(page.getByText(t('web.journal.one.shown'))).toBeVisible();
+    await journalTab.expectRow('PURCHASE', product,
+      { ...shown, amount: closed.amount, value: closed.amount * EACH });
+    await journalTab.expectNumber(1);
+    await page.goBack();
+  });
+
   await test.step('the journal tab holds the bookings of this product alone, and leads to the journal', async () => {
     await productPage.show('journal');
-    const shown = { unit: bottle, location: cellar };
     await journalTab.expectRows('PURCHASE', product, [{ ...shown, amount: unpriced.amount },
       ...[opened, closed].map(({ amount }) => ({ ...shown, amount, value: amount * EACH }))]);
     await journalTab.expectRow('CONSUME', product,
