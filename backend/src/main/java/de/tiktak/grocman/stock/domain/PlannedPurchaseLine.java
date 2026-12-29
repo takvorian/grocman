@@ -32,6 +32,11 @@ record PlannedPurchaseLine(Product product, @Nullable ProductBarcode barcode, @N
                 purchasedOn, price, store, openedOn, frozenOn, containerType, tareWeight, note);
     }
 
+    PlannedPurchaseLine withUnit(Unit other) {
+        return new PlannedPurchaseLine(product, barcode, amount, other, stockAmount, location, dueDate, chillFrom,
+                purchasedOn, price, store, openedOn, frozenOn, containerType, tareWeight, note);
+    }
+
     @Nullable BigDecimal pricePerUnit() {
         return stockAmount == null ? null : EntryPrice.perUnit(price, stockAmount);
     }

@@ -262,14 +262,15 @@ public class StateChangeService {
         Iterator<StockAmount> taken = shown.describe(plans.stream().map(Plan::taken).toList()).iterator();
         Iterator<DivisionPreview.Line> divided = bookings.lines(plans.stream().map(Plan::division).toList())
                 .iterator();
-        return plans.stream().map(plan -> line(plan.transition(), divided.next(), taken.next())).toList();
+        return plans.stream().map(plan -> line(plan, divided.next(), taken.next())).toList();
     }
 
-    private static StateChangePreview.Line line(ProductTransition transition, DivisionPreview.Line divided,
-            StockAmount taken) {
+    private static StateChangePreview.Line line(Plan plan, DivisionPreview.Line divided, StockAmount taken) {
+        ProductTransition transition = plan.transition();
         return new StateChangePreview.Line(divided.stockEntryId(), divided.product(),
                 RecordRef.of(transition.getAction()), transition.getYieldFactor(), transition.getDueMode(),
                 transition.getDueDays(), divided.state(), StateView.of(transition.getToState()), taken,
-                divided.parts().getFirst(), divided.rest());
+                plan.division().entry().getContent().pricePerUnit() == null, divided.parts().getFirst(),
+                divided.rest());
     }
 }

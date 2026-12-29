@@ -216,7 +216,8 @@ class EntryBookings {
             StockAmount amount) {
         EntryContent before = entry.getContent();
         FreezerPassage passage = FreezerPassage.between(before.location(), after.location());
-        return new DivisionPreview.Part(newEntry, amount, EntryPrice.value(after.pricePerUnit(), after.amount()),
+        return new DivisionPreview.Part(newEntry, amount, EntryPrice.shown(after.pricePerUnit()),
+                EntryPrice.value(after.pricePerUnit(), after.amount()),
                 RecordRef.of(before.location()), RecordRef.of(after.location()), before.dueDate(), after.dueDate(),
                 before.chillFrom(), after.chillFrom(), after.opened(), after.openedOn(), after.frozenOn(),
                 StockViews.containerType(after.containerType()), after.tareWeight(),

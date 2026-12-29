@@ -25,6 +25,7 @@ public record PurchasePreview(Instant occurredAt, @Nullable KeyTag key, boolean 
      * @param location {@code null}: none given and none to propose, the booking needs one
      * @param notFreezable the product is not meant for the freezer it goes into: the booking needs the confirmation
      * @param priceProposal for a line without a price (FM-PR-5); a booking does not take it by itself
+     * @param proposedPricePerUnit what the proposal comes to for one stock unit, rounded for display
      */
     public record Line(RecordRef product, @Nullable Long productBarcodeId, @Nullable BigDecimal amount,
             @Nullable UnitSummary unit, @Nullable StockAmount stockAmount, @Nullable RecordRef location,
@@ -32,6 +33,6 @@ public record PurchasePreview(Instant occurredAt, @Nullable KeyTag key, boolean 
             @Nullable BigDecimal price, @Nullable BigDecimal pricePerUnit, @Nullable RecordRef store, boolean opened,
             @Nullable RecordRef containerType, @Nullable BigDecimal tareWeight, @Nullable String note,
             @Nullable LocalDate openedOn, @Nullable LocalDate frozenOn, boolean notFreezable,
-            @Nullable PriceProposal priceProposal) {
+            @Nullable PriceProposal priceProposal, @Nullable BigDecimal proposedPricePerUnit) {
     }
 }

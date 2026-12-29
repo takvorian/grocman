@@ -755,6 +755,7 @@ class PurchasePricesIT {
         assertThat(shown.has("price")).isFalse();
         assertThat(shown.has("pricePerUnit")).isFalse();
         assertThat(plain(shown.at("/priceProposal/price"))).isEqualTo("2");
+        assertThat(plain(shown.at("/proposedPricePerUnit"))).isEqualTo("0.004");
         assertThat(stock.purchaseLines(List.of(line)).at("/entries/0").has("value")).isFalse();
         assertThat(history(product).get("entries")).hasSize(1);
 

@@ -4,12 +4,15 @@ import de.tiktak.grocman.common.validation.Amount;
 import de.tiktak.grocman.common.validation.Price;
 import de.tiktak.grocman.common.validation.StorableText;
 import de.tiktak.grocman.masterdata.domain.NamedRecord;
+import de.tiktak.grocman.stock.domain.EmptyField;
 import de.tiktak.grocman.stock.domain.StockEntry;
 import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.List;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -65,6 +68,11 @@ public record CorrectionLineRequest(
         @Schema(description = "Proposal: the container type of the product.") @Nullable Long containerTypeId,
         @Schema(description = "In grams. Proposal: the tare of the container type, else that of the product.")
         @Nullable @PositiveOrZero @Amount BigDecimal tareWeight,
+        @Schema(description = StockApi.LEAVE_EMPTY + "Only stock that was found; an entry that is set right "
+                + "has clearDueDate and clearChillFrom. None that is given " + StockApi.NOT_TO_LEAVE_EMPTY + " Nothing "
+                + "is proposed from what is empty: no due date without PURCHASED_ON, no day to chill from that counts "
+                + "from an empty date, no tare without CONTAINER_TYPE.")
+        @Nullable List<@NotNull EmptyField> leaveEmpty,
         @Schema(description = "Note of the new entry.")
         @Nullable @Size(max = StockEntry.NOTE_MAX_LENGTH) @StorableText String note,
         @Schema(description = StockApi.FREEZER_RULE) @Nullable Boolean confirmNotFreezable) implements LineOfRecords {

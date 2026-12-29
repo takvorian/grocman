@@ -48,6 +48,7 @@ public class StateChangeMapper {
                 StockMapper.toRef(line.product()), StockMapper.toRef(line.action()), line.yieldFactor(),
                 line.dueMode(), line.dueDays(), StockMapper.toRef(line.stateFrom()),
                 StockMapper.toRef(line.stateTo()), StockMapper.toResponse(line.taken()),
+                line.priceMissing(),
                 DivisionMapper.toResponse(line.result()),
                 line.rest() == null ? null : DivisionMapper.toResponse(line.rest()));
     }

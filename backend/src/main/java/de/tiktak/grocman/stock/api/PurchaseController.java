@@ -50,7 +50,7 @@ public class PurchaseController {
                     + "REFERENCE_INACTIVE, BARCODE_NOT_OF_PRODUCT, PRODUCT_NOT_STOCK_TRACKED, NEVER_EXPIRES, "
                     + "DATE_IN_FUTURE, CONVERSION_NOT_FOUND on unit (it does not convert into the stock unit), "
                     + "CONVERSION_OUT_OF_RANGE on amount (too large or too small in the stock unit), "
-                    + "NOT_FREEZABLE on confirmNotFreezable. " + StockApi.NAMES_RULE
+                    + "NOT_FREEZABLE on confirmNotFreezable, NOT_APPLICABLE on leaveEmpty[i]. " + StockApi.NAMES_RULE
                     + "With preview=true the answer has only preview; amount, unit, location and key may then be "
                     + "missing." + StockApi.CONFLICT_RULE)
     @ApiResponse(responseCode = StockApi.OK, description = StockApi.BOOKED,

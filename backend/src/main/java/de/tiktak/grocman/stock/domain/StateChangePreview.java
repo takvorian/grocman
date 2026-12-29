@@ -23,10 +23,12 @@ public record StateChangePreview(Instant occurredAt, @Nullable KeyTag key, boole
      * @param stateFrom {@code null}: fresh
      * @param taken how much of the entry changes its state
      * @param result what comes out, with its proposals
+     * @param priceMissing the entry has no price, so neither the result nor the rest has one
      * @param rest what stays in the entry; {@code null}: it changes as a whole
      */
     public record Line(long stockEntryId, RecordRef product, RecordRef action, BigDecimal yieldFactor,
             TransitionDueMode dueMode, @Nullable Integer dueDays, @Nullable StateView stateFrom, StateView stateTo,
-            StockAmount taken, DivisionPreview.Part result, DivisionPreview.@Nullable Part rest) {
+            StockAmount taken, boolean priceMissing, DivisionPreview.Part result,
+            DivisionPreview.@Nullable Part rest) {
     }
 }

@@ -4,6 +4,7 @@ import de.tiktak.grocman.masterdata.domain.PriceProposal;
 import de.tiktak.grocman.stock.domain.BookingHead;
 import de.tiktak.grocman.stock.domain.BookingSource;
 import de.tiktak.grocman.stock.domain.BookingView;
+import de.tiktak.grocman.stock.domain.EmptyFields;
 import de.tiktak.grocman.stock.domain.PurchaseDraft;
 import de.tiktak.grocman.stock.domain.PurchasePreview;
 import java.util.Iterator;
@@ -41,7 +42,7 @@ public class PurchaseMapper {
         return new PurchaseDraft.Line(ids.productId(), line.productBarcodeId(), line.amount(), ids.unit(),
                 ids.locationId(), line.dueDate(), line.chillFrom(), line.price(), ids.storeId(),
                 line.purchasedOn(), Boolean.TRUE.equals(line.opened()), line.containerTypeId(), line.tareWeight(),
-                line.note(), Boolean.TRUE.equals(line.confirmNotFreezable()));
+                line.note(), Boolean.TRUE.equals(line.confirmNotFreezable()), EmptyFields.of(line.leaveEmpty()));
     }
 
     public PurchaseResponse toResponse(BookingView booking) {
@@ -62,7 +63,8 @@ public class PurchaseMapper {
                 StockMapper.toRef(line.location()), line.dueDate(), line.chillFrom(), line.purchasedOn(),
                 line.price(), line.pricePerUnit(), StockMapper.toRef(line.store()), line.opened(),
                 StockMapper.toRef(line.containerType()), line.tareWeight(), line.note(), line.openedOn(),
-                line.frozenOn(), line.notFreezable(), toResponse(line.priceProposal()));
+                line.frozenOn(), line.notFreezable(), toResponse(line.priceProposal()),
+                line.proposedPricePerUnit());
     }
 
     private static PurchasePreviewResponse.@Nullable PriceProposalResponse toResponse(

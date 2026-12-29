@@ -503,6 +503,30 @@ class StateChangesIT {
 
     // --- what every booking has in common ---------------------------------------------------------------------------
 
+    @Test // W20.4, D50, D61, FM-ST-4: what one unit costs before and after; no price is said, not hidden
+    void preview_showsPriceAndValueOfResultAndRest() throws Exception {
+        JsonNode product = stock.product();
+        JsonNode transition = transitions.transition(product, "yieldFactor", 2);
+        JsonNode bought = stock.entryOf(product, 500, 5);
+        JsonNode unpriced = stock.entryOf(product, 500, null);
+
+        JsonNode lines = stock.expect(client.sendPreview(STATE_CHANGES, request(List.of(
+                line(bought, transition, "amount", 100, "unit", "g"),
+                line(unpriced, transition, "amount", 100, "unit", "g")))), 200).at("/preview/lines");
+
+        JsonNode priced = lines.get(0);
+        assertThat(priced.get("priceMissing").asBoolean()).isFalse();
+        assertThat(decimal(priced.at("/result/pricePerUnit"))).isEqualByComparingTo("0.005");
+        assertThat(decimal(priced.at("/result/value"))).isEqualByComparingTo("1");
+        assertThat(decimal(priced.at("/rest/pricePerUnit"))).isEqualByComparingTo("0.01");
+        assertThat(decimal(priced.at("/rest/value"))).isEqualByComparingTo("4");
+        assertThat(lines.get(1).get("priceMissing").asBoolean()).isTrue();
+        for (String part : List.of("result", "rest")) {
+            assertThat(lines.get(1).get(part).has("pricePerUnit")).isFalse();
+            assertThat(lines.get(1).get(part).has("value")).isFalse();
+        }
+    }
+
     @Test // API-STOCK, W20.4: action, factor, rule and both sides of every line; nothing is booked
     void preview_showsTheProposalsPerLine() throws Exception {
         JsonNode product = stock.product();

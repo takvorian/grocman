@@ -1,5 +1,6 @@
 package de.tiktak.grocman.stock.domain;
 
+import de.tiktak.grocman.common.api.Patch;
 import de.tiktak.grocman.common.error.ErrorCodes;
 import de.tiktak.grocman.common.error.FieldViolation;
 import de.tiktak.grocman.common.error.ValidationException;
@@ -37,7 +38,9 @@ import org.springframework.stereotype.Component;
 /**
  * Turns the lines of a purchase into what is booked: checks them, fills in the proposals of the product (FM-BK-7,
  * FM-BK-12, FM-CH-1, FM-CT-2) and converts the amounts (FM-U-5). The preview shows the same plan, so it never promises
- * anything else than the booking does. The number of queries does not depend on the number of lines.
+ * anything else than the booking does, with one exception: where the purchase unit of the product does not convert, the
+ * preview proposes the stock unit, while a booking without a unit is refused. Whoever wrote "2" of something sold in
+ * packages must not get 2 grams without having seen it. The number of queries does not depend on the number of lines.
  *
  * <p>A price is never filled in: the preview of a purchase only shows a proposal beside the line
  * ({@link PurchaseLinePrices}).
@@ -83,8 +86,8 @@ class PurchasePlanner {
      */
     List<PlannedPurchaseLine> plan(PurchaseDraft draft, IntFunction<String> paths, Map<Long, Product> products,
             Instant occurredAt, boolean booking, List<FieldViolation> violations) {
-        List<PlannedPurchaseLine> converted = converted(filled(draft, paths, products, occurredAt, booking,
-                violations), violations);
+        List<LineAt> filled = filled(draft, paths, products, occurredAt, booking, violations);
+        List<PlannedPurchaseLine> converted = converted(booking ? filled : withUsableUnits(filled), violations);
         if (!violations.isEmpty()) {
             throw new ValidationException(violations);
         }
@@ -119,7 +122,7 @@ class PurchasePlanner {
                 List<FieldViolation> found = new ArrayList<>();
                 PlannedPurchaseLine next = plan(line, product, path, rules, found);
                 if (found.stream().noneMatch(violation -> concernsConversion(violation, path))) {
-                    planned.add(new LineAt(path, next)); // whatever else is wrong with the line
+                    planned.add(new LineAt(path, next, line.unit() == null)); // whatever else is wrong with the line
                 }
                 violations.addAll(found);
             }
@@ -131,8 +134,19 @@ class PurchasePlanner {
         return CONVERTED_FIELDS.contains(violation.field().substring(path.length()));
     }
 
-    /** @param path what stands before the names of its fields, e.g. {@code lines[2].} */
-    private record LineAt(String path, PlannedPurchaseLine line) {
+    /**
+     * @param path what stands before the names of its fields, e.g. {@code lines[2].}
+     * @param unitProposed the unit, if there is one, is not from the user
+     */
+    private record LineAt(String path, PlannedPurchaseLine line, boolean unitProposed) {
+
+        boolean isUnitUncertain() {
+            return unitProposed && line.unit() != null && !line.unit().equals(line.product().getStockUnit());
+        }
+
+        LineAt withUnit(Unit unit) {
+            return new LineAt(path, line.withUnit(unit), unitProposed);
+        }
     }
 
     /**
@@ -143,6 +157,11 @@ class PurchasePlanner {
 
         <T> @Nullable T orDefault(@Nullable T given, @Nullable T proposal) {
             return given == null && useDefaults ? proposal : given;
+        }
+
+        /** Nothing for a field left empty on purpose. */
+        <T> @Nullable T enteredOr(Patch<T> entered, @Nullable T proposal) {
+            return entered.isPresent() || !useDefaults ? entered.orElse(null) : proposal;
         }
     }
 
@@ -169,6 +188,7 @@ class PurchasePlanner {
 
     private PlannedPurchaseLine plan(PurchaseDraft.Line line, Product product, String path, Rules rules,
             List<FieldViolation> violations) {
+        line.checkEmpty(path, violations);
         ProductBarcode barcode = references.barcode(path + BARCODE_FIELD, line.productBarcodeId(), product,
                 violations);
         Unit unit = line.unit() == null ? rules.orDefault(null, usualUnit(product))
@@ -210,7 +230,8 @@ class PurchasePlanner {
     /** What is bought opened was opened on the day it was bought (FM-BK-10). */
     private Dates dates(PurchaseDraft.Line line, ShelfLife shelfLife, FreezerPassage passage, String path, Rules rules,
             List<FieldViolation> violations) {
-        LocalDate purchasedOn = rules.orDefault(line.purchasedOn(), rules.day());
+        LocalDate purchasedOn = rules.enteredOr(line.empty().entered(EmptyField.PURCHASED_ON, line.purchasedOn()),
+                rules.day());
         if (line.purchasedOn() != null && line.purchasedOn().isAfter(calendar.today())) {
             violations.add(new FieldViolation(path + "purchasedOn", ErrorCodes.FIELD_DATE_IN_FUTURE));
         }
@@ -221,10 +242,10 @@ class PurchasePlanner {
         LocalDate openedOn = line.opened() ? opened : null;
         LocalDate usual = shelfLife.defaultDueDays() == null || shelfLife.neverExpires() || purchasedOn == null ? null
                 : purchasedOn.plusDays(shelfLife.defaultDueDays());
-        LocalDate dueDate = rules.orDefault(line.dueDate(),
+        LocalDate dueDate = rules.enteredOr(line.empty().entered(EmptyField.DUE_DATE, line.dueDate()),
                 DueDates.proposal(shelfLife, usual, passage, line.opened(), openedOn,
                         rules.day()));
-        LocalDate chillFrom = rules.orDefault(line.chillFrom(),
+        LocalDate chillFrom = rules.enteredOr(line.empty().entered(EmptyField.CHILL_FROM, line.chillFrom()),
                 ChillDates.chillFrom(shelfLife, dueDate, purchasedOn));
         return new Dates(purchasedOn, dueDate, chillFrom, openedOn);
     }
@@ -232,27 +253,48 @@ class PurchasePlanner {
     private record Container(@Nullable ContainerType type, @Nullable BigDecimal tareWeight) {
     }
 
-    /** FM-CT-2: the container type of the product, else its tare, else empty; a tare that is given wins. */
+    /**
+     * FM-CT-2: the container type of the product, else its tare, else empty; a tare that is given wins. What the user
+     * says is in no container has no tare to propose either.
+     */
     private Container container(PurchaseDraft.Line line, Product product, String path, Rules rules,
             List<FieldViolation> violations) {
         ContainerType given = references.containerType(path + "containerTypeId", line.containerTypeId(), null,
                 violations);
         ContainerType usual = product.getDefaultContainerType();
-        ContainerType type = rules.orDefault(given, usual != null && usual.isActive() ? usual : null);
-        BigDecimal proposal = type == null ? product.getAmounts().tareWeight() : type.getTareWeight();
-        return new Container(type, rules.orDefault(line.tareWeight(), proposal));
+        ContainerType type = rules.enteredOr(line.empty().entered(EmptyField.CONTAINER_TYPE, given),
+                usual != null && usual.isActive() ? usual : null);
+        BigDecimal ofProduct = line.empty().has(EmptyField.CONTAINER_TYPE) ? null : product.getAmounts().tareWeight();
+        return new Container(type, rules.enteredOr(line.empty().entered(EmptyField.TARE_WEIGHT, line.tareWeight()),
+                type == null ? ofProduct : type.getTareWeight()));
+    }
+
+    /**
+     * D62: a unit that does not convert is no proposal, such as the package of a product whose packages are known by
+     * their barcodes only, on a line without one: the stock unit takes its place. One reading of the conversions.
+     */
+    private List<LineAt> withUsableUnits(List<LineAt> planned) {
+        List<PlannedPurchaseLine> uncertain = planned.stream().filter(LineAt::isUnitUncertain).map(LineAt::line)
+                .toList();
+        Iterator<Resolution> resolutions = resolved(uncertain);
+        return planned.stream().map(next -> next.isUnitUncertain()
+                && resolutions.next() instanceof Resolution.NoPath ? next.withUnit(next.line().product().getStockUnit())
+                : next).toList();
+    }
+
+    /** Of a line without an amount one unit. */
+    private Iterator<Resolution> resolved(List<PlannedPurchaseLine> lines) {
+        return lines.isEmpty() ? Collections.emptyIterator() : resolver.tryResolveEach(lines.stream()
+                .map(line -> new ConversionQuery(line.amount() == null ? BigDecimal.ONE : line.amount(),
+                        line.unit().getId(), line.product().getStockUnit().getId())).toList(),
+                lines.stream().map(line -> ConversionContexts.withBarcode(line.product(),
+                        line.barcode() == null ? null : line.barcode().getId())).toList()).iterator();
     }
 
     /** FM-U-5: the amounts in the stock units, all with one reading of the conversions. */
     private List<PlannedPurchaseLine> converted(List<LineAt> planned, List<FieldViolation> violations) {
-        List<PlannedPurchaseLine> complete = planned.stream().map(LineAt::line)
-                .filter(PlannedPurchaseLine::isConvertible).toList();
-        Iterator<Resolution> resolutions = complete.isEmpty() ? Collections.emptyIterator()
-                : resolver.tryResolveEach(complete.stream()
-                        .map(line -> new ConversionQuery(line.amount(), line.unit().getId(),
-                                line.product().getStockUnit().getId())).toList(),
-                        complete.stream().map(line -> ConversionContexts.withBarcode(line.product(),
-                                line.barcode() == null ? null : line.barcode().getId())).toList()).iterator();
+        Iterator<Resolution> resolutions = resolved(planned.stream().map(LineAt::line)
+                .filter(PlannedPurchaseLine::isConvertible).toList());
         return planned.stream().map(next -> next.line().isConvertible()
                 ? next.line().withStockAmount(EnteredUnits.stockAmount(resolutions.next(), next.path(),
                         next.line().product(), violations)) : next.line()).toList();

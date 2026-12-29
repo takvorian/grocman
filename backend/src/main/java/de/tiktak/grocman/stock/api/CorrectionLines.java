@@ -4,6 +4,7 @@ import de.tiktak.grocman.common.error.BusinessRuleException;
 import de.tiktak.grocman.common.error.ErrorCodes;
 import de.tiktak.grocman.common.error.FieldViolation;
 import de.tiktak.grocman.stock.domain.CorrectionDraft;
+import de.tiktak.grocman.stock.domain.EmptyFields;
 import de.tiktak.grocman.stock.domain.FieldPaths;
 import de.tiktak.grocman.stock.domain.PurchaseDraft;
 import java.util.ArrayList;
@@ -109,6 +110,7 @@ final class CorrectionLines {
                 new Property("purchasedOn", line.purchasedOn()), new Property("opened", line.opened()),
                 new Property("containerTypeId", line.containerTypeId()),
                 new Property("tareWeight", line.tareWeight()), new Property("note", line.note()),
+                new Property("leaveEmpty", line.leaveEmpty()),
                 new Property("confirmNotFreezable", line.confirmNotFreezable()));
     }
 
@@ -136,6 +138,7 @@ final class CorrectionLines {
         return new CorrectionDraft.Found(new PurchaseDraft.Line(ids.productId(), line.productBarcodeId(),
                 line.amount(), ids.unit(), ids.locationId(), line.dueDate(), line.chillFrom(), line.price(),
                 ids.storeId(), line.purchasedOn(), isTrue(line.opened()), line.containerTypeId(), line.tareWeight(),
-                line.note(), isTrue(line.confirmNotFreezable())), line.stateId());
+                line.note(), isTrue(line.confirmNotFreezable()), EmptyFields.of(line.leaveEmpty())),
+                line.stateId());
     }
 }
