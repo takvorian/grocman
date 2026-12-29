@@ -36,15 +36,30 @@ interface ListSource {
   local: boolean;
 }
 
+/** The values an expression can have: both of a conditional one. */
+function alternatives(node: ts.Expression): ts.Expression[] {
+  return ts.isParenthesizedExpression(node) ? alternatives(node.expression)
+    : ts.isConditionalExpression(node) ? [...alternatives(node.whenTrue), ...alternatives(node.whenFalse)] : [node];
+}
+
 /**
  * What a file says about its lists; `sortField` and the field of `defaultSort`, both literals: a field that comes from
- * elsewhere (`{ sortField }`, a variable) could not be checked and is refused.
+ * elsewhere (`{ sortField }`, a variable) could not be checked and is refused. A `defaultSort` may be a choice between
+ * several (`isShort ? { field: 'a' } : { field: 'b' }`): each of them counts.
  */
 function readList(file: string, codes: readonly string[] = codeOf(file)): ListSource {
   const found: ListSource = { sortFields: [], operations: [], local: false };
-  const isInDefaultSort = (node: ts.Node): boolean => ts.isPropertyAssignment(node.parent.parent)
-    && node.parent.parent.name.getText() === 'defaultSort';
+  const defaultSorts = new Set<ts.Node>();
+  const isInDefaultSort = (node: ts.Node): boolean => defaultSorts.has(node.parent);
   const visit = (node: ts.Node): void => {
+    if (ts.isPropertyAssignment(node) && node.name.getText() === 'defaultSort') {
+      for (const sort of alternatives(node.initializer)) {
+        if (!ts.isObjectLiteralExpression(sort)) {
+          throw new Error(`${file}: ${sort.getText()} is not a literal`);
+        }
+        defaultSorts.add(sort);
+      }
+    }
     if (ts.isShorthandPropertyAssignment(node) && (node.name.text === 'sortField' || node.name.text === 'defaultSort'
       || (node.name.text === 'field' && isInDefaultSort(node)))) {
       throw new Error(`${file}: { ${node.name.text} } is not a literal`);
@@ -88,8 +103,11 @@ describe('sort fields of the lists (W00.6, API-C-4)', () => {
     const list = (code: string) => () => readList('Snippet.vue', [code]);
     expect(list("columns([{ key: 'a', sortField: 'name' }]); useListView({ defaultSort: { field: 'id' } })")().sortFields)
       .toEqual(['name', 'id']);
+    expect(list("useListView({ defaultSort: a ? { field: 'id' } : (b ? { field: 'name' } : { field: 'date' }) })")().sortFields)
+      .toEqual(['id', 'name', 'date']);
     for (const code of ["columns([{ key: 'a', sortField }])", 'useListView({ defaultSort: { field } })',
-      'useListView({ defaultSort })', "columns([{ key: 'a', sortField: other }])"]) {
+      'useListView({ defaultSort })', 'useListView({ defaultSort: order })', "useListView({ defaultSort: a ? { field: 'id' } : order })",
+      "useListView({ defaultSort: a ? { field: 'id' } : { field: other } })", "columns([{ key: 'a', sortField: other }])"]) {
       expect(list(code), code).toThrow(/literal/);
     }
     expect(list('call({ field })'), 'another field').not.toThrow();
