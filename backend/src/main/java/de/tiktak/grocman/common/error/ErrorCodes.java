@@ -481,6 +481,16 @@ public final class ErrorCodes {
     public static final String FIELD_ID_LIST_INVALID = "ID_LIST_INVALID";
     /** Field: the change would lead a stored secret to another server; it must be entered again or deleted with it. */
     public static final String FIELD_STORED_SECRET_BOUND = "STORED_SECRET_BOUND";
+    /** Field: no address of the form {@code https://host/path}, without user, query and fragment. */
+    public static final String FIELD_WEB_ADDRESS_INVALID = "WEB_ADDRESS_INVALID";
+    /** 409: an import is under way; there is one at a time. */
+    public static final String IMPORT_RUNNING = "IMPORT_RUNNING";
+    /** 422: address or key of Grocy is not stored. */
+    public static final String GROCY_NOT_CONFIGURED = "GROCY_NOT_CONFIGURED";
+    /** 422: Grocy does not answer as expected; the connection check tells more. */
+    public static final String GROCY_NOT_READABLE = "GROCY_NOT_READABLE";
+    /** 422: this Grocy is older than the import supports. */
+    public static final String GROCY_VERSION_NOT_SUPPORTED = "GROCY_VERSION_NOT_SUPPORTED";
 
     private ErrorCodes() {
     }

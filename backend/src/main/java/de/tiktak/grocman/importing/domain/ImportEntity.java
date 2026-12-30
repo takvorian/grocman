@@ -1,0 +1,16 @@
+package de.tiktak.grocman.importing.domain;
+
+/** The kinds of imported records; label {@code common.enum.ImportEntity.<VALUE>}. Stored by name. */
+public enum ImportEntity {
+
+    /** Grocy: {@code quantity_units}. */
+    UNIT,
+    /** Grocy: {@code quantity_unit_conversions}. */
+    UNIT_CONVERSION,
+    /** Grocy: {@code locations}. */
+    LOCATION,
+    /** Grocy: {@code shopping_locations}. */
+    STORE,
+    /** Grocy: {@code product_groups}. */
+    PRODUCT_GROUP
+}

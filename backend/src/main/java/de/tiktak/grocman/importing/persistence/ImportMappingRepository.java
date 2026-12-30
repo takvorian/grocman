@@ -1,0 +1,12 @@
+package de.tiktak.grocman.importing.persistence;
+
+import de.tiktak.grocman.importing.domain.ImportEntity;
+import de.tiktak.grocman.importing.domain.ImportMapping;
+import de.tiktak.grocman.importing.domain.ImportSource;
+import java.util.List;
+import org.springframework.data.jpa.repository.JpaRepository;
+
+public interface ImportMappingRepository extends JpaRepository<ImportMapping, Long> {
+
+    List<ImportMapping> findBySourceAndEntity(ImportSource source, ImportEntity entity);
+}

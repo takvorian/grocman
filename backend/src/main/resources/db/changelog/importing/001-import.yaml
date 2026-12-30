@@ -1,0 +1,412 @@
+# Import from other applications (FM-IMP): where a record came from, the runs and their log.
+#
+# - import_mapping.internal_id has no foreign key, on purpose: it holds ids of many tables. A mapping whose record was
+#   deleted is found out when it is used. record_created tells a record an import created from one that was there
+#   before and was only recognised: the conversion factors of the latter are never overwritten (FM-IMP-3).
+# - uk_import_run_running_key: one run at a time. running_key is set exactly while a run is running; NULLs are never
+#   equal to each other in a unique constraint.
+# - Stages, counters and messages go with their run (deleteCascade).
+databaseChangeLog:
+  - changeSet:
+      id: importing-001-1
+      author: grocman
+      comment: Origin of imported records (FM-IMP-1)
+      changes:
+        - createSequence:
+            sequenceName: import_mapping_seq
+            startValue: 1
+            incrementBy: 50
+        - createTable:
+            tableName: import_mapping
+            columns:
+              - column:
+                  name: id
+                  type: BIGINT
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: version
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: DATETIME(6)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_by
+                  type: BIGINT
+              - column:
+                  name: updated_at
+                  type: DATETIME(6)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_by
+                  type: BIGINT
+              - column:
+                  name: source
+                  type: VARCHAR(20)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: entity
+                  type: VARCHAR(40)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: external_id
+                  type: VARCHAR(255)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: internal_id
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: record_created
+                  type: BOOLEAN
+                  constraints:
+                    nullable: false
+        - addUniqueConstraint:
+            tableName: import_mapping
+            columnNames: source, entity, external_id
+            constraintName: uk_import_mapping_external_id
+        - createIndex:
+            tableName: import_mapping
+            indexName: ix_import_mapping_internal_id
+            columns:
+              - column:
+                  name: entity
+              - column:
+                  name: internal_id
+  - changeSet:
+      id: importing-001-2
+      author: grocman
+      comment: Import runs (FM-IMP-5)
+      changes:
+        - createSequence:
+            sequenceName: import_run_seq
+            startValue: 1
+            incrementBy: 50
+        - createTable:
+            tableName: import_run
+            columns:
+              - column:
+                  name: id
+                  type: BIGINT
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: version
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: DATETIME(6)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_by
+                  type: BIGINT
+              - column:
+                  name: updated_at
+                  type: DATETIME(6)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_by
+                  type: BIGINT
+              - column:
+                  name: source
+                  type: VARCHAR(20)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: status
+                  type: VARCHAR(30)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: behaviour
+                  type: VARCHAR(20)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: scopes
+                  type: VARCHAR(500)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: source_version
+                  type: VARCHAR(100)
+              - column:
+                  name: started_at
+                  type: DATETIME(6)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: finished_at
+                  type: DATETIME(6)
+              - column:
+                  name: running_key
+                  type: VARCHAR(20)
+              - column:
+                  name: warnings
+                  type: INT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: errors
+                  type: INT
+                  constraints:
+                    nullable: false
+        - addUniqueConstraint:
+            tableName: import_run
+            columnNames: running_key
+            constraintName: uk_import_run_running_key
+        - createIndex:
+            tableName: import_run
+            indexName: ix_import_run_started_at
+            columns:
+              - column:
+                  name: started_at
+  - changeSet:
+      id: importing-001-3
+      author: grocman
+      comment: Stages of a run (FM-IMP-2)
+      changes:
+        - createSequence:
+            sequenceName: import_run_stage_seq
+            startValue: 1
+            incrementBy: 50
+        - createTable:
+            tableName: import_run_stage
+            columns:
+              - column:
+                  name: id
+                  type: BIGINT
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: version
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: DATETIME(6)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_by
+                  type: BIGINT
+              - column:
+                  name: updated_at
+                  type: DATETIME(6)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_by
+                  type: BIGINT
+              - column:
+                  name: run_id
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+                    foreignKeyName: fk_import_run_stage_run
+                    references: import_run(id)
+                    deleteCascade: true
+              - column:
+                  name: stage
+                  type: VARCHAR(40)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: stage_position
+                  type: INT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: status
+                  type: VARCHAR(20)
+                  constraints:
+                    nullable: false
+        - addUniqueConstraint:
+            tableName: import_run_stage
+            columnNames: run_id, stage
+            constraintName: uk_import_run_stage
+  - changeSet:
+      id: importing-001-4
+      author: grocman
+      comment: Counters of a run per kind of record (FM-IMP-5)
+      changes:
+        - createSequence:
+            sequenceName: import_run_count_seq
+            startValue: 1
+            incrementBy: 50
+        - createTable:
+            tableName: import_run_count
+            columns:
+              - column:
+                  name: id
+                  type: BIGINT
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: version
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: DATETIME(6)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_by
+                  type: BIGINT
+              - column:
+                  name: updated_at
+                  type: DATETIME(6)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_by
+                  type: BIGINT
+              - column:
+                  name: run_id
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+                    foreignKeyName: fk_import_run_count_run
+                    references: import_run(id)
+                    deleteCascade: true
+              - column:
+                  name: stage
+                  type: VARCHAR(40)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: entity
+                  type: VARCHAR(40)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: read_count
+                  type: INT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_count
+                  type: INT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_count
+                  type: INT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: unchanged_count
+                  type: INT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: skipped_count
+                  type: INT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: failed_count
+                  type: INT
+                  constraints:
+                    nullable: false
+        - addUniqueConstraint:
+            tableName: import_run_count
+            columnNames: run_id, entity
+            constraintName: uk_import_run_count_entity
+  - changeSet:
+      id: importing-001-5
+      author: grocman
+      comment: Log of a run (FM-IMP-5)
+      changes:
+        - createSequence:
+            sequenceName: import_run_message_seq
+            startValue: 1
+            incrementBy: 50
+        - createTable:
+            tableName: import_run_message
+            columns:
+              - column:
+                  name: id
+                  type: BIGINT
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: version
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: DATETIME(6)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_by
+                  type: BIGINT
+              - column:
+                  name: updated_at
+                  type: DATETIME(6)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_by
+                  type: BIGINT
+              - column:
+                  name: run_id
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+                    foreignKeyName: fk_import_run_message_run
+                    references: import_run(id)
+                    deleteCascade: true
+              - column:
+                  name: message_level
+                  type: VARCHAR(20)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: entity
+                  type: VARCHAR(40)
+              - column:
+                  name: external_id
+                  type: VARCHAR(255)
+              - column:
+                  name: record_name
+                  type: VARCHAR(250)
+              - column:
+                  name: code
+                  type: VARCHAR(100)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: arguments
+                  type: VARCHAR(4000)
+                  constraints:
+                    nullable: false
+        - createIndex:
+            tableName: import_run_message
+            indexName: ix_import_run_message_run_id
+            columns:
+              - column:
+                  name: run_id
