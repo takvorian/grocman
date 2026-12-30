@@ -3,9 +3,11 @@ package de.tiktak.grocman.barcode.domain;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.InetAddress;
+import java.net.URI;
 import java.net.UnknownHostException;
 import java.util.Arrays;
 import java.util.EnumMap;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ExecutionException;
@@ -48,6 +50,8 @@ import org.springframework.stereotype.Component;
 public class HttpWebRequests implements WebRequests, AutoCloseable {
 
     private static final Set<String> SCHEMES = Set.of("http", "https");
+    private static final int NO_PORT = -1;
+    private static final int MAX_PORT = 65_535;
     /** No single step takes longer than the longest time limit of a request. */
     private static final Timeout LONGEST_STEP = Timeout.ofSeconds(30);
 
@@ -79,7 +83,7 @@ public class HttpWebRequests implements WebRequests, AutoCloseable {
 
     @Override
     public WebAnswer get(WebCall request) throws WebFailure {
-        if (request.address().getHost() == null || !SCHEMES.contains(request.address().getScheme())) {
+        if (!isUsable(request.address())) {
             throw new WebFailure(LookupFailure.ADDRESS_REFUSED);
         }
         HttpGet get = new HttpGet(request.address());
@@ -99,6 +103,13 @@ public class HttpWebRequests implements WebRequests, AutoCloseable {
             get.abort();
             running.cancel(true);
         }
+    }
+
+    /** The client would throw for a port that does not exist, and take 0 for the usual one of the scheme. */
+    private static boolean isUsable(URI address) {
+        return address.getScheme() != null && SCHEMES.contains(address.getScheme().toLowerCase(Locale.ROOT))
+                && address.getHost() != null
+                && (address.getPort() == NO_PORT || address.getPort() >= 1 && address.getPort() <= MAX_PORT);
     }
 
     private WebAnswer send(HttpGet get, WebCall request) throws IOException, HttpException, WebFailure {

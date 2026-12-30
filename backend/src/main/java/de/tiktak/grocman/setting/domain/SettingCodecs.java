@@ -11,7 +11,9 @@ import java.util.Arrays;
 import java.util.Currency;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -37,7 +39,17 @@ public final class SettingCodecs {
      * field error {@code errorCode} ({@code common.error.ErrorCodes.FIELD_…}, without arguments).
      */
     public static SettingCodec<String> text(int maxLength, Predicate<String> rule, String errorCode) {
-        return new CheckedTextCodec(maxLength, rule, errorCode);
+        return canonicalText(maxLength, text -> rule.test(text) ? Optional.of(text) : Optional.empty(), errorCode);
+    }
+
+    /**
+     * Like {@link #text(int, Predicate, String)} for texts that can be written in several ways: {@code canonicalForm}
+     * gives the one that is stored, or nothing for a text that is refused. Applied to its own result it changes
+     * nothing, and it never makes a text longer.
+     */
+    public static SettingCodec<String> canonicalText(int maxLength,
+            Function<String, Optional<String>> canonicalForm, String errorCode) {
+        return new CheckedTextCodec(maxLength, canonicalForm, errorCode);
     }
 
     /**
@@ -142,22 +154,19 @@ public final class SettingCodecs {
 
     private static final class CheckedTextCodec extends TextCodec {
 
-        private final Predicate<String> rule;
+        private final Function<String, Optional<String>> canonicalForm;
         private final String errorCode;
 
-        CheckedTextCodec(int maxLength, Predicate<String> rule, String errorCode) {
+        CheckedTextCodec(int maxLength, Function<String, Optional<String>> canonicalForm, String errorCode) {
             super(SettingType.TEXT, maxLength);
-            this.rule = rule;
+            this.canonicalForm = canonicalForm;
             this.errorCode = errorCode;
         }
 
         @Override
         String canonicalize(Object apiValue) {
             String text = super.canonicalize(requireText(apiValue).strip());
-            if (!rule.test(text)) {
-                throw new InvalidSettingValueException(errorCode);
-            }
-            return text;
+            return canonicalForm.apply(text).orElseThrow(() -> new InvalidSettingValueException(errorCode));
         }
     }
 
