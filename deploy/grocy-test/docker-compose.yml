@@ -1,0 +1,63 @@
+# GrocMan - a Grocy to try the import on (FM-IMP): an empty Grocy that grocy.sh fills with a made-up household, and the
+# way to it. Used by grocy.sh, which starts, fills, records and removes it. Every start is a fresh installation: the
+# data lives in memory.
+#
+# Grocy is in a network without a way out, so it reaches nothing outside, whatever it is set to. Docker publishes no
+# port of such a network, hence the gateway.
+#
+# Project, containers, networks and port are its own, so it runs beside the other stacks. Never use this file for a
+# household of your own: the credentials are known to everybody and nothing is kept.
+
+name: grocman-grocy
+
+services:
+  grocy:
+    # The last version of this image: its makers have given it up after Grocy 4.8.0 (Planung/Recherche/Grocy-API.md).
+    image: lscr.io/linuxserver/grocy:4.8.0@sha256:59ccbca5983fa1dd2d1a2c4cd5fdd9c9bebbbd0fd4a6caa06aa1588547fb7bc4
+    container_name: grocman-grocy
+    environment:
+      TZ: Europe/Berlin
+      GROCY_DEFAULT_LOCALE: de
+      GROCY_CURRENCY: EUR
+    volumes:
+      - .:/grocy-test:ro
+    tmpfs:
+      - /config
+    mem_limit: 1g
+    # Grocy creates its database when its start page is asked for the first time.
+    healthcheck:
+      test: ["CMD", "curl", "--silent", "--fail", "--location", "--output", "/dev/null", "http://127.0.0.1/"]
+      interval: 3s
+      timeout: 60s
+      retries: 40
+      start_period: 60s
+    networks:
+      - grocman-grocy
+
+  # The only container in a network with a way out, and the only one with a port; it knows no other address than Grocy.
+  gateway:
+    image: nginx:1.30-alpine
+    container_name: grocman-grocy-gateway
+    depends_on:
+      grocy:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:18177:8080"
+    volumes:
+      - ./gateway.conf:/etc/nginx/nginx.conf:ro
+    mem_limit: 128m
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/login"]
+      interval: 3s
+      timeout: 5s
+      retries: 20
+    networks:
+      - grocman-grocy
+      - grocman-grocy-host
+
+networks:
+  grocman-grocy:
+    name: grocman-grocy
+    internal: true
+  grocman-grocy-host:
+    name: grocman-grocy-host
