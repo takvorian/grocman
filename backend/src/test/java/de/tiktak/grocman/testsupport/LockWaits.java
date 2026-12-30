@@ -61,7 +61,7 @@ final class LockWaits implements AutoCloseable {
             session.next();
             this.blocker = session.getInt(1);
         }
-        observer = TestDatabaseInitializer.observe();
+        observer = TestDatabaseInitializer.observe(blocker);
     }
 
     /** Whether a transaction waits for a lock that the blocker holds; asked again and again with a pause between. */

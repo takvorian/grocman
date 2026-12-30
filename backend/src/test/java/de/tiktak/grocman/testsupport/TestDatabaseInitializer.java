@@ -56,16 +56,17 @@ public class TestDatabaseInitializer implements ApplicationContextInitializer<Co
     }
 
     /**
-     * A connection to the shared test database that may see the locks of every session; the caller closes it. On
+     * A connection that may see the locks of every session, also of those in a database of its own: H2 shows only the
+     * sessions of one database, so there it is that of {@code observed}. The caller closes it. On
      * MariaDB this takes a right that the application's user does not have: root has the same password.
      */
-    static Connection observe() throws SQLException {
+    static Connection observe(Connection observed) throws SQLException {
         return switch (System.getProperty(DATABASE_PROPERTY, "h2")) {
             case "mariadb" -> DriverManager.getConnection(MariaDb.CONTAINER.getJdbcUrl(), "root",
                     MariaDb.CONTAINER.getPassword());
             case "postgres" -> DriverManager.getConnection(Postgres.CONTAINER.getJdbcUrl(),
                     Postgres.CONTAINER.getUsername(), Postgres.CONTAINER.getPassword());
-            default -> DriverManager.getConnection("jdbc:h2:mem:" + SHARED_DATABASE, "sa", "");
+            default -> DriverManager.getConnection(observed.getMetaData().getURL(), "sa", "");
         };
     }
 
