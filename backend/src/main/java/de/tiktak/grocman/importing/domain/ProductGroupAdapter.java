@@ -46,6 +46,11 @@ class ProductGroupAdapter implements NamedRecordAdapter<ProductGroupDraft> {
     }
 
     @Override
+    public boolean isActive(ProductGroupDraft draft) {
+        return draft.active();
+    }
+
+    @Override
     public long create(ProductGroupDraft draft) {
         return groups.create(draft).id();
     }

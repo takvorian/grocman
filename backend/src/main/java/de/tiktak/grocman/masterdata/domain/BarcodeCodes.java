@@ -23,7 +23,7 @@ import java.util.regex.Pattern;
 public final class BarcodeCodes {
 
     /** Longest code (column {@code product_barcode.barcode}); a GS1-128 symbol holds at most 48 characters. */
-    static final int MAX_LENGTH = 64;
+    public static final int MAX_LENGTH = 64;
 
     private static final Pattern WHITE_SPACE = Pattern.compile("[\\p{Zs}\\t\\n\\x0B\\f\\r]+");
     private static final Pattern ALLOWED = Pattern.compile("(?=.*[0-9A-Za-z])[!-~&&[^/\\\\;%]]{1," + MAX_LENGTH + "}");

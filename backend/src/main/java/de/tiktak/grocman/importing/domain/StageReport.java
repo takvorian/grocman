@@ -5,6 +5,7 @@ import java.util.Collection;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
@@ -12,6 +13,9 @@ import java.util.concurrent.ConcurrentHashMap;
  * progress of a run).
  */
 final class StageReport {
+
+    private static final Set<String> RECOGNISED = Set.of(ImportMessageCode.RECOGNISED.name(),
+            ImportMessageCode.RECOGNISED_OTHER_UNIT.name());
 
     private final Map<ImportEntity, EntityCounts> counts = new ConcurrentHashMap<>();
     private final List<ImportNotice> notices = new ArrayList<>();
@@ -76,7 +80,7 @@ final class StageReport {
         List<ImportNotice> hints = new ArrayList<>();
         Map<ImportEntity, Integer> recognised = new EnumMap<>(ImportEntity.class);
         for (ImportNotice notice : notices) {
-            if (notice.entity() != null && notice.code().equals(ImportMessageCode.RECOGNISED.name())) {
+            if (notice.entity() != null && RECOGNISED.contains(notice.code())) {
                 recognised.merge(notice.entity(), 1, Integer::sum);
             } else {
                 hints.add(notice);

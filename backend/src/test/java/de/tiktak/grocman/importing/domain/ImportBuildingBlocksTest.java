@@ -12,6 +12,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.JsonNodeFactory;
 
 /** FM-IMP-2, FM-IMP-3, FM-IMP-5: versions, texts for the log, answers. */
@@ -51,6 +52,16 @@ class ImportBuildingBlocksTest {
         assertThat(ImportArgument.number(new BigDecimal("1E+3")).text()).isEqualTo("1000");
         assertThat(ImportArgument.number(new BigDecimal("0.500000")).text()).isEqualTo("0.5");
         assertThat(ImportArgument.number(new BigDecimal("0.000")).text()).isEqualTo("0");
+    }
+
+    @Test // FM-IMP-5: the log keeps arguments of arguments, and reads what was noted before there were any
+    void arguments_areReadAsTheyWereNoted() {
+        MessageArguments stored = new MessageArguments(JsonMapper.builder().build());
+        List<ImportArgument> arguments = List.of(ImportArgument.key("server.validation.X",
+                List.of(ImportArgument.number(3), ImportArgument.text("a"))), ImportArgument.text("b"));
+
+        assertThat(stored.read(stored.write(arguments))).isEqualTo(arguments);
+        assertThat(stored.read("[{\"kind\":\"TEXT\",\"text\":\"b\"}]")).containsExactly(ImportArgument.text("b"));
     }
 
     private static final GrocyRecord UNIT = unit("Netz");

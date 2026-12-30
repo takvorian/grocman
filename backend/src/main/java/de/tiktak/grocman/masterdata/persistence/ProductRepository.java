@@ -3,6 +3,7 @@ package de.tiktak.grocman.masterdata.persistence;
 import de.tiktak.grocman.masterdata.domain.Product;
 import de.tiktak.grocman.masterdata.domain.ProductLabel;
 import de.tiktak.grocman.masterdata.domain.ProductNameKey;
+import de.tiktak.grocman.masterdata.domain.ProductVersion;
 import de.tiktak.grocman.masterdata.domain.UsageCount;
 import jakarta.persistence.LockModeType;
 import jakarta.persistence.QueryHint;
@@ -33,6 +34,11 @@ public interface ProductRepository extends NamedRecordRepository<Product> {
     @QueryHints(@QueryHint(name = SpecHints.HINT_SPEC_LOCK_TIMEOUT, value = "" + StoreRepository.LOCK_TIMEOUT_MILLIS))
     @Query("select p from Product p where p.id in :ids order by p.id")
     List<Product> findLockedByIdIn(@Param("ids") Collection<Long> ids);
+
+    /** The versions of these products as they are committed, or changed in this transaction. */
+    @Query("select new de.tiktak.grocman.masterdata.domain.ProductVersion(p.id, p.version) from Product p "
+            + "where p.id in :ids")
+    List<ProductVersion> findVersions(@Param("ids") Collection<Long> ids);
 
     /** The names of all products. */
     @Query("select new de.tiktak.grocman.masterdata.domain.ProductNameKey(p.id, p.name, p.normalizedName) "

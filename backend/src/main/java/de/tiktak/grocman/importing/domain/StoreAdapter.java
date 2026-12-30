@@ -44,6 +44,11 @@ class StoreAdapter implements NamedRecordAdapter<StoreDraft> {
     }
 
     @Override
+    public boolean isActive(StoreDraft draft) {
+        return draft.active();
+    }
+
+    @Override
     public long create(StoreDraft draft) {
         return stores.create(draft).id();
     }

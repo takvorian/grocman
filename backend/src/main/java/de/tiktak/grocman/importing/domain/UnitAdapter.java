@@ -147,6 +147,11 @@ final class UnitAdapter implements NamedRecordAdapter<UnitDraft> {
     }
 
     @Override
+    public boolean isActive(UnitDraft draft) {
+        return draft.active();
+    }
+
+    @Override
     public long create(UnitDraft draft) {
         return units.create(draft).id();
     }

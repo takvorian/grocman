@@ -842,7 +842,7 @@ export type ImportChoiceResponse = {
 
 export type ImportCountsResponse = {
     created: number;
-    entity: 'UNIT' | 'UNIT_CONVERSION' | 'LOCATION' | 'STORE' | 'PRODUCT_GROUP';
+    entity: 'UNIT' | 'UNIT_CONVERSION' | 'LOCATION' | 'STORE' | 'PRODUCT_GROUP' | 'PRODUCT' | 'PRODUCT_CONVERSION';
     failed: number;
     read: number;
     skipped: number;
@@ -853,7 +853,7 @@ export type ImportCountsResponse = {
 export type ImportHintResponse = {
     arguments: Array<string>;
     code: string;
-    entity?: 'UNIT' | 'UNIT_CONVERSION' | 'LOCATION' | 'STORE' | 'PRODUCT_GROUP';
+    entity?: 'UNIT' | 'UNIT_CONVERSION' | 'LOCATION' | 'STORE' | 'PRODUCT_GROUP' | 'PRODUCT' | 'PRODUCT_CONVERSION';
     externalId?: string;
     level: 'INFO' | 'WARNING' | 'ERROR';
     questionKey?: string;
@@ -864,7 +864,7 @@ export type ImportHintResponse = {
 export type ImportMessageResponse = {
     arguments: Array<string>;
     code: string;
-    entity?: 'UNIT' | 'UNIT_CONVERSION' | 'LOCATION' | 'STORE' | 'PRODUCT_GROUP';
+    entity?: 'UNIT' | 'UNIT_CONVERSION' | 'LOCATION' | 'STORE' | 'PRODUCT_GROUP' | 'PRODUCT' | 'PRODUCT_CONVERSION';
     externalId?: string;
     id: number;
     level: 'INFO' | 'WARNING' | 'ERROR';
@@ -891,7 +891,7 @@ export type ImportQuestionResponse = {
     answeredBefore: boolean;
     choices: Array<ImportChoiceResponse>;
     code: string;
-    entity: 'UNIT' | 'UNIT_CONVERSION' | 'LOCATION' | 'STORE' | 'PRODUCT_GROUP';
+    entity: 'UNIT' | 'UNIT_CONVERSION' | 'LOCATION' | 'STORE' | 'PRODUCT_GROUP' | 'PRODUCT' | 'PRODUCT_CONVERSION';
     externalId: string;
     form: 'CHOICE' | 'TEXT' | 'WHOLE_NUMBER';
     key: string;
@@ -953,12 +953,12 @@ export type ImportRunSummaryResponse = {
 
 export type ImportStagePreviewResponse = {
     counts: Array<ImportCountsResponse>;
-    stage: 'BASIC_MASTER_DATA';
+    stage: 'BASIC_MASTER_DATA' | 'PRODUCTS';
 };
 
 export type ImportStageResponse = {
     counts: Array<ImportCountsResponse>;
-    stage: 'BASIC_MASTER_DATA';
+    stage: 'BASIC_MASTER_DATA' | 'PRODUCTS';
     status: 'PENDING' | 'RUNNING' | 'COMPLETED' | 'FAILED' | 'NOT_RUN' | 'INTERRUPTED';
 };
 
@@ -6156,7 +6156,7 @@ export type ListImportRunMessagesData = {
         /**
          * Absent: all.
          */
-        entity?: 'UNIT' | 'UNIT_CONVERSION' | 'LOCATION' | 'STORE' | 'PRODUCT_GROUP';
+        entity?: 'UNIT' | 'UNIT_CONVERSION' | 'LOCATION' | 'STORE' | 'PRODUCT_GROUP' | 'PRODUCT' | 'PRODUCT_CONVERSION';
     };
     url: '/api/v1/imports/runs/{id}/messages';
 };

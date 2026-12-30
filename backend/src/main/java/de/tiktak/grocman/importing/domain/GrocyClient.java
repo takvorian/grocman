@@ -34,6 +34,8 @@ final class GrocyClient {
 
     private static final String SYSTEM_INFO = "/api/system/info";
     private static final String SYSTEM_TIME = "/api/system/time";
+    private static final String CONFIG = "/api/system/config";
+    private static final String KILOJOULES = "kJ";
     private static final String CHANGED_TIME = "/api/system/db-changed-time";
     /** Behind the last row read: an {@code offset} would skip a row when one before it is deleted meanwhile. */
     private static final String PAGE = "/api/objects/%s?query%%5B%%5D=id%%3E%d&order=id%%3Aasc&limit=%d";
@@ -81,6 +83,11 @@ final class GrocyClient {
     /** When Grocy was last changed, to the second; for comparing only. */
     Optional<String> changedTime() {
         return textOf(CHANGED_TIME, "changed_time");
+    }
+
+    /** Whether Grocy shows the energy of its products in kJ; it is stored as it was entered. */
+    boolean measuresEnergyInKilojoules() {
+        return textOf(CONFIG, "ENERGY_UNIT").filter(KILOJOULES::equalsIgnoreCase).isPresent();
     }
 
     private Optional<String> textOf(String path, String property) {
