@@ -1,9 +1,14 @@
 package de.tiktak.grocman.importing.domain;
 
+import de.tiktak.grocman.common.error.FieldViolation;
 import de.tiktak.grocman.masterdata.domain.ProductSync;
+import de.tiktak.grocman.masterdata.domain.ShippedUnit;
 import de.tiktak.grocman.masterdata.domain.UnitConversionService;
+import de.tiktak.grocman.masterdata.domain.UnitService;
+import de.tiktak.grocman.masterdata.domain.UnitView;
 import de.tiktak.grocman.stock.domain.StockSync;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -11,8 +16,9 @@ import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 
 /**
- * The second stage (FM-IMP-2): the products and their conversions. The conversions of products GrocMan has already come
- * before the products, because a new stock unit is converted with them (FM-U-6), those of new products after them.
+ * The second stage (FM-IMP-2): the products and their conversions, saved together with the first change
+ * ({@link ProductSync#save}): a new stock unit is converted with the new conversions (FM-U-6), and a product GrocMan
+ * refuses keeps the ones it has: if that turns out only after they were saved, the stage is done again without them.
  */
 @Component
 @Order(2)
@@ -20,13 +26,16 @@ class ProductsStage implements ImportStage {
 
     private final ProductSync products;
     private final UnitConversionService conversions;
+    private final UnitService units;
     private final ImportMappings mappings;
     private final StockSync stock;
 
-    ProductsStage(ProductSync products, UnitConversionService conversions, ImportMappings mappings, StockSync stock) {
+    ProductsStage(ProductSync products, UnitConversionService conversions, UnitService units,
+            ImportMappings mappings, StockSync stock) {
         this.products = products;
         this.stock = stock;
         this.conversions = conversions;
+        this.units = units;
         this.mappings = mappings;
     }
 
@@ -52,19 +61,30 @@ class ProductsStage implements ImportStage {
         Map<Long, List<GrocyConversion>> rows = GrocyConversion
                 .readOfProducts(grocy.rows("quantity_unit_conversions"));
         Set<Long> dated = GrocyStockRow.productsWithDueDate(handover.rows(grocy, "stock"));
+        Map<Long, List<FieldViolation>> refused = new HashMap<>(); // found out by an attempt that was taken back
         return context -> {
-            ProductPlan plan = new ProductPlan(products, mappings, context, table.records());
-            plan.plan(table, energyInKilojoules, new DatedStock(dated, stock.findProductsWithDueDate()));
-            context.handover().leave(plan);
+            ProductPlan plan = new ProductPlan(products, mappings, context, table);
             ProductConversions planned = new ProductConversions(conversions, mappings, context, plan);
             planned.plan(rows);
+            plan.plan(table, energyInKilojoules, new TareWeights(planned, units.findShipped(ShippedUnit.GRAM)
+                    .map(UnitView::id).orElse(null), context),
+                    new DatedStock(dated, stock.findProductsWithDueDate()));
+            planned.sayWithoutWay();
+            context.handover().leave(plan);
             context.handover().leave(planned);
-            Runnable lock = once(() -> products.lock(plan.versionsToLock(planned.changedProducts())));
-            List<PlannedChange> changes = new ArrayList<>(planned.ofStoredProducts());
-            changes.addAll(plan.changes());
-            changes.addAll(planned.ofNewProducts());
+            Runnable save = once(() -> {
+                products.lock(plan.versionsToLock(planned.toSave()));
+                try {
+                    plan.save(planned.toSave(), refused);
+                } catch (ProductSync.RefusedAfterConversions known) {
+                    refused.putAll(known.refusals());
+                    throw new StageRepetition(known);
+                }
+            });
+            List<PlannedChange> changes = new ArrayList<>(plan.changes());
+            changes.addAll(planned.changes());
             return changes.stream().map(change -> new PlannedChange(change.entity(), change.outcome(), () -> {
-                lock.run();
+                save.run();
                 return change.action().get();
             })).toList();
         };

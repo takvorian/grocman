@@ -44,6 +44,7 @@ final class NamedRecordPlan<D> {
     private final Map<GrocyRecord, RecordTarget<D>> separatedFrom = new HashMap<>();
     /** Those whose name a record of GrocMan has that belongs to one called otherwise in Grocy now. */
     private final List<GrocyRecord> undecided = new ArrayList<>();
+    private final Map<RecordTarget<D>, D> createdDrafts = new HashMap<>();
     private final Map<String, Long> nameHolders = new HashMap<>();
     /** Records of GrocMan that get another name. */
     private final Set<Long> renamed = new HashSet<>();
@@ -75,6 +76,16 @@ final class NamedRecordPlan<D> {
         RecordTarget<D> target = target(grocyId);
         GrocyRecord record = record(grocyId);
         return target != null && record != null && !target.isCalledLike(record);
+    }
+
+    /**
+     * The values a record of GrocMan has before the import, or gets when it is created by it; {@code null} while a
+     * question about it is not answered.
+     */
+    @Nullable D draftOf(long id) {
+        StoredRecord<D> stored = storedById.get(id);
+        return stored != null ? stored.draft() : targets.stream().filter(target -> target.id() == id)
+                .map(createdDrafts::get).filter(Objects::nonNull).findFirst().orElse(null);
     }
 
     /** What a record is called in GrocMan after the import. */
@@ -345,6 +356,9 @@ final class NamedRecordPlan<D> {
                 .sorted(Comparator.comparing(RecordTarget::leader, adapter.creationOrder())).toList();
         for (RecordTarget<D> target : added) {
             D draft = adapter.created(target.leader(), context);
+            if (draft != null) {
+                createdDrafts.put(target, draft);
+            }
             add(target, Outcome.CREATED, () -> {
                 if (draft == null) {
                     throw new IllegalStateException("A stage with a missing answer must not be carried out");

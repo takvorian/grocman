@@ -79,8 +79,7 @@ record GrocyStockRow(long id, long product, String stockId, @Nullable BigDecimal
 
     /** Whether it names another record, or none. */
     boolean isReferenceReadable(String column) {
-        BigDecimal number = row.number(column);
-        return row.reference(column).isPresent() || isNone(column) || number != null && number.signum() == 0;
+        return row.properties().has(column) && !row.isUnreadableReference(column);
     }
 
     /** As Grocy has it, for messages. */

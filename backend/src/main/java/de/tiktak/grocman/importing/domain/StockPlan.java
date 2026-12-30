@@ -2,6 +2,7 @@ package de.tiktak.grocman.importing.domain;
 
 import de.tiktak.grocman.importing.domain.StockReferences.Place;
 import de.tiktak.grocman.importing.domain.StockReferences.StockedProduct;
+import de.tiktak.grocman.masterdata.domain.ConversionQuery;
 import de.tiktak.grocman.stock.domain.KnownStock;
 import de.tiktak.grocman.stock.domain.SourceStock;
 import de.tiktak.grocman.stock.domain.StockDecision;
@@ -182,7 +183,8 @@ final class StockPlan {
         ProductPlan products = context.handover().products();
         ProductTarget target = products == null ? null : products.target(item.row().product());
         return conversions != null && target != null && item.product().unitId() != null
-                && conversions.hasWay(target, unit(item), item.product().stockUnitId());
+                && conversions.isWayPlanned(new ConversionQuery(item.amount(), unit(item),
+                        item.product().stockUnitId()), target);
     }
 
     // --- Which entry is which ---------------------------------------------------------------------------------------

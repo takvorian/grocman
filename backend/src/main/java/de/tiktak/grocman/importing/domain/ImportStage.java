@@ -27,7 +27,7 @@ interface ImportStage {
 
         /**
          * Decides what happens to every record; changes nothing itself. Called inside the transaction the changes are
-         * carried out in.
+         * carried out in, and again in a new one after a {@link StageRepetition}.
          */
         List<PlannedChange> plan(StageContext context);
     }

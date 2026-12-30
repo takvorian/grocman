@@ -3,7 +3,7 @@ package de.tiktak.grocman.importing.domain;
 /** What a run imports (W26.2). A scope can take several stages. */
 public enum ImportScope {
 
-    /** Units, conversions, locations, stores, product groups. */
+    /** Units, conversions, locations, stores, product groups, and the products with their conversions. */
     MASTER_DATA,
     /** The present stock; it needs the products of this run or an earlier one. */
     STOCK

@@ -38,15 +38,34 @@ final class ProductParents {
                 .collect(Collectors.toSet());
     }
 
+    /**
+     * What is above a product.
+     *
+     * @param target {@code null}: a product of GrocMan that the import does not change
+     */
+    private record Above(@Nullable ProductTarget target, @Nullable StoredProduct unchanged) {
+
+        private static Above of(ProductTarget target) {
+            return new Above(target.follows() ? target : null, target.stored());
+        }
+
+        private String name() {
+            return target != null ? target.name() : Objects.requireNonNull(unchanged, "one of both").draft().name();
+        }
+
+        private long id() {
+            return target != null ? target.id() : Objects.requireNonNull(unchanged, "one of both").id();
+        }
+    }
+
     /** @param target one that follows Grocy, after every product has got its name */
     @Nullable Parent parentOf(ProductTarget target) {
         long number = target.record().row().reference(PARENT).orElse(0);
-        if (number == 0) {
-            return null;
-        }
-        ProductTarget direct = products.target(number);
-        if (direct == null || !direct.isThere()) {
-            report.say(target.ref(), ImportMessageCode.PARENT_MISSING, ImportArgument.number(number));
+        Above direct = above(target);
+        if (direct == null) {
+            if (number != 0) {
+                report.say(target.ref(), ImportMessageCode.PARENT_MISSING, ImportArgument.number(number));
+            }
             return null;
         }
         if (parentsOfUnchanged.contains(target.id())) {
@@ -71,45 +90,68 @@ final class ProductParents {
     }
 
     private static boolean isPresentParent(ProductTarget target, Parent parent) {
+        return Objects.equals(presentParent(target), parent.id());
+    }
+
+    private static @Nullable Long presentParent(ProductTarget target) {
         StoredProduct stored = target.stored();
-        return stored != null && Objects.equals(stored.draft().links().parentProductId(), parent.id());
+        return stored == null ? null : stored.draft().links().parentProductId();
+    }
+
+    /**
+     * The parent Grocy names. One whose row cannot be taken over this time is the product it became before, whatever
+     * the reason; {@code null} when Grocy names none, or one that neither Grocy nor GrocMan has.
+     */
+    private @Nullable Above above(ProductTarget target) {
+        GrocyRow row = target.record().row();
+        if (row.isUnreadableReference(PARENT)) {
+            Long present = presentParent(target);
+            return present == null ? null : withId(present);
+        }
+        long number = row.reference(PARENT).orElse(0);
+        ProductTarget named = products.target(number);
+        if (named != null) {
+            return named.isThere() ? Above.of(named) : null;
+        }
+        StoredProduct leftOut = products.ofLeftOutRow(number);
+        return leftOut == null ? null : new Above(null, leftOut);
+    }
+
+    private Above withId(long id) {
+        ProductTarget known = products.withId(id);
+        return known != null ? Above.of(known) : new Above(null,
+                Objects.requireNonNull(products.stored().get(id), "referenced by a foreign key"));
     }
 
     /** {@code null} when the way up leads back to the product itself. */
-    private @Nullable Parent topmost(ProductTarget target, ProductTarget direct) {
-        List<ProductTarget> above = new ArrayList<>();
-        ProductTarget current = direct;
+    private @Nullable Parent topmost(ProductTarget target, Above direct) {
+        List<ProductTarget> passed = new ArrayList<>();
+        Above current = direct;
         while (true) {
-            if (current == target) {
+            ProductTarget following = current.target();
+            if (following == null) {
+                return ofUnchanged(Objects.requireNonNull(current.unchanged(), "one of both"));
+            }
+            if (following == target) {
                 return null;
             }
-            if (above.contains(current)) {
-                return Parent.of(current); // a circle this product hangs on: its members have no parent
+            if (passed.contains(following)) {
+                return Parent.of(following); // a circle this product hangs on: its members have no parent
             }
-            above.add(current);
-            if (!current.follows()) {
-                return ofUnchanged(current);
-            }
-            ProductTarget next = parentsOfUnchanged.contains(current.id()) ? null
-                    : products.target(current.record().row().reference(PARENT).orElse(0));
-            if (next == null || !next.isThere()) {
-                return Parent.of(current);
+            passed.add(following);
+            Above next = parentsOfUnchanged.contains(following.id()) ? null : above(following);
+            if (next == null) {
+                return Parent.of(following);
             }
             current = next;
         }
     }
 
-    private Parent ofUnchanged(ProductTarget unchanged) {
-        StoredProduct stored = Objects.requireNonNull(unchanged.stored(), "only stored ones are not changed");
-        Long parentId = stored.draft().links().parentProductId();
-        if (parentId == null) {
-            return Parent.of(unchanged);
-        }
-        ProductTarget known = products.withId(parentId);
-        if (known != null) {
-            return Parent.of(known);
-        }
-        StoredProduct parent = Objects.requireNonNull(products.stored().get(parentId), "referenced by a foreign key");
-        return new Parent(parentId, parent.draft().name(), parent.draft().active());
+    private Parent ofUnchanged(StoredProduct unchanged) {
+        Long parentId = unchanged.draft().links().parentProductId();
+        StoredProduct top = parentId == null ? unchanged
+                : Objects.requireNonNull(products.stored().get(parentId), "referenced by a foreign key");
+        ProductTarget known = products.withId(top.id());
+        return known != null ? Parent.of(known) : new Parent(top.id(), top.draft().name(), top.draft().active());
     }
 }
