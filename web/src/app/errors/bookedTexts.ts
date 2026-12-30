@@ -43,12 +43,18 @@ export function useBookedTexts(): (notice: BookedNotice) => string {
       : format.amount(amount === 0 ? amountNew : Math.abs(amount), unit.abbreviation);
   }
 
+  /** After a state change also the state, which is what the booking was made for. */
+  function named(row: StockBookingResponse, type: StockTransactionResponse['type']): string {
+    return type === 'STATE_CHANGE' && row.stateTo !== undefined
+      ? t('web.booking.done.rowInState', [amountOf(row), row.product.name, row.stateTo.name])
+      : t('web.booking.done.row', [amountOf(row), row.product.name]);
+  }
+
   function booked(done: TextKey, transaction: StockTransactionResponse): string {
     const rows = namedRows(transaction.rows);
-    const named = rows.slice(0, NAMED_ROWS)
-      .map((row) => t('web.booking.done.row', [amountOf(row), row.product.name])).join(', ');
+    const first = rows.slice(0, NAMED_ROWS).map((row) => named(row, transaction.type)).join(', ');
     return t(done, [rows.length > NAMED_ROWS
-      ? t('web.booking.done.more', [named, format.number(rows.length - NAMED_ROWS)]) : named]);
+      ? t('web.booking.done.more', [first, format.number(rows.length - NAMED_ROWS)]) : first]);
   }
 
   return ({ kind, result: { transaction, later = [] }, subject }) => {

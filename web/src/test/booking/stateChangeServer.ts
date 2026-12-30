@@ -157,6 +157,7 @@ function change(state: BookingState, changes: StateChangesState, records: Record
     entered?: Taken['entered']): void => {
     rows.push({ id: transaction.id * 10 + rows.length, stockEntryId: entry.id, product: entry.product, unit: entry.stockAmount.unit, amountNew: entry.stockAmount.amount,
       locationFrom: before.location, locationTo: entry.location, openedOld: before.opened, openedNew: entry.opened,
+      ...withoutUndefined({ stateFrom: before.state, stateTo: entry.state }),
       ...(entered === undefined ? {} : { enteredAmount: entered.amount, enteredUnit: entered.unit }), ...more });
     entries.push(entry);
   };

@@ -12,7 +12,7 @@ import { keepingFocus, rememberFocus } from '@/shared/composables/focusReturn';
 import { calendarDate, required } from '@/shared/form';
 import { fromApiNumber, isLocalDateTime } from '@/shared/format';
 import { textKey } from '@/shared/i18n';
-import { asOutcome } from './outcome';
+import { asOutcome, changedEntries } from './outcome';
 import { useStateActions, type StateAction } from './stateActions';
 
 interface StateChangeLine extends AmountInput {
@@ -51,8 +51,8 @@ export const CHANGED_PART = 'changed';
 export function useStateChange(start: Omit<BookingRequest<'stateChange'>, 'kind'>, events: { booked: (result: BookingResult) => void; changed: () => void }) {
   const subject: ProductBooking<StateChangeValues> = useProductBooking<StateChangeValues, StateChangeRequest>({
     kind: 'stateChange', type: 'STATE_CHANGE', start, initial: INITIAL,
-    // the row of a whole entry is the difference between what went in and what came out; what the user has made is the latter
-    events: { ...events, booked: (result) => events.booked(asOutcome(result)) },
+    // the rows say what went in, what was entered or the difference; what the user has made is what came out
+    events: { ...events, booked: (result) => events.booked(asOutcome(result, changedEntries)) },
     begin({ stockUnit }, entry) {
       const unit = String(stockUnit.id);
       return { lines: [{ ...NO_LINE, unit, resultAmount: { amount: '', unit }, ...(entry === undefined ? {} : { stockEntryId: String(entry.id),
