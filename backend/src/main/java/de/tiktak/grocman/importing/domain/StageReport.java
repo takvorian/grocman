@@ -18,7 +18,8 @@ final class StageReport {
     private static final Map<String, ImportMessageCode> COUNTED = Map.of(
             ImportMessageCode.RECOGNISED.name(), ImportMessageCode.RECOGNISED_COUNT,
             ImportMessageCode.RECOGNISED_OTHER_UNIT.name(), ImportMessageCode.RECOGNISED_COUNT,
-            ImportMessageCode.STOCK_NEGATIVE.name(), ImportMessageCode.STOCK_NEGATIVE_COUNT);
+            ImportMessageCode.STOCK_NEGATIVE.name(), ImportMessageCode.STOCK_NEGATIVE_COUNT,
+            ImportMessageCode.STOCK_NEGATIVE_ELSEWHERE.name(), ImportMessageCode.STOCK_NEGATIVE_COUNT);
 
     private final Map<ImportEntity, EntityCounts> counts = new ConcurrentHashMap<>();
     private final List<ImportNotice> notices = new ArrayList<>();

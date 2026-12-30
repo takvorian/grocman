@@ -116,7 +116,9 @@ enum ImportMessageCode {
      * {3} the unit, {4} the amount imported there.
      */
     STOCK_NEGATIVE(ImportMessageLevel.WARNING),
-    /** In place of {@link #STOCK_NEGATIVE} in a preview: {0} number of products and locations. */
+    /** As {@link #STOCK_NEGATIVE}, but below 0 elsewhere: {0} location, {1} its amount, {2} unit, {3} imported. */
+    STOCK_NEGATIVE_ELSEWHERE(ImportMessageLevel.WARNING),
+    /** In place of these two in a preview: {0} number of products and locations. */
     STOCK_NEGATIVE_COUNT(ImportMessageLevel.WARNING),
     /** {0} the date in the source; the product never expires in GrocMan. */
     STOCK_DUE_DATE_DROPPED(ImportMessageLevel.WARNING),

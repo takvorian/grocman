@@ -127,10 +127,17 @@ final class StockPlan {
     private void sayContradiction(StockSetOff.Contradiction found) {
         StockedProduct product = references.products().get(found.row().product());
         Place place = references.location(found.row().location());
-        report.say(SourceRef.of(ENTITY, found.row().id(), product.name()), ImportMessageCode.STOCK_NEGATIVE,
-                ImportArgument.text(place == null ? Long.toString(found.row().location()) : place.name()),
-                ImportArgument.number(found.present()), ImportArgument.number(found.missing()),
-                ImportArgument.text(product.unit()), ImportArgument.number(found.imported()));
+        SourceRef ref = SourceRef.of(ENTITY, found.row().id(), product.name());
+        ImportArgument where = ImportArgument.text(
+                place == null ? Long.toString(found.row().location()) : place.name());
+        if (found.missing().signum() == 0) {
+            report.say(ref, ImportMessageCode.STOCK_NEGATIVE_ELSEWHERE, where, ImportArgument.number(found.present()),
+                    ImportArgument.text(product.unit()), ImportArgument.number(found.imported()));
+        } else {
+            report.say(ref, ImportMessageCode.STOCK_NEGATIVE, where, ImportArgument.number(found.present()),
+                    ImportArgument.number(found.missing()), ImportArgument.text(product.unit()),
+                    ImportArgument.number(found.imported()));
+        }
     }
 
     /** Once for every product. */

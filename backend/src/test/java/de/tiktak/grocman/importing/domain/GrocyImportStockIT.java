@@ -517,6 +517,12 @@ class GrocyImportStockIT extends ImportTestBase {
                 + "count this stock.", "3: Grocy contradicts itself. At the location \"Küche\" it has 0 Gramm and at "
                 + "the same time -7 Gramm; 0 Gramm are imported there. Please count this stock.");
         requireSecondImportChangesNothing();
+        stockRow(4, RICE, 10).put("stock_id", "y");
+        run = update();
+        assertThat(said(run, "STOCK_NEGATIVE_ELSEWHERE")).containsExactly("4: Grocy contradicts itself. At the "
+                + "location \"Keller\" it has 10 Gramm, but less than 0 of the same stock at another one; 3 Gramm are "
+                + "imported here. Please count this stock.");
+        assertThat(amounts()).containsExactly("2: 400", "4: 3");
     }
 
     // --- Where it is ------------------------------------------------------------------------------------------------
@@ -547,6 +553,12 @@ class GrocyImportStockIT extends ImportTestBase {
                 "2: 200 Küche", "3: 300 Küche");
         assertThat(said(run, "STOCK_LOCATION_REPLACED")).hasSize(1);
         requireSecondImportChangesNothing(); // the answer is remembered
+        scope = List.of(ImportScope.MASTER_DATA);
+        grocy.product(9, "Salz", GRAM);
+        update();
+        scope = List.of(ImportScope.STOCK);
+        stockRow(4, 9, 400).put("location_id", 98);
+        assertThat(stockCounts(update())).as("also for other stock").isEqualTo("4 1 0 3 0 0");
     }
 
     @Test // FM-IMP-3: an inactive location is where the stock is; without any active one nothing can be asked
