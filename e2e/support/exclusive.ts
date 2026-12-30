@@ -6,6 +6,8 @@ import { expect } from '@playwright/test';
 const SHORT_WAIT_MILLISECONDS = 60_000;
 /** What a test does with the notifications takes some ten seconds, and every worker can wait for the same. */
 export const NOTIFICATIONS_WAIT_MILLISECONDS = 300_000;
+/** An import with everything a test looks at takes half a minute, and every worker can wait for the same. */
+export const IMPORTS_WAIT_MILLISECONDS = 300_000;
 
 function isTaken(error: unknown): boolean {
   return error instanceof Error && 'code' in error && error.code === 'EEXIST';
@@ -56,6 +58,7 @@ class Exclusive {
 const productGroups = new Exclusive('product groups', 'product-groups');
 const mailRecipients = new Exclusive('mail recipients', 'mail-recipients');
 const notifications = new Exclusive('notifications', 'notifications', NOTIFICATIONS_WAIT_MILLISECONDS);
+const imports = new Exclusive('imports', 'imports', IMPORTS_WAIT_MILLISECONDS);
 
 /**
  * An order names every product group there is (W10.3): one that another test creates between reading and saving is
@@ -81,7 +84,19 @@ export function withNotificationsAlone<T>(action: () => Promise<T>): Promise<T> 
   return notifications.run(action);
 }
 
+/**
+ * One import runs at a time in the whole installation, and all of them read from the one address that is saved
+ * (support/grocy.ts). Whoever imports does it here, from saving the address until its last import has ended; what it
+ * has imported can be read afterwards, as the others change none of it. An import also creates product groups, so each
+ * run is besides inside {@link withProductGroupsAlone}: this one is always entered first. The time limit of such a test
+ * has to leave room for the wait ({@link IMPORTS_WAIT_MILLISECONDS}).
+ */
+export function withImportsAlone<T>(action: () => Promise<T>): Promise<T> {
+  return imports.run(action);
+}
+
 /** Called before the first test: a run that was killed can leave its locks behind. */
 export async function releaseAll(): Promise<void> {
-  await Promise.all([productGroups.release(), mailRecipients.release(), notifications.release()]);
+  await Promise.all([productGroups.release(), mailRecipients.release(), notifications.release(),
+    imports.release()]);
 }

@@ -36,7 +36,7 @@ wird. Nach einem gewaltsam beendeten Lauf einmal `--stop` aufrufen.
 
 ## Keine Anfrage und keine Mail ins Internet
 
-Anwendung, Datenbank, Ersatzdienst und Mail-Fänger liegen in einem Docker-Netz ohne Weg nach außen (`internal`); nur der
+Anwendung, Datenbank, Ersatzdienste und Mail-Fänger liegen in einem Docker-Netz ohne Weg nach außen (`internal`); nur der
 Container `grocman-e2e-gateway` veröffentlicht Ports und reicht Verbindungen an die Anwendung und an die Oberfläche des
 Mail-Fängers weiter. Barcodes werden bei einem Ersatzdienst im selben
 Netz gesucht: `grocman-e2e-product-service`, ein nginx, der mit den Dateien aus `e2e/product-service/` antwortet. Vor allen
@@ -48,6 +48,23 @@ Der Ersatzdienst kennt die 13-stelligen Barcodes, die mit `21` (Linsen mit Bild)
 andere Barcode ist ihm unbekannt. `lentilsOfService()`, `oatDrinkOfService()` und `barcodeUnknownToService()` in
 `e2e/support/productService.ts` geben jedem Test einen eigenen Barcode und das, was der Ersatzdienst dazu sagt.
 `docker logs grocman-e2e-product-service` zeigt, wonach er gefragt wurde.
+
+Der Import liest von einem zweiten Ersatzdienst, `grocman-e2e-grocy` (`e2e/grocy/`, ein kleiner Server auf Node ohne
+Pakete), nie von einem echten Grocy. Er antwortet mit den Aufzeichnungen eines echten, die auch die Tests des Backends
+verwenden (`backend/src/test/resources/importing/grocy/`, nur lesbar eingehängt): jede aufgezeichnete Tabelle mit Filter,
+Reihenfolge und Begrenzung, das Bild und Grocys Antworten auf einen falschen Schlüssel oder eine unbekannte Tabelle. Eine
+Anfrage, für die er nicht gemacht ist, beantwortet er mit 501. `npm run check` vergleicht ihn ohne Stack mit den
+Aufzeichnungen. Die Adresse wählt den Haushalt:
+
+| Adresse | Haushalt |
+|---|---|
+| `http://grocy:8080` | Der aufgezeichnete |
+| `http://grocy:8080/households/<Marke>` | Der aufgezeichnete und einige eigene Datensätze des Tests, deren Namen mit seiner Marke enden |
+| `http://grocy:8080/households/<Marke>/later` | Derselbe nach Änderungen in Grocy: ein Lebensmittel umbenannt, eines neu, eines weg |
+
+Die beiden letzten erzeugt `e2e/grocy/household.ts` im Speicher; eine Aufzeichnung wird nie geändert.
+`docker logs grocman-e2e-grocy` zeigt, wonach er gefragt wurde, nie den Schlüssel. Nach einer Änderung in `e2e/grocy/` den
+Container eines behaltenen Stacks neu starten (`docker restart grocman-e2e-grocy`).
 
 Mails gehen an den Mail-Fänger `grocman-e2e-mailpit` im selben Netz (`GROCMAN_SMTP_HOST`); er zeigt sie unter
 http://127.0.0.1:18091 und gibt keine weiter: Es ist kein Server zum Weiterleiten eingetragen, ein Empfänger außerhalb
@@ -66,7 +83,7 @@ Tests hat eine eigene Adresse, das Fixture `mailRecipients` trägt die Benutzer 
 sie an seinem Ende heraus, immer nur ein Test zur selben Zeit, und ein Test betrachtet nur Mails an seine Benutzer, die
 sein Lebensmittel nennen. Alle anderen Tests geben ihrem Bestand ein weit entferntes Fälligkeitsdatum oder keines, damit
 er nie als bald ablaufend gemeldet wird. Lebensmittel mit einem Mindestbestand (`bulkEditing`, `languageSwitch`) meldet
-der Abgleich eine Minute nach dem Start und dann jede Stunde als darunter, und das bleibt offen: Mails an einen Test
+wie sechs Lebensmittel des aufgezeichneten Grocy (`grocyImport`) der Abgleich eine Minute nach dem Start und dann jede Stunde als darunter, und das bleibt offen: Mails an einen Test
 entstehen daraus keine, aber sie zählen an der Glocke mit und belegen Plätze in den Listen (die Startseite zeigt zuerst
 die 6 neuesten, die Glocke die 8 neuesten). `Notifications` öffnet deshalb die ganze Liste der Startseite und erwartet
 von der Glocke nur, was sicher ist: mindestens die eigenen als ungelesen, und weniger, sobald ihr geöffnetes Fenster sie
@@ -116,6 +133,7 @@ Worker und Wiederholungen müssen nirgends eingetragen werden.
 | `texts` | Die Texte aller Sprachen, auch die Meldungen des Servers (`server.…`) |
 | `masterData` | Einheiten, Umrechnungen, Lagerorte, Produktgruppen, Einkaufsstätten, Lebensmittel und Barcodes, über die API angelegt; `shippedUnit('GRAM')` findet eine Einheit der Installation |
 | `stock` | Bestand, über die API gebucht: `purchase`, `consume`, `spoil` |
+| `grocy` | Der Import vom Ersatzdienst über die API: `import(household)`, `runs()`, `run(id)` |
 | `mails` | Die abgefangenen Mails: `mailsTo(user)` mit Absender, Betreff, Zeilen; auf eine warten mit `expect.poll` |
 | `mailRecipients` | `add(user)` macht Benutzer des Tests bis zu seinem Ende zu Empfängern von Mails |
 | `clock` | Tag und Uhrzeit in der Zeitzone der Installation, die der Server nennt: `today()`, `at(instant)` |
@@ -135,6 +153,12 @@ Worker und Wiederholungen müssen nirgends eingetragen werden.
 - Wer auf einer Seite Produktgruppen anlegt oder ordnet, tut es in `withProductGroupsAlone` (`e2e/support/exclusive.ts`):
   Eine Reihenfolge nennt alle vorhandenen Gruppen, mit der Gruppe eines anderen Tests würde der Server sie ablehnen.
   Der Aufruf darf nicht in sich selbst stehen, und `masterData.productGroup` verwendet ihn bereits.
+- Wer importiert, tut es in `withImportsAlone` (`e2e/support/exclusive.ts`), vom Speichern der Adresse bis zum Ende seines
+  letzten Imports: Es läuft nur ein Import zur selben Zeit, und die Adresse ist eine einzige Einstellung. `ImportPage`
+  (`e2e/support/importPage.ts`) und das Fixture `grocy` setzen `withProductGroupsAlone` selbst um jeden Lauf. Das Zeitlimit
+  eines solchen Tests lässt Platz für `IMPORTS_WAIT_MILLISECONDS`. Erwartete Werte kommen aus `Household`
+  (`e2e/support/grocy.ts`), das die Aufzeichnungen liest. Auf einem behaltenen Stack sind die aufgezeichneten Datensätze
+  schon da: Wer neue braucht, nimmt `Household.of(mark)`.
 - Den Inhalt eines PDFs liest `readPdf` (`e2e/support/pdf.ts`): Seiten mit ihrer Größe, Texte und gezeichnete Formen mit
   ihrem Ort. `labelSheet.spec.ts` misst Größe und Ort jedes Textes und QR-Codes auf dem Bogen an den Zahlen des Formats
   (Höhen innerhalb eines Etiketts an der Vorschau) und prüft, dass Etiketten eines Lebensmittels denselben Code tragen und

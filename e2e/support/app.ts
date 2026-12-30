@@ -1,4 +1,5 @@
 import { expect, type Locator, type Page } from '@playwright/test';
+import { onlyInOrder } from './patterns';
 import type { Language, Texts, Translate } from './texts';
 import type { TestUser } from './users';
 
@@ -113,6 +114,16 @@ export class App {
   /** The named part of a page: a section, a list. */
   region(key: string, args: readonly string[] = []): Locator {
     return this.page.getByRole('region', { name: this.t(key, args), exact: true });
+  }
+
+  /** What a page says about a record for somebody who may not change it; `undefined`: nothing, not even the label. */
+  async expectFact(key: string, value: string | undefined): Promise<void> {
+    const label = this.page.getByRole('term').filter({ hasText: onlyInOrder([this.t(key)]) });
+    // A number and its unit are kept on one line by a space of another kind.
+    const read = (terms: Element[]) =>
+      terms.map((term) => term.nextElementSibling?.textContent.replaceAll(/\s+/g, ' ').trim());
+    await expect.poll(() => label.evaluateAll(read), { message: `what the page says as "${this.t(key)}"` })
+      .toEqual(value === undefined ? [] : [value]);
   }
 
   /** A picture is there once its file has arrived; a broken one stands on the page as well. */

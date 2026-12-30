@@ -26,11 +26,47 @@ export interface Figures {
   usage: { from: string; to: string; consumption: { amount: UnitAmount }; spoilage: { amount: UnitAmount } };
 }
 
-export type ProductTab = 'data' | 'stock' | 'prices' | 'journal';
+/** What an import knows of a product: the names of what it refers to; `undefined`: nothing is set. */
+export interface KnownProduct {
+  name: string;
+  stockUnit: string;
+  purchaseUnit: string | undefined;
+  productGroup: string | undefined;
+  parentProduct: string | undefined;
+  defaultLocation: string | undefined;
+  defaultStore: string | undefined;
+  /** In the stock unit. */
+  minStockAmount: number | undefined;
+}
+
+export type ProductTab = 'data' | 'conversions' | 'stock' | 'prices' | 'journal';
 
 /** The page of a product (W04) with its tabs. */
 export class ProductPage {
   constructor(private readonly app: App, private readonly language: Language) {}
+
+  /** From the list of the products (W04.7). */
+  async open({ name }: Pick<KnownProduct, 'name'>): Promise<void> {
+    await this.app.navigationLink('web.nav.products').click();
+    // Other lists have a search field of the same name.
+    await expect(this.app.heading(this.app.t('web.products.title'))).toBeVisible();
+    await this.app.field('web.products.search').fill(name);
+    await this.app.page.getByRole('link', { name, exact: true }).click();
+    await expect(this.app.heading(name)).toBeVisible();
+  }
+
+  /** W04.2: the master data as somebody reads them who may not change them; `abbreviation`: that of the stock unit. */
+  async expectMasterData(product: KnownProduct, abbreviation: string): Promise<void> {
+    const { minStockAmount } = product;
+    await this.app.expectFact('web.products.amounts.stockUnit', product.stockUnit);
+    await this.app.expectFact('web.products.amounts.purchaseUnit', product.purchaseUnit);
+    await this.app.expectFact('web.products.minStock', minStockAmount === undefined ? undefined
+      : `${numberIn(this.language, minStockAmount)} ${abbreviation}`);
+    await this.app.expectFact('web.products.group', product.productGroup);
+    await this.app.expectFact('web.products.parent', product.parentProduct);
+    await this.app.expectFact('web.products.store', product.defaultStore);
+    await this.app.expectFact('web.products.storage.defaultLocation', product.defaultLocation);
+  }
 
   async show(tab: ProductTab): Promise<void> {
     await this.app.tab(`web.products.tab.${tab}`).click();

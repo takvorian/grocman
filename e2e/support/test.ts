@@ -2,6 +2,7 @@ import { test as base } from '@playwright/test';
 import { Api } from './api';
 import { App } from './app';
 import { InstallationClock } from './clock';
+import { GrocyImports } from './grocy';
 import { MailCatcher, MailRecipients } from './mail';
 import { MasterData } from './masterData';
 import { ADMINISTRATOR_SESSION, BASE_URL, INSTALLATION_LANGUAGE, MAIL_URL } from './stack';
@@ -18,6 +19,8 @@ interface TestFixtures {
   masterData: MasterData;
   /** Stock booked through the API. */
   stock: Stock;
+  /** Imports from the stand-in for Grocy, started or read through the API: inside `withImportsAlone`. */
+  grocy: GrocyImports;
   /** The mails the application has sent. */
   mails: MailCatcher;
   /** Who gets mails about notifications: users a test adds are taken out again at its end. */
@@ -59,6 +62,9 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
   },
   stock: async ({ administrator }, use) => {
     await use(new Stock(administrator));
+  },
+  grocy: async ({ administrator }, use) => {
+    await use(new GrocyImports(administrator));
   },
   mails: async ({ playwright }, use) => {
     const request = await playwright.request.newContext({ baseURL: MAIL_URL });

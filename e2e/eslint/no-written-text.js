@@ -20,11 +20,13 @@ const FIRST_ARGUMENT = new Set([
   'create', 'createWithStock', // of support/productCreation.ts: the name of the product
   'expectSums', // of support/journalPage.ts
   'cell', 'edit', // of support/editableTable.ts: the row
+  'question', // of support/importPage.ts: the record the import asks about
 ]);
 /** The helpers of support/ that take a key, and the place of the arguments (`args`) of its text. */
 const KEY_ARGUMENTS = { field: 2, button: 2, dialog: 1, region: 1, input: 1, effects: 1 };
 /** The helpers of support/ that take texts of the page, or a list of them, in another place than the first. */
 const TEXTS_AT = {
+  expectFact: 1, // of support/app.ts: what the page says as this label
   expectPlanned: 2, // of support/entryTable.ts
   createWithStock: 1, // of support/productCreation.ts: what the confirmation names
 };

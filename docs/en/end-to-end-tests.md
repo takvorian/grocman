@@ -36,7 +36,7 @@ is never started, marks it. After a run that was killed, call `--stop` once.
 
 ## No request and no mail to the internet
 
-Application, database, stand-in and mail catcher are in a Docker network without a way out (`internal`); only the
+Application, database, stand-ins and mail catcher are in a Docker network without a way out (`internal`); only the
 container `grocman-e2e-gateway` publishes ports, and passes connections on to the application and to the interface of
 the mail catcher. Barcodes are looked up at a stand-in in the same network:
 `grocman-e2e-product-service`, an nginx that answers with the files of `e2e/product-service/`. Before all flows
@@ -47,6 +47,22 @@ The stand-in knows the 13-digit barcodes that begin with `21` (lentils with a pi
 barcode is unknown to it. `lentilsOfService()`, `oatDrinkOfService()` and `barcodeUnknownToService()` in
 `e2e/support/productService.ts` give a barcode of its own to every test, and what the stand-in says about it.
 `docker logs grocman-e2e-product-service` lists what it was asked.
+
+The import reads from a second stand-in, `grocman-e2e-grocy` (`e2e/grocy/`, a small server on Node without packages),
+never from a real Grocy. It answers with the recordings of a real one that the backend's tests use
+(`backend/src/test/resources/importing/grocy/`, mounted read-only): every recorded table with filter, order and limit,
+the picture, and Grocy's answers to a wrong key or an unknown table. A request it was not made for is answered with 501.
+`npm run check` compares it with the recordings, without a stack. The address chooses the household:
+
+| Address | Household |
+|---|---|
+| `http://grocy:8080` | The recorded one |
+| `http://grocy:8080/households/<mark>` | The recorded one and a few records of the test's own, whose names end with its mark |
+| `http://grocy:8080/households/<mark>/later` | The same after changes in Grocy: a product renamed, one new, one gone |
+
+`e2e/grocy/household.ts` makes the last two in memory; no recording is ever changed. `docker logs grocman-e2e-grocy` lists
+what it was asked, never the key. After a change in `e2e/grocy/` restart the container of a kept stack
+(`docker restart grocman-e2e-grocy`).
 
 Mails go to the mail catcher `grocman-e2e-mailpit` in the same network (`GROCMAN_SMTP_HOST`); it shows them at
 http://127.0.0.1:18091 and passes none on: no server to relay or forward to is configured, a recipient outside
@@ -63,7 +79,7 @@ run at the same time, or before on a kept stack, stay apart like this: every use
 the fixture `mailRecipients` adds the users of a test to the list and takes them out at its end, one test at a time, and
 a test looks only at mails to its own users that name its own product. All other tests give stock a due date far away or
 none, so that it is never reported as expiring. Products with a minimum stock (`bulkEditing`, `languageSwitch`) are
-reported as below it by the comparison one minute after the start and then every hour, and stay open: they cause no mail
+reported as below it, like six products of the recorded Grocy (`grocyImport`), by the comparison one minute after the start and then every hour, and stay open: they cause no mail
 to a test, but they count at the bell and take places in the lists (the start page shows the 6 newest first, the bell
 the 8 newest). `Notifications` therefore opens the whole list of the start page and expects of the bell only what is
 certain: at least the own ones unread, fewer once the panel has shown them. Whoever lets stock become due does it in
@@ -112,6 +128,7 @@ reruns need no registration.
 | `texts` | The texts of all languages, also the messages of the server (`server.…`) |
 | `masterData` | Units, conversions, locations, product groups, stores, products and barcodes, created through the API; `shippedUnit('GRAM')` finds a unit of the installation |
 | `stock` | Stock booked through the API: `purchase`, `consume`, `spoil` |
+| `grocy` | The import from the stand-in through the API: `import(household)`, `runs()`, `run(id)` |
 | `mails` | The mails caught: `mailsTo(user)` with sender, subject and lines; wait for one with `expect.poll` |
 | `mailRecipients` | `add(user)` makes users of the test recipients of mails until its end |
 | `clock` | Day and time in the time zone of the installation, which the server names: `today()`, `at(instant)` |
@@ -130,6 +147,11 @@ reruns need no registration.
 - Whoever creates or orders product groups on a page does it in `withProductGroupsAlone` (`e2e/support/exclusive.ts`): an
   order names every group there is, so a group of another test would make the server refuse it.
   It must not be used inside itself, and `masterData.productGroup` uses it already.
+- Whoever imports does it in `withImportsAlone` (`e2e/support/exclusive.ts`), from saving the address until its last import
+  has ended: one import runs at a time, and the address is one setting. `ImportPage` (`e2e/support/importPage.ts`) and the
+  fixture `grocy` add `withProductGroupsAlone` around each run by themselves. The time limit of such a test leaves room for
+  `IMPORTS_WAIT_MILLISECONDS`. Expected values come from `Household` (`e2e/support/grocy.ts`), which reads the recordings.
+  On a kept stack the recorded records are there already: whoever needs new ones takes `Household.of(mark)`.
 - The contents of a PDF are read with `readPdf` (`e2e/support/pdf.ts`): pages with their size, texts and drawn shapes with
   their place. `labelSheet.spec.ts` measures size and place of every text and QR code on the sheet against the numbers of
   the format (heights inside a label against the preview), and that labels of one product carry the same code and those of

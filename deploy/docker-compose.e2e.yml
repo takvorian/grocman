@@ -1,10 +1,11 @@
-# GrocMan - stack of the end-to-end tests (Q-QA-5): the application image, a MariaDB, a stand-in for a barcode service on
-# the internet, a mail catcher, and the way to application and mails. Used by scripts/e2e.sh, which starts it, runs the
-# tests of e2e/ and removes it. Every start is a fresh installation: the database lives in memory. The image is never
-# built or pulled here; GROCMAN_E2E_IMAGE names it (default grocman:local).
+# GrocMan - stack of the end-to-end tests (Q-QA-5): the application image, a MariaDB, stand-ins for a barcode service on
+# the internet and for a Grocy, a mail catcher, and the way to application and mails. Used by scripts/e2e.sh, which
+# starts it, runs the tests of e2e/ and removes it. Every start is a fresh installation: the database lives in memory.
+# The image is never built or pulled here; GROCMAN_E2E_IMAGE names it (default grocman:local).
 #
-# No request and no mail leaves this machine: application, database, stand-in and mail catcher are in a network without a
-# way out, so no test can ask a real barcode service or reach a real mail server, whatever the application is set to.
+# No request and no mail leaves this machine: application, database, stand-ins and mail catcher are in a network without
+# a way out, so no test can ask a real barcode service or a real Grocy or reach a real mail server, whatever the
+# application is set to.
 # Docker publishes no port of such a network, hence the gateway.
 #
 # Project, containers, network and ports are its own, so it runs beside the test stack (docker-compose.dev.yml).
@@ -24,6 +25,8 @@ services:
       product-service:
         condition: service_healthy
       mailpit:
+        condition: service_healthy
+      grocy:
         condition: service_healthy
     environment:
       GROCMAN_DB_URL: jdbc:mariadb://db:3306/grocman
@@ -77,6 +80,24 @@ services:
       - ../e2e/product-service/lentils.json:/usr/share/nginx/html/lentils.json:ro
       - ../e2e/product-service/lentils.png:/usr/share/nginx/html/lentils.png:ro
       - ../e2e/product-service/oat-drink.json:/usr/share/nginx/html/oat-drink.json:ro
+    mem_limit: 128m
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/health"]
+      interval: 3s
+      timeout: 5s
+      retries: 20
+    networks:
+      - grocman-e2e
+
+  # What the import from Grocy reads in these tests (e2e/grocy, e2e/support/grocy.ts): the recorded answers of a real one
+  # that the backend's tests use too, never a real one; its log shows every request.
+  grocy:
+    image: node:24.22.1-alpine
+    container_name: grocman-e2e-grocy
+    command: ["node", "/stand-in/server.ts", "/recordings"]
+    volumes:
+      - ../e2e/grocy:/stand-in:ro
+      - ../backend/src/test/resources/importing/grocy:/recordings:ro
     mem_limit: 128m
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/health"]

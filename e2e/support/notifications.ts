@@ -13,8 +13,8 @@ const THOUSANDS = /[.,]/g;
  * request ({@link showAll}); the bell only 8. What a test has just let become due inside `withNotificationsAlone` is
  * among them: what earlier runs left is older, and no other test reports anything meanwhile. What remains is the
  * comparison of the whole stock, a minute after the start and then every hour: if it falls into these seconds, it can
- * put new products below their minimum stock before them. One run of all tests leaves two such products, so 8 at once
- * need several runs on the same stack within the hour.
+ * put new products below their minimum stock before them. The first run of all tests on a stack leaves eight such
+ * products (six of them from the recorded Grocy), every further one two.
  */
 export class Notifications {
   readonly onStartPage: Locator;

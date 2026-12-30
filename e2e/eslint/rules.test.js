@@ -64,6 +64,8 @@ const REFUSED = {
   'the confirmation of a first stock': [TEXT, `await creation.createWithStock(name, '2 jars of honey');`],
   'the sums of the journal': [TEXT, `await journal.expectSums([...sumOf(4), 'none']);`],
   'a cell of an editable table': [TEXT, `await table.cell('Lentils', 'web.products.labelText');`],
+  'the record of a question of the import': [TEXT, `importPage.question('Gramm', 'UNIT_KIND');`],
+  'a fact about a record': [TEXT, `await app.expectFact('web.products.group', 'Spices');`],
   'an input in an editable table': [TEXT, `await table.edit('Lentils', 'web.products.labelText', 'Red');`],
   'what is said of an entry before it is saved': [TEXT, `await view.expectPlanned(entry, 'transfer', ['Moved']);`],
   'the same behind a constant': [TEXT, `const said = ['Moved']; await view.expectPlanned(entry, 'transfer', said);`],
@@ -116,6 +118,8 @@ const ACCEPTED = {
     await dialog.expectChoices([t('web.bookings.consumption.useFirst'), stockPage.choiceOf(entry)]);
     dialog.effects('web.bookings.split.effect', ['1']); await dialog.book(stockPage.subject(3));
     await journal.expectSums([...sumOf(4), t('web.journal.totals.none')]);`,
+  'a question about a record of the test': `importPage.question(unit.name, 'UNIT_KIND');`,
+  'a fact about a record of the test': `await app.expectFact('web.products.group', product.productGroup);`,
   'a cell of a record of the test': `await table.edit(product.name, 'web.products.labelText', 'Red');`,
   'what is said of an entry by key': `const said = [t('web.booking.change.freezing')];
     await view.expectPlanned(entry, 'transfer', [t('web.booking.change.move', [pantry.name, cellar.name])]);
