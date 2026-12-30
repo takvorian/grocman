@@ -6,10 +6,8 @@ import de.tiktak.grocman.masterdata.domain.PackageUnits;
 import de.tiktak.grocman.masterdata.domain.PackageUnits.UnitOfKind;
 import de.tiktak.grocman.masterdata.domain.ProductDraft;
 import de.tiktak.grocman.masterdata.domain.ProductLinks;
-import de.tiktak.grocman.masterdata.domain.ResolutionLevel;
 import de.tiktak.grocman.masterdata.domain.StoredProduct;
 import de.tiktak.grocman.masterdata.domain.UnitDraft;
-import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
@@ -87,20 +85,6 @@ final class BarcodeProducts {
     /** The conversions of the product, its parent product and the global ones: all but those of barcodes. */
     List<CandidateConversion> conversions(ProductTarget target) {
         Long parent = links(target).parentProductId();
-        List<CandidateConversion> candidates = new ArrayList<>();
-        add(candidates, imported.conversions().of(target.id(), target), ResolutionLevel.PRODUCT);
-        if (parent != null) {
-            add(candidates, imported.conversions().of(parent, byId.get(parent)), ResolutionLevel.PARENT_PRODUCT);
-        }
-        add(candidates, basics.conversions().after(), ResolutionLevel.GLOBAL);
-        return candidates;
-    }
-
-    /** The numbers of the conversions decide nothing: a level has one for a pair of units at most. */
-    private void add(List<CandidateConversion> candidates, List<ConversionPlan.Conversion> conversions,
-            ResolutionLevel level) {
-        conversions.forEach(conversion -> candidates.add(new CandidateConversion(candidates.size(), conversion.from(),
-                conversion.to(), conversion.factor(), level, unit(conversion.from()).kind().isMeasure()
-                        && unit(conversion.to()).kind().isMeasure())));
+        return imported.conversions().candidates(target, parent, parent == null ? null : byId.get(parent));
     }
 }

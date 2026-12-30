@@ -77,7 +77,8 @@ final class ProductTarget {
     }
 
     boolean isActive() {
-        return stored == null || follows() ? record.active() : stored.draft().active();
+        return stored == null ? record.active() : follows() ? record.activeOr(stored.draft().active())
+                : stored.draft().active();
     }
 
     @Nullable ProductDraft current() {
@@ -86,11 +87,6 @@ final class ProductTarget {
 
     void created(long id) {
         createdId = id;
-    }
-
-    /** Whether GrocMan has it now. */
-    boolean isSaved() {
-        return stored != null || createdId != null;
     }
 
     /** Its number in GrocMan, or one below 0 that stands for it until it is created. */

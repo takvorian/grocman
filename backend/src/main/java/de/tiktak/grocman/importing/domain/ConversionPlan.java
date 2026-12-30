@@ -16,17 +16,18 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.function.BooleanSupplier;
+import java.util.function.BiFunction;
 import java.util.function.Function;
-import java.util.function.LongSupplier;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 
 /**
  * FM-IMP-3, {@code quantity_unit_conversions}, those without product or those of one product ({@link Owner}): one
- * conversion for each pair of units, which counts as one record. A conversion GrocMan had before keeps its factor; one that an import created follows Grocy, also when
- * Grocy has it under another number since. A factor of 1 is only taken over when the user has confirmed it.
+ * conversion for each pair of units, which counts as one record. A conversion GrocMan had before keeps its factor; one
+ * that an import created follows Grocy, also when Grocy has it under another number since. A factor of 1 is only taken
+ * over when the user has confirmed it.
  */
 final class ConversionPlan {
 
@@ -40,14 +41,17 @@ final class ConversionPlan {
     private enum OneToOne { LEAVE_OUT, TAKE }
 
     /**
-     * Whose conversions they are.
+     * Whose conversions they are. What {@code create} and {@code update} answer is asked when the change is carried
+     * out: the id of the conversion, {@code null} when GrocMan refused its product, whose conversions then stay as they
+     * are. They get the draft as a supplier, because a unit the import creates has its id only by then.
      *
      * @param product as Grocy names it; {@code null} for the global ones
-     * @param isSaved whether the owner exists by the time a conversion is saved
      * @param inherited what counts without a conversion of the owner's own
      */
-    record Owner(ImportEntity entity, @Nullable GrocyRecord product, BooleanSupplier isSaved,
-            Function<ConversionDraft, ConversionView> create, List<Conversion> inherited) {
+    record Owner(ImportEntity entity, @Nullable GrocyRecord product,
+            Function<Supplier<ConversionDraft>, Supplier<@Nullable Long>> create,
+            BiFunction<ConversionView, Supplier<ConversionDraft>, Supplier<@Nullable Long>> update,
+            List<Conversion> inherited) {
     }
 
     /** 1 {@code from} = {@code factor} x {@code to}, by the ids of the units ({@link RecordTarget#id}). */
@@ -63,7 +67,6 @@ final class ConversionPlan {
     }
 
     private final Owner owner;
-    private final UnitConversionService service;
     private final NamedRecordPlan<UnitDraft> units;
     private final StageContext context;
     private final KnownOrigins known;
@@ -76,10 +79,9 @@ final class ConversionPlan {
     private final List<PlannedChange> changes = new ArrayList<>();
 
     /** @param present the conversions the owner has */
-    ConversionPlan(Owner owner, UnitConversionService service, KnownOrigins known, NamedRecordPlan<UnitDraft> units,
-            List<ConversionView> present, StageContext context) {
+    ConversionPlan(Owner owner, KnownOrigins known, NamedRecordPlan<UnitDraft> units, List<ConversionView> present,
+            StageContext context) {
         this.owner = owner;
-        this.service = service;
         this.units = units;
         this.context = context;
         this.known = known;
@@ -89,8 +91,10 @@ final class ConversionPlan {
     /** For the conversions that count for every product. */
     static ConversionPlan global(UnitConversionService service, ImportMappings mappings,
             NamedRecordPlan<UnitDraft> units, StageContext context) {
-        return new ConversionPlan(new Owner(ImportEntity.UNIT_CONVERSION, null, () -> true, service::createGlobal,
-                List.of()), service, mappings.of(ImportSource.GROCY, ImportEntity.UNIT_CONVERSION), units,
+        return new ConversionPlan(new Owner(ImportEntity.UNIT_CONVERSION, null,
+                draft -> () -> service.createGlobal(draft.get()).id(),
+                (view, draft) -> () -> service.update(view.id(), view.version(), draft.get()).id(), List.of()),
+                mappings.of(ImportSource.GROCY, ImportEntity.UNIT_CONVERSION), units,
                 MasterRecords.all(page -> service.list(
                         new ConversionFilter(null, ConversionScope.GLOBAL, null, null), page)), context);
     }
@@ -264,8 +268,8 @@ final class ConversionPlan {
             sayRounded(chosen);
             replaced.add(existing.id());
             saved.add(chosen);
-            add(chosen, Outcome.UPDATED, true, () -> service.update(existing.id(), existing.version(),
-                    draft(chosen, existing.note())).id());
+            add(chosen, Outcome.UPDATED, true, owner.update().apply(existing,
+                    () -> draft(chosen, existing.note())));
         }
     }
 
@@ -298,7 +302,7 @@ final class ConversionPlan {
         if (isConfirmed(chosen)) {
             sayRounded(chosen);
             saved.add(chosen);
-            add(chosen, Outcome.CREATED, true, () -> owner.create().apply(draft(chosen, null)).id());
+            add(chosen, Outcome.CREATED, true, owner.create().apply(() -> draft(chosen, null)));
         }
     }
 
@@ -351,12 +355,14 @@ final class ConversionPlan {
         changes.add(PlannedChange.skipped(owner.entity()));
     }
 
-    private void add(Chosen chosen, Outcome outcome, boolean created, LongSupplier save) {
+    private void add(Chosen chosen, Outcome outcome, boolean created, Supplier<@Nullable Long> save) {
         changes.add(new PlannedChange(owner.entity(), outcome, () -> {
-            if (!owner.isSaved().getAsBoolean()) { // GrocMan refused the product
+            Long id = save.get();
+            if (id == null) {
+                context.report().nothingChanged(chosen.ref());
                 return Outcome.SKIPPED;
             }
-            context.origins().note(known.of(chosen.ref()), ImportSource.GROCY, chosen.ref(), save.getAsLong(), created);
+            context.origins().note(known.of(chosen.ref()), ImportSource.GROCY, chosen.ref(), id, created);
             return outcome;
         }));
     }

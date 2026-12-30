@@ -1,6 +1,7 @@
 package de.tiktak.grocman.importing.domain;
 
 import de.tiktak.grocman.common.error.FieldViolation;
+import de.tiktak.grocman.masterdata.domain.ConversionView;
 import de.tiktak.grocman.masterdata.domain.ProductDraft;
 import de.tiktak.grocman.masterdata.domain.ProductSync;
 import de.tiktak.grocman.masterdata.domain.StoredProduct;
@@ -20,7 +21,7 @@ import org.jspecify.annotations.Nullable;
 final class ProductPlan {
 
     private static final ImportEntity ENTITY = ImportEntity.PRODUCT;
-    private static final String STOCK_UNIT = "qu_id_stock";
+    static final String STOCK_UNIT = "qu_id_stock";
     private static final List<String> UNITS = List.of(STOCK_UNIT, "qu_id_purchase", "qu_id_consume");
 
     private final ProductSync products;
@@ -33,12 +34,14 @@ final class ProductPlan {
     private final List<ProductTarget> changing = new ArrayList<>();
     private final Map<ProductTarget, ProductSync.Result> results = new HashMap<>();
 
-    ProductPlan(ProductSync products, ImportMappings mappings, StageContext context, List<GrocyRecord> records) {
+    ProductPlan(ProductSync products, ImportMappings mappings, StageContext context, GrocyRecord.Table table) {
         this.products = products;
         this.context = context;
         this.basics = context.handover().basics();
         this.known = mappings.of(ImportSource.GROCY, ENTITY);
-        this.assignment = new ProductAssignment(records, products.findAll(), known, context.behaviour());
+        this.assignment = new ProductAssignment(table, products.findAll(), known, context);
+        targets().stream().filter(ProductTarget::follows).filter(target -> !hasUsableStockUnit(target))
+                .forEach(ProductTarget::leaveOut);
     }
 
     List<ProductTarget> targets() {
@@ -64,16 +67,22 @@ final class ProductPlan {
         return target.follows() ? draft(target) : target.current();
     }
 
-    void plan(GrocyRecord.Table table, boolean energyInKilojoules) {
-        targets().stream().filter(ProductTarget::follows).filter(target -> !hasUsableStockUnit(target))
-                .forEach(ProductTarget::leaveOut);
+    /** Whether the rules refused it when it was saved: nothing about it has changed. */
+    boolean isRefused(ProductTarget target) {
+        ProductSync.Result result = results.get(target);
+        return result != null && !result.refusals().isEmpty();
+    }
+
+    void plan(GrocyRecord.Table table, boolean energyInKilojoules, TareWeights tares) {
         List<ProductTarget> following = targets().stream().filter(ProductTarget::follows).toList();
         new ProductNumbering(assignment.unchangedProducts(), context.report()).giveNames(following);
         ProductParents parents = new ProductParents(assignment, context.report());
-        ProductFields fields = new ProductFields(basics, context.report(), products.newProduct(), energyInKilojoules);
+        ProductFields fields = new ProductFields(basics, context.report(), products.newProduct(), tares,
+                energyInKilojoules);
         for (ProductTarget target : following) {
             ProductDraft draft = fields.draft(target, stockUnit(target).id(), parents.parentOf(target));
             drafts.put(target, draft);
+            sayUnitChange(target, draft);
             if (!draft.equals(target.current())) {
                 changing.add(target);
             }
@@ -98,7 +107,7 @@ final class ProductPlan {
         RecordTarget<?> unit = stockUnitOf(target);
         if (unit == null) {
             context.report().say(target.ref(), ImportMessageCode.STOCK_UNIT_MISSING,
-                    ImportArgument.number(target.record().row().reference(STOCK_UNIT).orElse(0)));
+                    ImportArgument.text(stockUnitAsSent(target)));
             return false;
         }
         ProductDraft current = target.current();
@@ -110,6 +119,13 @@ final class ProductPlan {
         return true;
     }
 
+    /** The number of the unit, 0 for none, or whatever Grocy has in its place. */
+    private static String stockUnitAsSent(ProductTarget target) {
+        GrocyRecord record = target.record();
+        return record.row().isUnreadableReference(STOCK_UNIT) ? record.asSent(STOCK_UNIT)
+                : Long.toString(record.row().reference(STOCK_UNIT).orElse(0));
+    }
+
     /** The stock import has to convert where the units differ. */
     private void sayRecognised(ProductTarget target) {
         ProductDraft current = Objects.requireNonNull(target.current(), "recognised ones are stored");
@@ -119,10 +135,21 @@ final class ProductPlan {
             context.report().say(target.ref(), ImportMessageCode.RECOGNISED, ImportArgument.text(current.name()));
             return;
         }
-        long number = target.record().row().reference(STOCK_UNIT).orElse(0);
         context.report().say(target.ref(), ImportMessageCode.RECOGNISED_OTHER_UNIT,
                 ImportArgument.text(current.name()), ImportArgument.text(basics.units().nameOf(present)),
-                ImportArgument.text(unit == null ? Long.toString(number) : unit.name()));
+                ImportArgument.text(unit == null ? stockUnitAsSent(target) : unit.name()));
+    }
+
+    /** FM-U-6: whether stock and amounts can follow is found out when the product is saved. */
+    private void sayUnitChange(ProductTarget target, ProductDraft draft) {
+        ProductDraft current = target.current();
+        Long present = current == null ? null : current.links().stockUnitId();
+        Long planned = Objects.requireNonNull(draft.links().stockUnitId(), "required");
+        if (present != null && !present.equals(planned)) {
+            context.report().sayInPreview(target.ref(), ImportMessageCode.STOCK_UNIT_CHANGE_NOT_CHECKED,
+                    ImportArgument.text(basics.units().nameOf(present)),
+                    ImportArgument.text(basics.units().nameOf(planned)));
+        }
     }
 
     // --- What is said once ------------------------------------------------------------------------------------------
@@ -162,16 +189,16 @@ final class ProductPlan {
      * What must not change any more from the first change on: the products that change and the parents chosen, by the
      * version they were read with.
      *
-     * @param others products of which something else changes
+     * @param conversions of products, of which nothing else needs to change
      */
-    Map<Long, Long> versionsToLock(List<ProductTarget> others) {
+    Map<Long, Long> versionsToLock(List<PlannedConversion> conversions) {
         Map<Long, Long> versions = new HashMap<>();
         for (ProductTarget target : changing) {
             addVersion(target.stored(), versions);
             Long parentId = draft(target).links().parentProductId();
             addVersion(parentId == null ? null : assignment.stored().get(parentId), versions);
         }
-        others.forEach(target -> addVersion(target.stored(), versions));
+        conversions.forEach(conversion -> addVersion(conversion.product().stored(), versions));
         return versions;
     }
 
@@ -181,7 +208,7 @@ final class ProductPlan {
         }
     }
 
-    /** One change for every product; the first of them saves all. */
+    /** One change for every product, to be carried out once {@link #save} has saved them. */
     List<PlannedChange> changes() {
         return targets().stream().map(this::change).toList();
     }
@@ -207,13 +234,11 @@ final class ProductPlan {
     }
 
     private Outcome saved(ProductTarget target, boolean created) {
-        if (results.isEmpty()) {
-            saveAll();
-        }
         ProductSync.Result result = Objects.requireNonNull(results.get(target), "saved with all others");
-        if (result.parentRefused()) {
-            context.report().say(target.ref(), ImportMessageCode.PARENT_MISSING,
-                    ImportArgument.number(target.record().row().reference(ProductParents.PARENT).orElse(0)));
+        if (!result.refusals().isEmpty()) {
+            context.report().nothingChanged(target.ref());
+        } else if (result.parentRefused()) {
+            sayParentRefused(target, result.keptParentId());
         }
         result.refusals().forEach(refusal -> sayRefused(target, refusal));
         Long id = result.id();
@@ -224,25 +249,67 @@ final class ProductPlan {
             target.created(id);
         }
         note(target, id, created);
-        return !result.refusals().isEmpty() ? Outcome.SKIPPED
-                : target.stored() == null ? Outcome.CREATED : Outcome.UPDATED;
+        return !result.refusals().isEmpty() ? Outcome.SKIPPED : target.stored() == null ? Outcome.CREATED
+                : result.changed() ? Outcome.UPDATED : Outcome.UNCHANGED;
     }
 
-    private void saveAll() {
+    private void sayParentRefused(ProductTarget target, @Nullable Long keptParentId) {
+        if (keptParentId == null) {
+            context.report().say(target.ref(), ImportMessageCode.PARENT_MISSING,
+                    ImportArgument.number(target.record().row().reference(ProductParents.PARENT).orElse(0)));
+            return;
+        }
+        long planned = Objects.requireNonNull(draft(target).links().parentProductId(), "it was refused");
+        ProductTarget ofGrocy = withId(planned);
+        context.report().say(target.ref(), ImportMessageCode.PARENT_KEPT,
+                ImportArgument.text(ofGrocy != null ? ofGrocy.record().name() : storedName(planned)),
+                ImportArgument.text(nameAfterwards(keptParentId)));
+    }
+
+    private String storedName(long id) {
+        return Objects.requireNonNull(assignment.stored().get(id), "a product of GrocMan").draft().name();
+    }
+
+    /** What a product of GrocMan is called now that everything is saved. */
+    private String nameAfterwards(long id) {
+        ProductTarget target = withId(id);
+        ProductSync.Result result = target == null ? null : results.get(target);
+        return result != null && result.refusals().isEmpty() ? target.name() : storedName(id);
+    }
+
+    /**
+     * Saves every product and conversion that changes, together.
+     *
+     * @param refused see {@link ProductSync#save}
+     */
+    void save(List<PlannedConversion> conversions, Map<Long, List<FieldViolation>> refused) {
+        if (changing.isEmpty() && conversions.isEmpty()) {
+            return;
+        }
         Map<Long, Integer> positions = new HashMap<>();
         for (int position = 0; position < changing.size(); position++) {
             positions.put(changing.get(position).id(), position);
         }
-        List<ProductSync.Result> saved = products.save(changing.stream().map(target -> {
+        ProductSync.Saved saved = products.save(changing.stream().map(target -> {
             StoredProduct stored = target.stored();
             ProductDraft draft = draft(target);
             Long parentId = draft.links().parentProductId();
             boolean newParent = parentId != null && parentId < 0;
             return new ProductSync.Entry(stored == null ? null : stored.id(),
                     newParent ? draft.withoutParent() : draft, newParent ? positions.get(parentId) : null);
-        }).toList());
-        for (int position = 0; position < saved.size(); position++) {
-            results.put(changing.get(position), saved.get(position));
+        }).toList(), conversions.stream().map(conversion -> {
+            StoredProduct stored = conversion.product().stored();
+            ConversionView replaced = conversion.replaced();
+            return new ProductSync.OwnConversion(stored == null ? null : stored.id(),
+                    stored == null ? positions.get(conversion.product().id()) : null,
+                    replaced == null ? null : replaced.id(), replaced == null ? 0 : replaced.version(),
+                    conversion.draft());
+        }).toList(), refused);
+        for (int position = 0; position < changing.size(); position++) {
+            results.put(changing.get(position), saved.products().get(position));
+        }
+        for (int position = 0; position < conversions.size(); position++) {
+            conversions.get(position).saved(saved.conversions().get(position));
         }
     }
 

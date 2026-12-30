@@ -103,7 +103,7 @@ final class PicturePlan {
         if (target == null || !target.isThere()) {
             return null;
         }
-        return new Owner(target.isSaved() ? Objects.requireNonNull(stored.get(target.id()), "read in one transaction")
+        return new Owner(target.stored() != null ? Objects.requireNonNull(stored.get(target.id()), "read in one transaction")
                 : new ProductPicture(target.id(), 0, target.name(), null), target.isOfImport());
     }
 

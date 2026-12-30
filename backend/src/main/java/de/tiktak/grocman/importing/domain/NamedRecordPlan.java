@@ -44,11 +44,11 @@ final class NamedRecordPlan<D> {
     private final Map<GrocyRecord, RecordTarget<D>> separatedFrom = new HashMap<>();
     /** Those whose name a record of GrocMan has that belongs to one called otherwise in Grocy now. */
     private final List<GrocyRecord> undecided = new ArrayList<>();
+    /** What the new records are created with, as far as it is known. */
+    private final Map<RecordTarget<D>, D> createdDrafts = new HashMap<>();
     private final Map<String, Long> nameHolders = new HashMap<>();
     /** Records of GrocMan that get another name. */
     private final Set<Long> renamed = new HashSet<>();
-    /** What the new records are created with, as far as it is known. */
-    private final Map<RecordTarget<D>, D> created = new HashMap<>();
     private final List<PlannedChange> changes = new ArrayList<>();
 
     NamedRecordPlan(NamedRecordAdapter<D> adapter, ImportMappings mappings, StageContext context) {
@@ -74,20 +74,20 @@ final class NamedRecordPlan<D> {
         return target != null && record != null && !target.isCalledLike(record);
     }
 
+    /**
+     * The values a record of GrocMan has before the import, or gets when it is created by it; {@code null} while a
+     * question about it is not answered.
+     */
+    @Nullable D draftOf(long id) {
+        StoredRecord<D> stored = storedById.get(id);
+        return stored != null ? stored.draft() : targets.stream().filter(target -> target.id() == id)
+                .map(createdDrafts::get).filter(Objects::nonNull).findFirst().orElse(null);
+    }
+
     /** What a record is called in GrocMan after the import. */
     String nameOf(long id) {
         return targets.stream().filter(target -> target.id() == id).map(RecordTarget::name).findFirst()
                 .orElseGet(() -> Objects.requireNonNull(storedById.get(id), "a record of GrocMan").name());
-    }
-
-    /**
-     * The values of a record as it was before the import, or as it is created; {@code null} for one that is new in a
-     * preview with an open question about it.
-     */
-    @Nullable D draftOf(long id) {
-        StoredRecord<D> stored = storedById.get(id);
-        return stored != null ? stored.draft() : targets.stream().filter(target -> target.id() == id).findFirst()
-                .map(created::get).orElse(null);
     }
 
     List<PlannedChange> plan(GrocyRecord.Table table) {
@@ -353,7 +353,7 @@ final class NamedRecordPlan<D> {
         for (RecordTarget<D> target : added) {
             D draft = adapter.created(target.leader(), context);
             if (draft != null) {
-                created.put(target, draft);
+                createdDrafts.put(target, draft);
             }
             add(target, Outcome.CREATED, () -> {
                 if (draft == null) {

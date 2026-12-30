@@ -68,4 +68,13 @@ class HtmlTextTest {
             HtmlText.plain("&#".repeat(200_000));
         });
     }
+
+    @Test // FM-IMP-3: anybody can write such a description; the time grows with its length, not with its square
+    void endTagsWithoutEnd_takeNoTime() {
+        String html = "a<script>" + "</script".repeat(300_000 / "</script".length());
+        Assertions.assertTimeoutPreemptively(Duration.ofSeconds(5), () -> {
+            requireText(html, "a");
+            requireText(html + ">b", "ab");
+        });
+    }
 }

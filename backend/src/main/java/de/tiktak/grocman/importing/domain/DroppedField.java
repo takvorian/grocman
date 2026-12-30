@@ -33,8 +33,13 @@ enum DroppedField {
         this.preset = preset;
     }
 
+    /** Its name in Grocy. */
+    String column() {
+        return name().toLowerCase(Locale.ROOT);
+    }
+
     private boolean saysSomething(GrocyRow row) {
-        BigDecimal value = row.number(name().toLowerCase(Locale.ROOT));
+        BigDecimal value = row.number(column());
         BigDecimal byItself = sameAs == null ? preset : row.number(sameAs);
         return value != null && byItself != null && value.compareTo(byItself) != 0;
     }
