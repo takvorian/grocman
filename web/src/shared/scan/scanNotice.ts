@@ -6,8 +6,11 @@ import { textKey } from '@/shared/i18n';
 const TOPIC = 'scan';
 const say = (message: PageMessage): void => showPageNotice(message, 'information', TOPIC);
 
-/** W04.4: a scan is never dropped silently: says in the notice area that this one was not used where it was made. */
-export const sayNotUsed = (code: string): void => say({ key: textKey('web.login.scanNotUsed'), args: [code] });
+/**
+ * W04.4, Q-SEC-9: a scan is never dropped silently: says in the notice area that one was not used where it was made. It never
+ * says which: a program that fills in passwords types as fast as a scanner, also into what is no password field.
+ */
+export const sayNotUsed = (): void => say({ key: textKey('web.login.scanNotUsed'), args: [] });
 
 /**
  * W04.4, Q-UX-1: what a page says of a scan is neither read out nor in view while the drawer of the navigation lies above

@@ -19,8 +19,10 @@ const props = defineProps<{
 const { t } = useText();
 const root = useTemplateRef<HTMLElement>('root');
 
-const ignored = shallowRef<string>();
-useSaidAboveDrawer(() => root.value, () => (ignored.value === undefined ? undefined : { key: props.text, args: [ignored.value] }));
+/** The last scan; `count` tells it from the one before, which may have had the same code: every scan is said. */
+const ignored = shallowRef<{ code: string; count: number }>();
+let count = 0;
+useSaidAboveDrawer(() => root.value, () => (ignored.value === undefined ? undefined : { key: props.text, args: [ignored.value.code] }));
 usePlaceScanner<InputContent | undefined>({
   place: () => placeAround(root.value),
   isBlocked: () => false,
@@ -29,7 +31,8 @@ usePlaceScanner<InputContent | undefined>({
     if (before !== undefined) {
       putBack(before);
     }
-    ignored.value = code;
+    count += 1;
+    ignored.value = { code, count };
   },
   keyInPlace(event) {
     if (event.key === 'Enter' && event.target instanceof HTMLInputElement && event.target.form !== null) {
@@ -43,7 +46,7 @@ usePlaceScanner<InputContent | undefined>({
   <div ref="root" class="scan-guard">
     <UiMessage v-if="ignored !== undefined" tone="info" politeness="polite" :dismiss-label="t('web.list.dismiss')"
       @dismiss="ignored = undefined">
-      {{ t(props.text, [ignored]) }}
+      <span :key="ignored.count">{{ t(props.text, [ignored.code]) }}</span>
     </UiMessage>
   </div>
 </template>

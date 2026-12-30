@@ -16,6 +16,13 @@ export interface PlaceScannerOptions<S> extends ScannerOptions<S> {
 export const placeAround = (element: HTMLElement | null): HTMLElement | null =>
   element?.closest<HTMLElement>('[role="dialog"], main') ?? null;
 
+const PASSWORD_FIELD = 'input[type="password"]';
+/**
+ * Q-SEC-9: while a password can be entered, what is typed as fast as a scan may be one, wherever it arrives. No place gets it
+ * then, because places name the code they were given; the frame says without it that nothing was used (`useFrameScanGuard`).
+ */
+const asksForPassword = (): boolean => document.querySelector(PASSWORD_FIELD) !== null;
+
 /** The places there are, each with whether the keys go to it now. */
 const places = new Set<() => boolean>();
 
@@ -54,7 +61,7 @@ export function usePlaceScanner<S>({ place, keyInPlace, belowQuestions = false, 
 
   const takenHere = (): HTMLElement | undefined => {
     const element = place();
-    return element === null || isCovered(element, belowQuestions) ? undefined : element;
+    return element === null || isCovered(element, belowQuestions) || asksForPassword() ? undefined : element;
   };
   const isTaken = (): boolean => takenHere() !== undefined;
   onMounted(() => places.add(isTaken));
@@ -78,9 +85,9 @@ export function usePlaceScanner<S>({ place, keyInPlace, belowQuestions = false, 
 
 /**
  * Fields the keys of a scan go into as they do for a person, Enter included: a search, which finds a barcode, a field that asks for
- * a code (`data-takes-scans`), and a password, which a program may type as fast as a scanner and which is never repeated in a message.
+ * a code (`data-takes-scans`), and a password, which a program may type as fast as a scanner.
  */
-const FIELDS_OF_THEIR_OWN = 'input[type="search"], input[type="password"], [data-takes-scans]';
+const FIELDS_OF_THEIR_OWN = `input[type="search"], ${PASSWORD_FIELD}, [data-takes-scans]`;
 
 /**
  * W04.4, W00.7, W00.8, Q-UX-1: the frame of the application, for every key that no place takes (`usePlaceScanner`): on a page
@@ -93,14 +100,14 @@ export function useFrameScanGuard(): void {
   const noticeScan = scannerInput<InputContent | undefined>({
     isBlocked: () => false,
     before: contentOf,
-    scanned(code, before) {
+    scanned(_code, before) {
       if (isTaken()) {
         return;
       }
       if (before !== undefined) {
         putBack(before);
       }
-      sayNotUsed(code);
+      sayNotUsed();
     },
   });
 

@@ -374,7 +374,7 @@ describe('the barcodes of a product (W04.4, FM-P-4)', () => {
     pause(PAUSE);
     keysEvery(SCANNER);
     await user.keyboard('40000009{Enter}');
-    const notice = await onPage(() => screen.queryByText('The scanned code “40000009” was not used: nothing is scanned here at the moment.'));
+    const notice = await onPage(() => screen.queryByText('The scanned code was not used: nothing is scanned here at the moment.'));
     answers.open();
     await removed(element);
     expect(notice).toBeInTheDocument();
