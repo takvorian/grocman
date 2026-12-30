@@ -1493,7 +1493,7 @@ class GrocyImportIT {
                 // the application stops: the stage is not told in any other way
             }
             return call.callRealMethod();
-        }).when(groupAdapter).create(any());
+        }).doCallRealMethod().when(groupAdapter).create(any()); // only the first waits, so a run that went on would end
         ImportRunner closed = new ImportRunner(access, allStages, reader, runLog, origins, rememberedAnswers,
                 entityManager, transactions);
         long id = closed.start(new ImportRequest(java.util.Set.of(ImportScope.MASTER_DATA), ImportBehaviour.UPDATE,
