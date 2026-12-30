@@ -172,7 +172,7 @@ describe('the barcodes of a product (W04.4, FM-P-4)', () => {
     const { user, server } = await open(2, 'Flour');
     const { code } = await openNew(user, 'Flour');
     showPageNotice({ key: textKey('web.labels.add.lost'), args: [] }, 'information');
-    const notice = await screen.findByText(/^The server did not answer/);
+    const notice = await onPage(() => screen.queryByText(/^The server did not answer/));
     leave();
     await user.keyboard('4000000000020{Enter}');
     await pageBecomes(() => expect(code).toHaveValue('4000000000020'));

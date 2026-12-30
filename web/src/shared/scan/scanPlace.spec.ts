@@ -10,7 +10,7 @@ import { reversalOf } from '@/test/booking/bookingServer';
 import { confirmation, findProduct, openedDialog, renderBooking, renderStockForBooking, said } from '@/test/booking/bookingPages';
 import { holdBookings, type HeldRequests } from '@/test/booking/heldBookings';
 import { PURCHASES } from '@/test/booking/stockInServer';
-import { pageBecomes, routeIs } from '@/test/events';
+import { onPage, pageBecomes, routeIs } from '@/test/events';
 import { listRows, renderLabels, renderPrint, scan } from '@/test/labels/labelPages';
 import { SCAN_PATH } from '@/test/labels/labelsServer';
 import { openMenu } from '@/test/pageActions';
@@ -33,7 +33,7 @@ async function openGuardedPage() {
   const app = await renderLabels('/labels/formats', { features, permissions: ['MASTERDATA_READ', 'MASTERDATA_WRITE', 'SETTINGS_ADMIN'] });
   await app.user.click(link('Settings'));
   await routeIs(app.router, (route) => expect(route.path).toBe('/settings/labels'));
-  await screen.findByRole('combobox', { name: /format/i });
+  await onPage(() => screen.queryByRole('combobox', { name: /format/i }));
   expect(document.body).not.toHaveFocus();
   return app;
 }
@@ -42,7 +42,7 @@ async function openPrintList() {
   const app = await renderLabels('/labels/formats');
   await app.user.click(link('Labels'));
   await routeIs(app.router, (route) => expect(route.path).toBe('/labels'));
-  await screen.findByRole('table', { name: 'Print list' });
+  await onPage(() => screen.queryByRole('table', { name: 'Print list' }));
   expect(link('Labels')).toHaveFocus();
   return app;
 }
@@ -51,8 +51,8 @@ async function openPurchase() {
   const app = await renderBooking('/bookings/consumption');
   await app.user.click(link('Book purchase'));
   await routeIs(app.router, (route) => expect(route.path).toBe('/bookings/purchase'));
-  await screen.findByRole('heading', { level: 1, name: 'Book purchase' });
-  await screen.findByRole('searchbox');
+  await onPage(() => screen.queryByRole('heading', { level: 1, name: 'Book purchase' }));
+  await onPage(() => screen.queryByRole('searchbox'));
   expect(link('Book purchase')).toHaveFocus();
   return app;
 }
@@ -71,7 +71,7 @@ describe('a scan with the focus in the frame of the application (W27.1, W04.4, Q
     const element = target();
     focus(element);
     await scan(user, MILK);
-    await screen.findByText('Added: Milk. Labels: 1.');
+    await onPage(() => screen.queryByText('Added: Milk. Labels: 1.'));
     await settle();
     expect(router.currentRoute.value.path).toBe('/labels');
     expect(element).toHaveFocus();
@@ -82,7 +82,7 @@ describe('a scan with the focus in the frame of the application (W27.1, W04.4, Q
     const { user, router } = await openPurchase();
     focus(target());
     await scan(user, MILK);
-    await screen.findByText('Milk', { selector: 'strong' });
+    await onPage(() => screen.queryByText('Milk', { selector: 'strong' }));
     await pageBecomes(() => expect(screen.getByRole('textbox', { name: 'Amount' })).toHaveValue('1'));
     expect(router.currentRoute.value.path).toBe('/bookings/purchase');
     expect(screen.queryByRole('menu')).toBeNull();
@@ -92,7 +92,7 @@ describe('a scan with the focus in the frame of the application (W27.1, W04.4, Q
     const { user, router } = await openGuardedPage();
     focus(target());
     await scan(user, MILK);
-    await screen.findByText(new RegExp(`^The scanned code “${MILK}” was not used`));
+    await onPage(() => screen.queryByText(new RegExp(`^The scanned code “${MILK}” was not used`)));
     await settle();
     expect(router.currentRoute.value.path).toBe('/settings/labels');
     expect(screen.queryByRole('menu')).toBeNull();
@@ -103,7 +103,7 @@ describe('a scan with the focus in the frame of the application (W27.1, W04.4, Q
     state.products.barcodes.push({ id: 90, version: 0, productId: 2, barcode: 'ABC 12345' });
     focus(screen.getByRole('button', { name: /^User menu/ }));
     await scan(user, 'ABC 12345');
-    await screen.findByText('Added: Flour. Labels: 1.');
+    await onPage(() => screen.queryByText('Added: Flour. Labels: 1.'));
     await settle();
     expect(screen.queryByRole('menu')).toBeNull();
   });
@@ -113,7 +113,7 @@ describe('a scan with the focus in the frame of the application (W27.1, W04.4, Q
     const menu = await openMenu(user, screen.getByRole('button', { name: /^User menu/ }));
     await user.keyboard('{End}'); // "Sign out"
     await scan(user, MILK);
-    await screen.findByText('Added: Milk. Labels: 1.');
+    await onPage(() => screen.queryByText('Added: Milk. Labels: 1.'));
     await settle();
     expect(menu).toBeInTheDocument();
     expect(session.user).not.toBeNull();
@@ -121,20 +121,20 @@ describe('a scan with the focus in the frame of the application (W27.1, W04.4, Q
 
   it('W27.1, W00.5: with the list of the bell open the page takes the scan, and nothing in the list is pressed', async () => {
     const { user, router } = await openPurchase();
-    await user.click(await screen.findByRole('button', { name: /^Notifications/ }));
+    await user.click(await onPage(() => screen.queryByRole('button', { name: /^Notifications/ })));
     await pageBecomes(() => expect(document.querySelector('#notifications-panel')).toHaveFocus());
     await scan(user, MILK);
-    await screen.findByText('Milk', { selector: 'strong' });
+    await onPage(() => screen.queryByText('Milk', { selector: 'strong' }));
     expect(router.currentRoute.value.path).toBe('/bookings/purchase');
   });
 
   it('W27.1, Q-UX-1: the drawer of the navigation is a part of the frame: its link is not followed, the page takes the scan', async () => {
     const { user, router } = await openPrintList();
     await user.click(screen.getByRole('button', { name: 'Open navigation' }));
-    const drawer = await screen.findByRole('dialog', { name: 'Navigation' });
+    const drawer = await onPage(() => screen.queryByRole('dialog', { name: 'Navigation' }));
     focus(within(drawer).getByRole('link', { name: 'Products' }));
     await scan(user, MILK);
-    await screen.findByText('Added: Milk. Labels: 1.');
+    await onPage(() => screen.queryByText('Added: Milk. Labels: 1.'));
     await settle();
     expect(router.currentRoute.value.path).toBe('/labels');
     expect(drawer).toBeInTheDocument();
@@ -143,13 +143,13 @@ describe('a scan with the focus in the frame of the application (W27.1, W04.4, Q
   it('W27.1, W04.4: a modal dialog above the page takes the scan, not the page below', async () => {
     const { user, server } = await openPrintList();
     await user.click(screen.getByRole('button', { name: 'Add by …' }));
-    const dialog = await screen.findByRole('dialog');
+    const dialog = await onPage(() => screen.queryByRole('dialog'));
     await pageBecomes(() => expect(dialog).toContainElement(document.activeElement as HTMLElement));
     await scan(user, MILK);
-    await within(dialog).findByText(new RegExp(`^The scanned code “${MILK}” was not used`));
+    await onPage(() => within(dialog).queryByText(new RegExp(`^The scanned code “${MILK}” was not used`)));
     (document.activeElement as HTMLElement).blur();
     await scan(user, '40012345');
-    await within(dialog).findByText(/^The scanned code “40012345” was not used/);
+    await onPage(() => within(dialog).queryByText(/^The scanned code “40012345” was not used/));
     await settle();
     expect(server.requestsTo('GET', SCAN_PATH)).toHaveLength(0);
     expect(listRows().flat()).toEqual(['There are no entries yet.']);
@@ -158,7 +158,7 @@ describe('a scan with the focus in the frame of the application (W27.1, W04.4, Q
   it('W04.4, W00.8: a booking dialog takes a scan with the focus on a notice beside it, which is not pressed', async () => {
     const { user, server } = await renderStockForBooking();
     bookingDone('consumption', { transactionId: 501 });
-    const undo = await screen.findByRole('button', { name: 'Undo' });
+    const undo = await onPage(() => screen.queryByRole('button', { name: 'Undo' }));
     await user.click(screen.getByRole('button', { name: 'Consume: Milk' }));
     const dialog = await openedDialog('Consume');
     // the form takes the focus itself once the product is there
@@ -185,7 +185,7 @@ describe('a scan with the focus in the frame of the application (W27.1, W04.4, Q
     } });
     held?.arm();
     await findProduct(user, 'Milk');
-    await user.type(await screen.findByRole('textbox', { name: 'Amount' }), '2');
+    await user.type(await onPage(() => screen.queryByRole('textbox', { name: 'Amount' })), '2');
     await pageBecomes(() => expect(screen.getByRole('combobox', { name: 'Location' })).not.toHaveValue(''));
     await user.click(screen.getByRole('button', { name: 'Book purchase' }));
     await pageBecomes(() => expect(held?.waiting).toHaveLength(1));
