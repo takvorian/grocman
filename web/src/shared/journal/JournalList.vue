@@ -61,7 +61,7 @@ const sourceOf = ({ source }: JournalLine): string => t(enumKey('BookingSource',
 
 /**
  * The smallest widths, together with the columns that stay on one line and the button of a reversal, fit a window of 1280 px beside the
- * navigation: from there on no word widens the table (see the styles).
+ * navigation: from there on no word widens the table (see the styles); an amount, which stays on one line, still can.
  */
 const columns = listColumns<JournalLine>()([
   { key: 'occurredAt', label: textKey('web.journal.time'), type: 'dateTime', value: ({ occurredAt }) => occurredAt,
