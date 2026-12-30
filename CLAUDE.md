@@ -1416,6 +1416,23 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   after the user has gone elsewhere is said only to the same user, still signed in (`useLeftNotice`), and not once the
   user chose to stay (`stayCount()` from `@/shared/form`). Tests: `renderNotified`, `signOut`, `endSession`, `nextUser`
   (`test/notifications/notificationPages.ts`).
+- Import (W26, FM-IMP-5, `features/imports`): the page shows what the server sends and knows no stage, question or
+  message code; a new scope, stage, entity or status goes into `dynamicKeys.ts` (the type check fails until it does), a
+  new scope also gets its description in `choices.ts`, a new connection status its text in `connectionTexts.ts`. An
+  answer belongs to the question as it was asked: it is kept across previews only with the same key, record name and
+  source address (`answers.ts`); a message of a run stands at a question only for the same record and Grocy, and as a
+  field error only if the field held the answer the run was started with (`questionMessages.ts`). The start
+  (`importStart.ts`) sends only what the page showed at the press: it is blocked while settings are saved or a preview
+  is read, and after the question nothing is sent when the preview is no longer the one the question was about. A run
+  after a lost start is called possibly the user's only if it is new, in their name and not before the press
+  (`isNotBefore` from `@/shared/composables/recordedSince`, the one rule for whether a record can come from a lost
+  request; its tolerance means that a text says "at about the time of the press or later", never "not before"); when the
+  runs cannot be read the page offers to look again, never a second start. A run is followed only with `useFollowedRun`;
+  counts, stages and messages of a run are shown only with `RunProgress`, `RunReport` and `RunMessages`, on the page and
+  in the logs under "System". Progress of something that runs on the server is read with `startRegularRefresh(read,
+  PROGRESS_REFRESH_MS)`. A field whose label or hint is a text the server sent in another language passes `labelLang`
+  and marks its part in the slot `hint`; never `lang` on the element around a field. Tests: `openImports`,
+  `useProgressClock`, `nextReading` and the fake server `importServer.ts` (`test/imports`).
 - Texts only screen readers hear go through `useAnnouncer()` and `<UiLiveRegion :announcer politeness>`; never add
   marks to repeat a text. A visible message that reports a state, not a failure, is
   `<UiMessage politeness="polite">`.
