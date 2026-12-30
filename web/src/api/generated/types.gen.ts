@@ -3508,7 +3508,7 @@ export type StockBookingResponse = {
     dueDateNew?: string;
     dueDateOld?: string;
     /**
-     * The amount as it was entered, in enteredUnit; for a correction the amount found, not the difference. When a state change turned a whole entry, the amount that went in, not the one that came out (amountNew).
+     * The amount as it was entered, in enteredUnit; for a correction the amount found, not the difference. When a state change turned a whole entry, the amount that went in, not the one that came out (amountNew). When it turned a part, the row of the entry it was taken from has the amount that went in, and the row that created the entry of the part (entryCreated) the result as it was entered, absent if none was entered.
      */
     enteredAmount?: number;
     enteredUnit?: UnitRef;
