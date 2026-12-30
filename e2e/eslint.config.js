@@ -39,6 +39,16 @@ export default tseslint.config(
     rules: { 'playwright/no-conditional-in-test': 'off', 'playwright/no-conditional-expect': 'off' },
   },
   {
+    // Tests of `node:test`, not of Playwright: no page, no browser.
+    files: ['grocy/*.test.ts'],
+    rules: {
+      ...Object.fromEntries(Object.keys(playwright.configs['flat/recommended'].rules)
+        .filter((name) => name.startsWith('playwright/')).map((name) => [name, 'off'])),
+      '@typescript-eslint/no-floating-promises': ['error',
+        { allowForKnownSafeCalls: [{ from: 'package', name: 'test', package: 'node:test' }] }],
+    },
+  },
+  {
     files: ['scripts/**/*.mjs', 'eslint/**/*.js'],
     languageOptions: { globals: { console: 'readonly', process: 'readonly', URL: 'readonly' } },
   },
