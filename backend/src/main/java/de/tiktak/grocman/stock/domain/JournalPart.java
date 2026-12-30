@@ -32,7 +32,7 @@ public enum JournalPart {
     private static final Set<BookingSource> COUNTED_SOURCES = Arrays.stream(BookingSource.values())
             .filter(JournalPart::isCounted).collect(Collectors.toUnmodifiableSet());
 
-    /** FM-IMP-3: the household received nothing on the day of the import; the purchases are the past's. */
+    /** FM-IMP-3: the household received nothing on the day of the import. Purchases of before are not imported. */
     private static boolean isCounted(BookingSource source) {
         return switch (source) {
             case WEB, ANDROID, API, IMPORT, SYSTEM -> true;

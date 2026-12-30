@@ -15,7 +15,7 @@ public enum BookingSource {
     ANDROID,
     /** Any other access token: scripts, Claude Code. */
     API,
-    /** What an import says about the past (Grocy): it counts like a booking of its type. */
+    /** A booking that was imported as such; it counts like one of its type. No import writes any: history stays behind. */
     IMPORT,
     /** The present stock an import brings, or brings up to date (FM-IMP-3): nothing happened in the household. */
     IMPORT_STOCK,

@@ -71,7 +71,7 @@ record StockSetOff(List<Taken> taken, List<Contradiction> contradictions) {
     private static void settle(List<GrocyStockRow> group, List<Taken> taken, List<Contradiction> contradictions) {
         Map<Long, List<GrocyStockRow>> byLocation = group.stream()
                 .collect(Collectors.groupingBy(GrocyStockRow::location, LinkedHashMap::new, Collectors.toList()));
-        List<Taken> left = sum(group).signum() > 0 ? withoutMissing(byLocation) : List.of();
+        List<Taken> left = withoutMissing(byLocation);
         taken.addAll(left);
         byLocation.values().forEach(rows -> {
             GrocyStockRow negative = firstBelowZero(rows);
@@ -85,6 +85,7 @@ record StockSetOff(List<Taken> taken, List<Contradiction> contradictions) {
         });
     }
 
+    /** Nothing when all of it together does not come to more than 0. */
     private static List<Taken> withoutMissing(Map<Long, List<GrocyStockRow>> byLocation) {
         List<Taken> there = new ArrayList<>();
         BigDecimal missing = BigDecimal.ZERO;

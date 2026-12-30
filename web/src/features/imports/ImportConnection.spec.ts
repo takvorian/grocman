@@ -102,7 +102,7 @@ describe('import, step 1: the connection (W26.1, W26.2)', () => {
     expect(scope).toBeChecked();
     const stock = screen.getByRole('checkbox', { name: /^Stock/ });
     expect(stock).toBeChecked();
-    expect(screen.getByText(/^The present stock with amounts, dates, locations and prices\. It needs the products/)).toBeInTheDocument();
+    expect(screen.getByText(/^The present stock .* The history of bookings and prices in Grocy is not imported\.$/)).toBeInTheDocument();
     expect(screen.getAllByRole('checkbox')).toHaveLength(2);
     expect(screen.getByRole('radio', { name: 'Update' })).toBeChecked();
     expect(screen.getByRole('radio', { name: 'Leave as they are' }))
