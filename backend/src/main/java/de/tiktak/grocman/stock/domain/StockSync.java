@@ -174,7 +174,7 @@ public class StockSync {
             boolean tooSmall = position >= 0 && (entry == null || follow && !entry.bookedOn())
                     && enlarged.get(position) instanceof Resolution.Resolved;
             decisions.add(tooSmall ? StockDecision.without(StockDecision.Kind.TOO_SMALL, stock.get(index), false)
-                    : entry != null && entry.bookedOn() ? kept(entry, asked.get(index).amount(converted.get(index)),
+                    : entry != null && entry.bookedOn() ? kept(entry, asked.get(index), converted.get(index),
                             asked.get(index).inPresentUnit().amount(present.get(index)), stock.get(index))
                     : decide(asked.get(index), converted.get(index), follow));
         }
@@ -188,17 +188,19 @@ public class StockSync {
     }
 
     /**
-     * @param comparable what the other system has in the unit of the last import; {@code null}: it does not convert, so
-     *     nobody can say whether it has changed
+     * @param converted to the unit of the last import: without a way nobody can say whether the amount has changed;
+     *     one that is too small or too large there certainly has
      * @param present the same in the stock unit of now
      */
-    private static StockDecision kept(KnownStock entry, @Nullable BigDecimal comparable, @Nullable BigDecimal present,
-            SourceStock source) {
+    private static StockDecision kept(KnownStock entry, Asked asked, @Nullable Resolution converted,
+            @Nullable BigDecimal present, SourceStock source) {
         if (present != null && present.compareTo(entry.amount()) == 0) {
             return StockDecision.without(StockDecision.Kind.BOOKED_ON_EQUAL, source, false);
         }
-        return StockDecision.without(StockDecision.Kind.BOOKED_ON, source, comparable != null
-                && entry.lastSynced() != null && comparable.compareTo(entry.lastSynced().amount()) != 0);
+        BigDecimal comparable = asked.amount(converted);
+        return StockDecision.without(StockDecision.Kind.BOOKED_ON, source, converted instanceof Resolution.OutOfRange
+                || comparable != null && entry.lastSynced() != null
+                        && comparable.compareTo(entry.lastSynced().amount()) != 0);
     }
 
     /** For an entry that is kept, the unit its amount was last imported in; it is only compared. */

@@ -5,6 +5,7 @@ import de.tiktak.grocman.stock.domain.KnownStock;
 import de.tiktak.grocman.stock.domain.StockEntry;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -54,8 +55,8 @@ final class StockFields {
             return opened;
         }
         if (item.entry() == null) {
-            report.say(item.ref(), ImportMessageCode.STOCK_OPENED_NOT_READABLE,
-                    ImportArgument.text(item.row().sent(GrocyStockRow.OPEN)));
+            say(item, GrocyStockRow.OPEN, ImportMessageCode.STOCK_OPENED_ABSENT,
+                    ImportMessageCode.STOCK_OPENED_NOT_READABLE);
             return false;
         }
         sayNotUsable(item, label("OPENED"), GrocyStockRow.OPEN);
@@ -119,10 +120,25 @@ final class StockFields {
     }
 
     private void sayNotUsable(StockPlan.Item item, ImportArgument label, String column) {
+        if (item.entry() == null) {
+            say(item, column, ImportMessageCode.STOCK_VALUE_ABSENT, ImportMessageCode.STOCK_VALUE_NOT_USABLE, label);
+        } else {
+            say(item, column, ImportMessageCode.STOCK_VALUE_KEPT_ABSENT, ImportMessageCode.STOCK_VALUE_KEPT, label);
+        }
+    }
+
+    /** What is there is quoted, after the other arguments; what is not is said to be missing. */
+    private void say(StockPlan.Item item, String column, ImportMessageCode absent, ImportMessageCode present,
+            ImportArgument... arguments) {
+        if (item.row().isAbsent(column)) {
+            report.say(item.ref(), absent, arguments);
+            return;
+        }
         BigDecimal number = item.row().row().number(column);
-        report.say(item.ref(), item.entry() == null ? ImportMessageCode.STOCK_VALUE_NOT_USABLE
-                : ImportMessageCode.STOCK_VALUE_KEPT, label,
-                number == null ? ImportArgument.text(item.row().sent(column)) : ImportArgument.number(number));
+        ImportArgument sent = number == null ? ImportArgument.text(item.row().sent(column))
+                : ImportArgument.number(number);
+        report.say(item.ref(), present,
+                Stream.concat(Stream.of(arguments), Stream.of(sent)).toArray(ImportArgument[]::new));
     }
 
     /** @param say whether it is taken over: later the note is the user's */

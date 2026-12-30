@@ -2,6 +2,9 @@ package de.tiktak.grocman.importing.domain;
 
 import static de.tiktak.grocman.stock.api.StockClient.id;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mockingDetails;
 
 import de.tiktak.grocman.common.domain.BookingType;
 import de.tiktak.grocman.key.domain.BookingKeyService;
@@ -14,6 +17,7 @@ import de.tiktak.grocman.masterdata.domain.LocationType;
 import de.tiktak.grocman.masterdata.domain.ProductBehaviour;
 import de.tiktak.grocman.masterdata.domain.ProductDraft;
 import de.tiktak.grocman.masterdata.domain.ProductLinks;
+import de.tiktak.grocman.masterdata.domain.ProductSync;
 import de.tiktak.grocman.masterdata.domain.ShelfLife;
 import de.tiktak.grocman.masterdata.domain.StoredProduct;
 import de.tiktak.grocman.security.domain.Permission;
@@ -33,6 +37,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
@@ -42,6 +47,7 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
+import org.springframework.test.util.AopTestUtils;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
@@ -495,6 +501,11 @@ class GrocyImportStockIT extends ImportTestBase {
         assertThat(said(run, "STOCK_LEFT_OTHER_PRODUCT")).containsExactly("1: This stock stays in GrocMan as it is, "
                 + "because the import only adds: 100 Gramm. In Grocy it now belongs to the product \"Reis\". Please "
                 + "check it.");
+        consume(1, 100);
+        run = completed(imported(ImportBehaviour.SKIP, Map.of()));
+        assertThat(stockCounts(run)).isEqualTo("1 0 0 0 1 0");
+        assertThat(codes(run)).as("nothing is said about an entry that is used up")
+                .doesNotContain("STOCK_LEFT_OTHER_PRODUCT");
     }
 
     @Test // FM-IMP-1: a number that names another product now is another thing
@@ -725,14 +736,17 @@ class GrocyImportStockIT extends ImportTestBase {
         stockRow(6, FLOUR, 0).put("amount", "many");
 
         assertThat(codesOf(preview(ImportBehaviour.UPDATE).path("hints"))).containsOnly("STOCK_AMOUNT_NOT_READABLE",
-                "STOCK_AMOUNT_NOT_USABLE");
+                "STOCK_AMOUNT_ABSENT", "STOCK_AMOUNT_NOT_USABLE");
         JsonNode run = update();
 
         assertThat(stockCounts(run)).isEqualTo("6 0 0 0 6 0");
         assertThat(inStock()).isEqualTo(before);
         assertThat(newTransactions()).isEmpty();
         assertThat(said(run, "STOCK_AMOUNT_NOT_READABLE")).extracting(text -> text.substring(0, 2))
-                .containsExactlyInAnyOrder("1:", "2:", "3:", "5:", "6:");
+                .containsExactlyInAnyOrder("1:", "3:", "6:");
+        assertThat(said(run, "STOCK_AMOUNT_ABSENT")).containsExactlyInAnyOrder("2: Left out: Grocy has no amount for "
+                + "this stock. If GrocMan has this stock, it stays as it is.", "5: Left out: Grocy has no amount for "
+                + "this stock. If GrocMan has this stock, it stays as it is.");
         assertThat(said(run, "STOCK_AMOUNT_NOT_READABLE")).contains("1: Left out: Grocy has no readable amount for "
                 + "this stock (\"many\"). If GrocMan has this stock, it stays as it is.");
         assertThat(said(run, "STOCK_AMOUNT_NOT_USABLE")).singleElement().asString().startsWith("4: ");
@@ -764,8 +778,114 @@ class GrocyImportStockIT extends ImportTestBase {
         assertThat(said(run, "STOCK_PRODUCT_NOT_READABLE")).singleElement().asString().startsWith("3: ");
         assertThat(said(run, "STOCK_UNSURE")).extracting(text -> text.substring(0, 2))
                 .containsExactlyInAnyOrder("2:", "4:", "5:", "6:");
+        assertThat(said(run, "STOCK_UNSURE")).contains("4: Left out: Grocy has 7 Gramm here, but a value of the same "
+                + "stock is missing or cannot be read, so it is not certain how much of it there is. If GrocMan has "
+                + "this stock, it stays as it is. Please count it.");
         assertThat(codes(run)).doesNotContain("STOCK_CLOSED", "STOCK_CHANGED", "STOCK_NEGATIVE",
                 "STOCK_PRODUCT_NOT_IMPORTED");
+    }
+
+    @Test // FM-IMP-3, D86: stock moved in Grocy beside a row that cannot be read is neither missing nor there twice
+    void movedStockBesideAnUnreadableRow_isKept() throws Exception {
+        basics();
+        List.of(1L, 2L, 3L).forEach(number -> stockRow(number, FLOUR, 100 * number).put("stock_id", "a"));
+        stockRow(5, FLOUR, 50);
+        stockRow(6, RICE, 60);
+        update();
+        grocy.row(STOCK, 1).put("amount", "?");
+        grocy.remove(STOCK, 3);
+        grocy.remove(STOCK, 5);
+        grocy.remove(STOCK, 6);
+        stockRow(4, FLOUR, 300).put("stock_id", "a").put("location_id", KITCHEN);
+        String kept = "1: Not all of the stock of this product in Grocy can be read. Entries that Grocy no longer has "
+                + "stay in GrocMan as they are: 2. Part of the stock may now be counted twice; please check it.";
+
+        assertThat(said(completed(imported(ImportBehaviour.SKIP, Map.of())), "STOCK_KEPT_UNSURE"))
+                .containsExactly(kept);
+        assertThat(hint(preview(ImportBehaviour.UPDATE).path("hints"), "STOCK_KEPT_UNSURE").path("recordName")
+                .asString()).isEqualTo("Mehl");
+        JsonNode run = update();
+
+        assertThat(said(run, "STOCK_KEPT_UNSURE")).containsExactly(kept);
+        assertThat(amounts()).as("only rice is closed").containsExactly("1: 100", "2: 200", "3: 300", "5: 50");
+        assertThat(stockCounts(run)).isEqualTo("3 0 1 0 3 0");
+        requireSecondImportChangesNothing();
+
+        grocy.row(STOCK, 1).put("amount", 100);
+        run = update();
+        assertThat(inStock()).containsExactly("1: 100 Keller - closed - - - - -", "2: 200 Keller - closed - - - - -",
+                "4: 300 Küche - closed - - - - -");
+        assertThat(codes(run)).doesNotContain("STOCK_KEPT_UNSURE");
+    }
+
+    @Test // FM-IMP-3, D86: a row that no longer says its product leaves the stock of its entry unsure as well
+    void unreadableProduct_keepsWhatIsGone() throws Exception {
+        basics();
+        stockRow(1, FLOUR, 100);
+        stockRow(2, FLOUR, 200);
+        update();
+        grocy.row(STOCK, 1).put("product_id", "?");
+        grocy.remove(STOCK, 2);
+
+        JsonNode run = update();
+
+        assertThat(amounts()).containsExactly("1: 100", "2: 200");
+        assertThat(said(run, "STOCK_KEPT_UNSURE")).singleElement().asString().startsWith("1: ").contains("are: 1.");
+    }
+
+    @Test // FM-IMP-3, D84: below 0 without a word of which stock: everything can be read, and the message says so
+    void negativeStockOfUnknownStock_isNamed() throws Exception {
+        basics();
+        stockRow(1, RICE, -5).putNull("stock_id");
+        stockRow(2, FLOUR, 10).put("stock_id", "x").putNull("location_id");
+        stockRow(3, FLOUR, -4).put("stock_id", "x").putNull("location_id");
+
+        JsonNode run = update();
+
+        assertThat(said(run, "STOCK_NEGATIVE_OF_UNKNOWN")).containsExactly("1: Left out: Grocy has -5 Gramm here, less "
+                + "than 0, and does not say of which stock. If GrocMan has this stock, it stays as it is. Please count "
+                + "the stock of this product.");
+        assertThat(said(run, "STOCK_NEGATIVE_NOWHERE")).containsExactly("3: Grocy contradicts itself. Without a usable "
+                + "location it has 10 Gramm and at the same time -4 Gramm of the same stock; 6 Gramm are imported. "
+                + "Please count this stock.");
+        assertThat(codes(run)).doesNotContain("STOCK_UNSURE", "STOCK_NEGATIVE");
+        assertThat(hint(preview(ImportBehaviour.UPDATE).path("hints"), "STOCK_NEGATIVE_COUNT").path("arguments")
+                .toString()).isEqualTo("[\"1\"]");
+    }
+
+    @Test // FM-IMP-3: a value that is missing is called missing, never quoted
+    void absentValues_areNotQuoted() throws Exception {
+        basics();
+        fullRow(1);
+        update();
+        fullRow(2);
+        List<String> columns = List.of("best_before_date", "purchased_date", "open", "price", "shopping_location_id");
+        columns.forEach(column -> List.of(1, 2).forEach(number -> grocy.row(STOCK, number).remove(column)));
+
+        JsonNode run = update();
+
+        assertThat(said(run, "STOCK_VALUE_KEPT_ABSENT")).hasSize(columns.size()).contains(
+                "1: Price stays as it is in GrocMan: Grocy does not say anything about it.");
+        assertThat(said(run, "STOCK_VALUE_ABSENT")).hasSize(columns.size() - 1).contains(
+                "2: Price stays empty: Grocy does not say anything about it.");
+        assertThat(said(run, "STOCK_OPENED_ABSENT")).containsExactly(
+                "2: Imported as unopened: Grocy does not say whether it is opened.");
+        assertThat(log(run.path("id").asLong(), "en").toString()).doesNotContain("\\\"\\\"");
+        assertThat(inStock()).containsExactly(FULL, "2: 100 Keller - closed - - - - -");
+    }
+
+    @Test // FM-IMP-3, D35: a due date that cannot be read stays, also of a product that never expires
+    void unreadableDueDate_ofWhatNeverExpires() throws Exception {
+        basics();
+        fullRow(1);
+        update();
+        neverExpiresHere("Mehl");
+        grocy.row(STOCK, 1).put("best_before_date", "?").put("amount", 90);
+
+        JsonNode run = update();
+
+        assertThat(inStock()).containsExactly(FULL.replace("1: 100", "1: 90"));
+        assertThat(codes(run)).contains("STOCK_VALUE_KEPT").doesNotContain("STOCK_DUE_DATE_DROPPED");
     }
 
     @Test // FM-IMP-3, D84: an entry keeps every value that cannot be read, and follows in all others
@@ -995,6 +1115,126 @@ class GrocyImportStockIT extends ImportTestBase {
         assertThat(codes(run)).doesNotContain("STOCK_KEPT_CHANGED");
     }
 
+    @Test // D84: what was booked on and is almost nothing in Grocy now was not set off, it has another amount
+    void bookedOnStock_almostNothingInGrocy() throws Exception {
+        basics();
+        scope = List.of(ImportScope.MASTER_DATA, ImportScope.STOCK);
+        grocy.add(CONVERSIONS, 77, "{\"from_qu_id\":" + PACK + ",\"to_qu_id\":" + GRAM
+                + ",\"factor\":0.001,\"product_id\":" + FLOUR + "}");
+        stockRow(1, FLOUR, 100);
+        update();
+        consume(1, 10);
+        List.of("qu_id_stock", "qu_id_purchase", "qu_id_consume", "qu_id_price")
+                .forEach(column -> grocy.row(PRODUCTS, FLOUR).put(column, PACK));
+        scope = List.of(ImportScope.STOCK);
+        grocy.row(STOCK, 1).put("amount", 0.01);
+
+        JsonNode run = update();
+
+        assertThat(said(run, "STOCK_KEPT_CHANGED")).containsExactly("1: This stock was booked on in GrocMan and stays "
+                + "as it is: 90 Gramm. Grocy has 0.01 Packung, another amount than at the last import. Part of it may "
+                + "now be counted twice; please check it.");
+        assertThat(codes(run)).doesNotContain("STOCK_KEPT_SET_OFF", "STOCK_AMOUNT_TOO_SMALL");
+        assertThat(amounts()).containsExactly("1: 90");
+    }
+
+    // --- Products that are refused or left out in the same run -------------------------------------------------------
+
+    /** How often the products were saved, attempts that were taken back included. */
+    private long savesOfProducts() {
+        return mockingDetails(AopTestUtils.<ProductSync>getTargetObject(productSync)).getInvocations().stream()
+                .filter(call -> call.getMethod().getName().equals("save")).count();
+    }
+
+    @Test // FM-IMP-3, FM-U-6: the products are done a second time; the stock is read once, and each row is said once
+    void stockOfRefusedProduct_afterARepetition() throws Exception {
+        basics();
+        scope = List.of(ImportScope.MASTER_DATA, ImportScope.STOCK);
+        grocy.add(CONVERSIONS, 77, "{\"from_qu_id\":3,\"to_qu_id\":" + GRAM + ",\"factor\":900,\"product_id\":"
+                + FLOUR + "}");
+        stockRow(1, FLOUR, 100);
+        stockRow(2, RICE, 200);
+        update();
+        StoredProduct refused = product("Mehl");
+        grocy.row(CONVERSIONS, 77).put("factor", 950);
+        stockUnit(PACK); // no way from g
+        grocy.row(STOCK, 1).put("amount", 7);
+        stockRow(3, FLOUR, 5);
+        grocy.row(STOCK, 2).put("amount", 190);
+        grocy.product(8, "Zucker", 99); // a unit Grocy does not have
+        stockRow(4, 8, 1);
+        stockRow(5, 8, 1);
+        grocy.product(9, "Salz", GRAM).put("default_best_before_days", -1);
+        stockRow(6, 9, 40).put("best_before_date", "2027-05-01");
+        long saves = savesOfProducts();
+        long readings = readings();
+
+        JsonNode run = update();
+
+        assertThat(savesOfProducts() - saves).as("a real repetition").isEqualTo(2);
+        assertThat(readings() - readings).isEqualTo(1);
+        assertThat(product("Mehl")).isEqualTo(refused);
+        assertThat(counts(run, ImportEntity.PRODUCT)).isEqualTo("4 1 0 1 2 0");
+        assertThat(stockCounts(run)).isEqualTo("6 1 1 0 4 0");
+        assertThat(amounts()).containsExactly("1: 100", "2: 190", "6: 40");
+        assertThat(said(run, "PRODUCT_REFUSED")).singleElement().asString().startsWith("1: ");
+        assertThat(said(run, "STOCK_NOT_CONVERTIBLE")).containsExactly("1: The stock of this product is left out: "
+                + "GrocMan knows no conversion from Packung (Grocy) to its stock unit Gramm. Rows: 2.");
+        assertThat(said(run, "STOCK_PRODUCT_NOT_IMPORTED")).containsExactly("8: The stock of this product is left out, "
+                + "because the product was not imported. Rows: 2.");
+        assertThat(said(run, "NEVER_EXPIRES_BUT_DATED")).as("said by both attempts, kept of one").hasSize(1);
+        assertThat(neverExpires("Salz")).isFalse();
+        run = update();
+        assertThat(stockCounts(run)).isEqualTo("6 0 0 2 4 0");
+    }
+
+    @Test // FM-IMP-3: stock of a new product the rules refuse stays out, once and truly, until the product is there
+    void stockOfNewRefusedProduct_isLeftOut() throws Exception {
+        basics();
+        scope = List.of(ImportScope.MASTER_DATA, ImportScope.STOCK);
+        grocy.product(9, "Salz", GRAM);
+        stockRow(1, 9, 40);
+        stockRow(2, RICE, 20);
+        doAnswer(call -> {
+            CompletableFuture.runAsync(this::saltByHand).join(); // after the products were read
+            return call.callRealMethod();
+        }).doCallRealMethod().when(AopTestUtils.<ProductSync>getTargetObject(productSync)).save(any(), any(), any());
+
+        JsonNode run = update();
+
+        assertThat(said(run, "PRODUCT_REFUSED")).singleElement().asString().startsWith("9: ");
+        assertThat(said(run, "STOCK_PRODUCT_NOT_IMPORTED")).singleElement().asString().startsWith("9: ");
+        assertThat(stockCounts(run)).isEqualTo("2 1 0 0 1 0");
+        assertThat(amounts()).containsExactly("2: 20");
+        assertThat(stockCounts(update())).as("it is recognised now").isEqualTo("2 1 0 1 0 0");
+        assertThat(amounts()).containsExactly("2: 20", "1: 40");
+    }
+
+    private void saltByHand() {
+        try {
+            stock.product("name", "SALZ");
+        } catch (Exception failure) {
+            throw new IllegalStateException(failure);
+        }
+    }
+
+    @Test // FM-IMP-3, FM-IMP-5: Grocy's unit of a product that keeps its own is not there: that is said, not "no way"
+    void stockInAUnitThatIsNotThere_isLeftOut() throws Exception {
+        basics();
+        scope = List.of(ImportScope.MASTER_DATA, ImportScope.STOCK);
+        stockRow(1, FLOUR, 100);
+        update();
+        stockUnit(99);
+
+        JsonNode run = update();
+
+        assertThat(amounts()).containsExactly("1: 100");
+        assertThat(stockCounts(run)).isEqualTo("1 0 0 0 1 0");
+        assertThat(said(run, "STOCK_UNIT_NOT_IMPORTED")).containsExactly("1: The stock of this product is left out: "
+                + "the unit Grocy has it in is missing, or is not in GrocMan. Rows: 1.");
+        assertThat(codes(run)).doesNotContain("STOCK_NOT_CONVERTIBLE");
+    }
+
     private void stockUnitHere(String unit) {
         StoredProduct product = product("Mehl");
         ProductDraft draft = product.draft();
@@ -1113,19 +1353,23 @@ class GrocyImportStockIT extends ImportTestBase {
         update();
         stock.purchase("productId", product("P11").id(), "amount", 5, "unit", "g", "dueDate", "2027-06-01",
                 "locationId", location("Keller").id());
-        StoredProduct product = product("P11");
-        ProductDraft draft = product.draft();
-        productService.update(product.id(), product.version(), new ProductDraft(draft.name(), draft.description(),
-                draft.kind(), draft.labelText(), draft.active(), draft.links(), draft.behaviour(), draft.amounts(),
-                new ShelfLife(draft.shelfLife().dueType(), true, null, null, null, null, draft.shelfLife().chillMode(),
-                        null),
-                draft.nutrition(), draft.keyIds()));
+        neverExpiresHere("P11");
         grocy.row(PRODUCTS, 11).put("default_best_before_days", -1);
 
         JsonNode run = update();
 
         assertThat(neverExpires("P11")).isTrue();
         assertThat(codes(run)).doesNotContain("NEVER_EXPIRES_BUT_DATED", "NEVER_EXPIRES_BUT_DATED_HERE");
+    }
+
+    private void neverExpiresHere(String name) {
+        StoredProduct product = product(name);
+        ProductDraft draft = product.draft();
+        productService.update(product.id(), product.version(), new ProductDraft(draft.name(), draft.description(),
+                draft.kind(), draft.labelText(), draft.active(), draft.links(), draft.behaviour(), draft.amounts(),
+                new ShelfLife(draft.shelfLife().dueType(), true, null, null, null, null, draft.shelfLife().chillMode(),
+                        null),
+                draft.nutrition(), draft.keyIds()));
     }
 
     // --- How much it takes (Q-NF-1) ---------------------------------------------------------------------------------

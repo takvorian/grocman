@@ -20,6 +20,7 @@ final class StageReport {
             ImportMessageCode.RECOGNISED.name(), ImportMessageCode.RECOGNISED_COUNT,
             ImportMessageCode.RECOGNISED_OTHER_UNIT.name(), ImportMessageCode.RECOGNISED_COUNT,
             ImportMessageCode.STOCK_NEGATIVE.name(), ImportMessageCode.STOCK_NEGATIVE_COUNT,
+            ImportMessageCode.STOCK_NEGATIVE_NOWHERE.name(), ImportMessageCode.STOCK_NEGATIVE_COUNT,
             ImportMessageCode.STOCK_NEGATIVE_ELSEWHERE.name(), ImportMessageCode.STOCK_NEGATIVE_COUNT);
 
     /** What is true of a record also when nothing about it was changed. */

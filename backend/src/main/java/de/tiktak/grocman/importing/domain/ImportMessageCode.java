@@ -121,6 +121,8 @@ enum ImportMessageCode {
     STOCK_PRODUCT_NOT_IMPORTED(ImportMessageLevel.WARNING),
     /** The record is the product: {0} number of rows left out. */
     STOCK_PRODUCT_NOT_TRACKED(ImportMessageLevel.WARNING),
+    /** Its stock unit in the source is not in GrocMan: {0} number of rows. */
+    STOCK_UNIT_NOT_IMPORTED(ImportMessageLevel.WARNING),
     /** The record is the product: {0} its unit in the source, {1} its stock unit, {2} number of rows left out. */
     STOCK_NOT_CONVERTIBLE(ImportMessageLevel.WARNING),
     /** Only a preview: {0} number of rows whose amount converts only with what this import would create. */
@@ -129,7 +131,11 @@ enum ImportMessageCode {
     STOCK_PRODUCT_NOT_READABLE(ImportMessageLevel.WARNING),
     /** {0} what the source has in place of an amount. */
     STOCK_AMOUNT_NOT_READABLE(ImportMessageLevel.WARNING),
-    /** A value of the same stock cannot be read, so that nobody knows how much of it there is. */
+    /** It has none. */
+    STOCK_AMOUNT_ABSENT(ImportMessageLevel.WARNING),
+    /** Below 0 without saying of which stock: {0} amount and {1} unit in the source. */
+    STOCK_NEGATIVE_OF_UNKNOWN(ImportMessageLevel.WARNING),
+    /** A value of the same stock is missing or cannot be read: {0} amount and {1} unit in the source. */
     STOCK_UNSURE(ImportMessageLevel.WARNING),
     /** {0} amount and {1} unit in the source. */
     STOCK_AMOUNT_NOT_USABLE(ImportMessageLevel.WARNING),
@@ -144,14 +150,22 @@ enum ImportMessageCode {
     STOCK_NEGATIVE(ImportMessageLevel.WARNING),
     /** As {@link #STOCK_NEGATIVE}, but below 0 elsewhere: {0} location, {1} its amount, {2} unit, {3} imported. */
     STOCK_NEGATIVE_ELSEWHERE(ImportMessageLevel.WARNING),
+    /** The same where no usable location is named: {0} present, {1} missing, {2} unit, {3} imported. */
+    STOCK_NEGATIVE_NOWHERE(ImportMessageLevel.WARNING),
     /** In place of these two in a preview: {0} number of products and locations. */
     STOCK_NEGATIVE_COUNT(ImportMessageLevel.WARNING),
     /** {0} the date in the source; the product never expires in GrocMan. */
     STOCK_DUE_DATE_DROPPED(ImportMessageLevel.WARNING),
     /** A new entry goes without: {0} label of the value, {1} what the source has. */
     STOCK_VALUE_NOT_USABLE(ImportMessageLevel.WARNING),
+    /** The same where the source has nothing: {0} label of the value. */
+    STOCK_VALUE_ABSENT(ImportMessageLevel.WARNING),
     /** An entry keeps what it has: {0} label of the value, {1} what the source has. */
     STOCK_VALUE_KEPT(ImportMessageLevel.WARNING),
+    /** The same where the source has nothing: {0} label of the value. */
+    STOCK_VALUE_KEPT_ABSENT(ImportMessageLevel.WARNING),
+    /** A new entry counts as unopened, because the source says nothing. */
+    STOCK_OPENED_ABSENT(ImportMessageLevel.WARNING),
     /** A new entry counts as unopened: {0} what the source has. */
     STOCK_OPENED_NOT_READABLE(ImportMessageLevel.WARNING),
     /** {0} number of the location in the source, {1} the default location of the product, which is taken. */
@@ -187,6 +201,11 @@ enum ImportMessageCode {
     STOCK_KEPT_OTHER_PRODUCT(ImportMessageLevel.WARNING),
     /** Entries are not to be changed, and its row is of another product now: {0} amount, {1} unit, {2} that product. */
     STOCK_LEFT_OTHER_PRODUCT(ImportMessageLevel.WARNING),
+    /**
+     * About a product: {0} number of entries that are kept although their rows are gone, because not all of its stock
+     * can be read.
+     */
+    STOCK_KEPT_UNSURE(ImportMessageLevel.WARNING),
     /** It stays, but the source has set its row off against an amount below 0: {0} amount and {1} unit in GrocMan. */
     STOCK_KEPT_SET_OFF(ImportMessageLevel.WARNING),
     /** Entries are not to be changed, the source no longer has this one but new stock: {0} amount, {1} unit. */

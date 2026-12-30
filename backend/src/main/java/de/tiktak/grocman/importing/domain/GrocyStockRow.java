@@ -6,6 +6,7 @@ import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
@@ -82,10 +83,14 @@ record GrocyStockRow(long id, long product, String stockId, @Nullable BigDecimal
         return row.properties().has(column) && !row.isUnreadableReference(column);
     }
 
-    /** As Grocy has it, for messages. */
+    /** Whether there is nothing to quote in a message. */
+    boolean isAbsent(String column) {
+        return !row.properties().has(column) || isNone(column);
+    }
+
+    /** As Grocy has it, for messages: something that is no single value has no text. */
     String sent(String column) {
-        String text = row.text(column);
-        return text == null ? "" : text.strip();
+        return isAbsent(column) ? "" : Objects.requireNonNullElse(row.text(column), "?").strip();
     }
 
     /** {@code null} for none, for the due date of what never expires and for one that is not {@link #isUsable}. */

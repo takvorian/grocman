@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
@@ -43,6 +44,8 @@ final class StockPlan {
     private final List<StockDecision> changing = new ArrayList<>();
     /** ... and those Grocy no longer has. */
     private final List<KnownStock> gone = new ArrayList<>();
+    /** Products of GrocMan of whose stock in Grocy nobody knows everything. */
+    private final Set<Long> unsureProducts = new HashSet<>();
     private @Nullable List<Long> booked;
 
     StockPlan(StockSync stock, KnownOrigins known, StageContext context, StockReferences references, String currency) {
@@ -78,9 +81,7 @@ final class StockPlan {
         settled.contradictions().forEach(this::sayContradiction);
         skip(rows.size() - changes.size() - settled.taken().size());
         List<Item> items = settled.taken().stream().map(this::item).toList();
-        List<Item> withoutUnit = items.stream().filter(item -> item.product().unitId() == null).toList();
-        withoutUnit.forEach(item -> leaveOut(item.row()));
-        decide(sources(items.stream().filter(item -> item.product().unitId() != null).toList()), withoutUnit);
+        decide(sources(items));
         findGone(rows);
         saySums();
         return changes;
@@ -105,13 +106,20 @@ final class StockPlan {
 
     /** What cannot be read neither closes nor changes what is there (FM-IMP-3). */
     private void leaveUnsure(GrocyStockRow row) {
-        SourceRef ref = SourceRef.of(ENTITY, row.id(), references.products().get(row.product()).name());
-        if (row.amount() == null) {
+        StockedProduct product = references.products().get(row.product());
+        SourceRef ref = SourceRef.of(ENTITY, row.id(), product.name());
+        BigDecimal amount = row.amount();
+        if (amount != null) {
+            report.say(ref, amount.signum() < 0 && !row.hasStockId() ? ImportMessageCode.STOCK_NEGATIVE_OF_UNKNOWN
+                    : ImportMessageCode.STOCK_UNSURE, ImportArgument.number(amount),
+                    ImportArgument.text(product.unit()));
+        } else if (row.isAbsent(GrocyStockRow.AMOUNT)) {
+            report.say(ref, ImportMessageCode.STOCK_AMOUNT_ABSENT);
+        } else {
             report.say(ref, ImportMessageCode.STOCK_AMOUNT_NOT_READABLE,
                     ImportArgument.text(row.sent(GrocyStockRow.AMOUNT)));
-        } else {
-            report.say(ref, ImportMessageCode.STOCK_UNSURE);
         }
+        unsureProducts.add(product.id());
         leaveOut(row);
     }
 
@@ -120,7 +128,7 @@ final class StockPlan {
         List<GrocyStockRow> usable = new ArrayList<>();
         for (GrocyStockRow row : rows) {
             StockedProduct product = references.products().get(row.product());
-            if (product != null && product.tracked()) {
+            if (product != null && product.tracked() && product.unitId() != null) {
                 usable.add(row);
             } else {
                 leaveOut(row);
@@ -132,16 +140,28 @@ final class StockPlan {
         } else {
             without.getOrDefault(0L, List.of()).forEach(this::sayWithoutProduct);
             without.remove(0L);
-            without.forEach((product, left) -> report.say(productRef(product),
-                    references.products().containsKey(product) ? ImportMessageCode.STOCK_PRODUCT_NOT_TRACKED
-                            : ImportMessageCode.STOCK_PRODUCT_NOT_IMPORTED, ImportArgument.number(left.size())));
+            without.forEach((product, left) -> sayLeftOut(product, ImportArgument.number(left.size())));
         }
         return usable;
+    }
+
+    private void sayLeftOut(long number, ImportArgument rows) {
+        StockedProduct product = references.products().get(number);
+        if (product == null) {
+            report.say(productRef(number), ImportMessageCode.STOCK_PRODUCT_NOT_IMPORTED, rows);
+        } else if (!product.tracked()) {
+            report.say(productRef(number), ImportMessageCode.STOCK_PRODUCT_NOT_TRACKED, rows);
+        } else {
+            report.say(productRef(number), ImportMessageCode.STOCK_UNIT_NOT_IMPORTED, rows);
+        }
     }
 
     private void sayWithoutProduct(GrocyStockRow row) {
         Long id = known.idOf(row.id());
         KnownStock entry = id == null ? null : entries.get(id);
+        if (entry != null) {
+            unsureProducts.add(entry.productId());
+        }
         report.say(SourceRef.of(ENTITY, row.id(), entry == null ? Long.toString(row.id()) : entry.productName()),
                 ImportMessageCode.STOCK_PRODUCT_NOT_READABLE);
     }
@@ -154,6 +174,12 @@ final class StockPlan {
         StockedProduct product = references.products().get(found.row().product());
         Place place = references.location(found.row().location());
         SourceRef ref = SourceRef.of(ENTITY, found.row().id(), product.name());
+        if (found.row().location() == 0) {
+            report.say(ref, ImportMessageCode.STOCK_NEGATIVE_NOWHERE, ImportArgument.number(found.present()),
+                    ImportArgument.number(found.missing()), ImportArgument.text(product.unit()),
+                    ImportArgument.number(found.imported()));
+            return;
+        }
         ImportArgument where = ImportArgument.text(
                 place == null ? Long.toString(found.row().location()) : place.name());
         if (found.missing().signum() == 0) {
@@ -182,7 +208,7 @@ final class StockPlan {
         ProductConversions conversions = context.preview() ? context.handover().conversions() : null;
         ProductPlan products = context.handover().products();
         ProductTarget target = products == null ? null : products.target(item.row().product());
-        return conversions != null && target != null && item.product().unitId() != null
+        return conversions != null && target != null
                 && conversions.isWayPlanned(new ConversionQuery(item.amount(), unit(item),
                         item.product().stockUnitId()), target);
     }
@@ -250,10 +276,10 @@ final class StockPlan {
 
     // --- What becomes of it -----------------------------------------------------------------------------------------
 
-    private void decide(Map<Item, SourceStock> sources, List<Item> withoutUnit) {
+    private void decide(Map<Item, SourceStock> sources) {
         List<Item> items = List.copyOf(sources.keySet());
         List<StockDecision> decisions = stock.decide(List.copyOf(sources.values()), follow);
-        List<Item> withoutWay = new ArrayList<>(withoutUnit);
+        List<Item> withoutWay = new ArrayList<>();
         int tooSmall = 0;
         int equal = 0;
         int planned = 0;
@@ -264,8 +290,10 @@ final class StockPlan {
                 kept.add(item.entry().id());
             }
             if (item.entry() != null && item.entry().productId() != item.product().id()) { // only under SKIP
-                sayStays(Long.toString(item.row().id()), item.entry(), ImportMessageCode.STOCK_LEFT_OTHER_PRODUCT,
-                        ImportArgument.text(item.product().name()));
+                if (!item.entry().closed()) {
+                    sayStays(Long.toString(item.row().id()), item.entry(),
+                            ImportMessageCode.STOCK_LEFT_OTHER_PRODUCT, ImportArgument.text(item.product().name()));
+                }
                 skip(1);
                 continue;
             }
@@ -367,6 +395,7 @@ final class StockPlan {
                 .collect(Collectors.toMap(row -> Long.toString(row.id()), Function.identity()));
         Set<Long> renewed = changing(StockDecision.Kind.CREATE).stream()
                 .map(decision -> decision.source().productId()).collect(Collectors.toSet());
+        Map<Long, Integer> unsure = new TreeMap<>();
         known.internalIds().entrySet().stream().sorted(Map.Entry.comparingByValue()).forEach(mapped -> {
             KnownStock entry = entries.get(mapped.getValue());
             if (entry == null || kept.contains(mapped.getValue())) {
@@ -375,6 +404,9 @@ final class StockPlan {
             boolean counted = renewed.contains(entry.productId());
             if (entry.bookedOn()) {
                 sayGone(mapped.getKey(), entry, present.get(mapped.getKey()), counted);
+            } else if (!entry.closed() && unsureProducts.contains(entry.productId())
+                    && !present.containsKey(mapped.getKey())) { // D86: it can be what a row left out has become
+                unsure.merge(entry.productId(), 1, Integer::sum);
             } else if (!entry.closed() && follow) {
                 gone.add(entry);
                 changes.add(PlannedChange.of(ENTITY, Outcome.UPDATED, this::book));
@@ -383,6 +415,16 @@ final class StockPlan {
                         ? ImportMessageCode.STOCK_KEPT_SET_OFF : ImportMessageCode.STOCK_LEFT_REPLACED);
             }
         });
+        unsure.forEach(this::sayUnsure);
+    }
+
+    private void sayUnsure(long productId, int kept) {
+        KnownStock any = entries.values().stream().filter(entry -> entry.productId() == productId).findFirst()
+                .orElseThrow();
+        SourceRef ref = references.products().entrySet().stream()
+                .filter(product -> product.getValue().id() == productId).map(Map.Entry::getKey).sorted().findFirst()
+                .map(this::productRef).orElseGet(() -> new SourceRef(ImportEntity.PRODUCT, null, any.productName()));
+        report.say(ref, ImportMessageCode.STOCK_KEPT_UNSURE, ImportArgument.number(kept));
     }
 
     private List<StockDecision> changing(StockDecision.Kind kind) {
