@@ -5,7 +5,6 @@ import de.tiktak.grocman.masterdata.domain.ProductSync;
 import de.tiktak.grocman.masterdata.domain.ShippedUnit;
 import de.tiktak.grocman.masterdata.domain.UnitConversionService;
 import de.tiktak.grocman.masterdata.domain.UnitService;
-import de.tiktak.grocman.masterdata.domain.UnitView;
 import de.tiktak.grocman.stock.domain.StockSync;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -66,8 +65,8 @@ class ProductsStage implements ImportStage {
             ProductPlan plan = new ProductPlan(products, mappings, context, table);
             ProductConversions planned = new ProductConversions(conversions, mappings, context, plan);
             planned.plan(rows);
-            plan.plan(table, energyInKilojoules, new TareWeights(planned, units.findShipped(ShippedUnit.GRAM)
-                    .map(UnitView::id).orElse(null), context),
+            plan.plan(table, energyInKilojoules, new TareWeights(planned,
+                    units.findShippedId(ShippedUnit.GRAM).orElse(null), context),
                     new DatedStock(dated, stock.findProductsWithDueDate()));
             planned.sayWithoutWay();
             context.handover().leave(plan);

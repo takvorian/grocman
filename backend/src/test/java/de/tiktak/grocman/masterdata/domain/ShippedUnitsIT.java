@@ -82,6 +82,7 @@ class ShippedUnitsIT {
             assertThat(gram.name()).isEqualTo("Gram");
             assertThat(gram.kind()).isEqualTo(UnitKind.WEIGHT);
             assertThat(gram.usageCount()).isPositive();
+            assertThat(unitService.findShippedId(ShippedUnit.GRAM)).contains(gram.id());
         });
     }
 
