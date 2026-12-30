@@ -160,7 +160,9 @@ describe('a scan with the focus in the frame of the application (W27.1, W04.4, Q
     bookingDone('consumption', { transactionId: 501 });
     const undo = await screen.findByRole('button', { name: 'Undo' });
     await user.click(screen.getByRole('button', { name: 'Consume: Milk' }));
-    await openedDialog('Consume');
+    const dialog = await openedDialog('Consume');
+    // the form takes the focus itself once the product is there
+    await pageBecomes(() => expect(within(dialog).getByRole('textbox', { name: 'Amount' })).toHaveFocus());
     focus(undo);
     await scan(user, 'grocman:p:2');
     await said('The scanned code grocman:p:2 was not used');
