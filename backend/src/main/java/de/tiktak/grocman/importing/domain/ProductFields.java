@@ -285,8 +285,9 @@ final class ProductFields {
     }
 
     /**
-     * 0 says in Grocy that nothing is proposed, -1 that the stock never expires from then on: GrocMan cannot say that
-     * for these days alone, and any day would be wrong.
+     * 0 says in Grocy that nothing is proposed. -1 says after freezing that the stock never expires from then on:
+     * GrocMan cannot say that for these days alone, and any day would be wrong. After opening and thawing Grocy acts
+     * only on days above 0, so -1 is nothing there.
      */
     private @Nullable Integer days(ProductTarget target, ProductField field, String column,
             @Nullable Integer present) {
@@ -296,7 +297,9 @@ final class ProductFields {
             return row.isUnreadable(column) ? present : null;
         }
         if (sent.compareTo(NEVER) == 0) {
-            report.say(target.ref(), ImportMessageCode.DAYS_NEVER_NOT_POSSIBLE, field.label());
+            if (field == ProductField.DAYS_AFTER_FREEZING) {
+                report.say(target.ref(), ImportMessageCode.DAYS_NEVER_NOT_POSSIBLE, field.label());
+            }
             return null;
         }
         if (sent.signum() < 0 || sent.stripTrailingZeros().scale() > 0
