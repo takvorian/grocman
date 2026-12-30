@@ -16,26 +16,53 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.BooleanSupplier;
+import java.util.function.Function;
 import java.util.function.LongSupplier;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 
 /**
- * FM-IMP-3, {@code quantity_unit_conversions} without product: one conversion for each pair of units, which counts as
- * one record. A conversion GrocMan had before keeps its factor; one that an import created follows Grocy, also when
+ * FM-IMP-3, {@code quantity_unit_conversions}, those without product or those of one product ({@link Owner}): one
+ * conversion for each pair of units, which counts as one record. A conversion GrocMan had before keeps its factor; one that an import created follows Grocy, also when
  * Grocy has it under another number since. A factor of 1 is only taken over when the user has confirmed it.
  */
 final class ConversionPlan {
 
-    private static final ImportEntity ENTITY = ImportEntity.UNIT_CONVERSION;
     /** No key of a name contains it: white space in names is a single space. */
     private static final String SUBJECT_SEPARATOR = "\n";
     private static final String ARROW = " \u2192 ";
+    /** Names whose keys differ only behind so many characters count as one subject: it has a column to fit into. */
+    private static final int SUBJECT_KEY_LENGTH = 190;
 
     /** The answers to a factor of 1 between two different units; labels {@code common.enum.OneToOne.<VALUE>}. */
     private enum OneToOne { LEAVE_OUT, TAKE }
 
+    /**
+     * Whose conversions they are.
+     *
+     * @param product as Grocy names it; {@code null} for the global ones
+     * @param isSaved whether the owner exists by the time a conversion is saved
+     * @param inherited what counts without a conversion of the owner's own
+     */
+    record Owner(ImportEntity entity, @Nullable GrocyRecord product, BooleanSupplier isSaved,
+            Function<ConversionDraft, ConversionView> create, List<Conversion> inherited) {
+    }
+
+    /** 1 {@code from} = {@code factor} x {@code to}, by the ids of the units ({@link RecordTarget#id}). */
+    record Conversion(long from, long to, BigDecimal factor) {
+
+        static Conversion of(ConversionView view) {
+            return new Conversion(view.fromUnit().id(), view.toUnit().id(), view.factor());
+        }
+
+        private boolean isOf(long one, long other) {
+            return from == one && to == other || from == other && to == one;
+        }
+    }
+
+    private final Owner owner;
     private final UnitConversionService service;
     private final NamedRecordPlan<UnitDraft> units;
     private final StageContext context;
@@ -43,14 +70,29 @@ final class ConversionPlan {
     private final Map<Set<Long>, ConversionView> stored = new HashMap<>();
     /** Conversions of GrocMan that belong to a pair Grocy has. */
     private final Set<Long> met = new HashSet<>();
+    /** What is created or gets another factor. */
+    private final List<Chosen> saved = new ArrayList<>();
+    private final Set<Long> replaced = new HashSet<>();
     private final List<PlannedChange> changes = new ArrayList<>();
 
-    ConversionPlan(UnitConversionService service, ImportMappings mappings, NamedRecordPlan<UnitDraft> units,
-            StageContext context) {
+    /** @param present the conversions the owner has */
+    ConversionPlan(Owner owner, UnitConversionService service, KnownOrigins known, NamedRecordPlan<UnitDraft> units,
+            List<ConversionView> present, StageContext context) {
+        this.owner = owner;
         this.service = service;
         this.units = units;
         this.context = context;
-        this.known = mappings.of(ImportSource.GROCY, ENTITY);
+        this.known = known;
+        present.forEach(view -> stored.put(Set.of(view.fromUnit().id(), view.toUnit().id()), view));
+    }
+
+    /** For the conversions that count for every product. */
+    static ConversionPlan global(UnitConversionService service, ImportMappings mappings,
+            NamedRecordPlan<UnitDraft> units, StageContext context) {
+        return new ConversionPlan(new Owner(ImportEntity.UNIT_CONVERSION, null, () -> true, service::createGlobal,
+                List.of()), service, mappings.of(ImportSource.GROCY, ImportEntity.UNIT_CONVERSION), units,
+                MasterRecords.all(page -> service.list(
+                        new ConversionFilter(null, ConversionScope.GLOBAL, null, null), page)), context);
     }
 
     /** The conversion of a pair to take over. */
@@ -59,30 +101,43 @@ final class ConversionPlan {
     }
 
     List<PlannedChange> plan(List<GrocyConversion> conversions) {
-        MasterRecords.all(page -> service.list(new ConversionFilter(null, ConversionScope.GLOBAL, null, null), page))
-                .forEach(view -> stored.put(Set.of(view.fromUnit().id(), view.toUnit().id()), view));
-        Collection<List<GrocyConversion>> pairs = pairs(conversions);
-        context.report().read(ENTITY, pairs.size());
+        Collection<List<GrocyConversion>> pairs = pairs(conversions, units);
+        context.report().read(owner.entity(), pairs.size());
         pairs.forEach(this::planPair);
-        sayGone(conversions.stream().map(row -> Long.toString(row.id())).collect(Collectors.toSet()));
         return changes;
     }
 
-    private void sayGone(Set<String> numbers) {
+    /** Conversions of the owner GrocMan already had for a pair that Grocy has. */
+    Set<Long> met() {
+        return met;
+    }
+
+    /** The conversions the owner has after the import. */
+    List<Conversion> after() {
+        return Stream.concat(
+                stored.values().stream().filter(view -> !replaced.contains(view.id())).map(Conversion::of),
+                saved.stream().map(chosen -> new Conversion(chosen.from().id(), chosen.to().id(), chosen.factor())))
+                .toList();
+    }
+
+    /** @param conversions all rows of Grocy this plan was made from */
+    void sayGone(List<GrocyConversion> conversions) {
+        Set<String> numbers = conversions.stream().map(row -> Long.toString(row.id())).collect(Collectors.toSet());
         Set<Long> others = stored.values().stream().map(ConversionView::id).filter(id -> !met.contains(id))
                 .collect(Collectors.toSet());
         long gone = known.goneInSource(numbers::contains, others);
         if (gone > 0) {
-            context.report().say(ENTITY, ImportMessageCode.GONE_IN_SOURCE, ImportArgument.number(gone));
+            context.report().say(owner.entity(), ImportMessageCode.GONE_IN_SOURCE, ImportArgument.number(gone));
         }
     }
 
     /** By what the units become in GrocMan, else by their numbers in Grocy. */
-    private Collection<List<GrocyConversion>> pairs(List<GrocyConversion> conversions) {
+    static Collection<List<GrocyConversion>> pairs(List<GrocyConversion> conversions,
+            NamedRecordPlan<UnitDraft> units) {
         Map<Set<Object>, List<GrocyConversion>> pairs = new LinkedHashMap<>();
         for (GrocyConversion conversion : conversions) {
-            RecordTarget<UnitDraft> from = unit(conversion.from());
-            RecordTarget<UnitDraft> to = unit(conversion.to());
+            RecordTarget<UnitDraft> from = units.target(conversion.from());
+            RecordTarget<UnitDraft> to = units.target(conversion.to());
             Set<Object> pair = from != null && to != null && from != to ? Set.of(from, to)
                     : conversion.from() == conversion.to() ? Set.of(conversion.from())
                     : Set.of(conversion.from(), conversion.to());
@@ -101,7 +156,7 @@ final class ConversionPlan {
      */
     private void planPair(List<GrocyConversion> all) {
         List<GrocyConversion> called = all.stream()
-                .filter(row -> isCalledLikeRecord(row.from()) && isCalledLikeRecord(row.to())).toList();
+                .filter(row -> !units.isCalledOtherwise(row.from()) && !units.isCalledOtherwise(row.to())).toList();
         List<GrocyConversion> rows = called.isEmpty() ? all : called;
         GrocyConversion row = rows.stream().filter(GrocyConversion::isExact).findFirst()
                 .or(() -> rows.stream().filter(any -> any.storableFactor() != null).findFirst())
@@ -125,12 +180,6 @@ final class ConversionPlan {
         }
     }
 
-    private boolean isCalledLikeRecord(long grocyId) {
-        RecordTarget<UnitDraft> target = unit(grocyId);
-        GrocyRecord record = units.record(grocyId);
-        return target == null || record == null || target.isCalledLike(record);
-    }
-
     private void sayLeftOut(GrocyConversion other, Chosen chosen) {
         boolean sameDirection = unit(other.from()) == chosen.from();
         BigDecimal factor = other.storableFactor();
@@ -143,7 +192,9 @@ final class ConversionPlan {
     }
 
     private SourceRef ref(GrocyConversion row) {
-        return SourceRef.of(ENTITY, row.id(), name(row.from()) + ARROW + name(row.to()));
+        String pair = name(row.from()) + ARROW + name(row.to());
+        return SourceRef.of(owner.entity(), row.id(),
+                owner.product() == null ? pair : owner.product().name() + ": " + pair);
     }
 
     /** As Grocy names the unit, which can share its record of GrocMan with one of another name. */
@@ -152,10 +203,16 @@ final class ConversionPlan {
         return unit == null ? Long.toString(grocyId) : unit.name();
     }
 
-    /** What the user confirms: that these two units are equal, whichever of them the row begins with. */
+    /**
+     * What the user confirms: that these two units are equal, whichever of them the row begins with, and for which
+     * product.
+     */
     private String subject(GrocyConversion row) {
-        return Stream.of(row.from(), row.to()).map(this::name).map(UniqueNames::comparisonKey).sorted()
-                .collect(Collectors.joining(SUBJECT_SEPARATOR));
+        Stream<String> pair = Stream.of(row.from(), row.to()).map(this::name).map(UniqueNames::comparisonKey).sorted();
+        return owner.product() == null ? pair.collect(Collectors.joining(SUBJECT_SEPARATOR))
+                : Stream.concat(Stream.of(owner.product().key()), pair)
+                        .map(key -> LogText.cut(key, SUBJECT_KEY_LENGTH))
+                        .collect(Collectors.joining(SUBJECT_SEPARATOR));
     }
 
     /**
@@ -180,15 +237,19 @@ final class ConversionPlan {
     private void planUsable(Chosen chosen, List<GrocyConversion> rows) {
         ConversionView existing = existing(chosen);
         if (existing == null) {
-            planNew(chosen);
+            if (repeatsInherited(chosen, rows)) {
+                changes.add(PlannedChange.none(owner.entity(), Outcome.UNCHANGED));
+            } else {
+                planNew(chosen);
+            }
             return;
         }
         met.add(existing.id());
-        boolean same = existing.factor().compareTo(factorInDirectionOf(existing, chosen, rows)) == 0;
+        boolean same = isSame(Conversion.of(existing), chosen, rows);
         boolean own = known.isCreatedByImport(existing.id());
         if (!same && !own) {
             skip(chosen.ref(), ImportMessageCode.CONVERSION_KEPT,
-                    ImportArgument.number(factorInDirectionOf(existing, chosen, rows)),
+                    ImportArgument.number(factorFrom(existing.fromUnit().id(), chosen, rows)),
                     ImportArgument.number(existing.factor()), ImportArgument.text(existing.fromUnit().name()),
                     ImportArgument.text(existing.toUnit().name()));
         } else if (!own) {
@@ -201,20 +262,30 @@ final class ConversionPlan {
             add(chosen, Outcome.UNCHANGED, true, existing::id);
         } else if (isConfirmed(chosen)) {
             sayRounded(chosen);
+            replaced.add(existing.id());
+            saved.add(chosen);
             add(chosen, Outcome.UPDATED, true, () -> service.update(existing.id(), existing.version(),
                     draft(chosen, existing.note())).id());
         }
     }
 
     private @Nullable ConversionView existing(Chosen chosen) {
-        StoredRecord<UnitDraft> from = chosen.from().stored();
-        StoredRecord<UnitDraft> to = chosen.to().stored();
-        return from == null || to == null ? null : stored.get(Set.of(from.id(), to.id()));
+        return stored.get(Set.of(chosen.from().id(), chosen.to().id()));
+    }
+
+    /** One that says for a product what counts for every product anyway. */
+    private boolean repeatsInherited(Chosen chosen, List<GrocyConversion> rows) {
+        return owner.inherited().stream()
+                .anyMatch(other -> other.isOf(chosen.from().id(), chosen.to().id()) && isSame(other, chosen, rows));
+    }
+
+    private boolean isSame(Conversion present, Chosen chosen, List<GrocyConversion> rows) {
+        return present.factor().compareTo(factorFrom(present.from(), chosen, rows)) == 0;
     }
 
     /** What Grocy says for the direction GrocMan keeps: its own row, else the reciprocal; 0 when that is too small. */
-    private BigDecimal factorInDirectionOf(ConversionView existing, Chosen chosen, List<GrocyConversion> rows) {
-        if (chosen.from().id() == existing.fromUnit().id()) {
+    private BigDecimal factorFrom(long fromUnitId, Chosen chosen, List<GrocyConversion> rows) {
+        if (chosen.from().id() == fromUnitId) {
             return chosen.factor();
         }
         BigDecimal other = rows.stream().filter(row -> unit(row.from()) == chosen.to())
@@ -226,7 +297,8 @@ final class ConversionPlan {
     private void planNew(Chosen chosen) {
         if (isConfirmed(chosen)) {
             sayRounded(chosen);
-            add(chosen, Outcome.CREATED, true, () -> service.createGlobal(draft(chosen, null)).id());
+            saved.add(chosen);
+            add(chosen, Outcome.CREATED, true, () -> owner.create().apply(draft(chosen, null)).id());
         }
     }
 
@@ -243,7 +315,7 @@ final class ConversionPlan {
         if (answer != null) { // else the report says already what is wrong with it
             context.report().say(question, ImportMessageCode.CONVERSION_NOT_CONFIRMED);
         }
-        changes.add(PlannedChange.skipped(ENTITY));
+        changes.add(PlannedChange.skipped(owner.entity()));
         return false;
     }
 
@@ -276,11 +348,16 @@ final class ConversionPlan {
 
     private void skip(SourceRef ref, ImportMessageCode code, ImportArgument... arguments) {
         context.report().say(ref, code, arguments);
-        changes.add(PlannedChange.skipped(ENTITY));
+        changes.add(PlannedChange.skipped(owner.entity()));
     }
 
     private void add(Chosen chosen, Outcome outcome, boolean created, LongSupplier save) {
-        changes.add(new PlannedChange(ENTITY, outcome, () -> context.origins().note(known.of(chosen.ref()),
-                ImportSource.GROCY, chosen.ref(), save.getAsLong(), created)));
+        changes.add(new PlannedChange(owner.entity(), outcome, () -> {
+            if (!owner.isSaved().getAsBoolean()) { // GrocMan refused the product
+                return Outcome.SKIPPED;
+            }
+            context.origins().note(known.of(chosen.ref()), ImportSource.GROCY, chosen.ref(), save.getAsLong(), created);
+            return outcome;
+        }));
     }
 }

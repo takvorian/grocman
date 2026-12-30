@@ -59,6 +59,11 @@ class LocationAdapter implements NamedRecordAdapter<LocationDraft> {
     }
 
     @Override
+    public boolean isActive(LocationDraft draft) {
+        return draft.active();
+    }
+
+    @Override
     public long create(LocationDraft draft) {
         return locations.create(draft).id();
     }

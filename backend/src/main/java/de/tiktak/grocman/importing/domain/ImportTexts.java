@@ -32,7 +32,7 @@ public class ImportTexts {
         return switch (argument.kind()) {
             case TEXT -> argument.text();
             case NUMBER -> MessageNumbers.localize(new BigDecimal(argument.text()), language).toString();
-            case KEY -> messages.resolve(argument.text(), language);
+            case KEY -> resolve(argument.text(), argument.arguments(), language);
         };
     }
 

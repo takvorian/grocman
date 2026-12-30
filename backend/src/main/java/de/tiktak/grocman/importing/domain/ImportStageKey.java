@@ -4,5 +4,7 @@ package de.tiktak.grocman.importing.domain;
 public enum ImportStageKey {
 
     /** Units, global conversions, locations, stores, product groups. */
-    BASIC_MASTER_DATA
+    BASIC_MASTER_DATA,
+    /** Products with their conversions. */
+    PRODUCTS
 }

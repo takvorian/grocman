@@ -38,6 +38,7 @@ public class FakeGrocy implements WebRequests {
     static final String ADDRESS = "http://grocy.example.org/household";
     static final String KEY = "RecordedKey4711abcdefghijklmnopqrstuvwxyz";
     static final String INFO = "/api/system/info";
+    static final String CONFIG = "/api/system/config";
     static final String CHANGED = "/api/system/db-changed-time";
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
@@ -69,6 +70,7 @@ public class FakeGrocy implements WebRequests {
         TABLES.forEach((table, file) -> tables.put(table, (ArrayNode) JSON.readTree(recorded(file))));
         answers.put(INFO, answer(200, recorded("system-info.json")));
         answers.put("/api/system/time", answer(200, recorded("system-time.json")));
+        answers.put(CONFIG, answer(200, recorded("system-config.json")));
         answers.put(CHANGED, answer(200, recorded("system-db-changed-time.json")));
     }
 
@@ -132,6 +134,33 @@ public class FakeGrocy implements WebRequests {
 
     void clear(String table) {
         tables.get(table).removeAll();
+    }
+
+    /** Leaves only the conversions that count for every product. */
+    void clearProductConversions() {
+        ArrayNode rows = tables.get("quantity_unit_conversions");
+        for (int index = rows.size() - 1; index >= 0; index--) {
+            if (rows.get(index).path("product_id").isNumber()) {
+                rows.remove(index);
+            }
+        }
+    }
+
+    /**
+     * A product like the first recorded one, but one of which nothing is said except its unit.
+     *
+     * @param unit its stock, purchase and consume unit and the one of its prices
+     */
+    ObjectNode product(long id, String name, long unit) {
+        ObjectNode row = (ObjectNode) JSON.readTree(recorded("objects-products.json")).get(0);
+        row.put("id", id).put("name", name).put("min_stock_amount", 0).put("treat_opened_as_out_of_stock", 0)
+                .put("move_on_open", 0).put("default_best_before_days", 0)
+                .put("default_best_before_days_after_open", 0);
+        List.of("product_group_id", "location_id", "shopping_location_id", "default_consume_location_id", "calories")
+                .forEach(row::putNull);
+        List.of("qu_id_stock", "qu_id_purchase", "qu_id_consume", "qu_id_price").forEach(unitOf -> row.put(unitOf, unit));
+        tables.get("products").add(row);
+        return row;
     }
 
     /** @param properties a JSON object without its {@code id} */

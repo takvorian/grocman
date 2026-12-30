@@ -127,11 +127,12 @@ public class ImportRunner implements AutoCloseable {
     }
 
     private void run(long runId, List<ImportStage> planned, ImportRequest request) {
+        StageHandover handover = new StageHandover();
         for (ImportStage stage : planned) {
             StageReport report = new StageReport(stage.entities());
             running = new Running(runId, stage.key(), report);
             log.stageBegins(runId, stage.key());
-            boolean completed = isCompleted(runId, stage, report, request);
+            boolean completed = isCompleted(runId, stage, report, request, handover);
             if (closing) {
                 return; // the next start notes what was cut off
             }
@@ -144,13 +145,14 @@ public class ImportRunner implements AutoCloseable {
         log.end(runId);
     }
 
-    private boolean isCompleted(long runId, ImportStage stage, StageReport report, ImportRequest request) {
+    private boolean isCompleted(long runId, ImportStage stage, StageReport report, ImportRequest request,
+            StageHandover handover) {
         try {
             ImportStage.StageData data = reader.read(stage, access.open().client(), report);
             log.progress(runId, stage.key(), report);
             return Boolean.TRUE.equals(stageTransaction.execute(transaction -> {
                 StageContext context = new StageContext(request.behaviour(),
-                        ImportAnswers.of(answers.of(ImportSource.GROCY), request.answers()), report);
+                        ImportAnswers.of(answers.of(ImportSource.GROCY), request.answers()), report, handover);
                 List<PlannedChange> changes = data.plan(context);
                 if (report.hasErrors()) {
                     transaction.setRollbackOnly();
@@ -193,8 +195,7 @@ public class ImportRunner implements AutoCloseable {
             if (closing) {
                 return false;
             }
-            change.action().run();
-            report.count(change.entity(), change.outcome());
+            report.count(change.entity(), change.action().get());
             done++;
             if (done % CHANGES_HELD == 0) {
                 entityManager.flush();

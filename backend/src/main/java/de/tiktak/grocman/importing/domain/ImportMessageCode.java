@@ -12,7 +12,9 @@ enum ImportMessageCode {
     MERGED_BY_NAME(ImportMessageLevel.INFO),
     /** {0} the record of GrocMan it is; an import never changes a record it has not created. */
     RECOGNISED(ImportMessageLevel.INFO),
-    /** In place of {@link #RECOGNISED} in a preview, once per kind: {0} number of records of GrocMan. */
+    /** As {@link #RECOGNISED}: {0} the product of GrocMan, {1} its stock unit, {2} the one in the source. */
+    RECOGNISED_OTHER_UNIT(ImportMessageLevel.INFO),
+    /** In place of {@link #RECOGNISED} and {@link #RECOGNISED_OTHER_UNIT} in a preview, once per kind: {0} number of records of GrocMan. */
     RECOGNISED_COUNT(ImportMessageLevel.INFO),
     /** {0} number of records of GrocMan whose record in the source is gone. */
     GONE_IN_SOURCE(ImportMessageLevel.INFO),
@@ -30,6 +32,10 @@ enum ImportMessageCode {
     NAME_NOT_USABLE(ImportMessageLevel.WARNING),
     /** {0} the name, which another record of GrocMan has. */
     NAME_TAKEN(ImportMessageLevel.WARNING),
+    /** {0} name and {1} number in the source of the one that keeps the name, {2} the name this one gets. */
+    NAME_NUMBERED(ImportMessageLevel.INFO),
+    /** {0} the name, which a product of GrocMan has that the import does not change, {1} the name this one gets. */
+    NAME_NUMBERED_BESIDE_OTHER(ImportMessageLevel.INFO),
     PLURAL_NOT_USABLE(ImportMessageLevel.WARNING),
     /** {0} longest description. */
     DESCRIPTION_SHORTENED(ImportMessageLevel.WARNING),
@@ -52,6 +58,40 @@ enum ImportMessageCode {
      */
     CONVERSION_OF_RENAMED_UNIT(ImportMessageLevel.WARNING),
     CONVERSION_NOT_CONFIRMED(ImportMessageLevel.INFO),
+    /** {0} number of the product in the source. */
+    CONVERSIONS_WITHOUT_PRODUCT(ImportMessageLevel.WARNING),
+    /** {0} number of the unit in the source, 0 when the product names none. */
+    STOCK_UNIT_MISSING(ImportMessageLevel.WARNING),
+    /** {0} the unit. */
+    STOCK_UNIT_INACTIVE(ImportMessageLevel.WARNING),
+    /** {0} label of the {@link ProductField}, {1} number of the record in the source. */
+    REFERENCE_MISSING(ImportMessageLevel.WARNING),
+    /** {0} label of the {@link ProductField}, {1} the record. */
+    REFERENCE_INACTIVE(ImportMessageLevel.WARNING),
+    /** {0} number of the parent in the source. */
+    PARENT_MISSING(ImportMessageLevel.WARNING),
+    /** {0} the parent in the source, {1} the topmost one above it, which is taken. */
+    PARENT_FLATTENED(ImportMessageLevel.WARNING),
+    PARENT_CIRCLE(ImportMessageLevel.WARNING),
+    /** Products of GrocMan that the import does not change are its children. */
+    PARENT_HAS_CHILDREN(ImportMessageLevel.WARNING),
+    /** {0} label of the {@link ProductField}, {1} what the source has. */
+    VALUE_NOT_USABLE(ImportMessageLevel.WARNING),
+    /** {0} label of the {@link ProductField}, {1} what the source has, {2} what is taken. */
+    AMOUNT_ROUNDED(ImportMessageLevel.WARNING),
+    NEVER_EXPIRES_NOT_POSSIBLE(ImportMessageLevel.WARNING),
+    MIN_STOCK_NOT_TRACKED(ImportMessageLevel.WARNING),
+    NUTRITION_KEPT(ImportMessageLevel.WARNING),
+    /** {0} the purchase unit, {1} the stock unit. */
+    NO_WAY_FROM_PURCHASE_UNIT(ImportMessageLevel.WARNING),
+    /** {0} label of the {@link ProductField}, {1} the rule. */
+    PRODUCT_REFUSED(ImportMessageLevel.WARNING),
+    /** {0} number of products. */
+    OPENED_COUNTS_AS_MISSING(ImportMessageLevel.INFO),
+    /** {0} what the source calls the unit now, {1} what it is in GrocMan, {2} number of products that use it. */
+    UNIT_CALLED_OTHERWISE(ImportMessageLevel.WARNING),
+    /** {0} label of the {@link DroppedField}, {1} number of products. */
+    FIELD_DROPPED(ImportMessageLevel.INFO),
     /** {0} label of the question. */
     ANSWER_MISSING(ImportMessageLevel.ERROR),
     /** {0} label of the question, {1} the answer. */

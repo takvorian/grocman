@@ -12,5 +12,9 @@ public enum ImportEntity {
     /** Grocy: {@code shopping_locations}. */
     STORE,
     /** Grocy: {@code product_groups}. */
-    PRODUCT_GROUP
+    PRODUCT_GROUP,
+    /** Grocy: {@code products}. */
+    PRODUCT,
+    /** Grocy: {@code quantity_unit_conversions} with a product. */
+    PRODUCT_CONVERSION
 }

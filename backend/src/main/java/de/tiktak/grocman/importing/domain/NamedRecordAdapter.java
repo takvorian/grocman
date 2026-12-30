@@ -25,6 +25,8 @@ interface NamedRecordAdapter<D> {
         return Comparator.comparingLong(record -> record.row().id());
     }
 
+    boolean isActive(D draft);
+
     long create(D draft);
 
     void update(StoredRecord<D> stored, D draft);

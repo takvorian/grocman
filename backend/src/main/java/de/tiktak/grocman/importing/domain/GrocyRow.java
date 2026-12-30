@@ -41,6 +41,11 @@ record GrocyRow(long id, JsonNode properties, SecretMask mask) {
                 .anyMatch(value -> mask.holdsCredential(value.stringValue()));
     }
 
+    /** The same for a text made from one of the row: a key written with character references, for example. */
+    boolean holdsKey(String text) {
+        return mask.holdsCredential(text);
+    }
+
     boolean flag(String property, boolean ifAbsent) {
         JsonNode value = properties.path(property);
         return value.isNumber() ? value.decimalValue().signum() != 0

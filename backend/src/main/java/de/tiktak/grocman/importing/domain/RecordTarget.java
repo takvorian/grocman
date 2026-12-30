@@ -16,12 +16,17 @@ final class RecordTarget<D> {
     private final List<GrocyRecord> followers = new ArrayList<>();
     private @Nullable Long createdId;
     private String name;
+    private boolean active;
 
-    /** @param stored {@code null}: it is created */
-    RecordTarget(GrocyRecord leader, @Nullable StoredRecord<D> stored) {
+    /**
+     * @param stored {@code null}: it is created
+     * @param active whether it can be chosen, as far as nothing changes about it
+     */
+    RecordTarget(GrocyRecord leader, @Nullable StoredRecord<D> stored, boolean active) {
         this.leader = leader;
         this.stored = stored;
         this.name = stored == null ? leader.name() : stored.name();
+        this.active = active;
     }
 
     GrocyRecord leader() {
@@ -39,8 +44,15 @@ final class RecordTarget<D> {
         return name;
     }
 
-    void named(String newName) {
+    /** Whether it can be chosen after the import. */
+    boolean isActive() {
+        return active;
+    }
+
+    /** The import gives it other values. */
+    void changed(String newName, boolean newActive) {
         name = newName;
+        active = newActive;
     }
 
     /** Whether a record of Grocy is still called like this one, or like the other name it is recognised by. */
@@ -61,14 +73,8 @@ final class RecordTarget<D> {
         createdId = id;
     }
 
-    /** Its number in GrocMan; for a new one only once it has been created. */
+    /** Its number in GrocMan, or one below 0 that stands for it until it is created. */
     long id() {
-        if (stored != null) {
-            return stored.id();
-        }
-        if (createdId == null) {
-            throw new IllegalStateException("Not created yet: " + leader.ref());
-        }
-        return createdId;
+        return stored != null ? stored.id() : createdId != null ? createdId : -leader.row().id();
     }
 }
