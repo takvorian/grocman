@@ -150,25 +150,7 @@ public class ImportRunner implements AutoCloseable {
         try {
             ImportStage.StageData data = reader.read(stage, access.open().client(), report);
             log.progress(runId, stage.key(), report);
-            return Boolean.TRUE.equals(stageTransaction.execute(transaction -> {
-                StageContext context = new StageContext(request.behaviour(),
-                        ImportAnswers.of(answers.of(ImportSource.GROCY), request.answers()), report, handover);
-                List<PlannedChange> changes = data.plan(context);
-                if (report.hasErrors()) {
-                    transaction.setRollbackOnly();
-                    return false;
-                }
-                if (!isCarriedOut(changes, report)) {
-                    transaction.setRollbackOnly();
-                    return false;
-                }
-                if (mappings.save(context.origins())) {
-                    log.originsCurrent(runId);
-                }
-                answers.save(ImportSource.GROCY, context.answers().used());
-                log.stageEnds(runId, stage.key(), report, ImportStageStatus.COMPLETED);
-                return true;
-            }));
+            return isDone(runId, stage, data, report, request, handover);
         } catch (GrocyFailure failure) {
             LOG.warn("Stage {} of import run {} could not read Grocy: {}", stage.key(), runId, failure.getMessage());
             report.say(ImportMessageCode.SOURCE_NOT_READ, ImportArgument.label(failure.status()));
@@ -179,6 +161,38 @@ public class ImportRunner implements AutoCloseable {
             report.say(concurrent ? ImportMessageCode.CHANGED_MEANWHILE : ImportMessageCode.UNEXPECTED_FAILURE);
         }
         return false;
+    }
+
+    /** In one transaction; in a new one again for every {@link StageRepetition}. */
+    private boolean isDone(long runId, ImportStage stage, ImportStage.StageData data, StageReport report,
+            ImportRequest request, StageHandover handover) {
+        StageReport.State asRead = report.state();
+        while (true) {
+            try {
+                return Boolean.TRUE.equals(stageTransaction.execute(transaction -> {
+                    StageContext context = new StageContext(request.behaviour(),
+                            ImportAnswers.of(answers.of(ImportSource.GROCY), request.answers()), report, handover);
+                    List<PlannedChange> changes = data.plan(context);
+                    if (report.hasErrors()) {
+                        transaction.setRollbackOnly();
+                        return false;
+                    }
+                    if (!isCarriedOut(changes, report)) {
+                        transaction.setRollbackOnly();
+                        return false;
+                    }
+                    if (mappings.save(context.origins())) {
+                        log.originsCurrent(runId);
+                    }
+                    answers.save(ImportSource.GROCY, context.answers().used());
+                    log.stageEnds(runId, stage.key(), report, ImportStageStatus.COMPLETED);
+                    return true;
+                }));
+            } catch (StageRepetition repetition) {
+                LOG.debug("Stage {} of import run {} is done again", stage.key(), runId, repetition);
+                report.backTo(asRead);
+            }
+        }
     }
 
     /**

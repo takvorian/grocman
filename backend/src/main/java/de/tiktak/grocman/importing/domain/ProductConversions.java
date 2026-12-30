@@ -1,5 +1,6 @@
 package de.tiktak.grocman.importing.domain;
 
+import de.tiktak.grocman.masterdata.domain.ConversionDraft;
 import de.tiktak.grocman.masterdata.domain.ConversionFilter;
 import de.tiktak.grocman.masterdata.domain.ConversionScope;
 import de.tiktak.grocman.masterdata.domain.ConversionView;
@@ -12,19 +13,19 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 
 /**
- * FM-IMP-3, {@code quantity_unit_conversions} of products: by the same rules as the global ones ({@link ConversionPlan}),
- * for each product that follows Grocy. The conversions of all others stay as they are.
+ * FM-IMP-3, {@code quantity_unit_conversions} of products: by the same rules as the global ones
+ * ({@link ConversionPlan}), for each product that follows Grocy. The conversions of all others stay as they are.
  */
 final class ProductConversions {
 
     private static final ImportEntity ENTITY = ImportEntity.PRODUCT_CONVERSION;
 
-    private final UnitConversionService service;
     private final StageContext context;
     private final ImportedBasics basics;
     private final ProductPlan products;
@@ -32,13 +33,11 @@ final class ProductConversions {
     /** Of every product, by its number in GrocMan. */
     private final Map<Long, List<ConversionView>> stored;
     private final Map<ProductTarget, ConversionPlan> plans = new HashMap<>();
-    private final List<PlannedChange> ofStoredProducts = new ArrayList<>();
-    private final List<PlannedChange> ofNewProducts = new ArrayList<>();
-    private final List<ProductTarget> changedProducts = new ArrayList<>();
+    private final List<PlannedChange> changes = new ArrayList<>();
+    private final List<PlannedConversion> toSave = new ArrayList<>();
 
     ProductConversions(UnitConversionService service, ImportMappings mappings, StageContext context,
             ProductPlan products) {
-        this.service = service;
         this.context = context;
         this.basics = context.handover().basics();
         this.products = products;
@@ -49,19 +48,14 @@ final class ProductConversions {
                         view -> Objects.requireNonNull(view.product(), "of a product").id()));
     }
 
-    /** To be carried out before the products. */
-    List<PlannedChange> ofStoredProducts() {
-        return ofStoredProducts;
+    /** To be carried out once {@link #toSave} has been saved. */
+    List<PlannedChange> changes() {
+        return changes;
     }
 
-    /** To be carried out after the products. */
-    List<PlannedChange> ofNewProducts() {
-        return ofNewProducts;
-    }
-
-    /** Products GrocMan has whose conversions change. */
-    List<ProductTarget> changedProducts() {
-        return changedProducts;
+    /** Conversions that are created or changed. */
+    List<PlannedConversion> toSave() {
+        return toSave;
     }
 
     /** @param rows by the numbers of the products in Grocy */
@@ -90,25 +84,24 @@ final class ProductConversions {
         int pairs = ConversionPlan.pairs(rows, basics.units()).size();
         context.report().read(ENTITY, pairs);
         for (int pair = 0; pair < pairs; pair++) {
-            ofStoredProducts.add(PlannedChange.none(ENTITY, outcome));
+            changes.add(PlannedChange.none(ENTITY, outcome));
         }
     }
 
     private void planFollowing(ProductTarget target, List<GrocyConversion> rows) {
-        ConversionPlan plan = new ConversionPlan(new ConversionPlan.Owner(ENTITY, target.record(), target::isSaved,
-                draft -> service.createForProduct(target.id(), draft), basics.conversions().after()), service, known,
-                basics.units(), storedOf(target.id()), context);
+        ConversionPlan plan = new ConversionPlan(new ConversionPlan.Owner(ENTITY, target.record(),
+                draft -> save(target, null, draft.get()),
+                (replaced, draft) -> save(target, replaced, draft.get()),
+                basics.conversions().after()), known, basics.units(), storedOf(target.id()), context);
         plans.put(target, plan);
-        List<PlannedChange> changes = plan.plan(rows);
-        if (target.stored() == null) {
-            ofNewProducts.addAll(changes);
-            return;
-        }
-        ofStoredProducts.addAll(changes);
-        if (changes.stream().map(PlannedChange::outcome)
-                .anyMatch(outcome -> outcome == Outcome.CREATED || outcome == Outcome.UPDATED)) {
-            changedProducts.add(target);
-        }
+        changes.addAll(plan.plan(rows));
+    }
+
+    private Supplier<@Nullable Long> save(ProductTarget target, @Nullable ConversionView replaced,
+            ConversionDraft draft) {
+        PlannedConversion planned = new PlannedConversion(target, replaced, draft);
+        toSave.add(planned);
+        return planned::id;
     }
 
     private List<ConversionView> storedOf(long productId) {

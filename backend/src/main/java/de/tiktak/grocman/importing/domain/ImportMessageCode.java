@@ -78,8 +78,10 @@ enum ImportMessageCode {
     PARENT_CIRCLE(ImportMessageLevel.WARNING),
     /** Products of GrocMan that the import does not change are its children. */
     PARENT_HAS_CHILDREN(ImportMessageLevel.WARNING),
-    /** {0} label of the {@link ProductField}, {1} what the source has. */
+    /** {0} label of the {@link ProductField}, {1} what the source has; what GrocMan has stays. */
     VALUE_NOT_USABLE(ImportMessageLevel.WARNING),
+    /** {0} column of the source, {1} what it has there, which is no number; what GrocMan has stays. */
+    VALUE_NOT_READABLE(ImportMessageLevel.WARNING),
     /** {0} label of the {@link ProductField}, {1} what the source has, {2} what is taken. */
     AMOUNT_ROUNDED(ImportMessageLevel.WARNING),
     NEVER_EXPIRES_NOT_POSSIBLE(ImportMessageLevel.WARNING),
@@ -87,6 +89,8 @@ enum ImportMessageCode {
     NUTRITION_KEPT(ImportMessageLevel.WARNING),
     /** {0} the purchase unit, {1} the stock unit. */
     NO_WAY_FROM_PURCHASE_UNIT(ImportMessageLevel.WARNING),
+    /** Only in a preview: {0} the present stock unit, {1} the one in the source. The rules are asked at the run. */
+    STOCK_UNIT_CHANGE_NOT_CHECKED(ImportMessageLevel.WARNING),
     /** {0} label of the {@link ProductField}, {1} the rule. */
     PRODUCT_REFUSED(ImportMessageLevel.WARNING),
     /** {0} number of products. */

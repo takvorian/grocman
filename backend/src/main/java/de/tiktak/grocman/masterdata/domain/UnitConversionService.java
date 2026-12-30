@@ -1,5 +1,6 @@
 package de.tiktak.grocman.masterdata.domain;
 
+import de.tiktak.grocman.common.domain.BaseEntity;
 import de.tiktak.grocman.common.domain.OptimisticLocking;
 import de.tiktak.grocman.common.domain.UniqueViolations;
 import de.tiktak.grocman.common.error.BusinessRuleException;
@@ -13,9 +14,15 @@ import de.tiktak.grocman.masterdata.persistence.UnitConversionRepository;
 import de.tiktak.grocman.masterdata.persistence.UnitConversionSpecifications;
 import de.tiktak.grocman.masterdata.persistence.UnitRepository;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -95,11 +102,80 @@ public class UnitConversionService {
      */
     @Transactional
     public ConversionView createForProduct(long productId, ConversionDraft draft) {
-        Product product = products.findLockedByIdIn(List.of(productId)).stream().findFirst()
-                .orElseThrow(() -> new ValidationException(new FieldViolation(ConversionContexts.PRODUCT_FIELD,
-                        ErrorCodes.FIELD_UNKNOWN_ID)));
-        Units pair = requireUnits(draft);
-        return create(UnitConversion.ofProduct(product, pair.from(), pair.to(), draft.factor(), draft.note()));
+        return saveForProducts(List.of(new OfProduct(productId, null, 0, draft))).getFirst();
+    }
+
+    /**
+     * A conversion of a product to save.
+     *
+     * @param id {@code null}: a new one
+     * @param version the one it was read with; without meaning for a new one
+     */
+    record OfProduct(long productId, @Nullable Long id, long version, ConversionDraft draft) {
+    }
+
+    /**
+     * Creates and changes conversions of many products with a fixed number of queries, each by the rules of
+     * {@link #createForProduct} or {@link #update}. The first one that breaks a rule refuses all.
+     *
+     * @return in the same order
+     */
+    @Transactional
+    List<ConversionView> saveForProducts(List<OfProduct> all) {
+        Set<Long> productIds = all.stream().map(OfProduct::productId).collect(Collectors.toSet());
+        Map<Long, Product> owners = byId(products.findLockedByIdIn(productIds));
+        Map<Long, Unit> named = byId(units.findAllById(all.stream().map(OfProduct::draft)
+                .flatMap(draft -> Stream.of(draft.fromUnitId(), draft.toUnitId())).collect(Collectors.toSet())));
+        Map<Long, UnitConversion> present = byId(
+                conversions.findByScopeTypeAndScopeOwnerIdIn(ConversionScope.PRODUCT, productIds));
+        Map<PairOfProduct, @Nullable Long> pairs = new HashMap<>();
+        present.values().forEach(conversion -> pairs.put(PairOfProduct.of(conversion), conversion.getId()));
+        List<UnitConversion> changed = new ArrayList<>();
+        for (OfProduct next : all) {
+            Product product = owners.get(next.productId());
+            if (product == null) {
+                throw new ValidationException(new FieldViolation(ConversionContexts.PRODUCT_FIELD,
+                        ErrorCodes.FIELD_UNKNOWN_ID));
+            }
+            UnitConversion conversion = next.id() == null ? null : present.get(next.id());
+            if (next.id() != null) {
+                OptimisticLocking.verify(next.version(), found(Optional.ofNullable(conversion)));
+            }
+            Units pair = requireUnits(next.draft(), id -> Optional.ofNullable(named.get(id)));
+            PairOfProduct key = PairOfProduct.of(next);
+            if (pairs.containsKey(key) && !(next.id() != null && next.id().equals(pairs.get(key)))) {
+                throw new ConflictException(ErrorCodes.CONVERSION_EXISTS);
+            }
+            if (conversion == null) {
+                conversion = UnitConversion.ofProduct(product, pair.from(), pair.to(), next.draft().factor(),
+                        next.draft().note());
+            } else {
+                pairs.remove(PairOfProduct.of(conversion));
+                conversion.change(pair.from(), pair.to(), next.draft().factor(), next.draft().note());
+            }
+            pairs.put(key, next.id());
+            changed.add(conversion);
+        }
+        return saveAndFlush(changed).stream().map(ConversionView::of).toList();
+    }
+
+    /** What the unique constraint allows once. */
+    private record PairOfProduct(long productId, long lowUnitId, long highUnitId) {
+
+        private static PairOfProduct of(UnitConversion conversion) {
+            return new PairOfProduct(conversion.getScopeOwnerId(), conversion.getLowUnitId(),
+                    conversion.getHighUnitId());
+        }
+
+        private static PairOfProduct of(OfProduct planned) {
+            return new PairOfProduct(planned.productId(),
+                    Math.min(planned.draft().fromUnitId(), planned.draft().toUnitId()),
+                    Math.max(planned.draft().fromUnitId(), planned.draft().toUnitId()));
+        }
+    }
+
+    private static <T extends BaseEntity> Map<Long, T> byId(List<T> entities) {
+        return entities.stream().collect(Collectors.toMap(BaseEntity::getId, Function.identity()));
     }
 
     private ConversionView create(UnitConversion conversion) {
@@ -107,7 +183,7 @@ public class UnitConversionService {
                 conversion.getScopeOwnerId(), conversion.getLowUnitId(), conversion.getHighUnitId())) {
             throw new ConflictException(ErrorCodes.CONVERSION_EXISTS);
         }
-        return ConversionView.of(saveAndFlush(conversion));
+        return ConversionView.of(saveAndFlush(List.of(conversion)).getFirst());
     }
 
     /**
@@ -131,7 +207,7 @@ public class UnitConversionService {
             throw new ConflictException(ErrorCodes.CONVERSION_EXISTS);
         }
         conversion.change(pair.from(), pair.to(), draft.factor(), draft.note());
-        return ConversionView.of(saveAndFlush(conversion));
+        return ConversionView.of(saveAndFlush(List.of(conversion)).getFirst());
     }
 
     /**
@@ -153,8 +229,12 @@ public class UnitConversionService {
     }
 
     private Units requireUnits(ConversionDraft draft) {
-        Optional<Unit> from = units.findById(draft.fromUnitId());
-        Optional<Unit> to = units.findById(draft.toUnitId());
+        return requireUnits(draft, units::findById);
+    }
+
+    private static Units requireUnits(ConversionDraft draft, Function<Long, Optional<Unit>> unit) {
+        Optional<Unit> from = unit.apply(draft.fromUnitId());
+        Optional<Unit> to = unit.apply(draft.toUnitId());
         List<FieldViolation> violations = new ArrayList<>();
         if (from.isEmpty()) {
             violations.add(new FieldViolation(FROM_UNIT_FIELD, ErrorCodes.FIELD_UNIT_UNKNOWN));
@@ -171,9 +251,9 @@ public class UnitConversionService {
     }
 
     /** Saves; a race that only the database's unique constraint catches gets the code of the check before it. */
-    private UnitConversion saveAndFlush(UnitConversion conversion) {
+    private List<UnitConversion> saveAndFlush(List<UnitConversion> changed) {
         return ReferenceDeletions.translate(() -> UniqueViolations.translate(
-                () -> conversions.saveAndFlush(conversion), UnitConstraints.CONVERSION_PAIR,
+                () -> conversions.saveAllAndFlush(changed), UnitConstraints.CONVERSION_PAIR,
                 () -> new ConflictException(ErrorCodes.CONVERSION_EXISTS)), REFERENCE_FOREIGN_KEYS);
     }
 
@@ -187,6 +267,10 @@ public class UnitConversionService {
     }
 
     private UnitConversion find(long id) {
-        return conversions.findById(id).orElseThrow(() -> new NotFoundException(ErrorCodes.NOT_FOUND));
+        return found(conversions.findById(id));
+    }
+
+    private static UnitConversion found(Optional<UnitConversion> conversion) {
+        return conversion.orElseThrow(() -> new NotFoundException(ErrorCodes.NOT_FOUND));
     }
 }
