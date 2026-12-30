@@ -1196,7 +1196,11 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   filter's `offered`, `open` and `complete` (while it is `false`, chosen values that are not among the options stay,
   also when the user changes the choice). Demo `src/test/demo/DemoNestedView.vue`. A button that shows only its icon has
   an `aria-label` and `tooltip` (`UiTooltip`: shown under the mouse and at keyboard focus; the Escape that hides it is
-  used up, so a dialog around it stays), never a `title`.
+  used up, so a dialog around it stays), never a `title`. A heading in a menu (`UiMenuButton`) is a named group
+  (`role="group"`) that owns its entries through `aria-owns`. In the journal (`JournalList`) words widen a column only
+  below 1280 px; from there on a word longer than its column breaks, so that the user and the button of a reversal stay
+  in view (the arithmetic of the widths is in `JournalView.spec.ts`; an amount stays on one line), and a `UiColorMarker`
+  in such a table sets `wraps`.
 - Building a booking dialog (W19, W20): everything comes from `@/shared/booking/form`; example `features/bookings`
   (consumption, spoilage). `useProductBooking` (a booking about one product) or `useBookingForm`, the fields inside
   `<BookingFields>`, one form component shown by `<BookingDialog>` and by `<BookingPage>` (the route under "Buchen");
@@ -1285,14 +1289,16 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   depends on the latest preview alone, which is unknown after a refusal or a failure. What leaves the page is withdrawn:
   first `booking.propose(path, '')`, then `withdrawInput(form, path)`, and the focus is returned. A merge passes
   everything its effects say beyond the input through `mustBeSeen`. What the confirmation of a merge or a state change
-  names is decided in `features/bookings/outcome.ts`, by the dialog, before it reports `booked`. An action that cannot
-  be booked is a disabled option of `UiRadioGroup` with its reason as the option's `note` (its description), from the
-  `active` flags of the transition; a chosen option that becomes disabled stays chosen, only the focus goes on. A status
-  is drawn only with `StatusBadge` (`@/shared/stock`). What a form offers for an entry that was sent (the actions of a
-  state change, its fields) stays while a repetition is possible; another input is then booked only with the answer of
-  the preview to exactly it on the page (`shownNow`, `undetermined` of `booking.beforeSending`), and the input that was
-  sent is repeated without one (D82). Tests: `mergeServer.ts` and `stateChangeServer.ts` answer like the backend
-  (`mixingServers.spec.ts`), and `confirmed()` is the whole text of the confirmation.
+  names is decided in `features/bookings/outcome.ts`, by the dialog, before it reports `booked`. A state change names
+  the result with its state (`changedEntries`: the row that created the entry of a part, else the row of the entry
+  itself). An action that cannot be booked is a disabled option of `UiRadioGroup` with its reason as the option's `note`
+  (its description), from the `active` flags of the transition; a chosen option that becomes disabled stays chosen, only
+  the focus goes on. A status is drawn only with `StatusBadge` (`@/shared/stock`). What a form offers for an entry that
+  was sent (the actions of a state change, its fields) stays while a repetition is possible; another input is then
+  booked only with the answer of the preview to exactly it on the page (`shownNow`, `undetermined` of
+  `booking.beforeSending`), and the input that was sent is repeated without one (D82). Tests: `mergeServer.ts` and
+  `stateChangeServer.ts` answer like the backend (`mixingServers.spec.ts`), and `confirmed()` is the whole text of the
+  confirmation.
 - The table of stock entries (W06.6, D51, D54, D66, D76, D78): `features/stock/entryTable`, on the editable table of
   `@/shared/list/grid`; at most 500 entries a save. Nothing is sent before `<SaveEntriesDialog>` has shown the preview
   of exactly this input; only the repetition of a request without an answer is exempt, and while it is possible the
@@ -1326,10 +1332,12 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   repetition after a lost answer is excepted by `useBookingForm`, never by a rule. What was in stock when a code was
   scanned is `ChosenProduct.stock`; it goes with the next change of the stock. The number of the stock tab is
   `stockFigures.entries` of the key figures (`useProductFigures`, one reading for the page); an unfiltered answer of the
-  list with another count reads the figures again, once per answer, and until then the tab shows no number;
-  `usage.stockEntries` counts used-up entries too and never decides an action. How far a value is known is said only
-  with `useValueKnown` (`shared/stock/valueKnown.ts`). A tab offers no booking the server would refuse and says why
-  instead (not tracked, inactive; a dish can be bought). Key figures are shown only by `ProductKeyFigures.vue`.
+  list with another count reads the figures again, once per answer, and until then the tab shows no number; the number
+  of the journal tab follows its list by the same rule (`useListedEntries` in `features/products/listedEntries.ts` for
+  both: also after a reading that failed, and a reading the user did not ask for goes through `page.follow()` and shows
+  no message); `usage.stockEntries` counts used-up entries too and never decides an action. How far a value is known is
+  said only with `useValueKnown` (`shared/stock/valueKnown.ts`). A tab offers no booking the server would refuse and
+  says why instead (not tracked, inactive; a dish can be bought). Key figures are shown only by `ProductKeyFigures.vue`.
 - The first stock of a product and another stock unit (W05.4, W04.2, FM-P-6, FM-U-6, D68, D74): the first stock is part
   of the creation (`initialStock.ts`, `useInitialStock.ts`) and has no `Idempotency-Key`: after a lost answer
   `stockOfCreation.ts` says "booked" only when the first rows of the product's journal are this very request (user,
@@ -1340,7 +1348,9 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   creation), never from the client: only fields on the page hold it up (`form.invalidFields`), and every rule of a field
   of the creation has a label in `creationForm.ts`, so that the section can name what does (`creationForm.spec.ts`). The
   key is a proposal like every other and comes from the preview; a press without a shown answer is "could not be
-  checked", never a silent booking, and an empty field is booked empty (`useDefaults: false`). From the press on the
+  checked", never a silent booking, and an empty field is booked empty (`useDefaults: false`). If neither the booking
+  types nor the preview can be read, the key field says that the server chooses the key of the initial stock
+  (`automaticKeyUnread`): nothing is booked with a key the page has neither shown nor described. From the press on the
   preview is held (`hold()`, `release()` after a refusal): a preview after the commit would be a 409 about the product
   itself. The confirmation calls `stockChanged()` first and reads the booking with a short time limit; `confirmBooking`
   with only a `transactionId` offers "undo" without its content. The head of a booking that is part of another form uses
