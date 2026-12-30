@@ -560,4 +560,61 @@ Privat gebliebene Pakete brauchen `docker login ghcr.io` auf dem Server (siehe [
 
 ## Import aus Grocy
 
-Geplant für Meilenstein M3 (Dialog W26).
+GrocMan übernimmt deine Daten aus Grocy auf der Seite „Einstellungen → Import“; nötig ist die Berechtigung, Einstellungen zu
+ändern. **Grocy wird nur gelesen, nie geändert.** Du kannst es weiter benutzen, bis du mit dem Ergebnis zufrieden bist.
+
+Was du brauchst:
+
+- **Grocy 4.0.0 oder neuer.** Aktualisiere ein älteres zuerst. Eine Version, die neuer ist als die, mit denen GrocMan
+  getestet wurde, wird als Hinweis gemeldet; der Import ist möglich.
+- **Einen API-Schlüssel von Grocy:** Öffne in Grocy das Menü hinter dem Schraubenschlüssel oben rechts, „API-Schlüssel
+  verwalten“, und lege einen an. GrocMan speichert ihn verschlüsselt mit `GROCMAN_SECRET_KEY` und zeigt ihn nie wieder. Er
+  gehört zu seiner Adresse: Änderst du die Adresse, gib den Schlüssel neu ein.
+- **Eine Adresse, die der GrocMan-Server erreicht,** etwa `https://grocy.example.org` oder Adresse und Port von Grocy in
+  deinem Heimnetz, mit dem Pfad, unter dem Grocy liegt, falls es einen gibt. Weiterleitungen werden nicht verfolgt; trage
+  die endgültige Adresse ein.
+- **Nicht `localhost`,** auch wenn beide auf demselben Rechner laufen: Im Container ist das der Container selbst. „Mit
+  bestimmten Adressen verbindet sich GrocMan nie“ (`ADDRESS_REFUSED`) heißt: Manche Adressen werden immer abgelehnt, etwa
+  `localhost` und andere Loopback-Adressen, Link-Local-Adressen oder Adressen, unter denen Cloud-Anbieter Zugangsdaten
+  ausgeben; ebenso reservierte, Dokumentations- und Multicast-Adressen. Ein Name oder
+  eine Adresse im Heimnetz geht, auch für ein Grocy auf demselben Rechner (die Adresse, die der Rechner im Heimnetz hat),
+  und eine öffentliche Adresse geht auch.
+
+Vor dem ersten Import:
+
+1. **Sichere GrocMan** (siehe [Sicherung](#sicherung)). Ein Import lässt sich nicht rückgängig machen; der Weg zurück ist die
+   Sicherung.
+2. **Vergleiche die Einheiten.** Einheiten haben in Grocy keine Abkürzung: GrocMan vergleicht den Namen, den eine Einheit in
+   Grocy hat, mit den Namen und den Abkürzungen der eigenen Einheiten. „Gramm“ oder „g“ in Grocy wird als die Einheit „Gramm“
+   mit der Abkürzung „g“ erkannt; „Gram“ nicht, daraus wird eine zweite Einheit. Benenne sie vorher in GrocMan oder in Grocy
+   um. Lagerorte, Einkaufsstätten und Produktgruppen werden am Namen erkannt.
+
+Der Import geht in vier Schritten:
+
+1. **Verbindung:** Adresse und Schlüssel speichern, dann „Verbindung prüfen“. Wähle, was importiert wird und was mit
+   Datensätzen geschieht, die ein früherer Import angelegt hat.
+2. **Vorschau:** zeigt, was angelegt, geändert und ausgelassen würde, mit Hinweisen und mit Rückfragen, auf die Grocy keine
+   Antwort hat, etwa nach der Art einer Einheit. Geändert wird nichts. Lies die Vorschau nach einer Änderung der
+   Einstellungen neu ein; deine Antworten bleiben erhalten.
+3. **Import:** läuft auf dem Server, auch wenn du die Seite schließt. Es läuft immer nur ein Import. Eine Stufe wird ganz
+   gespeichert oder gar nicht: Starte den Import nach einem Fehler oder einem Neustart von GrocMan noch einmal.
+4. **Protokoll:** Anzahlen, Warnungen und Fehler. Die Protokolle aller Importe bleiben unter „Einstellungen → System“,
+   „Importprotokolle anzeigen“, abrufbar.
+
+**Was importiert wird:** derzeit die grundlegenden Stammdaten, also Einheiten mit ihren Umrechnungen, Lagerorte, Einkaufsstätten
+und Produktgruppen. Produkte, Bestand und die übrigen Daten von Grocy folgen.
+
+**Erneut importieren** legt nichts doppelt an, denn GrocMan merkt sich, welcher Datensatz woher kam. Neue Datensätze
+kommen in jedem Fall hinzu; für die, die ein früherer Import angelegt hat, wählst du:
+
+- **„Aktualisieren“** überschreibt, was Grocy über sie weiß, etwa Namen und Beschreibungen, mit den Werten, die Grocy jetzt
+  hat, auch wo du sie in GrocMan bearbeitet hast.
+- **„Unverändert lassen“** ändert nichts an ihnen.
+
+Datensätze, die GrocMan schon vorher hatte, werden nur zugeordnet und nie geändert, egal was du wählst. Ein Datensatz, den ein
+Import angelegt hat und den du in GrocMan gelöscht hast, wird vom nächsten Import wieder angelegt. Deine Antworten werden
+gemerkt und wieder vorgeschlagen. Was es in Grocy nicht mehr gibt, bleibt in GrocMan.
+
+**Warnung vor einer anderen Adresse:** GrocMan erkennt importierte Datensätze an ihren Nummern in Grocy. Weicht die Adresse
+von der des letzten Imports ab, warnt die Vorschau. Ist es dasselbe Grocy unter einer neuen Adresse, mach weiter. Ist es ein
+anderes Grocy, starte den Import nicht: Seine Nummern meinen andere Datensätze, und beide würden vermischt.

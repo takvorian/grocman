@@ -14,9 +14,13 @@ import UiTextField from './UiTextField.vue';
  * Convert with `toApiNumber` / `fromApiNumber` (`@/shared/format`).
  */
 defineOptions({ inheritAttrs: false });
+/** `hint`: like UiTextField. */
+defineSlots<{ hint?: () => unknown }>();
 const props = withDefaults(defineProps<{
   id: string;
   label: string;
+  /** Language of the label (like UiTextField). */
+  labelLang?: string | undefined;
   fractionDigits: number;
   min?: number;
   max?: number;
@@ -24,7 +28,7 @@ const props = withDefaults(defineProps<{
   hint?: string;
   required?: boolean;
   disabled?: boolean;
-}>(), { min: undefined, max: undefined, errors: () => [], hint: undefined, required: false, disabled: false });
+}>(), { labelLang: undefined, min: undefined, max: undefined, errors: () => [], hint: undefined, required: false, disabled: false });
 const emit = defineEmits<{ blur: [] }>();
 const value = defineModel<string>({ required: true });
 const passed = usePassedAttributes();
@@ -69,6 +73,7 @@ const inputmode = computed(() => {
     v-bind="passed"
     :id="props.id"
     :label="props.label"
+    :label-lang="props.labelLang"
     :model-value="text"
     :inputmode="inputmode"
     :errors="props.errors"
@@ -78,5 +83,7 @@ const inputmode = computed(() => {
     autocomplete="off"
     @update:model-value="typed"
     @blur="emit('blur')"
-  />
+  >
+    <template v-if="$slots.hint !== undefined" #hint><slot name="hint" /></template>
+  </UiTextField>
 </template>
