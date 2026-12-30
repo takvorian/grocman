@@ -699,10 +699,12 @@ class GrocyImportProductsIT extends ImportTestBase {
         create("child by hand", "Gramm");
         change("child by hand", draft -> withParent(draft, product("own").id()));
         grocy.row(PRODUCTS, 3).put(PARENT, 4);
+        grocy.product(6, "top", GRAM); // the parent in GrocMan of a product that is not changed, known to Grocy now
         grocy.product(5, "below own", GRAM).put(PARENT, 3);
         JsonNode run = update();
 
         assertThat(said(run, "PARENT_HAS_CHILDREN")).singleElement().asString().startsWith("3: ");
+        assertThat(parentOf("below foreign")).isEqualTo("top");
         assertThat(parentOf("own")).isNull();
         assertThat(parentOf("below own")).isEqualTo("own");
         assertThat(parentOf("child by hand")).isEqualTo("own");
@@ -858,6 +860,8 @@ class GrocyImportProductsIT extends ImportTestBase {
             assertThat(product("B")).isEqualTo(before);
             assertThat(said(run, "PRODUCT_REFUSED")).singleElement().asString().startsWith(
                     "2: Not taken over. Stock unit: ").contains("Gramm", "Packung").doesNotContain("{");
+            assertThat(counts(update(), ImportEntity.PRODUCT)).isEqualTo("2 0 0 1 1 0"); // nothing but the refused one
+            assertThat(product("B")).isEqualTo(before);
         } finally {
             stockBookings.deleteAll();
             stockTransactions.deleteAll();
@@ -949,6 +953,18 @@ class GrocyImportProductsIT extends ImportTestBase {
         assertThat(scanned("grcy:p:9", null)).isEqualTo(404);
         productService.delete(product.id(), product.version());
         assertThat(scanned("grcy:p:7", null)).isEqualTo(404);
+    }
+
+    @Test // FM-IMP-1: more products than are read at once
+    void manyProducts_areFoundAgain() throws Exception {
+        basicUnits();
+        for (int id = 1; id <= 501; id++) {
+            grocy.product(id, "P" + id, GRAM);
+        }
+        productConversion(1001, 501, PACK, GRAM, "7");
+        assertThat(counts(update(), ImportEntity.PRODUCT)).isEqualTo("501 501 0 0 0 0");
+        requireSecondImportChangesNothing();
+        assertThat(names()).hasSize(501).doesNotHaveDuplicates();
     }
 
     // --- Statements (Q-NF-1) ----------------------------------------------------------------------------------------
