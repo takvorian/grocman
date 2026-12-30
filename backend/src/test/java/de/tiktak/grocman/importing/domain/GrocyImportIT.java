@@ -411,6 +411,10 @@ class GrocyImportIT {
         Map<String, Object> moved = entry("import.grocyAddress", "http://other.example.org");
         moved.put("version", 0);
 
+        mvc.perform(get("/api/v1/settings").with(TestUsers.as(admin)))
+                .andExpect(jsonPath("$[?(@.key == 'import.grocyApiKey')].destinationKeys[0]")
+                        .value("import.grocyAddress"))
+                .andExpect(jsonPath("$[?(@.key == 'import.grocyApiKey')].value").doesNotExist());
         send(put("/api/v1/settings"), Map.of("settings", List.of(moved))).andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors[0].code").value(ErrorCodes.FIELD_STORED_SECRET_BOUND));
     }
