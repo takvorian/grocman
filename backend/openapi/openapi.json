@@ -1546,6 +1546,49 @@
         "required" : [ "checksum", "contentType", "id", "name", "size" ],
         "type" : "object"
       },
+      "GrocyConnectionResponse" : {
+        "properties" : {
+          "httpStatus" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "newerThanTested" : {
+            "type" : "boolean"
+          },
+          "releaseDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "status" : {
+            "enum" : [ "OK", "NO_ADDRESS", "NO_KEY", "KEY_UNUSABLE", "ADDRESS_REFUSED", "UNREACHABLE", "TIMEOUT", "REDIRECTED", "ACCESS_REFUSED", "NOT_GROCY", "HTTP_ERROR", "TOO_LARGE", "VERSION_NOT_SUPPORTED" ],
+            "type" : "string"
+          },
+          "timeZone" : {
+            "type" : "string"
+          },
+          "version" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "newerThanTested", "status" ],
+        "type" : "object"
+      },
+      "ImportAnswerRequest" : {
+        "properties" : {
+          "answer" : {
+            "maxLength" : 1000,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "key" : {
+            "maxLength" : 400,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "required" : [ "answer", "key" ],
+        "type" : "object"
+      },
       "ImportChangeResponse" : {
         "properties" : {
           "column" : {
@@ -1559,6 +1602,219 @@
           }
         },
         "required" : [ "column" ],
+        "type" : "object"
+      },
+      "ImportChoiceResponse" : {
+        "properties" : {
+          "choice" : {
+            "type" : "string"
+          },
+          "label" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "choice", "label" ],
+        "type" : "object"
+      },
+      "ImportCountsResponse" : {
+        "properties" : {
+          "created" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "entity" : {
+            "enum" : [ "UNIT", "UNIT_CONVERSION", "LOCATION", "STORE", "PRODUCT_GROUP" ],
+            "type" : "string"
+          },
+          "failed" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "read" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "skipped" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "unchanged" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "updated" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "created", "entity", "failed", "read", "skipped", "unchanged", "updated" ],
+        "type" : "object"
+      },
+      "ImportHintResponse" : {
+        "properties" : {
+          "arguments" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "code" : {
+            "type" : "string"
+          },
+          "entity" : {
+            "enum" : [ "UNIT", "UNIT_CONVERSION", "LOCATION", "STORE", "PRODUCT_GROUP" ],
+            "type" : "string"
+          },
+          "externalId" : {
+            "type" : "string"
+          },
+          "level" : {
+            "enum" : [ "INFO", "WARNING", "ERROR" ],
+            "type" : "string"
+          },
+          "recordName" : {
+            "type" : "string"
+          },
+          "text" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "arguments", "code", "level", "text" ],
+        "type" : "object"
+      },
+      "ImportMessageResponse" : {
+        "properties" : {
+          "arguments" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "code" : {
+            "type" : "string"
+          },
+          "entity" : {
+            "enum" : [ "UNIT", "UNIT_CONVERSION", "LOCATION", "STORE", "PRODUCT_GROUP" ],
+            "type" : "string"
+          },
+          "externalId" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "level" : {
+            "enum" : [ "INFO", "WARNING", "ERROR" ],
+            "type" : "string"
+          },
+          "recordName" : {
+            "type" : "string"
+          },
+          "text" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "arguments", "code", "id", "level", "text" ],
+        "type" : "object"
+      },
+      "ImportPreviewRequest" : {
+        "properties" : {
+          "behaviour" : {
+            "enum" : [ "UPDATE", "SKIP" ],
+            "type" : "string"
+          },
+          "scope" : {
+            "items" : {
+              "enum" : [ "MASTER_DATA" ],
+              "type" : "string"
+            },
+            "minItems" : 1,
+            "type" : "array",
+            "uniqueItems" : true
+          }
+        },
+        "required" : [ "behaviour", "scope" ],
+        "type" : "object"
+      },
+      "ImportPreviewResponse" : {
+        "properties" : {
+          "hints" : {
+            "items" : {
+              "$ref" : "#/components/schemas/ImportHintResponse"
+            },
+            "type" : "array"
+          },
+          "questions" : {
+            "items" : {
+              "$ref" : "#/components/schemas/ImportQuestionResponse"
+            },
+            "type" : "array"
+          },
+          "sourceVersion" : {
+            "type" : "string"
+          },
+          "stages" : {
+            "items" : {
+              "$ref" : "#/components/schemas/ImportStagePreviewResponse"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [ "hints", "questions", "sourceVersion", "stages" ],
+        "type" : "object"
+      },
+      "ImportQuestionResponse" : {
+        "properties" : {
+          "choices" : {
+            "items" : {
+              "$ref" : "#/components/schemas/ImportChoiceResponse"
+            },
+            "type" : "array"
+          },
+          "code" : {
+            "type" : "string"
+          },
+          "entity" : {
+            "enum" : [ "UNIT", "UNIT_CONVERSION", "LOCATION", "STORE", "PRODUCT_GROUP" ],
+            "type" : "string"
+          },
+          "externalId" : {
+            "type" : "string"
+          },
+          "form" : {
+            "enum" : [ "CHOICE", "TEXT", "WHOLE_NUMBER" ],
+            "type" : "string"
+          },
+          "key" : {
+            "type" : "string"
+          },
+          "maxLength" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "maximum" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "minimum" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "proposal" : {
+            "type" : "string"
+          },
+          "recordName" : {
+            "type" : "string"
+          },
+          "required" : {
+            "type" : "boolean"
+          },
+          "text" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "choices", "code", "entity", "externalId", "form", "key", "recordName", "required", "text" ],
         "type" : "object"
       },
       "ImportRowResponse" : {
@@ -1598,6 +1854,177 @@
           }
         },
         "required" : [ "changes", "errors", "name", "row", "warnings" ],
+        "type" : "object"
+      },
+      "ImportRunRequest" : {
+        "properties" : {
+          "answers" : {
+            "items" : {
+              "$ref" : "#/components/schemas/ImportAnswerRequest"
+            },
+            "maxItems" : 10000,
+            "minItems" : 0,
+            "type" : "array"
+          },
+          "behaviour" : {
+            "enum" : [ "UPDATE", "SKIP" ],
+            "type" : "string"
+          },
+          "scope" : {
+            "items" : {
+              "enum" : [ "MASTER_DATA" ],
+              "type" : "string"
+            },
+            "minItems" : 1,
+            "type" : "array",
+            "uniqueItems" : true
+          }
+        },
+        "required" : [ "behaviour", "scope" ],
+        "type" : "object"
+      },
+      "ImportRunResponse" : {
+        "properties" : {
+          "behaviour" : {
+            "enum" : [ "UPDATE", "SKIP" ],
+            "type" : "string"
+          },
+          "errors" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "finishedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "scope" : {
+            "items" : {
+              "enum" : [ "MASTER_DATA" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "source" : {
+            "enum" : [ "GROCY", "COOKBOOK" ],
+            "type" : "string"
+          },
+          "sourceVersion" : {
+            "type" : "string"
+          },
+          "stages" : {
+            "items" : {
+              "$ref" : "#/components/schemas/ImportStageResponse"
+            },
+            "type" : "array"
+          },
+          "startedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "startedBy" : {
+            "$ref" : "#/components/schemas/Ref"
+          },
+          "status" : {
+            "enum" : [ "RUNNING", "COMPLETED", "COMPLETED_WITH_WARNINGS", "FAILED", "INTERRUPTED" ],
+            "type" : "string"
+          },
+          "warnings" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "behaviour", "errors", "id", "scope", "source", "stages", "startedAt", "status", "warnings" ],
+        "type" : "object"
+      },
+      "ImportRunSummaryResponse" : {
+        "properties" : {
+          "behaviour" : {
+            "enum" : [ "UPDATE", "SKIP" ],
+            "type" : "string"
+          },
+          "errors" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "finishedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "scope" : {
+            "items" : {
+              "enum" : [ "MASTER_DATA" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "source" : {
+            "enum" : [ "GROCY", "COOKBOOK" ],
+            "type" : "string"
+          },
+          "sourceVersion" : {
+            "type" : "string"
+          },
+          "startedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "startedBy" : {
+            "$ref" : "#/components/schemas/Ref"
+          },
+          "status" : {
+            "enum" : [ "RUNNING", "COMPLETED", "COMPLETED_WITH_WARNINGS", "FAILED", "INTERRUPTED" ],
+            "type" : "string"
+          },
+          "warnings" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "behaviour", "errors", "id", "scope", "source", "startedAt", "status", "warnings" ],
+        "type" : "object"
+      },
+      "ImportStagePreviewResponse" : {
+        "properties" : {
+          "counts" : {
+            "items" : {
+              "$ref" : "#/components/schemas/ImportCountsResponse"
+            },
+            "type" : "array"
+          },
+          "stage" : {
+            "enum" : [ "BASIC_MASTER_DATA" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "counts", "stage" ],
+        "type" : "object"
+      },
+      "ImportStageResponse" : {
+        "properties" : {
+          "counts" : {
+            "items" : {
+              "$ref" : "#/components/schemas/ImportCountsResponse"
+            },
+            "type" : "array"
+          },
+          "stage" : {
+            "enum" : [ "BASIC_MASTER_DATA" ],
+            "type" : "string"
+          },
+          "status" : {
+            "enum" : [ "PENDING", "RUNNING", "COMPLETED", "FAILED", "NOT_RUN", "INTERRUPTED" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "counts", "stage", "status" ],
         "type" : "object"
       },
       "InitialStockBookingRequest" : {
@@ -3896,6 +4323,54 @@
           "content" : {
             "items" : {
               "$ref" : "#/components/schemas/ConversionResponse"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "size" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "totalElements" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "content", "page", "size", "totalElements" ],
+        "type" : "object"
+      },
+      "PageResponseImportMessageResponse" : {
+        "properties" : {
+          "content" : {
+            "items" : {
+              "$ref" : "#/components/schemas/ImportMessageResponse"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "size" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "totalElements" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "content", "page", "size", "totalElements" ],
+        "type" : "object"
+      },
+      "PageResponseImportRunSummaryResponse" : {
+        "properties" : {
+          "content" : {
+            "items" : {
+              "$ref" : "#/components/schemas/ImportRunSummaryResponse"
             },
             "type" : "array"
           },
@@ -11750,6 +12225,360 @@
         "summary" : "All texts of a client scope in one language",
         "tags" : [ "i18n" ],
         "x-access" : "public"
+      }
+    },
+    "/api/v1/imports/grocy/connection" : {
+      "post" : {
+        "description" : "Uses the settings import.grocyAddress and import.grocyApiKey. A failed check is a result (status), not an error. Answers within about 20 seconds.",
+        "operationId" : "checkGrocyConnection",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/GrocyConnectionResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Error as RFC 9457 problem details (API-C-5)."
+          }
+        },
+        "security" : [ {
+          "csrfHeader" : [ ],
+          "sessionCookie" : [ ]
+        }, {
+          "bearerToken" : [ ]
+        } ],
+        "summary" : "Check the saved connection to Grocy",
+        "tags" : [ "imports" ],
+        "x-access" : "permission",
+        "x-required-permission" : "SETTINGS_ADMIN"
+      }
+    },
+    "/api/v1/imports/grocy/preview" : {
+      "post" : {
+        "description" : "Reads Grocy and changes nothing; nothing of the preview is kept. 422 GROCY_NOT_CONFIGURED, GROCY_VERSION_NOT_SUPPORTED or GROCY_NOT_READABLE when Grocy cannot be read; the connection check tells more. Reading a large Grocy takes a while: use a long time limit.",
+        "operationId" : "previewGrocyImport",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ImportPreviewRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ImportPreviewResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Error as RFC 9457 problem details (API-C-5)."
+          }
+        },
+        "security" : [ {
+          "csrfHeader" : [ ],
+          "sessionCookie" : [ ]
+        }, {
+          "bearerToken" : [ ]
+        } ],
+        "summary" : "What an import from Grocy would do",
+        "tags" : [ "imports" ],
+        "x-access" : "permission",
+        "x-required-permission" : "SETTINGS_ADMIN"
+      }
+    },
+    "/api/v1/imports/grocy/run" : {
+      "post" : {
+        "description" : "Runs in the background; ask GET /imports/runs/{id} for its progress. Grocy is read anew. A missing or unusable answer to a required question fails the stage with a message. 409 IMPORT_RUNNING while another run is under way; 422 as for the preview.",
+        "operationId" : "runGrocyImport",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ImportRunRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "202" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ImportRunResponse"
+                }
+              }
+            },
+            "description" : "Accepted"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Error as RFC 9457 problem details (API-C-5)."
+          }
+        },
+        "security" : [ {
+          "csrfHeader" : [ ],
+          "sessionCookie" : [ ]
+        }, {
+          "bearerToken" : [ ]
+        } ],
+        "summary" : "Start an import from Grocy",
+        "tags" : [ "imports" ],
+        "x-access" : "permission",
+        "x-required-permission" : "SETTINGS_ADMIN"
+      }
+    },
+    "/api/v1/imports/runs" : {
+      "get" : {
+        "description" : "Without sort parameter the newest first.",
+        "operationId" : "listImportRuns",
+        "parameters" : [ {
+          "description" : "0-based page number.",
+          "in" : "query",
+          "name" : "page",
+          "required" : false,
+          "schema" : {
+            "default" : 0,
+            "description" : "0-based page number.",
+            "format" : "int32",
+            "minimum" : 0,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "Page size.",
+          "in" : "query",
+          "name" : "size",
+          "required" : false,
+          "schema" : {
+            "default" : 50,
+            "description" : "Page size.",
+            "format" : "int32",
+            "maximum" : 500,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "Sort order field,asc|desc; repeatable. Sortable by: startedAt.",
+          "example" : "startedAt,asc",
+          "in" : "query",
+          "name" : "sort",
+          "required" : false,
+          "schema" : {
+            "description" : "Sort order field,asc|desc; repeatable.",
+            "items" : {
+              "description" : "Sort order field,asc|desc; repeatable.",
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "x-sortable-fields" : [ "startedAt" ]
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PageResponseImportRunSummaryResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Error as RFC 9457 problem details (API-C-5)."
+          }
+        },
+        "security" : [ {
+          "sessionCookie" : [ ]
+        }, {
+          "bearerToken" : [ ]
+        } ],
+        "summary" : "Import runs",
+        "tags" : [ "imports" ],
+        "x-access" : "permission",
+        "x-required-permission" : "SETTINGS_ADMIN",
+        "x-sortable-fields" : [ "startedAt" ]
+      }
+    },
+    "/api/v1/imports/runs/{id}" : {
+      "get" : {
+        "operationId" : "getImportRun",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ImportRunResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Error as RFC 9457 problem details (API-C-5)."
+          }
+        },
+        "security" : [ {
+          "sessionCookie" : [ ]
+        }, {
+          "bearerToken" : [ ]
+        } ],
+        "summary" : "An import run with its stages and counters",
+        "tags" : [ "imports" ],
+        "x-access" : "permission",
+        "x-required-permission" : "SETTINGS_ADMIN"
+      }
+    },
+    "/api/v1/imports/runs/{id}/messages" : {
+      "get" : {
+        "description" : "Without sort parameter in the order they were written. Those of a stage appear when it ends.",
+        "operationId" : "listImportRunMessages",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        }, {
+          "description" : "0-based page number.",
+          "in" : "query",
+          "name" : "page",
+          "required" : false,
+          "schema" : {
+            "default" : 0,
+            "description" : "0-based page number.",
+            "format" : "int32",
+            "minimum" : 0,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "Page size.",
+          "in" : "query",
+          "name" : "size",
+          "required" : false,
+          "schema" : {
+            "default" : 50,
+            "description" : "Page size.",
+            "format" : "int32",
+            "maximum" : 500,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "Sort order field,asc|desc; repeatable. Sortable by: id.",
+          "example" : "id,asc",
+          "in" : "query",
+          "name" : "sort",
+          "required" : false,
+          "schema" : {
+            "description" : "Sort order field,asc|desc; repeatable.",
+            "items" : {
+              "description" : "Sort order field,asc|desc; repeatable.",
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "x-sortable-fields" : [ "id" ]
+        }, {
+          "description" : "Absent: all.",
+          "in" : "query",
+          "name" : "level",
+          "required" : false,
+          "schema" : {
+            "enum" : [ "INFO", "WARNING", "ERROR" ],
+            "type" : [ "string", "null" ]
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PageResponseImportMessageResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Error as RFC 9457 problem details (API-C-5)."
+          }
+        },
+        "security" : [ {
+          "sessionCookie" : [ ]
+        }, {
+          "bearerToken" : [ ]
+        } ],
+        "summary" : "The log of an import run",
+        "tags" : [ "imports" ],
+        "x-access" : "permission",
+        "x-required-permission" : "SETTINGS_ADMIN",
+        "x-sortable-fields" : [ "id" ]
       }
     },
     "/api/v1/key-types" : {
