@@ -480,8 +480,7 @@ $edited = request('PUT', 'stock/entry/' . entry($loaf)['id'], ['amount' => 1, 'b
     'price' => 3.4, 'location_id' => $freezer, 'open' => false, 'purchased_date' => '2024-10-05']);
 undoTransaction($edited);
 
-// Asked for is the parent (100 g of cheese), taken is what is due first: 4 slices of its child. Grocy allows no more
-// than the parent has itself, so a parent without stock of its own cannot be asked for.
+// Opened stock goes first: the undone opening above has left 100 g of the cheese open, so nothing is taken from its child.
 book('consume', $cheese, ['amount' => 100, 'allow_subproduct_substitution' => true]);
 
 // --- what is switched off or deleted once it has been used ----------------------------------------------------------
@@ -508,6 +507,29 @@ create('shopping_list', ['shopping_list_id' => $shopping, 'note' => 'Geburtstags
 create('shopping_list', ['shopping_list_id' => $party, 'product_id' => $juice, 'amount' => 12, 'qu_id' => $crate]);
 create('shopping_list', ['shopping_list_id' => $party, 'note' => 'Holzkohle', 'amount' => 2, 'done' => 1]);
 create('shopping_list', ['shopping_list_id' => $party, 'product_id' => $onions, 'amount' => 500, 'qu_id' => $gram]);
+
+// --- added later, at the end, so that the numbers above stay ----------------------------------------------------------
+
+// Two levels of parents: Grocy says it supports one, but checks it only when a product that has children gets a parent.
+$nuts = product('Nüsse', $pantry, $gram, ['default_best_before_days' => 180]);
+$hazelnuts = product('Haselnüsse', $pantry, $gram, ['parent_product_id' => $nuts, 'default_best_before_days' => 180]);
+product('Haselnüsse, gemahlen', $pantry, $gram, ['parent_product_id' => $hazelnuts]);
+
+// Asked for is the parent, taken is its child, which is due first and has another stock unit: 750 g are 1.5 bags.
+$lentils = product('Linsen', $pantry, $gram, ['default_best_before_days' => 365]);
+$redLentils = product('Rote Linsen', $pantry, $bag, ['parent_product_id' => $lentils, 'default_best_before_days' => 365]);
+convert($redLentils, $bag, $gram, 500);
+buy($lentils, 1000, ['price' => 0.003, 'best_before_date' => '2036-05-31', 'purchased_date' => '2024-08-03']);
+buy($redLentils, 2, ['price' => 1.79, 'best_before_date' => '2035-05-31', 'purchased_date' => '2024-08-03']);
+book('consume', $lentils, ['amount' => 750, 'allow_subproduct_substitution' => true]);
+
+// Never due by itself, but due 60 days after opening; and an entry with a date all the same.
+$syrup = product('Ahornsirup', $pantry, $bottle, [
+    'default_best_before_days' => -1, 'default_best_before_days_after_open' => 60,
+]);
+buy($syrup, 2, ['price' => 6.49, 'purchased_date' => '2024-10-12']);
+book('open', $syrup, ['amount' => 1]);
+buy($syrup, 1, ['price' => 6.99, 'best_before_date' => '2036-07-31', 'purchased_date' => '2024-12-07']);
 
 echo 'Filled: ', count(request('GET', 'objects/products')), ' products, ',
     count(request('GET', 'objects/stock')), ' stock entries, ',

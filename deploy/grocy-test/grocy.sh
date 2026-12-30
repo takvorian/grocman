@@ -5,9 +5,9 @@
 # Usage: sh deploy/grocy-test/grocy.sh <step>
 #   up       starts the stack (docker-compose.yml beside this script) and waits until Grocy answers
 #   seed     fills a fresh instance; refuses one that is filled already
-#   record   reads everything the import needs and writes it, byte for byte, to
-#            backend/src/test/resources/importing/grocy (or to $GROCY_RECORDINGS)
-#   compare  records once more into a temporary folder and compares that with the recordings there, apart from what
+#   record   reads everything the import needs and writes it, byte for byte (but for the
+#            kernel of this machine), to backend/src/test/resources/importing/grocy (or to $GROCY_RECORDINGS)
+#   compare  records once more into a folder beside this script, compares that with the recordings there, apart from what
 #            Grocy makes anew every time (normalise.php)
 #   down     removes the stack with all its data
 #
@@ -81,6 +81,10 @@ record_to() {
   fetch error-unknown-entity.json 400 "$key" /api/objects/no_such_entity
   fetch error-unknown-picture.json 404 "$key" /api/files/productpictures/Z2lidC1lcy1uaWNodC5wbmc=
 
+  # The one value that is not Grocy's: the kernel of the machine that records
+  sed 's/"os":"[^"]*"/"os":"Linux"/' "$target/system-info.json" > "$target/system-info.tmp"
+  mv "$target/system-info.tmp" "$target/system-info.json"
+
   if grep -rlF "$key" "$target"; then
     echo "ERROR: the API key is in the recordings named above" >&2
     exit 1
@@ -98,7 +102,8 @@ normalised() {
 }
 
 compare() {
-  work=$(mktemp -d)
+  # Beside this script, never in the temporary folder of the machine; .gitignore names it
+  work=$(mktemp -d "$here/.compare.XXXXXX")
   trap 'rm -rf "$work"' EXIT
   trap 'exit 1' HUP INT TERM
   record_to "$work/new"

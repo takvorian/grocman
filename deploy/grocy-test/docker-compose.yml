@@ -36,7 +36,7 @@ services:
 
   # The only container in a network with a way out, and the only one with a port; it knows no other address than Grocy.
   gateway:
-    image: nginx:1.30-alpine
+    image: nginx:1.30-alpine@sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce
     container_name: grocman-grocy-gateway
     depends_on:
       grocy:
