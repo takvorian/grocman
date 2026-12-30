@@ -16,6 +16,7 @@ import { simulateKeys } from '@/test/products/scannerKeys';
 import { installFakeCamera } from '@/test/scan/fakeCamera';
 import { named } from '@/test/stock/stockPages';
 import { GRAM, MILLILITRE, PIECE } from '@/test/stock/stockServer';
+import type { UnitRef } from '@/api';
 
 const PAGE = '/bookings/purchase';
 const PACKAGE = '4001234567893';
@@ -1017,6 +1018,34 @@ describe('scans (W19.5, W00.4, FM-P-4, FM-QR-2)', () => {
     await book(user);
     await confirmation('Purchased: 6,000 g Flour');
     expect((await booked(server)).lines).toEqual([expect.objectContaining({ productId: 2, productBarcodeId: 13, amount: 6000, unit: '1' })]);
+  });
+
+  const KILOGRAM: UnitRef = { id: 9, name: 'Kilogram', namePlural: 'Kilograms', abbreviation: 'kg', decimals: 3, kind: 'WEIGHT' };
+  const UNITS_OF_FLOUR = '/api/v1/products/2/units';
+
+  it.each<[string, () => Response]>([
+    ['the barcode has no conversion', () => jsonResponse([GRAM])],
+    ['the units could not be read', () => problem(500, 'INTERNAL_ERROR')],
+  ])('W19.4, FM-U-5: a content in another unit than the package unit, which cannot be entered, is entered itself: %s', async (_why, unitsOfFlour) => {
+    const { user } = await renderBooking(PAGE, { arrange: (state, server) => {
+      state.details[2] = { ...state.details[2], purchaseUnit: PACK };
+      state.barcodes.push({ id: 12, productId: 2, code: 'FLOUR-500', content: 500 });
+      server.on('GET', UNITS_OF_FLOUR, unitsOfFlour);
+    } });
+    await scan(user, 'FLOUR-500');
+    await pageBecomes(() => expect(amount()).toHaveValue('500'));
+    expect(unit()).toHaveDisplayValue('g');
+  });
+
+  it('W19.4, D40: of a product bought by the kilogram a package of 500 g is 500 g, not one kilogram', async () => {
+    const { user } = await renderBooking(PAGE, { arrange: (state, server) => {
+      state.details[2] = { ...state.details[2], purchaseUnit: KILOGRAM };
+      state.barcodes.push({ id: 12, productId: 2, code: 'FLOUR-500', content: 500 });
+      server.on('GET', UNITS_OF_FLOUR, () => jsonResponse([GRAM, KILOGRAM]));
+    } });
+    await scan(user, 'FLOUR-500');
+    await pageBecomes(() => expect(amount()).toHaveValue('500'));
+    expect(unit()).toHaveDisplayValue('g');
   });
 
   it('W19.5: a further scan waits until the first package is in its entry', async () => {

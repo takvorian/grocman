@@ -4,8 +4,8 @@ import { newIdempotencyKey } from '@/shared/booking/idempotency';
 import { FakeServer } from '@/test/fakeServer';
 import { household, installLabelsServer } from '@/test/labels/labelsServer';
 import { completeProducts } from '@/test/products/productsServer';
-import { stockHousehold } from '@/test/stock/stockServer';
-import { bookingHousehold, installBookingServer, reversalOf, type BookingState } from './bookingServer';
+import { MILLILITRE, stockHousehold } from '@/test/stock/stockServer';
+import { bookingHousehold, installBookingServer, PACK, reversalOf, type BookingState } from './bookingServer';
 import { installStockInServer, OPENINGS, PURCHASES } from './stockInServer';
 
 /** The stand-in answers like the backend (PurchasePlanner, PriceProposals, OpeningService, DueDates), or tests prove nothing. */
@@ -84,6 +84,22 @@ describe('the test server of purchases (FM-BK-7)', () => {
     expect((await line({ productId: 1, productBarcodeId: 11, amount: 1500, unit: '3' }))?.priceProposal).toMatchObject({ price: 1.785, store: { id: 1 } });
     expect(await violations(PURCHASES, { lines: [{ ...ofPackage, productBarcodeId: 99 }, { ...ofPackage, productId: 2 }] }, true))
       .toEqual(['lines[0].productBarcodeId UNKNOWN_ID', 'lines[1].productBarcodeId BARCODE_NOT_OF_PRODUCT']);
+  });
+
+  // BarcodePrices.Content: the content, else one unit of the package (BarcodeConversions.packageUnit), which a measure is not
+  it('FM-P-4, D40, D62: the last price of a barcode is for whole trays, of one without content for whole purchase units', async () => {
+    state.barcodes.push({ id: 13, productId: 1, code: 'TRAY', inPurchaseUnit: { amount: 12, unit: PACK } }, { id: 14, productId: 1, code: 'BARE' });
+    state.prices.push({ productId: 1, barcodeId: 13, date: '2026-12-01', perUnit: 0.001 }, { productId: 1, barcodeId: 14, date: '2026-12-01', perUnit: 0.002 });
+    const offered = async (productBarcodeId: number, amount: number, unit = '4') =>
+      (await line({ productId: 1, productBarcodeId, amount, unit }))?.priceProposal;
+    expect((await line({ productId: 1, productBarcodeId: 13, amount: 12, unit: '4' }))?.stockAmount).toMatchObject({ amount: 12_000 });
+    expect(await offered(13, 12)).toEqual({ price: 12 });
+    expect(await offered(13, 24)).toEqual({ price: 24 });
+    expect(await offered(13, 6)).toMatchObject({ price: 7.14, date: '2026-12-14' }); // half a tray: the product anywhere
+    expect(await offered(14, 2)).toEqual({ price: 4 });
+    expect(await offered(14, 500, '3')).toMatchObject({ date: '2026-12-14' });
+    state.details[1] = { ...state.details[1], purchaseUnit: MILLILITRE };
+    expect(await offered(14, 1000, '3')).toMatchObject({ date: '2026-12-14' });
   });
 
   it('FM-U-5: an amount that does not convert is said after everything else, and not of a line whose unit is refused', async () => {
