@@ -6,7 +6,7 @@ import { PROGRESS_REFRESH_MS } from '@/shared/composables/regularRefresh';
 import { renderApp } from '@/test/app';
 import { onPage, titleShown } from '@/test/events';
 import { withPermissions, type FakeServer } from '@/test/fakeServer';
-import { holdAnswers } from '@/test/pageActions';
+import type { holdAnswers } from '@/test/pageActions';
 import { grocyHousehold, installImportServer, type ImportServer, type ImportState } from './importServer';
 
 /** Test support only: the page of the import and the logs, opened as the administrator. */

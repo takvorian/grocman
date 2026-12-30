@@ -19,7 +19,8 @@ describe('the hints of a preview in groups (W26.3)', () => {
   });
 
   it('W26.3: a hint about the whole of it is in no group; a record without a usable name is called by its number', () => {
-    const { entity: _none, ...general } = hint('WARNING', 'another address');
+    const general = hint('WARNING', 'another address');
+    delete general.entity;
     expect(groupHints([general])).toEqual([]);
     expect([recordOf({ recordName: '', externalId: '7' }), recordOf({ externalId: '7' }), recordOf({})])
       .toEqual(['7', '7', undefined]);

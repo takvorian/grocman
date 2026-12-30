@@ -6,7 +6,7 @@ import { choiceFilter, DataTable, listColumns, listHeaders, pageParams, useListV
 import { recordOf } from './hintGroups';
 
 /**
- * W26.4, FM-IMP-5: the messages of one run, in the order in which it wrote them. The server writes their texts, so they are
+ * W26.4, FM-IMP-5: the messages of one run, in the order in which it wrote them (`id`). The server writes their texts, so they are
  * read again after a language switch. The filters belong to this run: the next one opens with all its messages.
  */
 const props = defineProps<{ runId: number }>();
@@ -26,6 +26,7 @@ const list = useListView({
     { key: 'text', label: textKey('web.import.messages.text'), value: ({ text }) => text, width: { min: 14, max: 44 } },
   ]),
   rowKey: ({ id }) => id,
+  defaultSort: { field: 'id', direction: 'asc' },
   rememberFilters: false,
   filters: {
     level: choiceFilter(textKey('web.import.messages.level'), () => IMPORT_MESSAGE_LEVELS
