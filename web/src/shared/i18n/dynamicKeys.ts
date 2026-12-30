@@ -219,7 +219,8 @@ const everyImportBehaviourListed: [MissingImportBehaviour] extends [never] ? tru
 void everyImportBehaviourListed;
 
 /** W26.3, FM-IMP-5: the kinds of records an import counts; the type check fails when the contract changes. */
-export const IMPORT_ENTITIES = ['UNIT', 'UNIT_CONVERSION', 'LOCATION', 'STORE', 'PRODUCT_GROUP'] as const satisfies
+export const IMPORT_ENTITIES = ['UNIT', 'UNIT_CONVERSION', 'LOCATION', 'STORE', 'PRODUCT_GROUP', 'PRODUCT',
+  'PRODUCT_CONVERSION'] as const satisfies
   readonly ImportCountsResponse['entity'][];
 type MissingImportEntity = Exclude<ImportCountsResponse['entity'], (typeof IMPORT_ENTITIES)[number]>;
 const everyImportEntityListed: [MissingImportEntity] extends [never] ? true : never = true;
@@ -233,7 +234,7 @@ const everyImportMessageLevelListed: [MissingImportMessageLevel] extends [never]
 void everyImportMessageLevelListed;
 
 /** W26.4: the stages of an import and how they and the run stand; the type check fails when the contract changes. */
-const IMPORT_STAGES = ['BASIC_MASTER_DATA'] as const satisfies readonly ImportStageResponse['stage'][];
+const IMPORT_STAGES = ['BASIC_MASTER_DATA', 'PRODUCTS'] as const satisfies readonly ImportStageResponse['stage'][];
 type MissingImportStage = Exclude<ImportStageResponse['stage'], (typeof IMPORT_STAGES)[number]>;
 const everyImportStageListed: [MissingImportStage] extends [never] ? true : never = true;
 void everyImportStageListed;
