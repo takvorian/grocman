@@ -139,7 +139,10 @@ function priceProposal(state: BookingState, product: Product, line: PurchaseLine
   if (product.kind === 'DISH') {
     return undefined;
   }
-  const [whole] = barcode !== undefined && Number.isInteger(stockAmount / barcode.content) ? ofBarcode : [];
+  const inPurchaseUnit = barcode?.inPurchaseUnit;
+  const size = barcode?.content ?? (inPurchaseUnit === undefined ? undefined
+    : inPurchaseUnit.amount * (factorIn(product, inPurchaseUnit.unit) ?? Number.NaN));
+  const [whole] = size !== undefined && Number.isInteger(stockAmount / size) ? ofBarcode : [];
   return dated(ofBarcode.find(({ store }) => at(store))) ?? dated(prices.find(({ store }) => at(store)))
     ?? (whole === undefined ? undefined : { price: round(whole.perUnit * stockAmount) }) ?? dated(prices[0]);
 }

@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { openBooking, stockChanged } from '@/shared/booking';
 import { settle } from '@/test/app';
 import { chooseAnother, confirmation, findProduct, openedDialog, renderBooking, renderStockForBooking } from '@/test/booking/bookingPages';
-import { bookingsTo, isBooking, loseAnswers, reversalOf, type BookingState } from '@/test/booking/bookingServer';
+import { bookingsTo, isBooking, loseAnswers, PACK, reversalOf, type BookingState } from '@/test/booking/bookingServer';
 import { holdBookings, type HeldRequests } from '@/test/booking/heldBookings';
 import { PURCHASES } from '@/test/booking/stockInServer';
 import { onPage, pageBecomes, removed } from '@/test/events';
@@ -951,6 +951,72 @@ describe('scans (W19.5, W00.4, FM-P-4, FM-QR-2)', () => {
     await scan(user, PACKAGE);
     await pageBecomes(() => expect(amount()).toHaveValue('1000'));
     expect(unit()).toHaveDisplayValue('ml');
+  });
+
+  const TRAY = '4005555555550';
+  /** Milk also comes in trays of 12 packages; the backend keeps no conversion for a content in the purchase unit. */
+  const withTray = (state: BookingState) => state.barcodes.push({ id: 13, productId: 1, code: TRAY, inPurchaseUnit: { amount: 12, unit: PACK } });
+
+  it.each([[1, 12, '12,000'], [2, 24, '24,000']])('W19.4, FM-P-4, D40: a tray of 12 packages scanned %i time(s) is %i packages', async (times, packs, inStock) => {
+    const { user, server } = await renderBooking(PAGE, { arrange: withTray });
+    for (let count = 1; count <= times; count += 1) {
+      await scan(user, TRAY);
+      await pageBecomes(() => expect(amount()).toHaveValue(String(12 * count)));
+    }
+    expect(entries()).toHaveLength(1);
+    expect(unit()).toHaveDisplayValue('Package (pack)');
+    await said(`Goes into the stock as ${inStock} ml`);
+    await proposed();
+    await book(user);
+    await confirmation(`Purchased: ${packs} pack Milk`);
+    expect((await booked(server)).lines).toEqual([expect.objectContaining({ productId: 1, productBarcodeId: 13, amount: packs, unit: '4' })]);
+  });
+
+  it('W19.4, FM-P-4: a content in another unit stays one purchase unit, which the server converts; a second one is one more', async () => {
+    const { user, server } = await renderBooking(PAGE, { arrange: (state) => {
+      state.details[2] = { ...state.details[2], purchaseUnit: PACK };
+      state.barcodes.push({ id: 12, productId: 2, code: 'FLOUR-500', content: 500 });
+    } });
+    await scan(user, 'FLOUR-500');
+    await pageBecomes(() => expect(amount()).toHaveValue('1'));
+    await scan(user, 'FLOUR-500');
+    await pageBecomes(() => expect(amount()).toHaveValue('2'));
+    await said('Goes into the stock as 1,000 g');
+    await proposed();
+    await book(user);
+    await confirmation('Purchased: 2 pack Flour');
+    expect((await booked(server)).lines).toEqual([expect.objectContaining({ productId: 2, productBarcodeId: 12, amount: 2, unit: '4' })]);
+  });
+
+  it('W19.4, FM-P-4: a barcode without a content is one purchase unit', async () => {
+    const { user, server } = await renderBooking(PAGE, { arrange: (state) => state.barcodes.push({ id: 14, productId: 1, code: TRAY }) });
+    await scan(user, TRAY);
+    await pageBecomes(() => expect(amount()).toHaveValue('1'));
+    await said('Goes into the stock as 1,000 ml');
+    await proposed();
+    await book(user);
+    await confirmation('Purchased: 1 pack Milk');
+    expect((await booked(server)).lines).toEqual([expect.objectContaining({ productBarcodeId: 14, amount: 1, unit: '4' })]);
+  });
+
+  it('W19.4, FM-U-5: a tray in a unit that cannot be entered is shown as it is and never booked; the user enters the amount in one that can', async () => {
+    const { user, server } = await renderBooking(PAGE, { arrange: (state) => {
+      state.details[2] = { ...state.details[2], purchaseUnit: PACK }; // no conversion to gram
+      state.barcodes.push({ id: 13, productId: 2, code: TRAY, inPurchaseUnit: { amount: 12, unit: PACK } });
+    } });
+    await scan(user, TRAY);
+    await pageBecomes(() => expect(amount()).toHaveValue('12'));
+    await book(user);
+    await pageBecomes(() => expect(unit()).toBeInvalid());
+    expect(bookingsTo(server, PURCHASES)).toHaveLength(0);
+    await user.selectOptions(unit(), 'g');
+    await user.clear(amount());
+    await user.type(amount(), '6000');
+    await said('Goes into the stock as 6,000 g');
+    await proposed();
+    await book(user);
+    await confirmation('Purchased: 6,000 g Flour');
+    expect((await booked(server)).lines).toEqual([expect.objectContaining({ productId: 2, productBarcodeId: 13, amount: 6000, unit: '1' })]);
   });
 
   it('W19.5: a further scan waits until the first package is in its entry', async () => {

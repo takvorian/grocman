@@ -8,8 +8,9 @@ const PACKAGE_KINDS: readonly string[] = ['COUNT', 'PACKAGE'];
 const DECIMALS = 4;
 
 /**
- * FM-P-4, D40: one package of a barcode as it is entered: one purchase unit, which the server converts with the barcode's own
- * conversion, else its content. Neither is known of every barcode: then the user enters the amount.
+ * W19.4, FM-P-4, D40: one package of a barcode as it is entered: one purchase unit, which the server converts with the barcode's
+ * own conversion, else its content. A content in the purchase unit itself has no such conversion: a tray of 12 packs is 12 of them,
+ * not one. Neither is known of every barcode: then the user enters the amount.
  *
  * @param enterable the units an amount of this package can be entered in, if they are known (FM-U-5)
  */
@@ -25,11 +26,12 @@ export async function onePackage(productId: number, { amount, unit }: ScannedPac
     }
     packageUnit = undefined; // the content is right in any case, only less handy
   }
-  if (packageUnit !== undefined && PACKAGE_KINDS.includes(packageUnit.kind)
+  const content = amount === undefined || unit === undefined ? undefined : amountInput({ amount, unit });
+  if (packageUnit !== undefined && content?.unit !== String(packageUnit.id) && PACKAGE_KINDS.includes(packageUnit.kind)
     && enterable?.some(({ id }) => id === packageUnit?.id) === true) {
     return { amount: '1', unit: String(packageUnit.id) };
   }
-  return amount === undefined || unit === undefined ? undefined : amountInput({ amount, unit });
+  return content;
 }
 
 /** One package more of an amount in the same unit; exact, as both have at most 4 decimals. */
