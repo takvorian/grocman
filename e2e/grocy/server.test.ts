@@ -1,6 +1,7 @@
 /** The stand-in for Grocy against the recordings, on this machine and without the stack (`npm run check`). */
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
+import { request } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { after, before, test } from 'node:test';
 import { ownRecords, pathOf } from './household.ts';
@@ -89,6 +90,19 @@ test('does not guess: other filters, other orders and writing requests are 501',
     assert.equal((await ask(`${products}?${query}`)).status, 501, query);
   }
   assert.equal((await ask(products, GROCY_KEY, 'POST')).status, 501);
+});
+
+test('answers a malformed address with 400 and goes on answering', async () => {
+  // As they are: `fetch` would refuse or repair them.
+  const statusOf = (path: string) => new Promise((resolve, reject) => {
+    request(address, { path, headers: { 'GROCY-API-KEY': GROCY_KEY } }, (response) => {
+      response.resume().on('end', () => { resolve(response.statusCode); });
+    }).on('error', reject).end();
+  });
+  for (const path of ['/api/objects/%', '/api/objects/%E0%A4%A', '/api/files/productpictures/%zz', '//']) {
+    assert.equal(await statusOf(path), 400, path);
+    assert.equal((await ask('/api/system/info')).status, 200);
+  }
 });
 
 test('knows no other addresses', async () => {

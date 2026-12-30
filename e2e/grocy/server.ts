@@ -23,6 +23,7 @@ const KEY_HEADER = 'grocy-api-key';
 const JSON_TYPE = 'application/json';
 const OK = 200;
 const NO_CONTENT = 204;
+const BAD_REQUEST = 400;
 const UNAUTHORIZED = 401;
 const NOT_FOUND = 404;
 const NOT_IMPLEMENTED = 501;
@@ -35,6 +36,8 @@ interface Answer {
 
 const NOT_MADE_FOR_THIS: Answer = { status: NOT_IMPLEMENTED, type: 'text/plain',
   body: 'The stand-in for Grocy was not made for this request.' };
+/** What cannot be read as an address: a mistake of who asks, and no reason to stop. */
+const MALFORMED: Answer = { status: BAD_REQUEST, type: 'text/plain', body: 'This is no readable address.' };
 /** Grocy itself answers an unknown path of its API like this. */
 const UNKNOWN_PATH: Answer = { status: OK, type: 'text/html; charset=UTF-8' };
 
@@ -84,7 +87,10 @@ class StandIn {
     if (method !== 'GET') {
       return NOT_MADE_FOR_THIS; // the import only reads (FM-IMP-2)
     }
-    const path = decodeURIComponent(url.pathname.slice(start));
+    const path = readable(() => decodeURIComponent(url.pathname.slice(start)));
+    if (path === undefined) {
+      return MALFORMED;
+    }
     const [, , area, name = '', id] = path.split('/');
     if (area === 'objects') {
       const tables = household === 'recorded' ? this.recorded
@@ -99,7 +105,7 @@ class StandIn {
 
   private ofTable(rows: readonly GrocyRow[] | undefined, id: string | undefined, parameters: URLSearchParams): Answer {
     if (rows === undefined) {
-      return this.recordedAs(400, '/api/objects/');
+      return this.recordedAs(BAD_REQUEST, '/api/objects/');
     }
     if (id === undefined) {
       const selected = select(rows, parameters);
@@ -119,6 +125,18 @@ class StandIn {
   }
 }
 
+/** What an address says; `undefined` when it breaks the rules for addresses. */
+function readable<T>(read: () => T): T | undefined {
+  try {
+    return read();
+  } catch (error) {
+    if (error instanceof URIError || error instanceof TypeError) {
+      return undefined;
+    }
+    throw error;
+  }
+}
+
 function json(body: unknown): Answer {
   return { status: OK, type: JSON_TYPE, body: JSON.stringify(body) };
 }
@@ -133,7 +151,8 @@ export function grocyServer(folder: string, log: (line: string) => void): Server
       return;
     }
     const key = headers[KEY_HEADER];
-    const { status, type, body } = standIn.answer(method, new URL(url, 'http://grocy'), key?.toString());
+    const address = readable(() => new URL(url, 'http://grocy'));
+    const { status, type, body } = address === undefined ? MALFORMED : standIn.answer(method, address, key?.toString());
     log(`${method} ${url} ${status}`);
     response.writeHead(status, type === undefined ? {} : { 'Content-Type': type }).end(body);
   });
