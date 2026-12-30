@@ -6,7 +6,7 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 
-/** The answer to a question an import used (W26.3): it counts again whenever the question is asked again. */
+/** The answer to a question an import used (W26.3): it counts again whenever the same is asked again. */
 @Entity
 public class ImportAnswer extends BaseEntity {
 
@@ -18,27 +18,33 @@ public class ImportAnswer extends BaseEntity {
     @Column(nullable = false, updatable = false)
     private String questionKey;
 
+    /** {@link ImportQuestion#subject()}: the key names only the number of the record. */
+    @Column(nullable = false)
+    private String subject;
+
     @Column(nullable = false)
     private String answer;
 
     protected ImportAnswer() {
     }
 
-    ImportAnswer(ImportSource source, String questionKey, String answer) {
+    ImportAnswer(ImportSource source, String questionKey, GivenAnswer given) {
         this.source = source;
         this.questionKey = questionKey;
-        this.answer = answer;
+        this.subject = given.subject();
+        this.answer = given.answer();
     }
 
     String getQuestionKey() {
         return questionKey;
     }
 
-    String getAnswer() {
-        return answer;
+    GivenAnswer given() {
+        return new GivenAnswer(subject, answer);
     }
 
-    void setAnswer(String answer) {
-        this.answer = answer;
+    void replace(GivenAnswer given) {
+        subject = given.subject();
+        answer = given.answer();
     }
 }

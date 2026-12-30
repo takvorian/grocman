@@ -17,21 +17,21 @@ class RememberedAnswers {
     }
 
     /** By the key of the question. */
-    Map<String, String> of(ImportSource source) {
+    Map<String, GivenAnswer> of(ImportSource source) {
         return answers.findBySource(source).stream()
-                .collect(Collectors.toMap(ImportAnswer::getQuestionKey, ImportAnswer::getAnswer));
+                .collect(Collectors.toMap(ImportAnswer::getQuestionKey, ImportAnswer::given));
     }
 
     /** Remembers what a stage has used; a new answer replaces the one before. */
-    void save(ImportSource source, Map<String, String> used) {
+    void save(ImportSource source, Map<String, GivenAnswer> used) {
         if (used.isEmpty()) {
             return;
         }
-        Map<String, String> added = new HashMap<>(used);
+        Map<String, GivenAnswer> added = new HashMap<>(used);
         for (ImportAnswer known : answers.findBySource(source)) {
-            String answer = added.remove(known.getQuestionKey());
+            GivenAnswer answer = added.remove(known.getQuestionKey());
             if (answer != null) {
-                known.setAnswer(answer);
+                known.replace(answer);
             }
         }
         answers.saveAll(added.entrySet().stream()

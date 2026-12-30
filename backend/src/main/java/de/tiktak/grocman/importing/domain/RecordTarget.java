@@ -6,7 +6,7 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * The GrocMan record one or several records of Grocy become: those whose names are equal for GrocMan share one, and the
- * first of them decides its values.
+ * leader decides its values.
  */
 final class RecordTarget<D> {
 
@@ -14,7 +14,6 @@ final class RecordTarget<D> {
     private final @Nullable StoredRecord<D> stored;
     private final List<GrocyRecord> followers = new ArrayList<>();
     private @Nullable Long createdId;
-    private boolean available = true;
 
     /** @param stored {@code null}: it is created */
     RecordTarget(GrocyRecord leader, @Nullable StoredRecord<D> stored) {
@@ -32,15 +31,6 @@ final class RecordTarget<D> {
 
     List<GrocyRecord> followers() {
         return followers;
-    }
-
-    /** {@code false}: there is no such record in GrocMan and will be none. */
-    boolean isAvailable() {
-        return available;
-    }
-
-    void giveUp() {
-        available = false;
     }
 
     void created(long id) {

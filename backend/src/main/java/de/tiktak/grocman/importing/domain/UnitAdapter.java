@@ -65,10 +65,10 @@ final class UnitAdapter implements NamedRecordAdapter<UnitDraft> {
         if (plural == null) {
             plural = askedPlural(record, context);
         }
-        String kind = context.answers().ask(ImportQuestion.choice(record.ref(), ImportQuestionCode.UNIT_KIND,
+        String kind = context.answers().ask(ImportQuestion.choice(record, ImportQuestionCode.UNIT_KIND,
                 ImportQuestion.choicesOf(UnitKind.values()), PROPOSED_KIND, true), context.report());
         String abbreviation = askedAbbreviation(record, context);
-        String decimals = context.answers().ask(ImportQuestion.wholeNumber(record.ref(),
+        String decimals = context.answers().ask(ImportQuestion.wholeNumber(record,
                 ImportQuestionCode.UNIT_DECIMALS, PROPOSED_DECIMALS,
                 Unit.MIN_DECIMALS, Unit.MAX_DECIMALS), context.report());
         return plural == null || kind == null || abbreviation == null || decimals == null ? null
@@ -91,7 +91,7 @@ final class UnitAdapter implements NamedRecordAdapter<UnitDraft> {
     }
 
     private static @Nullable String askedPlural(GrocyRecord record, StageContext context) {
-        ImportQuestion question = ImportQuestion.text(record.ref(), ImportQuestionCode.UNIT_PLURAL, record.name(),
+        ImportQuestion question = ImportQuestion.text(record, ImportQuestionCode.UNIT_PLURAL, record.name(),
                 Unit.NAME_MAX_LENGTH);
         String answer = context.answers().ask(question, UnitAdapter::isPlural, context.report());
         if (answer != null && !isPlural(answer)) {
@@ -113,7 +113,7 @@ final class UnitAdapter implements NamedRecordAdapter<UnitDraft> {
 
     private @Nullable String askedAbbreviation(GrocyRecord record, StageContext context) {
         String proposal = isFreeAbbreviation(record.name()) ? record.name() : null;
-        ImportQuestion question = ImportQuestion.text(record.ref(), ImportQuestionCode.UNIT_ABBREVIATION, proposal,
+        ImportQuestion question = ImportQuestion.text(record, ImportQuestionCode.UNIT_ABBREVIATION, proposal,
                 Unit.ABBREVIATION_MAX_LENGTH);
         String answer = context.answers().ask(question, this::isFreeAbbreviation, context.report());
         if (answer == null) {

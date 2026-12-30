@@ -8,5 +8,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface ImportMappingRepository extends JpaRepository<ImportMapping, Long> {
 
+    boolean existsBySource(ImportSource source);
+
     List<ImportMapping> findBySourceAndEntity(ImportSource source, ImportEntity entity);
 }

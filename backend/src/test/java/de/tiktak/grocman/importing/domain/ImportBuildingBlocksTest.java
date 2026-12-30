@@ -2,6 +2,8 @@ package de.tiktak.grocman.importing.domain;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tiktak.grocman.barcode.domain.SecretMask;
+import de.tiktak.grocman.common.text.UniqueNames;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
@@ -10,6 +12,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import tools.jackson.databind.node.JsonNodeFactory;
 
 /** FM-IMP-2, FM-IMP-3, FM-IMP-5: versions, texts for the log, answers. */
 class ImportBuildingBlocksTest {
@@ -50,10 +53,11 @@ class ImportBuildingBlocksTest {
         assertThat(ImportArgument.number(new BigDecimal("0.000")).text()).isEqualTo("0");
     }
 
-    private static final ImportQuestion NUMBER = ImportQuestion.wholeNumber(RECORD, ImportQuestionCode.UNIT_DECIMALS,
+    private static final GrocyRecord UNIT = unit("Netz");
+    private static final ImportQuestion NUMBER = ImportQuestion.wholeNumber(UNIT, ImportQuestionCode.UNIT_DECIMALS,
             1, 0, 3);
-    private static final ImportQuestion TEXT = ImportQuestion.text(RECORD, ImportQuestionCode.UNIT_PLURAL, null, 5);
-    private static final ImportQuestion CHOICE = ImportQuestion.choice(RECORD, ImportQuestionCode.LOCATION_TYPE,
+    private static final ImportQuestion TEXT = ImportQuestion.text(UNIT, ImportQuestionCode.UNIT_PLURAL, null, 5);
+    private static final ImportQuestion CHOICE = ImportQuestion.choice(UNIT, ImportQuestionCode.LOCATION_TYPE,
             ImportQuestion.choicesOf(ImportBehaviour.values()), ImportBehaviour.SKIP, false);
 
     @Test // W26.3: the form of an answer
@@ -100,7 +104,8 @@ class ImportBuildingBlocksTest {
 
     @Test // W26.3: an answer counts again until another one is given; one that no longer fits is asked for anew
     void rememberedAnswer_countsAgain() {
-        Map<String, String> remembered = Map.of(NUMBER.key(), "2", TEXT.key(), "abcdefgh");
+        Map<String, GivenAnswer> remembered = Map.of(NUMBER.key(), new GivenAnswer("netz", "2"),
+                TEXT.key(), new GivenAnswer("netz", "abcdefgh"));
         StageReport preview = report();
 
         assertThat(ImportAnswers.ofPreview(remembered).ask(NUMBER, preview)).isEqualTo("2");
@@ -118,8 +123,28 @@ class ImportBuildingBlocksTest {
         assertThat(silent.used()).isEmpty();
         ImportAnswers replacing = ImportAnswers.of(remembered, Map.of(NUMBER.key(), "3"));
         assertThat(replacing.ask(NUMBER, run)).isEqualTo("3");
-        assertThat(replacing.used()).containsExactly(Map.entry(NUMBER.key(), "3"));
+        assertThat(replacing.used()).containsExactly(Map.entry(NUMBER.key(), new GivenAnswer("netz", "3")));
         assertThat(run.hasErrors()).isFalse();
+    }
+
+    @Test // FM-IMP-3: the number of a record can mean another one, for which nobody has answered
+    void rememberedAnswer_isOfTheSubjectAskedAbout() {
+        Map<String, GivenAnswer> remembered = Map.of(NUMBER.key(), new GivenAnswer("netz", "2"));
+        ImportQuestion other = ImportQuestion.wholeNumber(unit("Kiste"), ImportQuestionCode.UNIT_DECIMALS, 1, 0, 3);
+        ImportQuestion spelled = ImportQuestion.wholeNumber(unit("NETZ"), ImportQuestionCode.UNIT_DECIMALS, 1, 0, 3);
+        StageReport run = report();
+
+        assertThat(other.key()).isEqualTo(NUMBER.key());
+        assertThat(ImportAnswers.of(remembered, Map.of()).ask(spelled, run)).isEqualTo("2");
+        assertThat(run.hasErrors()).isFalse();
+        assertThat(ImportAnswers.of(remembered, Map.of()).ask(other, run)).isNull();
+        assertThat(run.hasErrors()).isTrue();
+        assertThat(run.questions().getLast()).isEqualTo(other);
+    }
+
+    private static GrocyRecord unit(String name) {
+        return new GrocyRecord(SourceRef.of(ImportEntity.UNIT, 14, name), name, UniqueNames.comparisonKey(name), null,
+                true, new GrocyRow(14, JsonNodeFactory.instance.objectNode(), new SecretMask("k", Map.of())));
     }
 
     private static ImportNotice notice(ImportMessageCode code, int number) {

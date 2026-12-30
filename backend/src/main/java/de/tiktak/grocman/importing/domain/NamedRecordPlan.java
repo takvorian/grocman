@@ -3,10 +3,12 @@ package de.tiktak.grocman.importing.domain;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 
@@ -16,16 +18,15 @@ import org.jspecify.annotations.Nullable;
  *
  * <ul>
  *   <li>A record imported before stays the GrocMan record it became, whatever its name is now; only those that share
- *   one and are no longer called alike become records of their own ({@link #separate}).</li>
- *   <li>Another one is the GrocMan record of the same name, or a new one.</li>
+ *   one an import created and are no longer called alike become records of their own ({@link #separate}).</li>
+ *   <li>Another one is the GrocMan record of the same name, or a new one. When that record belongs to one that is
+ *   called otherwise in Grocy now, it depends on whether the import gives it the other name: this is decided last
+ *   ({@link #settle}).</li>
  *   <li>Only records an import has created are changed; those that were there before are only mapped.</li>
  *   <li>Names are given out one by one, so that no save fails because of a name.</li>
  * </ul>
  */
 final class NamedRecordPlan<D> {
-
-    /** Holder of a name that a new record will have. */
-    private static final long NEW = 0;
 
     private final NamedRecordAdapter<D> adapter;
     private final StageContext context;
@@ -34,12 +35,17 @@ final class NamedRecordPlan<D> {
     private final Map<String, StoredRecord<D>> storedByName = new HashMap<>();
     private final Map<String, StoredRecord<D>> storedByOtherName = new HashMap<>();
     private final Map<Long, RecordTarget<D>> byGrocyId = new HashMap<>();
+    private final Map<Long, GrocyRecord> recordsByGrocyId = new HashMap<>();
     private final List<RecordTarget<D>> targets = new ArrayList<>();
     private final Map<String, RecordTarget<D>> byLeaderName = new HashMap<>();
     private final Map<Long, RecordTarget<D>> byStoredId = new HashMap<>();
     /** The record each of them shared until now with others that have another name. */
     private final Map<GrocyRecord, RecordTarget<D>> separatedFrom = new HashMap<>();
+    /** Those whose name a record of GrocMan has that belongs to one called otherwise in Grocy now. */
+    private final List<GrocyRecord> undecided = new ArrayList<>();
     private final Map<String, Long> nameHolders = new HashMap<>();
+    /** Records of GrocMan that get another name. */
+    private final Set<Long> renamed = new HashSet<>();
     private final List<PlannedChange> changes = new ArrayList<>();
 
     NamedRecordPlan(NamedRecordAdapter<D> adapter, ImportMappings mappings, StageContext context) {
@@ -48,9 +54,14 @@ final class NamedRecordPlan<D> {
         this.known = mappings.of(ImportSource.GROCY, adapter.entity());
     }
 
-    /** What each record of Grocy becomes, by its number there; after {@link #plan}. */
-    Map<Long, RecordTarget<D>> targets() {
-        return byGrocyId;
+    /** What a record of Grocy becomes; {@code null} when it is left out. After {@link #plan}. */
+    @Nullable RecordTarget<D> target(long grocyId) {
+        return byGrocyId.get(grocyId);
+    }
+
+    /** {@code null} when it is left out. */
+    @Nullable GrocyRecord record(long grocyId) {
+        return recordsByGrocyId.get(grocyId);
     }
 
     List<PlannedChange> plan(GrocyRecord.Table table) {
@@ -64,6 +75,7 @@ final class NamedRecordPlan<D> {
         }
         assign(table.records());
         planStored();
+        undecided.forEach(this::settle);
         planNew();
         sayGone(table);
         return changes;
@@ -82,6 +94,7 @@ final class NamedRecordPlan<D> {
         Map<Long, List<GrocyRecord>> mapped = new LinkedHashMap<>();
         List<GrocyRecord> others = new ArrayList<>();
         for (GrocyRecord record : records) {
+            recordsByGrocyId.put(record.row().id(), record);
             ImportMapping mapping = known.of(record.ref());
             if (mapping != null && storedById.containsKey(mapping.getInternalId())) {
                 mapped.computeIfAbsent(mapping.getInternalId(), id -> new ArrayList<>()).add(record);
@@ -95,7 +108,8 @@ final class NamedRecordPlan<D> {
 
     /**
      * Those that share one record of GrocMan: it stays with the one that is still called like it, else with the first.
-     * With SKIP all keep it.
+     * All keep it with SKIP, and when no import created it: such a record is the counterpart of whatever was mapped to
+     * it, and is never given another name.
      *
      * @return those that are no longer called alike
      */
@@ -104,13 +118,13 @@ final class NamedRecordPlan<D> {
                 .or(() -> sharers.stream().filter(record -> stored.isCalled(record.key())).findFirst())
                 .orElse(sharers.getFirst());
         RecordTarget<D> target = lead(keeper, stored);
+        boolean allKeepIt = context.behaviour() == ImportBehaviour.SKIP || !known.isCreatedByImport(stored.id());
         List<GrocyRecord> separated = new ArrayList<>();
         for (GrocyRecord record : sharers) {
             if (record == keeper) {
                 continue;
             }
-            if (context.behaviour() == ImportBehaviour.SKIP || record.key().equals(keeper.key())
-                    || stored.isCalled(record.key())) {
+            if (allKeepIt || record.key().equals(keeper.key()) || stored.isCalled(record.key())) {
                 follow(target, record);
             } else {
                 separatedFrom.put(record, target);
@@ -120,21 +134,78 @@ final class NamedRecordPlan<D> {
         return separated;
     }
 
+    /** The name of a record of GrocMan counts more than an equal name in Grocy, and that more than an abbreviation. */
     private void assignByName(GrocyRecord record) {
+        StoredRecord<D> stored = storedByName.get(record.key());
         RecordTarget<D> sameName = byLeaderName.get(record.key());
-        if (sameName != null) {
+        if (stored != null && separatedFrom.containsKey(record)) {
+            undecided.add(record); // an own record only if that name becomes free
+            return;
+        }
+        if (stored == null && sameName != null) {
             follow(sameName, record);
             return;
         }
-        StoredRecord<D> stored = storedByName.getOrDefault(record.key(), storedByOtherName.get(record.key()));
+        if (stored == null) {
+            stored = storedByOtherName.get(record.key());
+        }
         RecordTarget<D> holder = stored == null ? null : byStoredId.get(stored.id());
         if (holder == null) {
             lead(record, stored);
         } else if (stored.isCalled(holder.leader().key())) {
             follow(holder, record);
         } else {
-            lead(record, null); // the record of this name belongs to one that is called otherwise in Grocy now
+            undecided.add(record);
         }
+    }
+
+    /**
+     * Once it is known which names the records of GrocMan keep: who has the name now is the record's counterpart too,
+     * and when nobody has it any more, the record is a new one. One that shares a record already keeps that one while
+     * its own name is taken, as a record does that shares with nobody.
+     */
+    private void settle(GrocyRecord record) {
+        RecordTarget<D> before = separatedFrom.get(record);
+        RecordTarget<D> holder = holderOf(record.key());
+        if (before != null && (holder != null || nameHolders.containsKey(record.key()))) {
+            nameTaken(record);
+            byGrocyId.put(record.row().id(), before);
+            changes.add(PlannedChange.skipped(adapter.entity()));
+            return;
+        }
+        if (holder == null) {
+            RecordTarget<D> sameName = byLeaderName.get(record.key());
+            if (sameName == null) {
+                lead(record, null);
+            } else {
+                follow(sameName, record);
+            }
+            return;
+        }
+        if (holder.leader().key().equals(record.key())) {
+            follow(holder, record);
+        } else {
+            byGrocyId.put(record.row().id(), holder);
+            sayShared(record, holder);
+        }
+        addFollower(record, holder, Outcome.UNCHANGED);
+    }
+
+    private @Nullable RecordTarget<D> holderOf(String key) {
+        Long byName = nameHolders.get(key);
+        if (byName != null) {
+            return byStoredId.get(byName);
+        }
+        StoredRecord<D> byOtherName = storedByOtherName.get(key);
+        return byOtherName == null || renamed.contains(byOtherName.id()) ? null : byStoredId.get(byOtherName.id());
+    }
+
+    private void sayShared(GrocyRecord record, RecordTarget<D> holder) {
+        StoredRecord<D> stored = holder.stored();
+        context.report().say(record.ref(), ImportMessageCode.SHARED_WITH_RENAMED,
+                ImportArgument.text(stored == null ? record.name() : stored.name()),
+                ImportArgument.text(holder.leader().ref().externalId()),
+                ImportArgument.text(holder.leader().name()));
     }
 
     private RecordTarget<D> lead(GrocyRecord record, @Nullable StoredRecord<D> stored) {
@@ -189,7 +260,7 @@ final class NamedRecordPlan<D> {
             // a name given up by one record can be the one another waits for
         }
         for (Update<D> refused : waiting) {
-            nameTaken(refused.target());
+            nameTaken(refused.target().leader());
             add(refused.target(), Outcome.SKIPPED, () -> { });
         }
     }
@@ -205,6 +276,9 @@ final class NamedRecordPlan<D> {
             if (holder == null || holder == stored.id()) {
                 nameHolders.remove(stored.key());
                 nameHolders.put(newKey, stored.id());
+                if (!newKey.equals(stored.key())) {
+                    renamed.add(stored.id());
+                }
                 add(update.target(), Outcome.UPDATED, () -> adapter.update(stored, update.draft()));
                 updates.remove();
                 progress = true;
@@ -217,10 +291,6 @@ final class NamedRecordPlan<D> {
         List<RecordTarget<D>> added = targets.stream().filter(target -> target.stored() == null)
                 .sorted(Comparator.comparing(RecordTarget::leader, adapter.creationOrder())).toList();
         for (RecordTarget<D> target : added) {
-            if (nameHolders.putIfAbsent(target.leader().key(), NEW) != null) {
-                leaveOut(target);
-                continue;
-            }
             D draft = adapter.created(target.leader(), context);
             add(target, Outcome.CREATED, () -> {
                 if (draft == null) {
@@ -231,32 +301,18 @@ final class NamedRecordPlan<D> {
         }
     }
 
-    /** Its name is taken: no new record. One that shared a record until now keeps that. */
-    private void leaveOut(RecordTarget<D> target) {
-        nameTaken(target);
-        target.giveUp();
-        recordsOf(target).forEach(record -> {
-            RecordTarget<D> before = separatedFrom.get(record);
-            if (before != null) {
-                byGrocyId.put(record.row().id(), before);
-            }
-            changes.add(PlannedChange.skipped(adapter.entity()));
-        });
-    }
-
     private Stream<GrocyRecord> recordsOf(RecordTarget<D> target) {
         return Stream.concat(Stream.of(target.leader()), target.followers().stream());
     }
 
-    private void nameTaken(RecordTarget<D> target) {
-        context.report().say(target.leader().ref(), ImportMessageCode.NAME_TAKEN,
-                ImportArgument.text(target.leader().name()));
+    private void nameTaken(GrocyRecord record) {
+        context.report().say(record.ref(), ImportMessageCode.NAME_TAKEN, ImportArgument.text(record.name()));
     }
 
     /** The change of the record itself and, for all that share it, the note where they came from. */
     private void add(RecordTarget<D> target, Outcome outcome, Runnable save) {
         StoredRecord<D> stored = target.stored();
-        boolean ofImport = stored == null || known.isCreatedByImport(stored.id());
+        boolean ofImport = isOfImport(target);
         recordsOf(target).forEach(this::saySeparated);
         changes.add(new PlannedChange(adapter.entity(), outcome, () -> {
             save.run();
@@ -264,8 +320,17 @@ final class NamedRecordPlan<D> {
         }));
         Outcome ofFollowers = stored != null && ofImport && context.behaviour() == ImportBehaviour.SKIP
                 ? Outcome.SKIPPED : Outcome.UNCHANGED;
-        target.followers().forEach(record -> changes.add(new PlannedChange(adapter.entity(), ofFollowers,
-                () -> note(record, target, ofImport))));
+        target.followers().forEach(record -> addFollower(record, target, ofFollowers));
+    }
+
+    private boolean isOfImport(RecordTarget<D> target) {
+        StoredRecord<D> stored = target.stored();
+        return stored == null || known.isCreatedByImport(stored.id());
+    }
+
+    private void addFollower(GrocyRecord record, RecordTarget<D> target, Outcome outcome) {
+        boolean ofImport = isOfImport(target);
+        changes.add(new PlannedChange(adapter.entity(), outcome, () -> note(record, target, ofImport)));
     }
 
     private void saySeparated(GrocyRecord record) {

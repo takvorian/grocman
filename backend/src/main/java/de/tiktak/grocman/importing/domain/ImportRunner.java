@@ -161,7 +161,7 @@ public class ImportRunner implements AutoCloseable {
                     return false;
                 }
                 if (mappings.save(context.origins())) {
-                    log.originsWritten(runId);
+                    log.originsCurrent(runId);
                 }
                 answers.save(ImportSource.GROCY, context.answers().used());
                 log.stageEnds(runId, stage.key(), report, ImportStageStatus.COMPLETED);

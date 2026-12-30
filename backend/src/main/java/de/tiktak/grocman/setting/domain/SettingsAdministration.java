@@ -210,8 +210,14 @@ public class SettingsAdministration {
 
     private boolean changesEffectiveValue(NewValue newValue, @Nullable Setting row) {
         String byDefault = newValue.definition().defaultCanonical();
-        String current = storedValue(newValue.definition(), row).orElse(byDefault);
+        String current = storedValue(newValue.definition(), row)
+                .map(stored -> canonical(newValue.definition(), stored)).orElse(byDefault);
         return !Objects.equals(current, newValue.canonical() == null ? byDefault : newValue.canonical());
+    }
+
+    /** A value stored before its definition got one canonical form is the same value in that form. */
+    private static <T> String canonical(SettingDefinition<T> definition, String stored) {
+        return definition.isSecret() ? stored : definition.codec().format(definition.codec().parse(stored));
     }
 
     /** The stored value if there is one that still fits its definition. */
