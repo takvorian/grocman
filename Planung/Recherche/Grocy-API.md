@@ -51,6 +51,7 @@ Zielversion des ersten Imports ist **4.7.1** (04.09.2026, `db_version` 257). **D
 | Unterschied | Folge für den Import |
 |---|---|
 | 0259 räumt beim Update einmalig Zeilen auf, deren Produkt oder Rezept es nicht mehr gibt (Bestand, Journal, Barcodes, Umrechnungen, Rezeptzeilen, Wochenplan, Einkaufszettel, eigene Felder) [Q] | In 4.7.1 können solche verwaisten Zeilen **noch vorhanden** sein. Der Import muss sie erkennen, auslassen und zählen, statt zu scheitern [F]. Die Aufzeichnungen enthalten keine |
+| **„Produkt kopieren“ scheitert in 4.7.1**, wenn das Produkt für zwei seiner Einheiten (Einkauf, Verbrauch oder Preis gegen Bestand) eine eigene Umrechnung hat, und lässt eine halbe Kopie zurück: `CopyProduct` legt erst das Produkt an, ein Trigger dazu die 1:1-Umrechnungen; das Kopieren der richtigen stößt dann auf „QU conversion already exists“, und nichts wird zurückgenommen. 4.8.0 löscht die 1:1 vorher [Q, `services/StockService.php` beider Versionen, `changelog/84_4.8.0_2026-12-18.md`]. An 4.7.1 beim Review beobachtet: `POST /stock/products/12/copy` → 400, danach gibt es „Kopie von Apfelsaft“ nur mit 1 Kasten = 1 Flasche und 1 Milliliter = 1 Flasche | Ein Bestand aus 4.7.1 kann solche Produkte enthalten, auch nach einem Update: Ihre Umrechnungen sind falsch, die richtigen fehlen. Siehe Frage 11 |
 | Verbrauchen und Öffnen prüfen in 4.8.0 nur den eigenen Bestand, in 4.7.1 den einschließlich der Unterprodukte [Q] | keine: In beiden Fällen steht in der Zeile das Produkt, von dem genommen wurde |
 | `/stock/volatile`, `/stock/shoppinglist/copy`, `location_id` beim Öffnen [Q] | keine, der Import benutzt sie nicht |
 
@@ -309,7 +310,7 @@ Abkürzung, Art (Gewicht, Volumen, Anzahl, Packung) und Nachkommastellen kennt G
 | `default_best_before_days_after_thawing` | Tage; 0 | Tage nach Auftauen |
 | `should_not_be_frozen` | 0/1 | nicht einfrierbar (umgekehrt) |
 | `enable_tare_weight_handling`, `tare_weight` | 0/1, Zahl | Tara; Gewicht nur gültig, wenn der Schalter 1 ist |
-| `parent_product_id` | Zahl/`null` | übergeordnetes Lebensmittel ; **mehrere Ebenen möglich**, siehe unten |
+| `parent_product_id` | Zahl/`null` | übergeordnetes Lebensmittel; **mehrere Ebenen möglich**, siehe unten |
 | `no_own_stock` | 0/1 | **keine** (nur Oberbegriff, Einkauf wird abgelehnt) |
 | `calories` | Zahl/`null` je Bestandseinheit | Brennwert; Einheit laut `ENERGY_UNIT` in `system-config.json` (kcal oder kJ) |
 | `not_check_stock_fulfillment_for_recipes` | 0/1 | „in Rezepten prüfen“ (umgekehrt) |
@@ -338,7 +339,7 @@ Abkürzung, Art (Gewicht, Volumen, Anzahl, Packung) und Nachkommastellen kennt G
 
 `last_price` schreibt nur die Einkaufsseite: den Inhalt des Preisfelds, wie eingegeben [Q, `public/viewjs/purchase.js`]. Beim nächsten Einkauf mit dem Barcode liest sie ihn als **Gesamtpreis**. Ob er Einzel- oder Gesamtpreis war, ist nicht gespeichert.
 
-**Inhalt und Kaufeinheit**: In Grocy hat jeder Barcode seine eigene Einheit, das Produkt eine Einkaufseinheit; beide dürfen verschiedene Packungen meinen. Apfelsaft (12) wird im Kasten gekauft (1 Kasten = 6 Flaschen), Barcode `2000000000060` klebt am Kasten, `2000000000077` an der Flasche (Inhalt 1 Flasche) [B]. GrocMan versteht den Inhalt als „1 Kaufeinheit = Inhalt“ (FM-P-4, D40; `BarcodeConversions`) und legte für den zweiten **„1 Kasten = 1 Flasche“** an; sie ginge für diesen Barcode der richtigen vor (FM-U-3).
+**Inhalt und Kaufeinheit**: In Grocy hat jeder Barcode seine eigene Einheit, das Produkt eine Einkaufseinheit; beide dürfen verschiedene Packungen meinen. Apfelsaft (12) wird im Kasten gekauft (1 Kasten = 6 Flaschen), Barcode `2000000000060` klebt am Kasten, `2000000000077` an der Flasche (Inhalt 1 Flasche) [B]. GrocMan versteht den Inhalt als „1 Kaufeinheit = Inhalt“ (FM-P-4, D40; `BarcodeConversions`) und legte für den zweiten **„1 Kasten = 1 Flasche“** an; sie ginge für diesen Barcode der richtigen vor (FM-U-3). Ebenso würde aus einem Inhalt von 0,75 l an der Flasche „1 Kasten = 0,75 l“. Wege dazu: Frage 33.
 
 ### 5.6 `shopping_lists`, `shopping_list` [B]
 
@@ -411,10 +412,10 @@ Nichts davon ist entschieden.
 | 5 | `self-production`: fehlt in FM-IMP-3 | `PRODUCE` |
 | 6 | FM-IMP-3 nennt einen Typ `spoiled` | gemeint sein kann nur `consume` mit `spoiled` = 1 → `SPOIL`; Text berichtigen |
 | 7 | `stock-edit` → `INVENTORY`: Menge ist vorher/nachher, oft ändert sich nur Preis oder Ort | ein Vorgang je Paar mit der Differenz; ohne Änderung von Menge oder Datum weglassen und zählen |
-| 8 | Preiseinträge: Welche Zeilen belegen einen wirklich gezahlten Preis, und was heißt ein bearbeiteter? (4.6) | Nicht Grocys Preisverlauf übernehmen. Beleg ist jede gültige Zeile `purchase` mit Preis > 0, je Zeile ein Eintrag; `inventory-correction` (letzter Preis, nicht gezahlt) und `self-production` (errechnet) keiner, wie FM-PR-2. Eine gültige Bearbeitung, die den Preis ändert, gilt als Berichtigung des Einkaufs, wenn sie den ganzen Rest betraf: Menge in `stock-edit-old` = Einkäufe dieser `stock_id` minus frühere Abgänge; dann zählt der Preis der jüngsten solchen für alle Einkäufe der `stock_id`. Sonst bleibt der Preis des Einkaufs, mit Hinweis. Stornierte Bearbeitungen zählen nicht |
+| 8 | Preiseinträge: Welche Zeilen belegen einen wirklich gezahlten Preis, und was heißt ein bearbeiteter? (4.6) | Nicht Grocys Preisverlauf übernehmen. Beleg ist jede gültige Zeile `purchase` mit Preis > 0, je Zeile ein Eintrag; `inventory-correction` (letzter Preis, nicht gezahlt) und `self-production` (errechnet) keiner, wie FM-PR-2. Eine gültige Bearbeitung, die den Preis ändert, kann eine Berichtigung des Einkaufs sein: Regel unter der Tabelle |
 | 9 | Preis `0` (gerundet oder unbekannt) | als „kein Preis“ übernehmen und zählen. Wirklich Geschenktes verliert so die 0 |
 | 10 | Art und Abkürzung neuer Einheiten | Vorschau fragt ab; Vorschlag: Art aus der Umrechnung zu einer bekannten Einheit, sonst Packung; Abkürzung = Name; fehlende Mehrzahl = Name |
-| 11 | Selbst erzeugte 1:1-Umrechnungen (5.2) | zwischen verschiedenen Einheiten mit Faktor 1 in der Vorschau zur Prüfung zeigen, zwischen Maßeinheit und Packung nicht vorausgewählt |
+| 11 | Selbst erzeugte 1:1-Umrechnungen (5.2), auch an halben Kopien aus 4.7.1 (1.1) | Keine 1:1 zwischen zwei verschiedenen Einheiten ist vorausgewählt, gleich welcher Art; die Vorschau zeigt alle, der Benutzer kreuzt an, was gemeint ist. Fehlt dem Produkt danach der Weg von der Einkaufs- zur Bestandseinheit, sagt sie das |
 | 12 | Doppelte Richtung, nur eine wird gespeichert | je Paar die Richtung, die ohne Runden in 6 Nachkommastellen passt; passen beide oder keine, die mit der kleineren `id`. „Faktor ≥ 1“ wäre falsch: Bei 19/20 ist 0,75 genau und 1,3333333333333333 gerundet |
 | 13 | `last_price` des Barcodes: Einzel- oder Gesamtpreis (5.5) | nicht übernehmen; GrocMan leitet ihn ohnehin aus Einkäufen ab (D62) |
 | 14 | Barcodes, die GrocMan ablehnt oder für gleich hält (D40) | den ersten nach `id` übernehmen, die anderen ins Protokoll |
@@ -436,7 +437,41 @@ Nichts davon ist entschieden.
 | 30 | Zwei Ebenen übergeordneter Produkte (5.4); GrocMan lehnt sie ab (FM-P-2) | das unterste Produkt an das oberste hängen (33 → 31), in der Vorschau nennen. So zählt sein Bestand weiter beim obersten mit, beim mittleren nicht mehr. Ein Kreis: alle ohne übergeordnetes |
 | 31 | Genauigkeit: Grocy rechnet mit Gleitkommazahlen, GrocMan nimmt Mengen mit 4, Faktoren mit 6 und Packungspreise mit 4 Nachkommastellen (`DECIMAL(12,4)`) und lehnt mehr ab. 0,00079 je g passt nicht | Der Import rundet selbst, kaufmännisch, und meldet, wenn mehr als ein Rest unter 0,0001 verloren geht. Bestand oder Journalzeile, die auf 0 rundet: auslassen und zählen (ein offener Satz braucht eine Menge > 0). Preiseintrag aus **Menge × Preis** der Zeile, nie aus dem Preis je Gramm: 2.500 g zu 0,00079 → 1,975 für 2.500 g; rundet der Betrag oder der Preis je Einheit auf 0, kein Eintrag. Der Preis am Bestandssatz hat 16 Nachkommastellen und passt |
 | 32 | „Nie“ zusammen mit Tagen nach dem Öffnen oder mit datierten Sätzen (Produkt 36: −1 und 60; geöffneter Satz mit Datum, ungeöffneter mit `2036-07-31`). GrocMan lehnt Tage und Fälligkeit bei „läuft nie ab“ ab (D35) | „läuft nie ab“ nur setzen, wenn alle anderen Tage leer sind und kein offener Satz ein Datum hat. Sonst „Tage bis fällig“ leer lassen und die übrigen Tage übernehmen: Ein leeres Datum heißt auch dann „läuft nie ab“, und das Öffnen schlägt weiter 60 Tage vor. In der Vorschau nennen |
-| 33 | Barcode an einer anderen Packung als der Kaufeinheit (5.5) | Inhalt übernehmen, wenn seine Einheit die Kaufeinheit oder eine Maßeinheit ist (500 g je Packung). Ist sie eine andere Packung oder Anzahl, nur, wenn er genau einer Kaufeinheit des Produkts entspricht; sonst Barcode **ohne Inhalt** und Hinweis. Folge: Beim Scan der Flasche wird dann der Kasten als Einheit vorgeschlagen. Will man das nicht, muss der Benutzer die Kaufeinheit in der Vorschau ändern oder GrocMan eine Packungseinheit je Barcode bekommen |
-| 34 | Zweiter Import des Journals: Grocy ändert alte Zeilen (Storno setzt `undone`, ein Einheitenwechsel Menge und Preis, Zusammenfassen `stock_id`, Zusammenführen `product_id`; mit einem Produkt verschwinden seine Zeilen). „Nur Neues“ ließe eine später stornierte Buchung samt Preis weiterzählen | jedes Mal das ganze Journal lesen (50.000 Zeilen unter 1 s) und nach `stock_log.id` abgleichen: jetzt Storniertes samt Preiseintrag entfernen, Geändertes ersetzen, Neues ergänzen; Verschwundenes behalten und nennen. Das geht, weil importierte Vorgänge den Bestand nicht bewegen (Nr. 1). Bei „überspringen“ (FM-IMP-1) wenigstens die Zahl der geänderten Zeilen melden |
+| 33 | Barcode an einer anderen Packung als der Kaufeinheit (5.5) | Ungefragt übernehmen, wenn der Inhalt in der Kaufeinheit steht oder genau einer Kaufeinheit nach den übrigen Umrechnungen des Produkts entspricht; ein Inhalt in einer Maßeinheit (500 g je Packung) auch dann, wenn das Produkt sonst keinen Weg von der Kaufeinheit zu ihr hat. Gibt es einen und weicht er ab: in der Vorschau zeigen. Dafür drei Wege, unter der Tabelle |
+| 34 | Zweiter Import des Journals: Grocy ändert alte Zeilen (Storno setzt `undone`, ein Einheitenwechsel Menge und Preis, Zusammenfassen `stock_id`, Zusammenführen `product_id`; mit einem Produkt verschwinden seine Zeilen). „Nur Neues“ ließe eine später stornierte Buchung samt Preis weiterzählen | jedes Mal das ganze Journal lesen (50.000 Zeilen unter 1 s) und nach `stock_log.id` abgleichen: jetzt Storniertes samt Preiseintrag entfernen, Geändertes ersetzen, Neues ergänzen; Verschwundenes behalten und nennen. Das geht, weil importierte Vorgänge den Bestand nicht bewegen (Nr. 1). Bei „überspringen“ (FM-IMP-1) wenigstens die Zahl der geänderten Zeilen melden. **Die Nummer gilt nur für dieselbe Datenbank** [F, nicht beobachtet]: Nach dem Einspielen einer Sicherung oder in einer neuen Instanz kann sie eine andere Buchung bezeichnen. Deshalb zuerst einige früher importierte Zeilen, alte und die jüngsten, nach `id` und `row_created_timestamp` vergleichen und bei einer Abweichung abbrechen, ohne etwas zu ändern; eine fehlende Zeile ist noch keine Abweichung (gelöschtes Produkt), fehlen alle, schon |
 | 35 | Globale Umrechnungen, die GrocMan mitbringt (kg → g 1.000, l → ml 1.000, EL 15 ml, TL 5 ml, Tasse 250 ml), mit anderem Faktor in Grocy; je Paar gibt es nur eine (FM-U-1) | gleicher Faktor: zuordnen. Anderer: GrocMans Wert bleibt, die Vorschau zeigt beide und lässt den von Grocy wählen. Vergleichen über den Weg, nicht nur das Paar: EL → l 0,02 widerspricht EL → ml 15 ebenso |
 | 36 | Längen: GrocMan begrenzt, Grocy nicht (3.3). Namen von Produkten, Orten, Einkaufsstätten, Gruppen und Einheiten 100, Abkürzung 20, Barcode 64, Produktbeschreibung 2.000, übrige Beschreibungen und Notizen 500 Zeichen | Namen nicht still kürzen: in der Vorschau ändern lassen, Vorschlag die ersten 100 Zeichen, eindeutig gemacht. Beschreibungen (nach dem Umwandeln aus HTML) und Notizen kürzen und im Protokoll nennen. Zu lange Barcodes auslassen, Hinweis |
+
+### Zu Frage 8: wann ein bearbeiteter Preis als gezahlter gilt [F]
+
+1. **Erkennen.** Eine gültige Bearbeitung mit geändertem Preis gilt als Berichtigung, wenn sie alles betraf, was von der `stock_id` da war: Die Menge in `stock-edit-old` ist gleich der Summe aller gültigen Zeilen dieser `stock_id` mit **kleinerer `id`**. In der Summe
+   - zählt `product-opened` nicht;
+   - heben sich die zwei Zeilen einer Umlagerung auf (`transfer_from` ist kein Abgang);
+   - zählt eine frühere Bearbeitung mit ihrer Differenz (nachher − vorher);
+   - zählen `inventory-correction` nach oben wie nach unten und `consume` mit ihrem Vorzeichen.
+
+   Verglichen wird mit einer kleinen Toleranz (etwa 0,0001) wegen der Gleitkommareste (3.3).
+2. **Wirkung.** Der neue Preis gilt für die **früheren** Einkäufe dieser `stock_id`, nicht für spätere, die Grocy erst danach mit ihr zusammengefasst hat. Bei mehreren erkannten Bearbeitungen gilt die jüngste.
+3. **Menge des Eintrags.** Zum berichtigten Preis gehört die berichtigte Menge: Menge des Einkaufs plus die Differenzen der Bearbeitungen bis einschließlich dieser. Abgänge und Inventuren ändern sie nicht. Bei mehreren Einkäufen kommt die Differenz zum jüngsten von ihnen; der Preis je Einheit ist für alle derselbe. Bliebe keine Menge über 0, gilt die Menge der Zeile. Betrag = diese Menge × neuer Preis (Frage 31).
+4. **Nicht erkannt**: Der Preis des Einkaufs bleibt, mit Hinweis. Erfunden wird nichts.
+
+| Fall | Summe davor = alte Menge | Einträge |
+|---|---|---|
+| 5 zu 1, Preis auf 2, am selben Tag 5 zu 2 dazugekauft (eine `stock_id`) | 5 = 5 | 5 zu 2 und 5 zu 2 |
+| 5 zu 1, Menge auf 3, dann Preis auf 2 | 5 − 2 = 3 | 3 zu 2 |
+| 5 zu 1, Inventur auf 8 (zusammengefasst), dann Preis auf 2 | 5 + 3 = 8 | 5 zu 2 |
+| 5 zu 1, ganz umgelagert, dann Preis auf 2 | 5 − 5 + 5 = 5 | 5 zu 2 |
+| 1 zu 10, in einer Bearbeitung auf 10 zu 1 | 1 = 1 | 10 zu 1, bezahlt 10 |
+| 5 zu 1, 2 umgelagert, Preis dieses Teils auf 3 | 5 ≠ 2 | 5 zu 1, Hinweis |
+| 5 zu 1, 2 verbraucht, Verbrauch storniert, Preis bearbeitet | 5 ≠ 3 bzw. 2: Der Bestand bleibt in zwei Zeilen | 5 zu 1, Hinweis. **Diese Berichtigung bleibt unerkannt** |
+
+### Zu Frage 33: drei Wege für Barcodes an verschiedenen Packungen
+
+Beispiel Apfelsaft: Bestandseinheit Flasche, Einkaufseinheit Kasten (6 Flaschen), ein Barcode am Kasten, einer an der Flasche. GrocMan kennt je Produkt eine Packungseinheit für alle Barcodes: die Kaufeinheit, wenn sie Anzahl oder Packung ist; ohne Kaufeinheit die Bestandseinheit, aber nur der Art Packung (`BarcodeConversions`). Ein Scan beim Einkauf schlägt eine Kaufeinheit vor, ohne passende Kaufeinheit den Inhalt (`web/src/features/bookings/purchasePackages.ts`). Gelesen im Quelltext von GrocMan, nicht ausprobiert.
+
+| Weg | Was zu tun ist | Folgen |
+|---|---|---|
+| **1. Barcode ohne Inhalt** | Kaufeinheit Kasten bleibt; der Barcode der Flasche kommt ohne Inhalt | Keine falsche Umrechnung. Der Scan der Flasche schlägt aber 1 Kasten vor; wer es übersieht, bucht 6 Flaschen. Der Inhalt aus Grocy geht verloren (Hinweis) |
+| **2a. Keine Kaufeinheit** | Produkt ohne Kaufeinheit; Inhalte in die Bestandseinheit umschreiben: Kasten „6 Flaschen“, Flasche „1 Flasche“. Ohne Umschreiben würde am Kasten „1 Flasche = 1 Kasten“, weil Flasche eine Packung ist | Beide Scans schlagen den richtigen Inhalt vor. „1 Kasten = 6 Flaschen“ bleibt am Produkt. Beim Einkauf ohne Scan ist die Flasche vorgeschlagen statt des Kastens. Ist die Bestandseinheit eine Anzahl oder Maßeinheit, entsteht gar keine Umrechnung am Barcode; der Inhalt bleibt, auch ohne Umschreiben. Steht der Inhalt in einem Maß (0,75 l) und die Bestandseinheit ist eine Packung, entsteht „1 Flasche = 0,75 l“, was stimmt; am Kasten (4,5 l) entstünde „1 Flasche = 4,5 l“, also auch dort in Flaschen umschreiben |
+| **2b. Flasche als Kaufeinheit** | Kaufeinheit ändern; Kasten umschreiben wie bei 2a, sonst „1 Flasche = 1 Kasten“ | Keine falsche Umrechnung, der Scan der Flasche stimmt. Der Scan des **Kastens schlägt aber 1 Flasche vor**, weil die Kaufeinheit dem Inhalt vorgeht |
+| **3. Packungseinheit je Barcode** | GrocMan bekommt am Barcode eine eigene Packungseinheit; fehlt sie, gilt die des Produkts | Bildet Grocy genau ab, nichts geht verloren, beide Scans stimmen. Änderung des Modells: FM-P-4, D40, API, Barcode-Dialog, Einkauf und dieser Import |
