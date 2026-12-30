@@ -22,8 +22,8 @@ export interface ScannerOptions<S> {
 }
 
 /**
- * What a key turned out to be: the Enter of a scan; one that shortly follows characters on the same element of which two came
- * faster than anyone types, perhaps of a scan that stalled; one that does not count (`isBlocked`); or none of these.
+ * What a key turned out to be: the Enter of a scan; one that follows a character on the same element faster than anyone types, or
+ * shortly after such a key, perhaps of a scan that stalled; one that does not count (`isBlocked`); or none of these.
  */
 export type ScannerKey = 'scanned' | 'following' | 'blocked' | undefined;
 
@@ -81,13 +81,18 @@ export function putBack({ element, text }: InputContent): void {
  * it every `keydown`; at the Enter of a scan it calls `scanned` with the code and the state before the scan. It takes
  * the whole scan or nothing: one that stalled is not recognised, and what arrived stays where it was typed. Pages and dialogs
  * use it through `usePlaceScanner` (`@/shared/scan`), which knows what belongs to them.
+ *
+ * Known limits, accepted: a scanner whose keys come more than `MAX_GAP_MS` apart is not recognised, and its Enter presses like
+ * that of a person. A person who types two keys within `MAX_GAP_MS` and at once Enter or a space, on what is no text field,
+ * loses that one key. A code that begins with a space presses with it: nobody can know yet that more will follow. One with a
+ * control character (Ctrl+], the separator of GS1) is not taken, because its parts would be read as one number; it presses nothing.
  */
 export function scannerInput<S>({ before, scanned, isBlocked, dropped }: ScannerOptions<S>): (event: KeyboardEvent) => ScannerKey {
   let burst: { code: string; target: EventTarget | null; before: S } | undefined;
   /** What came of a scan that does not count. */
   let ignored = '';
   let lastKey = Number.NEGATIVE_INFINITY;
-  /** `isFast`: it, or one shortly before it, came as fast after another one as only a scanner sends them. */
+  /** The last key of what may be a code. `isFast`: it, or one shortly before it, came as fast after another as only a scanner sends them. */
   let lastCharacter: { time: number; target: EventTarget | null; isFast: boolean } | undefined;
   let wasBlocked = false;
   /** Nothing but Enter came since the Enter of a scan (some scanners send two). */
@@ -117,7 +122,8 @@ export function scannerInput<S>({ before, scanned, isBlocked, dropped }: Scanner
     }
     ignored = '';
     const previous = lastCharacter?.target === target && time - lastCharacter.time <= QUIET_BEFORE_MS ? lastCharacter : undefined;
-    const kind = previous?.isFast === true ? 'following' : undefined;
+    const isFast = previous !== undefined && (previous.isFast || pause <= MAX_GAP_MS);
+    const kind = isFast ? 'following' : undefined;
     const shortcut = (event.ctrlKey || event.altKey || event.metaKey) && !event.getModifierState('AltGraph');
     if (key === 'Enter' && !shortcut) {
       if (running === undefined || running.code.length < MIN_LENGTH) {
@@ -128,12 +134,12 @@ export function scannerInput<S>({ before, scanned, isBlocked, dropped }: Scanner
       return 'scanned';
     }
     if (key.length !== 1 || event.repeat || shortcut) {
-      lastCharacter = undefined; // no scanner sends it: what came before is no part of a code
-      return undefined;
+      // as fast as a scanner it is a part of the code (a separator); else a person ends with it what may have been one
+      const isOfScanner = isFast && pause <= MAX_GAP_MS && !event.repeat;
+      lastCharacter = isOfScanner ? { time, target, isFast } : undefined;
+      return isOfScanner ? kind : undefined;
     }
-    if (key !== ' ' || previous !== undefined) { // no code begins with a space: a person presses it, perhaps several times
-      lastCharacter = { time, target, isFast: previous !== undefined && (previous.isFast || time - previous.time <= MAX_GAP_MS) };
-    }
+    lastCharacter = { time, target, isFast };
     if (running !== undefined) {
       burst = { ...running, code: running.code + key };
     } else if (mayBegin) {

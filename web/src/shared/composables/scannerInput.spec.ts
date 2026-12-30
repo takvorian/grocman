@@ -63,7 +63,7 @@ describe('what a scan leaves behind (W04.4)', () => {
 describe('a hand scanner (W04.4, FM-P-4)', () => {
   it('W04.4: fast characters and Enter are a scan, with the state before the first of them', () => {
     const { send, scanned, wait } = listen();
-    expect(send([...'40000001', 'Enter'])).toEqual([undefined, undefined, ...Array<string>(6).fill('following'), 'scanned']);
+    expect(send([...'40000001', 'Enter'])).toEqual([undefined, ...Array<string>(7).fill('following'), 'scanned']);
     expect(scanned).toHaveBeenCalledExactlyOnceWith('40000001', 0);
     wait(1000);
     send(['Shift', 'M', 'I', 'L', 'K', '-', '2', 'Enter']);
@@ -169,34 +169,94 @@ describe('a hand scanner (W04.4, FM-P-4)', () => {
 
   it('W04.4, Q-UX-1: a space pressed by hand belongs to no code: the space or Enter after it counts, however soon', () => {
     const { send } = listen();
-    const button = document.createElement('button');
-    expect(send([' ', ' ', 'ArrowUp', ' ', 'Enter'], 100, {}, button)).toEqual(Array(5).fill(undefined));
-    expect(send([' ', 'o', ' '], 5, {}, button)).toEqual(Array(3).fill(undefined));
+    expect(send([' ', ' ', 'ArrowUp', ' ', 'Enter'], 100, {}, document.createElement('button'))).toEqual(Array(5).fill(undefined));
   });
 
   it('W04.4, Q-UX-1: a letter that finds an entry is no scan: the space or Enter after it counts, however soon', () => {
     const { send, wait } = listen();
     const list = document.createElement('div');
-    expect(send(['o', 'Enter'], 5, {}, list)).toEqual([undefined, undefined]);
+    expect(send(['o', 'Enter'], 100, {}, list)).toEqual([undefined, undefined]);
     wait(1000);
     expect(send(['o', 'r', 'g', ' '], 100, {}, list)).toEqual(Array(4).fill(undefined));
-    wait(1000);
-    send(['o', 'r'], 5, {}, list);
-    expect(send(['Enter'], 400, {}, list)).toEqual(['following']); // two as fast as a scanner sends them
   });
 
-  it('W04.4, Q-UX-1: Escape, an arrow or a shortcut ends what may be a code', () => {
-    const { send } = listen();
+  it('W04.4, Q-UX-1: Escape, an arrow or a shortcut of a person ends what may be a code', () => {
+    const { send, wait } = listen();
     const cell = document.createElement('div');
-    expect(send(['9', 'Escape', '7', 'Enter'], 5, {}, cell)).toEqual(Array(4).fill(undefined));
-    expect(send(['9', '8', 'Escape', 'Enter'], 5, {}, cell).at(-1)).toBeUndefined();
+    expect(send(['9', 'Escape', '7', 'Enter'], 100, {}, cell)).toEqual(Array(4).fill(undefined));
+    for (const [key, init] of [['Escape', {}], ['ArrowDown', {}], ['Enter', { ctrlKey: true }], ['c', { ctrlKey: true }]] as const) {
+      wait(1000);
+      send(['9', '8'], 5, {}, cell);
+      expect(send([key], 100, init, cell)).toEqual([undefined]);
+      expect(send(['Enter'], 100, {}, cell)).toEqual([undefined]);
+    }
   });
 
   it('W04.4, W05.1: Enter with Ctrl is a shortcut, never the end of a scan', () => {
-    const { send, scanned } = listen();
+    const { send, scanned, wait } = listen();
     send([...'40000001'], 5);
-    expect(send(['Enter'], 5, { ctrlKey: true })).toEqual([undefined]);
+    expect(send(['Enter'], 100, { ctrlKey: true })).toEqual([undefined]);
+    wait(1000);
+    send([...'40000001'], 5);
+    expect(send(['Enter'], 5, { ctrlKey: true })).toEqual(['following']); // no person is that fast
     expect(scanned).not.toHaveBeenCalled();
+  });
+
+  /** Keys, the time before each of them, and whether Ctrl is held. */
+  type Part = [keys: string, gap: number, init?: KeyboardEventInit];
+  const CODE = '4001234567893';
+  const CTRL = { ctrlKey: true };
+  it.each<[string, Part[], string[], string[]]>([
+    // what presses nothing
+    ['a whole scan', [[CODE, 5], ['\n', 5]], [], [CODE]],
+    ['a space as the second character', [['A', 5], [' ', 1], ['1234567', 1], ['\n', 1]], [], ['A 1234567']],
+    ['a space as the third character', [['AB 123456', 5], ['\n', 5]], [], ['AB 123456']],
+    ['one character and Enter', [['7', 5], ['\n', 5]], [], []],
+    ['two characters and Enter', [['78', 5], ['\n', 5]], [], []],
+    ['a stall of 600 ms before the last character', [[CODE.slice(0, -1), 5], [CODE.slice(-1), 600], ['\n', 5]], [], []],
+    ['gaps of 5 and 70 ms', [['400123', 5], ['4', 70], ['567893', 5], ['\n', 70]], [], []],
+    ['a scan 200 ms after another key', [['x', 5], ['4', 200], [CODE.slice(1), 5], ['\n', 5]], [], []],
+    ['a second Enter', [[CODE, 5], ['\n', 5], ['\n', 5]], [], [CODE]],
+    ['the separator Ctrl+] before Enter', [[CODE, 5], [']', 5, CTRL], ['\n', 5]], [], []],
+    ['the separator Ctrl+^ before Enter that comes late', [[CODE, 5], ['^', 5, CTRL], ['\n', 300]], [], []],
+    ['the separator Ctrl+] between two parts with a space', [['A1', 5], [']', 5, CTRL], [' 234567', 5], ['\n', 5]], [], []],
+    // accepted: nobody can know yet that more will follow
+    ['a space as the first character', [[' 12345678', 5], ['\n', 5]], [' '], [' 12345678']],
+    // accepted limit (a): such a scanner was never recognised; its Enter is that of a person
+    ['gaps of 60 ms', [[CODE, 60], ['\n', 60]], ['Enter'], []],
+    ['a stall of 600 ms before Enter', [[CODE, 5], ['\n', 600]], ['Enter'], []],
+    // accepted limit (b): two keys of a person within 50 ms take the next one along
+    ['two keys of a person within 40 ms, then Enter', [['o', 5], ['r', 40], ['\n', 400]], [], []],
+    ['two keys of a person within 40 ms, then a space', [['o', 5], ['r', 40], [' ', 400]], [], []],
+    // a person
+    ['a letter, then Enter', [['o', 5], ['\n', 100]], ['Enter'], []],
+    ['a letter, then a space', [['o', 5], [' ', 100]], [' '], []],
+    ['a space twice', [[' ', 5], [' ', 100]], [' ', ' '], []],
+  ])('W04.4, W00.8, Q-UX-1: what presses the button with the focus: %s', (_what, parts, pressed, codes) => {
+    const { send, scanned, wait } = listen();
+    const button = document.createElement('button');
+    wait(1000);
+    const pressing: string[] = [];
+    for (const [keys, gap, init = {}] of parts) {
+      for (const key of [...keys].map((character) => (character === '\n' ? 'Enter' : character))) {
+        const [kind] = send([key], gap, init, button);
+        const event = new KeyboardEvent('keydown', { key });
+        Object.defineProperty(event, 'target', { value: button });
+        if (['Enter', ' '].includes(key) && !wouldPress(kind, event)) {
+          pressing.push(key);
+        }
+      }
+    }
+    expect(pressing).toEqual(pressed);
+    expect(scanned.mock.calls.map(([code]) => code)).toEqual(codes);
+  });
+
+  it('W04.4, Q-UX-1: a key held down is of no scanner: what follows counts', () => {
+    const { send } = listen();
+    const cell = document.createElement('div');
+    send(['9', '8'], 5, {}, cell);
+    expect(send(['ArrowDown', 'ArrowDown'], 30, { repeat: true }, cell)).toEqual([undefined, undefined]);
+    expect(send(['Enter'], 100, {}, cell)).toEqual([undefined]);
   });
 
   it('W04.4, W00.7: no key counts while blocked, nor the rest of a scan that began then', () => {
