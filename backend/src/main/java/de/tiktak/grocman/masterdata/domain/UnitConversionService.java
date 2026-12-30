@@ -20,6 +20,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
@@ -156,7 +157,9 @@ public class UnitConversionService {
             pairs.put(key, next.id());
             changed.add(conversion);
         }
-        return saveAndFlush(changed).stream().map(ConversionView::of).toList();
+        saveAndFlush(changed.stream().filter(conversion -> conversion.getId() != null).toList());
+        saveAndFlush(changed.stream().filter(conversion -> conversion.getId() == null).toList()); // pairs given up
+        return changed.stream().map(ConversionView::of).toList();
     }
 
     /** What the unique constraint allows once. */
@@ -183,7 +186,7 @@ public class UnitConversionService {
                 conversion.getScopeOwnerId(), conversion.getLowUnitId(), conversion.getHighUnitId())) {
             throw new ConflictException(ErrorCodes.CONVERSION_EXISTS);
         }
-        return ConversionView.of(saveAndFlush(List.of(conversion)).getFirst());
+        return ConversionView.of(saveAndFlush(conversion));
     }
 
     /**
@@ -207,7 +210,7 @@ public class UnitConversionService {
             throw new ConflictException(ErrorCodes.CONVERSION_EXISTS);
         }
         conversion.change(pair.from(), pair.to(), draft.factor(), draft.note());
-        return ConversionView.of(saveAndFlush(List.of(conversion)).getFirst());
+        return ConversionView.of(saveAndFlush(conversion));
     }
 
     /**
@@ -251,9 +254,18 @@ public class UnitConversionService {
     }
 
     /** Saves; a race that only the database's unique constraint catches gets the code of the check before it. */
-    private List<UnitConversion> saveAndFlush(List<UnitConversion> changed) {
-        return ReferenceDeletions.translate(() -> UniqueViolations.translate(
-                () -> conversions.saveAllAndFlush(changed), UnitConstraints.CONVERSION_PAIR,
+    private UnitConversion saveAndFlush(UnitConversion conversion) {
+        return translated(() -> conversions.saveAndFlush(conversion));
+    }
+
+    private void saveAndFlush(List<UnitConversion> changed) {
+        if (!changed.isEmpty()) {
+            translated(() -> conversions.saveAllAndFlush(changed));
+        }
+    }
+
+    private static <T> T translated(Supplier<T> write) {
+        return ReferenceDeletions.translate(() -> UniqueViolations.translate(write, UnitConstraints.CONVERSION_PAIR,
                 () -> new ConflictException(ErrorCodes.CONVERSION_EXISTS)), REFERENCE_FOREIGN_KEYS);
     }
 
