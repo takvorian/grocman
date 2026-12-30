@@ -102,6 +102,8 @@ test('Q-QA-5 W26.1 W26.2 W26.3 W26.4 FM-IMP-1 FM-IMP-2 FM-IMP-3 FM-IMP-5 D84: th
     await expectReport(app, run);
     const { content } = await administrator.get<{ content: { recordName?: string; text: string }[] }>(
       `/imports/runs/${run.id}/messages`, { level: 'WARNING' });
+    expect(content).not.toEqual([]);
+    expect(content).toHaveLength(run.warnings);
     const messages = app.region('web.import.messages.title');
     for (const { text } of content) {
       await expect(messages.getByRole('cell', { name: text, exact: true }).first()).toBeVisible();
