@@ -573,9 +573,10 @@ Was du brauchst:
 - **Eine Adresse, die der GrocMan-Server erreicht,** etwa `https://grocy.example.org` oder Adresse und Port von Grocy in
   deinem Heimnetz, mit dem Pfad, unter dem Grocy liegt, falls es einen gibt. Weiterleitungen werden nicht verfolgt; trage
   die endgültige Adresse ein.
-- **Nicht `localhost`,** auch wenn beide auf demselben Rechner laufen: Im Container ist das der Container selbst. „Mit dieser
-  Adresse verbindet sich GrocMan nie“ (`ADDRESS_REFUSED`) nennt, was abgelehnt wird: `localhost` und andere
-  Loopback-Adressen, Link-Local-Adressen und die Adressen, unter denen Cloud-Anbieter Zugangsdaten ausgeben. Ein Name oder
+- **Nicht `localhost`,** auch wenn beide auf demselben Rechner laufen: Im Container ist das der Container selbst. „Mit
+  bestimmten Adressen verbindet sich GrocMan nie“ (`ADDRESS_REFUSED`) heißt: Manche Adressen werden immer abgelehnt, etwa
+  `localhost` und andere Loopback-Adressen, Link-Local-Adressen oder Adressen, unter denen Cloud-Anbieter Zugangsdaten
+  ausgeben; ebenso reservierte, Dokumentations- und Multicast-Adressen. Ein Name oder
   eine Adresse im Heimnetz geht, auch für ein Grocy auf demselben Rechner (die Adresse, die der Rechner im Heimnetz hat),
   und eine öffentliche Adresse geht auch.
 

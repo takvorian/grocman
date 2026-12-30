@@ -546,8 +546,9 @@ What you need:
 - **An address the GrocMan server reaches,** such as `https://grocy.example.org` or the address and port of Grocy in your
   home network, with the path Grocy lies under, if any. Redirects are not followed; enter the final address.
 - **Not `localhost`,** also when both run on the same machine: inside the container that is the container itself. "GrocMan
-  never connects to this address" (`ADDRESS_REFUSED`) names what is refused: `localhost` and other loopback addresses,
-  link-local addresses, and the addresses at which cloud hosts hand out credentials. A name or address in the home
+  never connects to certain addresses" (`ADDRESS_REFUSED`) means this: some addresses are always refused, such as
+  `localhost` and other loopback addresses, link-local addresses, or addresses at which cloud hosts hand out credentials;
+  the same goes for reserved, documentation and multicast addresses. A name or address in the home
   network works, also for a Grocy on the same machine (the address the machine has in the home network), and so does a
   public address.
 

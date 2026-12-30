@@ -1,12 +1,11 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import type { ImportHintResponse } from '@/api';
+import type { ImportHintResponse, ImportQuestionResponse } from '@/api';
 import { useStoredMessages } from '@/shared/form';
 import { useFormat } from '@/shared/format';
 import { enumKey, useText } from '@/shared/i18n';
-import type { FieldMessage } from '@/shared/ui';
 import { pathOf, type Answers, type AskedEntity } from './answers';
-import QuestionField from './QuestionField.vue';
+import QuestionField, { type SaidOfAnswer } from './QuestionField.vue';
 import type { QuestionMessages } from './questionMessages';
 
 /**
@@ -36,10 +35,12 @@ const hintsByKey = computed(() => {
 });
 const hintsOf = (key: string): readonly string[] => hintsByKey.value.get(key) ?? [];
 
-/** They are about the answer that was sent, not about another one entered since. */
-function messagesOf(key: string, index: number): FieldMessage[] {
-  return props.answers.sent.value.get(key) === (props.answers.answerOf(index) || undefined)
-    ? stored.fieldMessages(props.messages.get(key) ?? []) : [];
+/** What the import said about the answer in the field, or about the one it was sent with in its place. */
+function saidOf(question: ImportQuestionResponse, index: number): SaidOfAnswer {
+  const said = props.messages.at(question, props.answers.answerOf(index).trim() || undefined);
+  const messages = stored.fieldMessages(said?.messages ?? []);
+  return said === undefined || said.isPresent ? { present: messages, earlier: [], sent: undefined }
+    : { present: [], earlier: messages.map(({ message }) => message), sent: said.sent };
 }
 
 function openIn({ records }: AskedEntity): number {
@@ -67,7 +68,7 @@ function openIn({ records }: AskedEntity): number {
             <QuestionField v-if="answers.asked.value[index] !== undefined" :question="answers.asked.value[index]"
               :binding="answers.form.bind<unknown>(pathOf(index))"
               :is-answered="answers.form.holdsInput(pathOf(index))" :hints="hintsOf(answers.asked.value[index].key)"
-              :messages="messagesOf(answers.asked.value[index].key, index)" :text-language="textLanguage" />
+              :said="saidOf(answers.asked.value[index], index)" :text-language="textLanguage" />
           </template>
         </div>
       </fieldset>

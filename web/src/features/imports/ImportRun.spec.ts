@@ -199,6 +199,11 @@ describe('import, steps 3 and 4: the run and its log (W26.4)', () => {
     await shown(/^Read from/);
     expect(abbreviation('Glass')).toHaveValue('gl');
     expect(abbreviation('Glass')).not.toHaveAccessibleDescription(/earlier import/);
+    // what came back after the failure still belongs to the question as it was asked
+    imports.questions = imports.questions.map((asked) => (asked.externalId === '2' ? { ...asked, recordName: 'Bottle' } : asked));
+    await user.click(button('Read preview again'));
+    await shown(/^Answers of yours that no longer fitted and were removed: 1\./);
+    expect(abbreviation('Bottle')).toHaveValue('');
   });
 
   it('W26.4: an own import that failed after a completed stage makes the preview outdated; one that saved nothing does not', async () => {

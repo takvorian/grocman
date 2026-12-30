@@ -9,6 +9,7 @@ import { enumKey, textKey, type TextKey } from '@/shared/i18n';
 import { useAnswers } from './answers';
 import { latestRun, type FollowedRun } from './followedRun';
 import type { ImportPreview, ShownPreview } from './importPreview';
+import type { AnswersByQuestion } from './questionMessages';
 import { sumOf } from './runTexts';
 
 /** Another run is going on: only one does at a time. */
@@ -21,6 +22,8 @@ export const LOST_START_ID = 'import-start-lost';
 /** A start that was sent: which preview it was about, and what tells its run from others. */
 interface SentStart {
   readonly preview: ShownPreview;
+  /** Its answers; after several lost starts those of each, because nobody knows which of them has arrived. */
+  readonly answers: readonly AnswersByQuestion[];
   /** By the clock of the browser. */
   readonly sentAt: number;
   readonly userId: number | undefined;
@@ -33,6 +36,7 @@ interface StartedRun {
   readonly id: number;
   readonly origin: 'own' | 'maybeOwn';
   readonly preview: ShownPreview;
+  readonly answers: readonly AnswersByQuestion[];
 }
 
 export interface ImportStartOptions {
@@ -58,7 +62,10 @@ export function useImportStart({ preview, followed, lastRun, isSaving, focusOnRu
   /** The earliest start whose answer was lost and whose run was not found, as the latest one was sent. */
   const lost = shallowRef<SentStart>();
   const isLooking = ref(false);
-  const isUndecided = ref(false);
+  /** What is known while the runs cannot be read. */
+  const undecided = shallowRef<TextKey>();
+  /** The runs were read after a start: what a reading before could not tell is known now. */
+  const hasRead = ref(false);
   let latest: SentStart | undefined;
   let failure: unknown;
 
@@ -67,7 +74,8 @@ export function useImportStart({ preview, followed, lastRun, isSaving, focusOnRu
   const answers = useAnswers<ImportRunResponse>({
     ready,
     start: send,
-    failureText: (error) => (isAnswerLost(error) ? null : undefined), // the page says itself what became of it
+    failureText: (error) => // The page says itself what became of the start
+      (isAnswerLost(error) || isApiError(error, IMPORT_RUNNING) ? null : undefined),
   });
 
   async function ready(): Promise<boolean> {
@@ -88,13 +96,14 @@ export function useImportStart({ preview, followed, lastRun, isSaving, focusOnRu
       note.value = { key: textKey('web.import.start.changed') };
       return false;
     }
-    latest = { preview: asked, sentAt: Date.now(), userId: session.user?.id, knownRunId: lastRun.value?.id };
+    latest = { preview: asked, answers: [], sentAt: Date.now(), userId: session.user?.id, knownRunId: lastRun.value?.id };
     return true;
   }
 
   async function send(given: ImportAnswerRequest[]): Promise<ImportRunResponse> {
+    latest = { ...latest!, answers: [new Map(given.map(({ key, answer }) => [key, answer.trim()]))] };
     try {
-      return await call(api.runGrocyImport({ body: { ...latest!.preview.request, answers: given },
+      return await call(api.runGrocyImport({ body: { ...latest.preview.request, answers: given },
         headers: requestTimeout(START_TIMEOUT_MS) }));
     } catch (error) {
       failure = error;
@@ -103,7 +112,7 @@ export function useImportStart({ preview, followed, lastRun, isSaving, focusOnRu
   }
 
   async function start(): Promise<void> {
-    if (answers.form.busy.value || isBlocked.value || !preview.isCurrent.value || isUndecided.value) {
+    if (answers.form.busy.value || isBlocked.value || !preview.isCurrent.value || undecided.value !== undefined) {
       return;
     }
     note.value = undefined;
@@ -111,16 +120,16 @@ export function useImportStart({ preview, followed, lastRun, isSaving, focusOnRu
     const run = await answers.form.submit();
     if (run !== undefined && latest !== undefined) {
       lost.value = undefined;
-      await show(run, { id: run.id, origin: 'own', preview: latest.preview });
+      await show(run, { id: run.id, origin: 'own', preview: latest.preview, answers: latest.answers });
     } else if (note.value !== undefined) {
       await nextTick();
       document.getElementById(START_NOTE_ID)?.focus();
     } else if (isApiError(failure, IMPORT_RUNNING)) {
-      await lookForOther();
+      await look(true);
     } else if (isAnswerLost(failure) && latest !== undefined) {
       const { sentAt, knownRunId } = lost.value ?? latest;
-      lost.value = { ...latest, sentAt, knownRunId };
-      readAgainAfterLostAnswer(failure, lookForLost);
+      lost.value = { ...latest, sentAt, knownRunId, answers: [...lost.value?.answers ?? [], ...latest.answers] };
+      readAgainAfterLostAnswer(failure, () => look(false));
     }
   }
 
@@ -142,65 +151,66 @@ export function useImportStart({ preview, followed, lastRun, isSaving, focusOnRu
       return false;
     }
     lost.value = undefined;
-    await show(run, { id: run.id, origin: 'maybeOwn', preview: sent.preview }, textKey('web.import.start.found'));
+    await show(run, { id: run.id, origin: 'maybeOwn', preview: sent.preview, answers: sent.answers }, textKey('web.import.start.found'));
     return true;
   }
 
-  /** 409: a run was under way already, and after a lost start it may be the user's. */
-  async function lookForOther(): Promise<void> {
+  /**
+   * What became of the start that was refused (409: a run was under way, and after a lost start it may be the user's), or
+   * whose answer was lost.
+   */
+  async function findRun(isRefused: boolean): Promise<void> {
     const known = lastRun.value?.id;
     const newest = await latestRun();
-    if (await showLost(newest)) {
-      return;
-    }
-    if (newest !== undefined && (newest.status === 'RUNNING' || newest.id !== known)) {
-      await show(newest, undefined, lost.value === undefined ? textKey('web.import.start.other')
-        : textKey('web.import.start.underWay'));
-    }
-  }
-
-  async function findLost(): Promise<void> {
-    const newest = await latestRun();
-    const knownRunId = lost.value?.knownRunId;
+    const sent = lost.value;
     lastRun.value = newest;
-    isUndecided.value = false;
+    hasRead.value = true;
+    undecided.value = undefined;
     if (await showLost(newest)) {
       return;
     }
-    if (newest?.status === 'RUNNING') {
-      await show(newest, undefined, textKey('web.import.start.underWay'));
-      return;
+    if (newest !== undefined && (newest.status === 'RUNNING' || (sent === undefined && newest.id !== known))) {
+      await show(newest, undefined, sent === undefined ? textKey('web.import.start.other')
+        : textKey('web.import.start.underWay'));
+    } else if (sent !== undefined) {
+      note.value = { key: newest === undefined || newest.id === sent.knownRunId ? textKey('web.import.start.notFound')
+        : textKey('web.import.start.unknown') };
+    } else if (isRefused) {
+      note.value = { key: textKey('web.import.start.otherGone') };
     }
-    note.value = { key: newest === undefined || newest.id === knownRunId ? textKey('web.import.start.notFound')
-      : textKey('web.import.start.unknown') };
   }
 
-  async function lookForLost(): Promise<void> {
+  let wasRefused = false;
+  async function look(isRefused: boolean): Promise<void> {
     if (isLooking.value) {
       return;
     }
+    wasRefused = isRefused;
     await keepingFocus(async () => {
       isLooking.value = true;
-      note.value = isUndecided.value ? undefined : { key: textKey('web.import.start.looking') };
+      note.value = undecided.value !== undefined || isRefused ? undefined : { key: textKey('web.import.start.looking') };
       try {
-        await findLost();
+        await findRun(isRefused);
       } catch (error) {
         if (!isApiError(error) || isSessionAnswer(error) || isApiError(error, ErrorCode.ABORTED)) {
           throw error;
         }
         note.value = undefined;
-        isUndecided.value = true;
+        undecided.value = !isRefused ? textKey('web.import.start.unread')
+          : lost.value === undefined ? textKey('web.import.start.otherUnread') : textKey('web.import.start.refusedUnread');
       } finally {
         isLooking.value = false;
       }
-    }, () => (isUndecided.value ? LOST_START_ID : note.value === undefined ? undefined : START_NOTE_ID));
+    }, () => (undecided.value !== undefined ? LOST_START_ID : note.value === undefined ? undefined : START_NOTE_ID));
   }
 
   return {
     answers, start, isBlocked, isLooking,
-    /** Whether the lost start has led to an import could not be read. */
-    isUndecided,
-    lookAgain: lookForLost,
+    /** What the page says while it could not read what became of the start; it then offers to look again. */
+    undecided,
+    /** The runs have been read since a start: nothing says any more that they could not be. */
+    hasRead,
+    lookAgain: () => look(wasRefused),
     note: computed(() => note.value?.key),
     /** The note is about the run that is shown: it stands beside it. */
     isAboutRun: computed(() => note.value?.runId !== undefined),
@@ -209,9 +219,19 @@ export function useImportStart({ preview, followed, lastRun, isSaving, focusOnRu
     },
     originOf: (runId: number): StartedRun['origin'] | 'other' =>
       (started.value?.id === runId ? started.value.origin : 'other'),
-    /** That another run was in the way is over with that run; that a run may be the user's stays true of its result. */
+    /** The answers the run was sent with, as far as the page knows them. */
+    answersOf: (runId: number): readonly AnswersByQuestion[] => (started.value?.id === runId ? started.value.answers : []),
+    /**
+     * That another run was in the way is over with that run, but nobody knows then what became of a lost start; that a run
+     * may be the user's stays true of its result.
+     */
     runEnded({ id }: ImportRunResponse): void {
-      if (note.value?.runId === id && started.value?.id !== id) {
+      if (started.value?.id === id) {
+        return;
+      }
+      if (lost.value !== undefined) {
+        note.value = { key: textKey('web.import.start.stillUnknown') };
+      } else if (note.value?.runId === id) {
         note.value = undefined;
       }
     },

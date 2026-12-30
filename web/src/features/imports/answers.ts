@@ -1,4 +1,4 @@
-import { computed, shallowRef } from 'vue';
+import { computed, ref, shallowRef } from 'vue';
 import type { ApiError, ImportAnswerRequest, ImportQuestionResponse } from '@/api';
 import {
   maxLength, required, useForm, wholeNumber, type ValidationMessage, type Validator,
@@ -7,6 +7,13 @@ import type { TextKey } from '@/shared/i18n';
 
 export interface AnswerForm {
   answers: { key: string; answer: string }[];
+}
+
+/** An answer of the user belongs to the question as it was asked. */
+interface GivenAnswer {
+  answer: string;
+  recordName: string;
+  source: string;
 }
 
 export interface AnswerOptions<R> {
@@ -59,15 +66,20 @@ function withUsableProposal(question: ImportQuestionResponse): ImportQuestionRes
 
 /**
  * W26.3: the questions of a preview as a form. Every field starts with the proposal; what the user has answered is their
- * unsaved input and stays, by the key of the question, for a preview read again. The form is sent by starting the import,
+ * unsaved input and stays for a preview read again as long as the question is about the same record of the same source: a
+ * number means another record in another Grocy, and may in the same one. The language does not matter. The form is sent by starting the import,
  * with every answer it shows: what is imported is what the page says, not what somebody else has answered meanwhile.
  */
 export function useAnswers<R>(options: AnswerOptions<R>) {
   const asked = shallowRef<readonly ImportQuestionResponse[]>([]);
-  /** The user's answers by question, also to questions the present preview does not ask. */
-  const given = new Map<string, string>();
-  /** What the last start of this page has sent. */
-  const sent = shallowRef<ReadonlyMap<string, string>>(new Map());
+  /** The address the present questions come from. */
+  let source = '';
+  /** The user's answers by question, with what it was about; also to questions the present preview does not ask. */
+  const given = new Map<string, GivenAnswer>();
+  /** How many answers the last preview did not take over. */
+  const removed = ref(0);
+  /** The questions the last start of this page has sent answers to, in this order. */
+  let sentKeys: readonly string[] = [];
 
   const form = useForm<AnswerForm, R>({
     id: 'import-answers',
@@ -80,7 +92,7 @@ export function useAnswers<R>(options: AnswerOptions<R>) {
     save: ({ answers }) => {
       remember();
       const sending = answers.filter(({ answer }) => answer.trim() !== '');
-      sent.value = new Map(sending.map(({ key, answer }) => [key, answer]));
+      sentKeys = sending.map(({ key }) => key);
       return options.start(sending);
     },
     failureText: options.failureText,
@@ -93,7 +105,7 @@ export function useAnswers<R>(options: AnswerOptions<R>) {
    */
   function fieldOf(field: string): string {
     const place = PATH.exec(field)?.[1];
-    const key = place === undefined ? undefined : [...sent.value.keys()][Number(place)];
+    const key = place === undefined ? undefined : sentKeys[Number(place)];
     const index = asked.value.findIndex((question) => question.key === key);
     return index < 0 ? field : pathOf(index);
   }
@@ -101,9 +113,9 @@ export function useAnswers<R>(options: AnswerOptions<R>) {
   const answerOf = (index: number): string => form.values.answers[index]?.answer ?? '';
 
   function remember(): void {
-    asked.value.forEach(({ key }, index) => {
+    asked.value.forEach(({ key, recordName }, index) => {
       if (form.holdsInput(pathOf(index))) {
-        given.set(key, answerOf(index));
+        given.set(key, { answer: answerOf(index), recordName, source });
       } else {
         given.delete(key);
       }
@@ -114,9 +126,15 @@ export function useAnswers<R>(options: AnswerOptions<R>) {
     asked.value = questions;
     form.load({ answers: questions.map(({ key, proposal }) => ({ key, answer: proposal ?? '' })) });
     questions.forEach((question, index) => {
-      const answer = given.get(question.key);
-      if (answer !== undefined && takes(question, answer)) {
-        form.set(pathOf(index), answer);
+      const earlier = given.get(question.key);
+      if (earlier === undefined) {
+        return;
+      }
+      if (earlier.recordName === question.recordName && earlier.source === source && takes(question, earlier.answer)) {
+        form.set(pathOf(index), earlier.answer);
+      } else {
+        given.delete(question.key);
+        removed.value += 1;
       }
     });
   }
@@ -141,18 +159,23 @@ export function useAnswers<R>(options: AnswerOptions<R>) {
     (problemOf(question, answerOf(index)) === undefined ? [] : [index])));
 
   return {
-    form, asked, groups, open, sent, answerOf,
-    /** The questions of a new preview, with the answers given so far. */
-    take(questions: readonly ImportQuestionResponse[]): void {
+    form, asked, groups, open, answerOf, removed,
+    /** The questions of a new preview of the source at this address, with the answers given so far that still fit. */
+    take(questions: readonly ImportQuestionResponse[], sourceAddress: string): void {
       remember();
+      source = sourceAddress;
+      removed.value = 0;
       show(questions.map(withUsableProposal));
     },
+    /** What the fields hold now, by question; an empty one is left out. */
+    shown: (): ReadonlyMap<string, string> => new Map(asked.value.map(({ key }, index): [string, string] =>
+      [key, answerOf(index).trim()]).filter(([, answer]) => answer !== '')),
     /** The import sent with them saved nothing of them: they are unsaved input again. */
     restore: () => show(asked.value),
     /** They were imported, and the server remembers them. */
     clear(): void {
       given.clear();
-      sent.value = new Map();
+      removed.value = 0;
       show([]);
     },
   };

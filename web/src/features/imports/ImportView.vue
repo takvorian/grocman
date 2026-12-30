@@ -78,8 +78,8 @@ const preview = useImportPreview({
   savedState: () => savedConnection.value,
   messageId: PREVIEW_MESSAGE_ID,
   arrived: ({ answer }) => {
-    answers.take(answer.questions);
-    questionMessages.follow(undefined);
+    answers.take(answer.questions, answer.sourceAddress);
+    questionMessages.clear();
     starting.forgetNote();
   },
 });
@@ -88,6 +88,7 @@ const textLanguage = computed(() => (preview.foreign.value ? preview.shown.value
 const starting = useImportStart({ preview, followed, lastRun, isSaving: () => settings.busy.value, focusOnRun });
 const { answers } = starting;
 const note = computed(() => (starting.note.value === undefined ? undefined : t(starting.note.value)));
+const undecided = computed(() => (starting.undecided.value === undefined ? undefined : t(starting.undecided.value)));
 /** Another administrator can change the saved address between preview and start; only the run says what was read. */
 const otherAddress = computed(() => {
   const addresses = starting.otherAddress.value;
@@ -119,8 +120,9 @@ function ended(run: ImportRunResponse): void {
   if (origin === 'own') {
     answers.restore();
   }
-  if (origin !== 'other') {
-    questionMessages.follow(run.id);
+  // what a run says of another Grocy is not about the records of this preview, whatever their names are
+  if (origin !== 'other' && run.sourceAddress === preview.shown.value?.answer.sourceAddress) {
+    questionMessages.follow(run.id, { sent: starting.answersOf(run.id), held: answers.shown() });
   }
   if (origin !== 'own' || hasSaved) {
     preview.outdate();
@@ -212,11 +214,15 @@ const missingForLog = computed(() => (hasEnded.value ? undefined : t('web.import
             <CountsTable :counts="stage.counts" planned
               :caption="t('web.import.count.plannedCaption', [t(enumKey('ImportStageKey', stage.stage))])" />
           </div>
+          <UiMessage v-if="answers.removed.value > 0" tone="info" politeness="polite"
+            :dismiss-label="t('web.settings.dismiss')" @dismiss="answers.removed.value = 0">
+            {{ t('web.import.questions.removed', [format.number(answers.removed.value)]) }}
+          </UiMessage>
           <p v-if="answers.asked.value.length > 0" class="import-page__note">{{ t('web.import.preview.basis') }}</p>
           <PreviewHints :hints="preview.shown.value.answer.hints"
             :omitted="preview.shown.value.answer.omittedHints ?? 0" :text-language="textLanguage" />
           <ImportQuestions :answers="answers" :hints="preview.shown.value.answer.hints"
-            :messages="questionMessages.messages.value" :text-language="textLanguage" />
+            :messages="questionMessages" :text-language="textLanguage" />
         </template>
       </template>
     </ImportStep>
@@ -226,10 +232,11 @@ const missingForLog = computed(() => (hasEnded.value ? undefined : t('web.import
       <UiMessage v-if="followed.isRunning.value && otherAddress !== undefined" politeness="polite">
         {{ otherAddress }}
       </UiMessage>
-      <ReferenceFailure :list="opening" :text="t('web.import.progress.unknown')" :next-field="IMPORT_HEADING_ID" />
+      <ReferenceFailure v-if="followed.run.value === undefined && !starting.hasRead.value && undecided === undefined"
+        :list="opening" :text="t('web.import.progress.unknown')" :next-field="IMPORT_HEADING_ID" />
       <RunProgress v-if="followed.run.value !== undefined && followed.isRunning.value" :run="followed.run.value"
         :outdated="followed.outdated.value" />
-      <LostStart v-else-if="starting.isUndecided.value" :busy="starting.isLooking.value"
+      <LostStart v-else-if="undecided !== undefined" :text="undecided" :busy="starting.isLooking.value"
         @look="starting.lookAgain()" />
       <StartImport v-else-if="preview.shown.value !== undefined && preview.isCurrent.value"
         :preview="preview.shown.value" :answers="answers" :blocked="starting.isBlocked.value"

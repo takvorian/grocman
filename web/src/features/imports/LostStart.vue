@@ -4,10 +4,10 @@ import { UiButton, UiMessage } from '@/shared/ui';
 import { LOST_START_ID } from './importStart';
 
 /**
- * W26.4: the start got no answer and the runs could not be read either: nobody knows whether an import goes on, so the page
+ * W26.4: the start got no answer, or another run was in its way, and the runs could not be read: the page says what is known and
  * offers to look again in place of a second start.
  */
-defineProps<{ busy: boolean }>();
+defineProps<{ text: string; busy: boolean }>();
 const emit = defineEmits<{ look: [] }>();
 const { t } = useText();
 </script>
@@ -15,7 +15,7 @@ const { t } = useText();
 <template>
   <div class="lost-start">
     <div :id="LOST_START_ID" tabindex="-1">
-      <UiMessage>{{ t('web.import.start.unread') }}</UiMessage>
+      <UiMessage>{{ text }}</UiMessage>
     </div>
     <UiButton icon="reload" :label="t('web.import.start.lookAgain')" :busy="busy" @click="emit('look')" />
   </div>

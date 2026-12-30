@@ -164,6 +164,172 @@ describe('import, step 3: what is started is what the page showed (W26.3, W26.4)
 });
 
 describe('import, step 3: a start without an answer (W26.4)', () => {
+  it('W26.4: while the page looks for the import no other one starts', async () => {
+    const { server, user } = await openAnswered();
+    const hold = holdAnswers('GET', RUNS_PATH);
+    hold.before(server);
+    loseStart(server);
+    await startImport(user);
+    await shown(/The page is looking whether the import has started/);
+    takesNoPress(start());
+    await user.click(start());
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    hold.open();
+    await shown(/it knows of no new import/);
+    expect(starts(server)).toBe(1);
+  });
+
+  it('W26.4: of several lost starts the earliest counts: its import may be the user\'s, also when the last start came much later', async () => {
+    const { server, imports, user } = await openAnswered();
+    loseStart(server);
+    await startImport(user);
+    await shown(/it knows of no new import/);
+    const TEN_MINUTES = 10 * 60 * 1000;
+    const startedAt = now();
+    const realNow = Date.now.bind(Date);
+    vi.spyOn(Date, 'now').mockImplementation(() => realNow() + TEN_MINUTES);
+    loseStart(server, () => addRun(imports, underWay(1, 1, { startedBy: ALEX, startedAt }))());
+    await startImport(user);
+    await shown(/may be yours: it was started under your name, at about the time you pressed the button or later\.$/);
+    vi.mocked(Date.now).mockRestore();
+  });
+
+  it('W26.4: a 409 after a lost start that is about somebody else\'s import never says that the user\'s was not started; when that import'
+    + ' has ended it stays said that nobody knows, until a new preview', async () => {
+    const { server, imports, user } = await openAnswered();
+    const refuse = server.handlerFor('POST', RUN_PATH);
+    loseStart(server);
+    await startImport(user);
+    await shown(/it knows of no new import/);
+    server.on('POST', RUN_PATH, refuse);
+    imports.runs.push(underWay(3, 1, { startedAt: now() }));
+    await startImport(user);
+    await shown(/^An import that cannot be recognised as yours is under way/);
+    expect(screen.queryByText(/^Your import was not started/)).not.toBeInTheDocument();
+    await running();
+    imports.steps.push(endAs('COMPLETED'));
+    await nextReading();
+    const still = /^The import shown here has ended; it could not be recognised as yours\. Whether yours has run/;
+    await shown(still);
+    await user.click(button('Read preview again'));
+    await waitFor(() => expect(screen.queryByText(still)).not.toBeInTheDocument());
+  });
+
+  it.each([
+    [true, /^An import is already under way, so this start was refused\. It may be the one you started before/, /may be yours/],
+    [false, /^Your import was not started: another one was already under way\. It could not be read\./, /^Your import was not started: .* shown here\.$/],
+  ])('W26.4: a 409 while the runs cannot be read, after a lost start: %s: said once, with "Look again"', async (isAfterLost, text, found) => {
+    const { server, imports, notices, user } = await openAnswered();
+    const refuse = server.handlerFor('POST', RUN_PATH);
+    if (isAfterLost) {
+      loseStart(server);
+      await startImport(user);
+      await shown(/it knows of no new import/);
+      server.on('POST', RUN_PATH, refuse);
+    }
+    imports.runs.push(underWay(3, 1, { startedAt: now(), ...(isAfterLost ? { startedBy: ALEX } : {}) }));
+    const mend = breakRuns(server);
+    await startImport(user);
+    const message = await shown(text);
+    await waitFor(() => expect(document.activeElement).toContainElement(message));
+    expect(within(step('3. Import')).getAllByRole('alert')).toHaveLength(1);
+    expect(notices.notices).toEqual([]);
+    expect(screen.queryByRole('button', { name: 'Start import' })).not.toBeInTheDocument();
+    mend();
+    await user.click(button('Look again'));
+    await shown(found);
+    await running();
+  });
+
+  it('W26.4: a 409 whose import has gone by the time the page looks: said once, without "already running" beside the start', async () => {
+    const { server, user } = await openAnswered({ state: { runs: [run(4)] } });
+    server.on('POST', RUN_PATH, () => problemResponse(409, 'IMPORT_RUNNING', 'An import is already running.'));
+    await startImport(user);
+    await shown('Your import was not started: another one was already under way. It has ended since.');
+    expect(start()).toBeInTheDocument();
+    expect(screen.queryByText('An import is already running.')).not.toBeInTheDocument();
+  });
+
+  it('W26.4: that the runs could not be read at opening is not said any more once a look has read them', async () => {
+    let mend: (() => void) | undefined;
+    const { server, user } = await openAnswered({ state: { runs: [run(4)] }, before: (fake) => {
+      mend = breakRuns(fake);
+    } });
+    const unread = 'Whether an import is running could not be read.';
+    expect(screen.getByText(unread)).toBeInTheDocument();
+    mend?.();
+    loseStart(server);
+    await startImport(user);
+    await shown(/cannot be recognised as yours, so it is not known/);
+    expect(screen.queryByText(unread)).not.toBeInTheDocument();
+  });
+
+  it('W26.4: a message about an answer that is not in the field any more names the one it is about, and is no error of the input', async () => {
+    const { server, imports, user } = await openAnswered();
+    const refuse = server.handlerFor('POST', RUN_PATH);
+    loseStart(server);
+    await startImport(user);
+    await shown(/it knows of no new import/);
+    server.on('POST', RUN_PATH, refuse);
+    imports.runs.push(underWay(3, 1, { startedBy: ALEX, startedAt: now() })); // the first start, with "gl"
+    await user.type(abbreviation('Glass'), 'XX');
+    await startImport(user);
+    await running();
+    imports.log = [{ level: 'ERROR', code: 'ANSWER_ABBREVIATION_TAKEN', entity: 'UNIT', externalId: '2', recordName: 'Glass',
+      questionKey: 'UNIT:2:UNIT_ABBREVIATION', arguments: ['gl'] }];
+    imports.steps.push(endAs('FAILED', { errors: 1 }));
+    await nextReading();
+    await waitFor(() => expect(abbreviation('Glass'))
+      .toHaveAccessibleDescription('The import was started with "gl": Another unit already has the abbreviation "gl".'));
+    expect(abbreviation('Glass')).toHaveValue('glXX');
+    expect(abbreviation('Glass')).not.toBeInvalid();
+    await user.type(abbreviation('Glass'), 's');
+    await waitFor(() => expect(abbreviation('Glass')).not.toHaveAccessibleDescription(/Another unit/));
+  });
+
+  it.each([
+    ['another record has the number now', { recordName: 'Glass' }, 'https://grocy.example.org'],
+    ['the import read another Grocy', { recordName: 'Bottle' }, 'https://other.example.org'],
+  ])('W26.4: what an import says about a record is not said of another one: %s', async (_name, said, sourceAddress) => {
+    const { server, imports, user } = await openAnswered();
+    const refuse = server.handlerFor('POST', RUN_PATH);
+    loseStart(server);
+    await startImport(user);
+    await shown(/it knows of no new import/);
+    server.on('POST', RUN_PATH, refuse);
+    imports.questions = imports.questions.map((asked) => (asked.externalId === '2' ? { ...asked, recordName: 'Bottle' } : asked));
+    await user.click(button('Read preview again'));
+    await user.type(await onPage(() => screen.queryByRole('group', { name: 'Bottle' })).then(() => abbreviation('Bottle')), 'gl');
+    imports.runs.push(underWay(3, 1, { startedBy: ALEX, startedAt: now(), sourceAddress }));
+    await startImport(user);
+    await running();
+    imports.log = [{ level: 'ERROR', code: 'ANSWER_ABBREVIATION_TAKEN', entity: 'UNIT', externalId: '2', ...said,
+      questionKey: 'UNIT:2:UNIT_ABBREVIATION', arguments: ['gl'] }];
+    imports.steps.push(endAs('FAILED', { errors: 1, sourceAddress }));
+    await nextReading();
+    await waitFor(() => expect(within(step('4. Log')).getByText('Another unit already has the abbreviation "gl".')).toBeInTheDocument());
+    expect(abbreviation('Bottle')).toHaveValue('gl');
+    expect(abbreviation('Bottle')).not.toHaveAccessibleDescription(/Another unit/);
+  });
+
+  it('W26.4: after two lost starts with different answers a message claims none of them', async () => {
+    const { server, imports, user } = await openAnswered();
+    loseStart(server);
+    await startImport(user);
+    await shown(/it knows of no new import/);
+    await user.type(abbreviation('Glass'), 'XX');
+    loseStart(server, () => addRun(imports, underWay(3, 1, { startedBy: ALEX, startedAt: now() }))());
+    await startImport(user);
+    await running();
+    imports.log = [{ level: 'ERROR', code: 'ANSWER_ABBREVIATION_TAKEN', entity: 'UNIT', externalId: '2', recordName: 'Glass',
+      questionKey: 'UNIT:2:UNIT_ABBREVIATION', arguments: ['gl'] }];
+    imports.steps.push(endAs('FAILED', { errors: 1 }));
+    await nextReading();
+    await waitFor(() => expect(abbreviation('Glass')).toHaveAccessibleDescription(
+      /^The import said this about the answer it was started with, which may be another one than now: Another unit/));
+    expect(abbreviation('Glass')).not.toBeInvalid();
+  });
+
   it('W26.4: the server knows no new import: it can be started again, and the 409 of the next start may be about the own one', async () => {
     // the import before was the user's, too, a moment ago
     const { server, imports, user } = await openAnswered({ state: { runs: [run(2, { startedBy: ALEX, startedAt: now() })] } });

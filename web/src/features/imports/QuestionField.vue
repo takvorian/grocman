@@ -1,3 +1,15 @@
+<script lang="ts">
+/** What the last import said at a question. */
+export interface SaidOfAnswer {
+  /** About the answer that is in the field. */
+  present: readonly FieldMessage[];
+  /** About another answer than the one in the field. */
+  earlier: readonly string[];
+  /** The answer `earlier` is about, where the page knows it. */
+  sent: string | undefined;
+}
+</script>
+
 <script setup lang="ts">
 import { computed } from 'vue';
 import type { ImportQuestionResponse } from '@/api';
@@ -17,8 +29,7 @@ const props = defineProps<{
   isAnswered: boolean;
   /** What the preview says about the question as long as the proposal counts. */
   hints: readonly string[];
-  /** What the last import said about the answer that is in the field. */
-  messages: readonly FieldMessage[];
+  said: SaidOfAnswer;
   /** The language of the server's texts, where it is not that of the page. */
   textLanguage: string | undefined;
 }>();
@@ -27,11 +38,15 @@ const format = useFormat();
 
 const isProposed = computed(() => !props.isAnswered && props.question.proposal !== undefined);
 
-/** The proposal as the user reads it. */
-const proposed = computed(() => {
-  const { proposal, choices } = props.question;
-  return choices.find(({ choice }) => choice === proposal)?.label ?? proposal ?? '';
-});
+/** An answer as the user reads it. */
+const readable = (answer: string | undefined): string =>
+  props.question.choices.find(({ choice }) => choice === answer)?.label ?? answer ?? '';
+const proposed = computed(() => readable(props.question.proposal));
+
+/** A message about another answer than the one in the field must not look like one about the input. */
+const earlier = computed(() => props.said.earlier.map((message) => (props.said.sent === undefined
+  ? t('web.import.question.saidOfEarlier', [message])
+  : t('web.import.question.saidOf', [readable(props.said.sent), message]))));
 
 const range = computed(() => {
   const { form, minimum, maximum } = props.question;
@@ -50,7 +65,7 @@ const origin = computed(() => {
 });
 
 /** The page's own hint and that of the server, each in its language. */
-const ownHint = computed(() => [origin.value, range.value].filter((text) => text !== undefined).join(' '));
+const ownHint = computed(() => [...earlier.value, origin.value, range.value].filter((text) => text !== undefined).join(' '));
 const serverHint = computed(() => (isProposed.value ? props.hints.join(' ') : ''));
 const hint = computed(() => [ownHint.value, serverHint.value].filter((text) => text !== '').join(' ') || undefined);
 
@@ -59,7 +74,7 @@ const field = computed(() => ({
   label: props.question.text,
   labelLang: props.textLanguage,
   required: props.question.required,
-  errors: [...props.binding.errors, ...props.messages],
+  errors: [...props.binding.errors, ...props.said.present],
   class: { [PREFILLED_FIELD_CLASS]: isProposed.value },
   ...(hint.value === undefined ? {} : { hint: hint.value }),
 }));

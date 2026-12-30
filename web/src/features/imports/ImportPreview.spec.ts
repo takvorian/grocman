@@ -113,6 +113,37 @@ describe('import, step 2: the preview (W26.3)', () => {
     await user.click(button('Read preview again'));
     await onPage(() => screen.queryByRole('button', { name: 'Start import' }));
     expect(kind('Can')).toHaveDisplayValue('Count');
+    expect(await shown(/^Answers of yours that no longer fitted and were removed: 1\./)).toBeInTheDocument();
+  });
+
+  it.each([
+    ['another record under the same number', { recordName: 'Bottle' }, undefined],
+    ['the same name in another Grocy', {}, 'https://other.example.org'],
+  ])('W26.3: an answer belongs to the question as it was asked: %s does not get it, and the page says so', async (_name, change, address) => {
+    const { server, imports, user } = await openImports();
+    await readPreview(user);
+    await answerGlass(user);
+    await user.selectOptions(kind('Glass'), 'VOLUME');
+    await user.selectOptions(kind('Can'), 'WEIGHT');
+    imports.questions = grocyHousehold().questions.map((asked) => (asked.externalId === '2' ? { ...asked, ...change } : asked));
+    if (address !== undefined) {
+      server.settings = server.settings.map((setting) => (setting.secret ? setting : { ...setting, value: address }));
+    }
+    await user.click(button('Read preview again'));
+    const removed = address === undefined ? 2 : 3; // another Grocy: the answer about "Can" goes as well
+    const note = await shown(new RegExp(`^Answers of yours that no longer fitted and were removed: ${removed}\\.`));
+    expect(note.closest('[role="status"]')).toBeInTheDocument();
+    const name = 'recordName' in change ? 'Bottle' : 'Glass';
+    expect(abbreviation(name)).toHaveValue('');
+    expect(kind(name)).toHaveDisplayValue('Package');
+    expect(kind('Can')).toHaveDisplayValue(address === undefined ? 'Weight' : 'Count');
+    expect(step('2. Preview')).toHaveTextContent('Answers still needed: 1');
+    await user.click(button('Start import'));
+    await waitFor(() => expect(abbreviation(name)).toHaveFocus());
+    expect(server.requestsTo('POST', RUN_PATH)).toEqual([]);
+    await user.click(button('Read preview again'));
+    await waitFor(() => expect(screen.queryByText(/^Answers of yours that no longer fitted/)).not.toBeInTheDocument()); // once
+    expect(abbreviation(name)).toHaveValue('');
   });
 
   it('W26.3: settings changed while it is read make it outdated at once', async () => {
@@ -176,6 +207,7 @@ describe('import, step 2: the preview (W26.3)', () => {
     await user.click(button('Vorschau neu einlesen'));
     const field = await onPage(() => within(record('Glass')).queryByRole('textbox', { name: /Abkürzung/ }));
     expect(field).toHaveValue('gl');
+    expect(screen.queryByText(/nicht mehr passten/)).not.toBeInTheDocument();
     expect(screen.queryByText(/^Rückfragen und Hinweise stehen noch/)).not.toBeInTheDocument();
   });
 
