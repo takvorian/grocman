@@ -95,6 +95,47 @@ enum ImportMessageCode {
     UNIT_CALLED_OTHERWISE(ImportMessageLevel.WARNING),
     /** {0} label of the {@link DroppedField}, {1} number of products. */
     FIELD_DROPPED(ImportMessageLevel.INFO),
+    /** {0} number of the product in the source, {1} number of its barcodes. */
+    BARCODES_WITHOUT_PRODUCT(ImportMessageLevel.WARNING),
+    /** No import created the product, so it gets nothing: {0} number of its barcodes left out. */
+    BARCODES_OF_OTHER_PRODUCT(ImportMessageLevel.INFO),
+    /** {0} the rule. */
+    BARCODE_NOT_USABLE(ImportMessageLevel.WARNING),
+    /** The same for GrocMan as {0} a barcode of the source with {1} its number and {2} its product. */
+    BARCODE_REPEATED(ImportMessageLevel.WARNING),
+    /** {0} the product of GrocMan that has it. */
+    BARCODE_TAKEN(ImportMessageLevel.WARNING),
+    /**
+     * {0} content of the source in {1} its unit; one {2} (unit of the package) of the product holds {3} of that unit.
+     */
+    BARCODE_CONTENT_DIFFERS(ImportMessageLevel.WARNING),
+    /** In place of {@link #BARCODE_CONTENT_DIFFERS} in a preview: {0} number of barcodes. */
+    BARCODE_CONTENT_DIFFERS_COUNT(ImportMessageLevel.WARNING),
+    /** {0} number of barcodes. */
+    BARCODE_PRICES_LEFT_OUT(ImportMessageLevel.INFO),
+    /** {0} label of the {@link BarcodeField}, {1} the rule. */
+    BARCODE_REFUSED(ImportMessageLevel.WARNING),
+    /** {0} longest note. */
+    NOTE_SHORTENED(ImportMessageLevel.WARNING),
+    NOTE_CHARACTERS_REMOVED(ImportMessageLevel.WARNING),
+    PICTURES_WITHOUT_PRODUCTS(ImportMessageLevel.WARNING),
+    /** {0} number of pictures. */
+    PICTURES_OF_MISSING_PRODUCTS(ImportMessageLevel.WARNING),
+    /** No import created the products: {0} number of pictures. */
+    PICTURES_OF_OTHER_PRODUCTS(ImportMessageLevel.INFO),
+    /** Only in a preview. */
+    PICTURES_CHECKED_LATER(ImportMessageLevel.INFO),
+    PICTURE_OF_USER(ImportMessageLevel.INFO),
+    PICTURE_NOT_FOUND(ImportMessageLevel.WARNING),
+    PICTURE_EMPTY(ImportMessageLevel.WARNING),
+    /** {0} label of the {@link GrocyConnectionStatus}. */
+    PICTURE_NOT_READ(ImportMessageLevel.WARNING),
+    /** {0} largest size in MiB. */
+    PICTURE_TOO_LARGE(ImportMessageLevel.WARNING),
+    /** {0} the rule. */
+    PICTURE_REFUSED(ImportMessageLevel.WARNING),
+    PICTURE_NOT_DECODED_IN_TIME(ImportMessageLevel.WARNING),
+    PICTURE_PRODUCT_CHANGED(ImportMessageLevel.WARNING),
     /** {0} label of the question. */
     ANSWER_MISSING(ImportMessageLevel.ERROR),
     /** {0} label of the question, {1} the answer. */
@@ -103,11 +144,17 @@ enum ImportMessageCode {
     ANSWER_ABBREVIATION_TAKEN(ImportMessageLevel.ERROR),
     /** {0} label of the {@link GrocyConnectionStatus}. */
     SOURCE_NOT_READ(ImportMessageLevel.ERROR),
+    /** While a stage saved every record by itself: {0} label of the {@link GrocyConnectionStatus}. */
+    SOURCE_LOST(ImportMessageLevel.ERROR),
     RUN_INTERRUPTED(ImportMessageLevel.WARNING),
+    /** During a stage that saves every record by itself. */
+    RUN_INTERRUPTED_PARTLY_SAVED(ImportMessageLevel.WARNING),
     /** No stage was under way. */
     RUN_INTERRUPTED_BETWEEN_STAGES(ImportMessageLevel.WARNING),
     CHANGED_MEANWHILE(ImportMessageLevel.ERROR),
-    UNEXPECTED_FAILURE(ImportMessageLevel.ERROR);
+    UNEXPECTED_FAILURE(ImportMessageLevel.ERROR),
+    /** During a stage that saves every record by itself. */
+    UNEXPECTED_FAILURE_PARTLY_SAVED(ImportMessageLevel.ERROR);
 
     private final ImportMessageLevel level;
 

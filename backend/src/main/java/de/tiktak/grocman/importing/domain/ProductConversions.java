@@ -136,8 +136,8 @@ final class ProductConversions {
         if (purchase == null || purchase == stock) {
             return;
         }
-        List<ConversionPlan.Conversion> all = Stream.of(conversionsOf(target.id(), target),
-                conversionsOfParent(links.parentProductId()), basics.conversions().after()).flatMap(List::stream)
+        List<ConversionPlan.Conversion> all = Stream.of(of(target.id(), target),
+                ofParent(links.parentProductId()), basics.conversions().after()).flatMap(List::stream)
                 .toList();
         if (!isConnected(purchase, stock, all)) {
             context.report().say(target.ref(), ImportMessageCode.NO_WAY_FROM_PURCHASE_UNIT,
@@ -146,11 +146,16 @@ final class ProductConversions {
         }
     }
 
-    private List<ConversionPlan.Conversion> conversionsOfParent(@Nullable Long parentId) {
-        return parentId == null ? List.of() : conversionsOf(parentId, products.withId(parentId));
+    private List<ConversionPlan.Conversion> ofParent(@Nullable Long parentId) {
+        return parentId == null ? List.of() : of(parentId, products.withId(parentId));
     }
 
-    private List<ConversionPlan.Conversion> conversionsOf(long productId, @Nullable ProductTarget target) {
+    /**
+     * The conversions a product has after the import, those of its barcodes not among them.
+     *
+     * @param target {@code null} for a product that none of Grocy is
+     */
+    List<ConversionPlan.Conversion> of(long productId, @Nullable ProductTarget target) {
         ConversionPlan plan = target == null ? null : plans.get(target);
         return plan == null ? storedOf(productId).stream().map(ConversionPlan.Conversion::of).toList() : plan.after();
     }

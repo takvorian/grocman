@@ -40,7 +40,7 @@ describe('import, steps 3 and 4: the run and its log (W26.4)', () => {
     expect(server.requestsTo('POST', RUN_PATH)).toEqual([]);
     await startImport(user);
     await running();
-    expect(await sent(server.requestsTo('POST', RUN_PATH)[0])).toEqual({ scope: ['MASTER_DATA'], behaviour: 'UPDATE', answers: [
+    expect(await sent(server.requestsTo('POST', RUN_PATH)[0])).toEqual({ scope: ['MASTER_DATA', 'PICTURES'], behaviour: 'UPDATE', answers: [
       { key: 'UNIT:2:UNIT_KIND', answer: 'PACKAGE' }, { key: 'UNIT:2:UNIT_ABBREVIATION', answer: 'gl' },
       { key: 'UNIT:2:UNIT_DECIMALS', answer: '1' }, { key: 'UNIT:3:UNIT_KIND', answer: 'COUNT' },
       { key: 'UNIT:3:UNIT_ABBREVIATION', answer: 'Can' }, { key: 'UNIT_CONVERSION:9:CONVERSION_OF_ONE', answer: 'LEAVE_OUT' },

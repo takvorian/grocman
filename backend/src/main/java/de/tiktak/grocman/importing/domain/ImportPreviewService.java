@@ -41,7 +41,7 @@ public class ImportPreviewService {
             log.addressHint(grocy.client().address()).ifPresent(hints::add);
             List<ImportQuestion> questions = new ArrayList<>();
             List<ImportPreview.StagePreview> previews = new ArrayList<>();
-            StageHandover handover = new StageHandover();
+            StageHandover handover = StageHandover.ofPreview();
             for (ImportStage stage : stages.of(request.scopes())) {
                 StageReport report = new StageReport(stage.entities());
                 ImportStage.StageData data = reader.read(stage, grocy.client(), report);

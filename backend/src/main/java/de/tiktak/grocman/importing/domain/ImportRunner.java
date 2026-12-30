@@ -5,6 +5,7 @@ import de.tiktak.grocman.common.error.ConflictException;
 import jakarta.persistence.EntityManager;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -20,8 +21,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Runs imports in the background, one at a time (FM-IMP-2). Every stage reads the source first and then changes GrocMan
- * in one transaction. What the running stage has done so far is told from memory ({@link #liveCounts}): others cannot
- * see it in the database before the stage ends, and a second connection beside its transaction is not needed.
+ * in one transaction, except one that saves every record by itself ({@link ImportStageKey#isSavingEachRecord}). What the
+ * running stage has done so far is told from memory ({@link #liveCounts}): others cannot see it in the database before
+ * the stage ends, and a second connection beside its transaction is not needed.
  */
 @Component
 public class ImportRunner implements AutoCloseable {
@@ -38,6 +40,7 @@ public class ImportRunner implements AutoCloseable {
     private final RememberedAnswers answers;
     private final EntityManager entityManager;
     private final TransactionTemplate stageTransaction;
+    private final TransactionTemplate readOnly;
     private final ExecutorService executor = Executors.newSingleThreadExecutor(
             Thread.ofPlatform().daemon().name("import").factory());
     private volatile @Nullable Running running;
@@ -55,6 +58,8 @@ public class ImportRunner implements AutoCloseable {
         this.entityManager = entityManager;
         this.stageTransaction = new TransactionTemplate(transactions);
         this.stageTransaction.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
+        this.readOnly = new TransactionTemplate(transactions);
+        this.readOnly.setReadOnly(true);
     }
 
     /** The run under way and what its present stage counts. */
@@ -127,7 +132,7 @@ public class ImportRunner implements AutoCloseable {
     }
 
     private void run(long runId, List<ImportStage> planned, ImportRequest request) {
-        StageHandover handover = new StageHandover();
+        StageHandover handover = StageHandover.ofRun();
         for (ImportStage stage : planned) {
             StageReport report = new StageReport(stage.entities());
             running = new Running(runId, stage.key(), report);
@@ -137,7 +142,11 @@ public class ImportRunner implements AutoCloseable {
                 return; // the next start notes what was cut off
             }
             if (!completed) {
-                report.failed();
+                if (stage.key().isSavingEachRecord()) {
+                    report.restFailed();
+                } else {
+                    report.failed();
+                }
                 log.stageEnds(runId, stage.key(), report, ImportStageStatus.FAILED);
                 break;
             }
@@ -150,9 +159,13 @@ public class ImportRunner implements AutoCloseable {
         try {
             ImportStage.StageData data = reader.read(stage, access.open().client(), report);
             log.progress(runId, stage.key(), report);
+            if (stage.key().isSavingEachRecord()) {
+                List<PlannedChange> changes = readOnly.execute(transaction ->
+                        data.plan(context(request, report, handover)));
+                return isCarriedOutOneByOne(runId, stage.key(), Objects.requireNonNull(changes), report);
+            }
             return Boolean.TRUE.equals(stageTransaction.execute(transaction -> {
-                StageContext context = new StageContext(request.behaviour(),
-                        ImportAnswers.of(answers.of(ImportSource.GROCY), request.answers()), report, handover);
+                StageContext context = context(request, report, handover);
                 List<PlannedChange> changes = data.plan(context);
                 if (report.hasErrors()) {
                     transaction.setRollbackOnly();
@@ -173,12 +186,52 @@ public class ImportRunner implements AutoCloseable {
             LOG.warn("Stage {} of import run {} could not read Grocy: {}", stage.key(), runId, failure.getMessage());
             report.say(ImportMessageCode.SOURCE_NOT_READ, ImportArgument.label(failure.status()));
         } catch (RuntimeException failure) {
+            LOG.error("Stage {} of import run {} failed and was rolled back", stage.key(), runId, failure);
             boolean concurrent = failure instanceof ConflictException
                     || ConcurrencyFailures.classify(failure).isPresent();
-            LOG.error("Stage {} of import run {} failed and was rolled back", stage.key(), runId, failure);
             report.say(concurrent ? ImportMessageCode.CHANGED_MEANWHILE : ImportMessageCode.UNEXPECTED_FAILURE);
         }
         return false;
+    }
+
+    private StageContext context(ImportRequest request, StageReport report, StageHandover handover) {
+        return new StageContext(request.behaviour(),
+                ImportAnswers.of(answers.of(ImportSource.GROCY), request.answers()), report, handover);
+    }
+
+    /** Every change is a transaction of its own; what was saved stays, however the stage ends. */
+    private boolean isCarriedOutOneByOne(long runId, ImportStageKey stage, List<PlannedChange> changes,
+            StageReport report) {
+        boolean completed = false;
+        try {
+            for (PlannedChange change : changes) {
+                if (closing) {
+                    break;
+                }
+                report.count(change.entity(), change.action().get());
+            }
+            completed = !closing;
+        } catch (GrocyFailure failure) {
+            LOG.warn("Stage {} of import run {} gave up: {}", stage, runId, failure.getMessage());
+            report.say(ImportMessageCode.SOURCE_LOST, ImportArgument.label(failure.status()));
+        } catch (RuntimeException failure) {
+            if (!closing) {
+                LOG.error("Stage {} of import run {} failed", stage, runId, failure);
+                report.say(ImportMessageCode.UNEXPECTED_FAILURE_PARTLY_SAVED);
+            }
+        }
+        if (closing) {
+            Thread.interrupted(); // the stop of the application must not keep it from being noted
+        }
+        if (report.counts().values().stream().anyMatch(EntityCounts::hasChanges)) {
+            log.originsCurrent(runId);
+        }
+        if (completed) {
+            log.stageEnds(runId, stage, report, ImportStageStatus.COMPLETED);
+        } else if (closing) {
+            log.progress(runId, stage, report);
+        }
+        return completed;
     }
 
     /**
@@ -205,7 +258,10 @@ public class ImportRunner implements AutoCloseable {
         return true;
     }
 
-    /** The stage under way is rolled back; the next start marks the run as interrupted. */
+    /**
+     * The stage under way is rolled back, or ends between two records if it saves each by itself; the next start marks the run
+     * as interrupted.
+     */
     @Override
     public void close() {
         closing = true;

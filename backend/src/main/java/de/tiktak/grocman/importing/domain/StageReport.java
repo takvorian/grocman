@@ -5,7 +5,6 @@ import java.util.Collection;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
@@ -14,8 +13,11 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 final class StageReport {
 
-    private static final Set<String> RECOGNISED = Set.of(ImportMessageCode.RECOGNISED.name(),
-            ImportMessageCode.RECOGNISED_OTHER_UNIT.name());
+    /** What a preview says once with a number instead of once for every record. */
+    private static final Map<String, ImportMessageCode> COUNTED = Map.of(
+            ImportMessageCode.RECOGNISED.name(), ImportMessageCode.RECOGNISED_COUNT,
+            ImportMessageCode.RECOGNISED_OTHER_UNIT.name(), ImportMessageCode.RECOGNISED_COUNT,
+            ImportMessageCode.BARCODE_CONTENT_DIFFERS.name(), ImportMessageCode.BARCODE_CONTENT_DIFFERS_COUNT);
 
     private final Map<ImportEntity, EntityCounts> counts = new ConcurrentHashMap<>();
     private final List<ImportNotice> notices = new ArrayList<>();
@@ -66,6 +68,11 @@ final class StageReport {
         counts.replaceAll((entity, count) -> count.allFailed());
     }
 
+    /** After a failure of a stage that saves every record by itself: what is done stays done. */
+    void restFailed() {
+        counts.replaceAll((entity, count) -> count.restFailed());
+    }
+
     /** A copy in the order of the enum. */
     Map<ImportEntity, EntityCounts> counts() {
         return new EnumMap<>(counts);
@@ -75,19 +82,21 @@ final class StageReport {
         return List.copyOf(notices);
     }
 
-    /** For a preview: how many records were recognised instead of a hint for each of them. */
+    /** For a preview, with numbers in place of the hints that many records can have ({@link #COUNTED}). */
     List<ImportNotice> hints() {
         List<ImportNotice> hints = new ArrayList<>();
-        Map<ImportEntity, Integer> recognised = new EnumMap<>(ImportEntity.class);
+        Map<ImportEntity, Map<ImportMessageCode, Integer>> counted = new EnumMap<>(ImportEntity.class);
         for (ImportNotice notice : notices) {
-            if (notice.entity() != null && RECOGNISED.contains(notice.code())) {
-                recognised.merge(notice.entity(), 1, Integer::sum);
+            ImportMessageCode count = COUNTED.get(notice.code());
+            if (notice.entity() != null && count != null) {
+                counted.computeIfAbsent(notice.entity(), entity -> new EnumMap<>(ImportMessageCode.class))
+                        .merge(count, 1, Integer::sum);
             } else {
                 hints.add(notice);
             }
         }
-        recognised.forEach((entity, records) -> hints.add(ImportNotice.of(entity, ImportMessageCode.RECOGNISED_COUNT,
-                ImportArgument.number(records))));
+        counted.forEach((entity, codes) -> codes.forEach((code, records) ->
+                hints.add(ImportNotice.of(entity, code, ImportArgument.number(records)))));
         return hints;
     }
 

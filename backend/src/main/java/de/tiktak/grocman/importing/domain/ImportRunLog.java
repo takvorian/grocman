@@ -89,7 +89,7 @@ public class ImportRunLog {
         stageOf(runId, stage).setStatus(ImportStageStatus.RUNNING);
     }
 
-    /** What has been read so far, noted before the changes begin. */
+    /** What has been done so far: only read, or saved already by a stage that saves every record by itself. */
     @Transactional
     void progress(long runId, ImportStageKey stage, StageReport report) {
         saveCounts(runId, stage, report);
@@ -142,19 +142,19 @@ public class ImportRunLog {
     @Transactional
     public void interruptLeftOvers() {
         for (ImportRun run : runs.findByStatus(ImportRunStatus.RUNNING)) {
-            Set<ImportStageStatus> found = stages.findByRunIdOrderByStagePosition(run.getId()).stream()
-                    .map(ImportRunStage::getStatus).collect(Collectors.toSet());
+            List<ImportRunStage> all = stages.findByRunIdOrderByStagePosition(run.getId());
+            Set<ImportStageStatus> found = all.stream().map(ImportRunStage::getStatus).collect(Collectors.toSet());
             if (found.contains(ImportStageStatus.FAILED) || found.equals(Set.of(ImportStageStatus.COMPLETED))) {
                 LOG.warn("The end of import run {} was not noted; it is now", run.getId());
                 end(run.getId());
             } else {
-                interrupt(run, found.contains(ImportStageStatus.RUNNING));
+                interrupt(run, whatWasCutOff(all));
             }
         }
     }
 
-    private void interrupt(ImportRun run, boolean duringAStage) {
-        LOG.warn("Import run {} was interrupted; its unfinished stages were not saved", run.getId());
+    private void interrupt(ImportRun run, ImportMessageCode message) {
+        LOG.warn("Import run {} was interrupted", run.getId());
         for (ImportRunStage stage : stages.findByRunIdOrderByStagePosition(run.getId())) {
             if (stage.getStatus() == ImportStageStatus.RUNNING) {
                 stage.setStatus(ImportStageStatus.INTERRUPTED);
@@ -162,9 +162,15 @@ public class ImportRunLog {
                 stage.setStatus(ImportStageStatus.NOT_RUN);
             }
         }
-        addMessages(run, List.of(ImportNotice.of(duringAStage ? ImportMessageCode.RUN_INTERRUPTED
-                : ImportMessageCode.RUN_INTERRUPTED_BETWEEN_STAGES)));
+        addMessages(run, List.of(ImportNotice.of(message)));
         run.interrupt(now());
+    }
+
+    private static ImportMessageCode whatWasCutOff(List<ImportRunStage> all) {
+        return all.stream().filter(stage -> stage.getStatus() == ImportStageStatus.RUNNING).findFirst()
+                .map(stage -> stage.getStage().isSavingEachRecord() ? ImportMessageCode.RUN_INTERRUPTED_PARTLY_SAVED
+                        : ImportMessageCode.RUN_INTERRUPTED)
+                .orElse(ImportMessageCode.RUN_INTERRUPTED_BETWEEN_STAGES);
     }
 
     private void saveCounts(long runId, ImportStageKey stage, StageReport report) {

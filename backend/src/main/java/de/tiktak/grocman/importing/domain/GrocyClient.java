@@ -6,9 +6,12 @@ import de.tiktak.grocman.barcode.domain.WebAnswer;
 import de.tiktak.grocman.barcode.domain.WebCall;
 import de.tiktak.grocman.barcode.domain.WebFailure;
 import de.tiktak.grocman.barcode.domain.WebRequests;
+import de.tiktak.grocman.file.domain.FileService;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -16,6 +19,7 @@ import java.util.OptionalLong;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.web.util.UriUtils;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectReader;
@@ -35,6 +39,7 @@ final class GrocyClient {
     private static final String SYSTEM_INFO = "/api/system/info";
     private static final String SYSTEM_TIME = "/api/system/time";
     private static final String CONFIG = "/api/system/config";
+    private static final String PICTURE = "/api/files/productpictures/";
     private static final String KILOJOULES = "kJ";
     private static final String CHANGED_TIME = "/api/system/db-changed-time";
     /** Behind the last row read: an {@code offset} would skip a row when one before it is deleted meanwhile. */
@@ -138,15 +143,30 @@ final class GrocyClient {
         return page;
     }
 
+    /**
+     * The picture of a product as it was uploaded, whatever it is. Grocy answers an unknown name with 404, and a name
+     * whose Base64 contains a slash with nothing.
+     *
+     * @param fileName {@code picture_file_name}
+     */
+    byte[] productPicture(String fileName) {
+        String name = Base64.getEncoder().encodeToString(fileName.getBytes(StandardCharsets.UTF_8));
+        return bytes(PICTURE + UriUtils.encodePathSegment(name, StandardCharsets.UTF_8), TIMEOUT,
+                FileService.MAX_SIZE_BYTES, "*/*");
+    }
+
     private JsonNode get(String path, Duration timeout) {
+        return parsed(bytes(path, timeout, MAX_BYTES, "application/json"));
+    }
+
+    private byte[] bytes(String path, Duration timeout, int maxBytes, String accept) {
         if (TransactionSynchronizationManager.isActualTransactionActive()) {
             throw new IllegalStateException("Grocy must not be read inside a transaction");
         }
         WebAnswer answer;
         try {
             answer = web.get(new WebCall(URI.create(address + path), Map.of(KEY_HEADER, key, "Accept",
-                    "application/json", "User-Agent", "GrocMan"),
-                    NetworkScope.HOME_NETWORK, timeout, MAX_BYTES));
+                    accept, "User-Agent", "GrocMan"), NetworkScope.HOME_NETWORK, timeout, maxBytes));
         } catch (IllegalArgumentException noAddress) {
             throw new GrocyFailure(GrocyConnectionStatus.ADDRESS_REFUSED);
         } catch (WebFailure failure) {
@@ -161,7 +181,7 @@ final class GrocyClient {
         if (refused != null) {
             throw new GrocyFailure(refused, answer.status(), null);
         }
-        return parsed(answer.body());
+        return answer.body();
     }
 
     private static @Nullable GrocyConnectionStatus refusal(int status) {

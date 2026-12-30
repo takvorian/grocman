@@ -57,6 +57,11 @@ final class ProductTarget {
         return treatment == Treatment.FOLLOWS;
     }
 
+    /** Whether an import created it, or creates it now: only then the import adds something to it (D84 f). */
+    boolean isOfImport() {
+        return treatment != Treatment.RECOGNISED;
+    }
+
     /** Whether GrocMan has it, or has it after the import. */
     boolean isThere() {
         return stored != null || treatment != Treatment.LEFT_OUT;

@@ -1,5 +1,6 @@
 package de.tiktak.grocman.importing.domain;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -10,16 +11,27 @@ import de.tiktak.grocman.importing.persistence.ImportAnswerRepository;
 import de.tiktak.grocman.importing.persistence.ImportMappingRepository;
 import de.tiktak.grocman.importing.persistence.ImportRunMessageRepository;
 import de.tiktak.grocman.importing.persistence.ImportRunRepository;
+import de.tiktak.grocman.masterdata.domain.BarcodeSync;
+import de.tiktak.grocman.masterdata.domain.ChillMode;
 import de.tiktak.grocman.masterdata.domain.ConversionDraft;
 import de.tiktak.grocman.masterdata.domain.ConversionFilter;
 import de.tiktak.grocman.masterdata.domain.ConversionScope;
 import de.tiktak.grocman.masterdata.domain.ConversionView;
+import de.tiktak.grocman.masterdata.domain.DueType;
 import de.tiktak.grocman.masterdata.domain.LocationService;
 import de.tiktak.grocman.masterdata.domain.LocationView;
+import de.tiktak.grocman.masterdata.domain.ProductAmounts;
+import de.tiktak.grocman.masterdata.domain.ProductBarcodeService;
+import de.tiktak.grocman.masterdata.domain.ProductBehaviour;
+import de.tiktak.grocman.masterdata.domain.ProductDraft;
 import de.tiktak.grocman.masterdata.domain.ProductGroupService;
 import de.tiktak.grocman.masterdata.domain.ProductGroupView;
+import de.tiktak.grocman.masterdata.domain.ProductKind;
+import de.tiktak.grocman.masterdata.domain.ProductLinks;
+import de.tiktak.grocman.masterdata.domain.ProductPictureService;
 import de.tiktak.grocman.masterdata.domain.ProductService;
 import de.tiktak.grocman.masterdata.domain.ProductSync;
+import de.tiktak.grocman.masterdata.domain.ShelfLife;
 import de.tiktak.grocman.masterdata.domain.StoreService;
 import de.tiktak.grocman.masterdata.domain.StoreView;
 import de.tiktak.grocman.masterdata.domain.StoredProduct;
@@ -44,6 +56,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
+import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.hibernate.SessionFactory;
@@ -99,6 +113,12 @@ abstract class ImportTestBase {
     static final String GROUPS = "product_groups";
     static final String STORES = "shopping_locations";
     static final String PRODUCTS = "products";
+    static final String BARCODES = "product_barcodes";
+    /** Numbers of {@link #basicUnits} in Grocy. */
+    static final long GRAM = 1;
+    static final long PACK = 2;
+    static final long PIECE = 3;
+    static final long KILO = 4;
 
     @Autowired
     MockMvc mvc;
@@ -122,6 +142,12 @@ abstract class ImportTestBase {
     ProductService productService;
     @MockitoSpyBean
     ProductSync productSync;
+    @MockitoSpyBean
+    BarcodeSync barcodeSync;
+    @Autowired
+    ProductBarcodeService barcodeService;
+    @MockitoSpyBean
+    ProductPictureService pictureService;
     @Autowired
     ImportMappingRepository mappings;
     @Autowired
@@ -205,7 +231,12 @@ abstract class ImportTestBase {
     }
 
     List<StoredProduct> storedProducts() {
-        return Objects.requireNonNull(new TransactionTemplate(transactions).execute(status -> productSync.findAll()));
+        return read(productSync::findAll);
+    }
+
+    /** Reads what only a caller with a transaction can read. */
+    <T> List<T> read(Supplier<List<T>> all) {
+        return Objects.requireNonNull(new TransactionTemplate(transactions).execute(status -> all.get()));
     }
 
     static UnitDraft draft(UnitView view) {
@@ -281,8 +312,11 @@ abstract class ImportTestBase {
         return json.readTree(answer.andReturn().getResponse().getContentAsByteArray());
     }
 
-    static Map<String, Object> body(ImportBehaviour behaviour) {
-        return new HashMap<>(Map.of("scope", List.of("MASTER_DATA"), "behaviour", behaviour));
+    /** What {@link #body} asks for. */
+    List<ImportScope> scope = List.of(ImportScope.MASTER_DATA);
+
+    Map<String, Object> body(ImportBehaviour behaviour) {
+        return new HashMap<>(Map.of("scope", scope, "behaviour", behaviour));
     }
 
     JsonNode preview(ImportBehaviour behaviour) throws Exception {
@@ -370,7 +404,8 @@ abstract class ImportTestBase {
     }
 
     void onlyTables(String... kept) {
-        List<String> all = new ArrayList<>(List.of(UNITS, CONVERSIONS, LOCATIONS, STORES, GROUPS, PRODUCTS));
+        List<String> all = new ArrayList<>(List.of(UNITS, CONVERSIONS, LOCATIONS, STORES, GROUPS, PRODUCTS,
+                BARCODES));
         all.removeAll(List.of(kept));
         all.forEach(grocy::clear);
     }
@@ -399,11 +434,66 @@ abstract class ImportTestBase {
         statistics.setStatisticsEnabled(true);
         try {
             statistics.clear();
-            runner.start(new ImportRequest(java.util.Set.of(ImportScope.MASTER_DATA), behaviour, answers));
+            runner.start(new ImportRequest(java.util.Set.copyOf(scope), behaviour, answers));
             await().atMost(120, TimeUnit.SECONDS).until(runner::isIdle);
             return statistics.getPrepareStatementCount();
         } finally {
             statistics.setStatisticsEnabled(false);
         }
+    }
+
+    // --- Products ---------------------------------------------------------------------------------------------------
+
+    /** Four units GrocMan ships, so that nothing is asked. */
+    void basicUnits() {
+        units("Gramm", "Packung", "Stück", "Kilogramm");
+    }
+
+    StoredProduct product(String name) {
+        return storedProducts().stream().filter(product -> product.draft().name().equals(name)).findFirst()
+                .orElseThrow(() -> new AssertionError(name));
+    }
+
+    JsonNode update() throws Exception {
+        return imported(ImportBehaviour.UPDATE, Map.of());
+    }
+
+    /** The messages of one code: the number of the record and its text. */
+    List<String> said(JsonNode run, String code) throws Exception {
+        List<String> found = new ArrayList<>();
+        for (JsonNode message : log(run.path("id").asLong(), "en")) {
+            if (message.path("code").asString().equals(code)) {
+                found.add(message.path("externalId").asString("-") + ": " + message.path("text").asString());
+            }
+        }
+        return found;
+    }
+
+    StoredProduct change(String name, UnaryOperator<ProductDraft> change) {
+        StoredProduct product = product(name);
+        ProductDraft draft = change.apply(product.draft());
+        productService.update(product.id(), product.version(), draft);
+        return product(draft.name());
+    }
+
+    long create(String name, String unit) {
+        ProductLinks links = new ProductLinks(null, null, unit(unit).id(), null, null, null, null, null, null);
+        return productService.create(new ProductDraft(name, "mine", ProductKind.FOOD, null, true, links,
+                ProductBehaviour.DEFAULT, new ProductAmounts(null, null, null), new ShelfLife(DueType.BEST_BEFORE,
+                        false, null, null, null, null, ChillMode.NONE, null), null, List.of()), false).id();
+    }
+
+    static ProductDraft withLinks(ProductDraft draft, ProductLinks links) {
+        return new ProductDraft(draft.name(), draft.description(), draft.kind(), draft.labelText(), draft.active(),
+                links, draft.behaviour(), draft.amounts(), draft.shelfLife(), draft.nutrition(), draft.keyIds());
+    }
+
+    void productConversion(long id, long product, long from, long to, String factor) {
+        grocy.add(CONVERSIONS, id, "{\"from_qu_id\":" + from + ",\"to_qu_id\":" + to + ",\"factor\":" + factor
+                + ",\"product_id\":" + product + "}");
+    }
+
+    static void requireAmount(BigDecimal amount, String expected) {
+        assertThat(amount).isEqualByComparingTo(expected);
     }
 }

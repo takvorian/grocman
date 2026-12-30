@@ -47,6 +47,8 @@ final class NamedRecordPlan<D> {
     private final Map<String, Long> nameHolders = new HashMap<>();
     /** Records of GrocMan that get another name. */
     private final Set<Long> renamed = new HashSet<>();
+    /** What the new records are created with, as far as it is known. */
+    private final Map<RecordTarget<D>, D> created = new HashMap<>();
     private final List<PlannedChange> changes = new ArrayList<>();
 
     NamedRecordPlan(NamedRecordAdapter<D> adapter, ImportMappings mappings, StageContext context) {
@@ -76,6 +78,16 @@ final class NamedRecordPlan<D> {
     String nameOf(long id) {
         return targets.stream().filter(target -> target.id() == id).map(RecordTarget::name).findFirst()
                 .orElseGet(() -> Objects.requireNonNull(storedById.get(id), "a record of GrocMan").name());
+    }
+
+    /**
+     * The values of a record as it was before the import, or as it is created; {@code null} for one that is new in a
+     * preview with an open question about it.
+     */
+    @Nullable D draftOf(long id) {
+        StoredRecord<D> stored = storedById.get(id);
+        return stored != null ? stored.draft() : targets.stream().filter(target -> target.id() == id).findFirst()
+                .map(created::get).orElse(null);
     }
 
     List<PlannedChange> plan(GrocyRecord.Table table) {
@@ -340,6 +352,9 @@ final class NamedRecordPlan<D> {
                 .sorted(Comparator.comparing(RecordTarget::leader, adapter.creationOrder())).toList();
         for (RecordTarget<D> target : added) {
             D draft = adapter.created(target.leader(), context);
+            if (draft != null) {
+                created.put(target, draft);
+            }
             add(target, Outcome.CREATED, () -> {
                 if (draft == null) {
                     throw new IllegalStateException("A stage with a missing answer must not be carried out");

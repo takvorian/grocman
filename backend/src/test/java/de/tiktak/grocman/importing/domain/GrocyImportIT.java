@@ -77,6 +77,7 @@ class GrocyImportIT extends ImportTestBase {
     @BeforeEach
     void noProducts() {
         grocy.clear(PRODUCTS);
+        grocy.clear(BARCODES);
         grocy.clearProductConversions();
     }
 

@@ -1,5 +1,6 @@
 package de.tiktak.grocman.importing.domain;
 
+import de.tiktak.grocman.common.error.FieldViolation;
 import java.math.BigDecimal;
 import java.util.List;
 
@@ -24,6 +25,7 @@ public record ImportArgument(Kind kind, String text, List<ImportArgument> argume
     public enum Kind { TEXT, NUMBER, KEY }
 
     private static final String ENUM_PREFIX = "common.enum.";
+    private static final String RULE_PREFIX = "server.validation.";
 
     public static ImportArgument text(String text) {
         return new ImportArgument(Kind.TEXT, LogText.shortened(text));
@@ -44,6 +46,13 @@ public record ImportArgument(Kind kind, String text, List<ImportArgument> argume
 
     public static ImportArgument key(String key, List<ImportArgument> arguments) {
         return new ImportArgument(Kind.KEY, key, arguments);
+    }
+
+    /** The rule of GrocMan a value breaks, in the words of the error at its field. */
+    static ImportArgument rule(FieldViolation refusal) {
+        return key(RULE_PREFIX + refusal.code(), refusal.args().stream()
+                .map(argument -> argument instanceof Number number ? number(new BigDecimal(number.toString()))
+                        : text(String.valueOf(argument))).toList());
     }
 
     /** The label of an enum value. */

@@ -5,6 +5,8 @@
 #   before and was only recognised: an import never changes the latter (FM-IMP-1).
 # - import_run.origins_current: the external ids of the mappings are numbers of its source_address, because the run has
 #   written some or was completed.
+# - import_mapping.external_name, owner_id: only for pictures. The file name in the source tells whether the picture is
+#   still the same one, the product whether it was attached to the one that is there now. No foreign key either.
 # - uk_import_run_running_key: one run at a time. running_key is set exactly while a run is running; NULLs are never
 #   equal to each other in a unique constraint.
 # - Stages, counters and messages go with their run (deleteCascade).
@@ -486,3 +488,17 @@ databaseChangeLog:
             tableName: import_answer
             columnNames: source, question_key
             constraintName: uk_import_answer_question_key
+  - changeSet:
+      id: importing-001-7
+      author: grocman
+      comment: Under which name a record was read and whose it is, for the pictures of products (FM-P-9)
+      changes:
+        - addColumn:
+            tableName: import_mapping
+            columns:
+              - column:
+                  name: external_name
+                  type: VARCHAR(255)
+              - column:
+                  name: owner_id
+                  type: BIGINT

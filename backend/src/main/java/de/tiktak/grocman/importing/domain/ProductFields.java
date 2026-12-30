@@ -10,7 +10,6 @@ import de.tiktak.grocman.masterdata.domain.ProductDraft;
 import de.tiktak.grocman.masterdata.domain.ProductLinks;
 import de.tiktak.grocman.masterdata.domain.ShelfLife;
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.util.Objects;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
@@ -21,17 +20,14 @@ import org.jspecify.annotations.Nullable;
  */
 final class ProductFields {
 
-    private static final int AMOUNT_SCALE = 4;
-    private static final int AMOUNT_INTEGER_DIGITS = 11;
-    /** Grocy calculates with floating-point numbers: 0.30000000000000004 is 0.3 (FM-IMP-3). */
-    private static final BigDecimal FLOATING_POINT_NOISE = new BigDecimal("0.000000001");
     private static final BigDecimal NEVER = BigDecimal.ONE.negate();
     private static final BigDecimal USE_BY = BigDecimal.TWO;
-    private static final BigDecimal ONE_STOCK_UNIT = BigDecimal.ONE.setScale(AMOUNT_SCALE);
+    private static final BigDecimal ONE_STOCK_UNIT = BigDecimal.ONE.setScale(StorableAmount.SCALE);
     private static final String DUE_DAYS = "default_best_before_days";
 
     private final ImportedBasics basics;
     private final StageReport report;
+    private final References references;
     private final ProductDraft newProduct;
     private final boolean energyInKilojoules;
 
@@ -39,6 +35,7 @@ final class ProductFields {
     ProductFields(ImportedBasics basics, StageReport report, ProductDraft newProduct, boolean energyInKilojoules) {
         this.basics = basics;
         this.report = report;
+        this.references = new References(report);
         this.newProduct = newProduct;
         this.energyInKilojoules = energyInKilojoules;
     }
@@ -80,22 +77,8 @@ final class ProductFields {
     /** A record that is not there, or that nobody may choose any more, costs the reference and not the product. */
     private @Nullable Long reference(ProductTarget target, NamedRecordPlan<?> records, String column,
             ProductField field, @Nullable Long present) {
-        long number = target.record().row().reference(column).orElse(0);
-        if (number == 0) {
-            return null;
-        }
-        RecordTarget<?> found = records.target(number);
-        if (found == null) {
-            report.say(target.ref(), ImportMessageCode.REFERENCE_MISSING, field.label(),
-                    ImportArgument.number(number));
-            return null;
-        }
-        if (!found.isActive() && !Objects.equals(present, found.id())) {
-            report.say(target.ref(), ImportMessageCode.REFERENCE_INACTIVE, field.label(),
-                    ImportArgument.text(found.name()));
-            return null;
-        }
-        return found.id();
+        return references.find(target.ref(), field.label(), records, target.record().row().reference(column).orElse(0),
+                present);
     }
 
     // --- Switches and amounts ---------------------------------------------------------------------------------------
@@ -130,7 +113,8 @@ final class ProductFields {
 
     /** An amount above 0 as GrocMan stores it; {@code null} for one it cannot store. */
     private @Nullable BigDecimal amount(ProductTarget target, ProductField field, @Nullable BigDecimal sent) {
-        if (sent != null && sent.setScale(AMOUNT_SCALE, RoundingMode.HALF_UP).signum() == 0) {
+        StorableAmount storable = sent == null ? null : StorableAmount.of(sent);
+        if (sent != null && storable != null && storable.isZero()) {
             sayNotUsable(target, field, sent);
             return null;
         }
@@ -141,16 +125,16 @@ final class ProductFields {
         if (sent == null) {
             return null;
         }
-        BigDecimal rounded = sent.setScale(AMOUNT_SCALE, RoundingMode.HALF_UP);
-        if (rounded.signum() < 0 || rounded.precision() - rounded.scale() > AMOUNT_INTEGER_DIGITS) {
+        StorableAmount storable = StorableAmount.of(sent);
+        if (storable == null) {
             sayNotUsable(target, field, sent);
             return null;
         }
-        if (rounded.subtract(sent).abs().compareTo(FLOATING_POINT_NOISE) > 0) {
+        if (storable.isRounded()) {
             report.say(target.ref(), ImportMessageCode.AMOUNT_ROUNDED, field.label(), ImportArgument.number(sent),
-                    ImportArgument.number(rounded));
+                    ImportArgument.number(storable.amount()));
         }
-        return rounded;
+        return storable.amount();
     }
 
     private void sayNotUsable(ProductTarget target, ProductField field, BigDecimal sent) {

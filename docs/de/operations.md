@@ -597,12 +597,31 @@ Der Import geht in vier Schritten:
    Antwort hat, etwa nach der Art einer Einheit. Geändert wird nichts. Lies die Vorschau nach einer Änderung der
    Einstellungen neu ein; deine Antworten bleiben erhalten.
 3. **Import:** läuft auf dem Server, auch wenn du die Seite schließt. Es läuft immer nur ein Import. Eine Stufe wird ganz
-   gespeichert oder gar nicht: Starte den Import nach einem Fehler oder einem Neustart von GrocMan noch einmal.
+   gespeichert oder gar nicht, außer den Produktbildern, die einzeln gespeichert werden: Starte den Import nach einem Fehler
+   oder einem Neustart von GrocMan noch einmal.
 4. **Protokoll:** Anzahlen, Warnungen und Fehler. Die Protokolle aller Importe bleiben unter „Einstellungen → System“,
    „Importprotokolle anzeigen“, abrufbar.
 
-**Was importiert wird:** derzeit die grundlegenden Stammdaten, also Einheiten mit ihren Umrechnungen, Lagerorte, Einkaufsstätten
-und Produktgruppen. Produkte, Bestand und die übrigen Daten von Grocy folgen.
+**Was importiert wird:** derzeit die Stammdaten, also Einheiten mit ihren Umrechnungen, Lagerorte, Einkaufsstätten,
+Produktgruppen, Produkte und deren Barcodes, und als eigene Auswahl die Produktbilder. Bestand und die übrigen Daten von
+Grocy folgen.
+
+**Barcodes:**
+
+- Ein Barcode gehört zu einem Produkt. Groß- und Kleinschreibung, Leerzeichen und führende Nullen der Nummern unter den
+  Strichen machen für GrocMan keinen Unterschied; sind mehrere Barcodes aus Grocy für GrocMan derselbe, übernimmt es den
+  ersten, und das Protokoll nennt die übrigen.
+- In GrocMan sagt der Inhalt eines Barcodes, was eine Packung enthält, in Grocy, was ein Scan einkauft. GrocMan übernimmt den
+  Inhalt deshalb nur, wenn das Produkt nicht selbst sagt, was seine Packung enthält; sagt es etwas anderes, kommt der Barcode
+  ohne Inhalt, und das Protokoll nennt ihn, damit du prüfen kannst, auf welcher Packung er ist.
+- Der letzte Preis eines Barcodes wird nicht übernommen: Grocy sagt nicht, ob er für eine Einheit oder für den ganzen Einkauf
+  gilt.
+- Ein Produkt, das GrocMan schon vorher hatte, bekommt vom Import keine Barcodes.
+
+**Produktbilder:** Die Produkte müssen im selben Lauf oder früher importiert worden sein. GrocMan liest die Bilder einzeln,
+verkleinert sie und lässt aus, was es nicht verwenden kann; das Protokoll sagt, warum. Ein Bild, das du in GrocMan gesetzt oder
+entfernt hast, wird nie ersetzt. Ein weiterer Import liest nur, was neu ist; ein Bild, das in Grocy ersetzt wurde, erkennt
+GrocMan am neuen Dateinamen.
 
 **Erneut importieren** legt nichts doppelt an, denn GrocMan merkt sich, welcher Datensatz woher kam. Neue Datensätze
 kommen in jedem Fall hinzu; für die, die ein früherer Import angelegt hat, wählst du:

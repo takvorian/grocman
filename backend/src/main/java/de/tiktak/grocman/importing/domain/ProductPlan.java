@@ -4,7 +4,6 @@ import de.tiktak.grocman.common.error.FieldViolation;
 import de.tiktak.grocman.masterdata.domain.ProductDraft;
 import de.tiktak.grocman.masterdata.domain.ProductSync;
 import de.tiktak.grocman.masterdata.domain.StoredProduct;
-import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -58,6 +57,11 @@ final class ProductPlan {
     /** What a product that follows Grocy is after the import. */
     ProductDraft draft(ProductTarget target) {
         return Objects.requireNonNull(drafts.get(target), "it follows Grocy");
+    }
+
+    /** What a product is after the import; {@code null} when it is not taken over. As planned, not as saved. */
+    @Nullable ProductDraft after(ProductTarget target) {
+        return target.follows() ? draft(target) : target.current();
     }
 
     void plan(GrocyRecord.Table table, boolean energyInKilojoules) {
@@ -244,9 +248,6 @@ final class ProductPlan {
 
     private void sayRefused(ProductTarget target, FieldViolation refusal) {
         context.report().say(target.ref(), ImportMessageCode.PRODUCT_REFUSED,
-                ProductField.of(refusal.field()).label(), ImportArgument.key("server.validation." + refusal.code(),
-                        refusal.args().stream().map(argument -> argument instanceof Number number
-                                ? ImportArgument.number(new BigDecimal(number.toString()))
-                                : ImportArgument.text(String.valueOf(argument))).toList()));
+                ProductField.of(refusal.field()).label(), ImportArgument.rule(refusal));
     }
 }

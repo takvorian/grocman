@@ -52,6 +52,7 @@ class ProductsStage implements ImportStage {
             plan.plan(table, energyInKilojoules);
             ProductConversions planned = new ProductConversions(conversions, mappings, context, plan);
             planned.plan(rows);
+            context.handover().leave(new ImportedProducts(plan, planned));
             Runnable lock = once(() -> products.lock(plan.versionsToLock(planned.changedProducts())));
             List<PlannedChange> changes = new ArrayList<>(planned.ofStoredProducts());
             changes.addAll(plan.changes());

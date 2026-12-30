@@ -1,0 +1,179 @@
+package de.tiktak.grocman.importing.domain;
+
+import de.tiktak.grocman.common.error.ConcurrencyFailures;
+import de.tiktak.grocman.common.error.ConflictException;
+import de.tiktak.grocman.common.error.NotFoundException;
+import de.tiktak.grocman.common.error.ValidationException;
+import de.tiktak.grocman.file.domain.FileService;
+import de.tiktak.grocman.file.domain.FileTooLargeException;
+import de.tiktak.grocman.masterdata.domain.PreparedPicture;
+import de.tiktak.grocman.masterdata.domain.ProductPicture;
+import de.tiktak.grocman.masterdata.domain.ProductPictureService;
+import de.tiktak.grocman.masterdata.domain.ProductService;
+import de.tiktak.grocman.masterdata.domain.ProductSync;
+import java.time.Duration;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.CancellationException;
+import org.jspecify.annotations.Nullable;
+import org.springframework.http.HttpStatus;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/**
+ * Brings one picture after the other from Grocy to its product (FM-P-9): fetched and decoded outside any transaction,
+ * attached in one of its own. A picture that fails costs only itself; only when Grocy does not answer any more, the rest
+ * is given up. One object per run.
+ */
+final class PictureTransfer {
+
+    /** Failures of the connection in a row after which the rest is not tried any more. */
+    static final int MAX_FAILURES_IN_A_ROW = 5;
+    static final Duration PAUSE = Duration.ofSeconds(2);
+    private static final Set<Integer> NO_SUCH_FILE = Set.of(HttpStatus.NOT_FOUND.value(),
+            HttpStatus.BAD_REQUEST.value());
+    private static final int BYTES_PER_MEBIBYTE = 1024 * 1024;
+
+    private final GrocyClient grocy;
+    private final Services services;
+    private int failuresInARow;
+
+    /** @param transaction for one picture each */
+    record Services(ProductPictureService pictures, ProductService products, ProductSync productSync,
+            ImportMappings mappings, TransactionTemplate transaction) {
+    }
+
+    /**
+     * A picture to fetch.
+     *
+     * @param fileName as Grocy names it; never a path here and never logged
+     * @param attached the file it replaces, {@code null} for none
+     * @param mappingId where the picture of this product of Grocy is noted, {@code null} for nowhere yet
+     */
+    record Picture(SourceRef ref, String fileName, long productId, @Nullable Long attached,
+            @Nullable Long mappingId) {
+    }
+
+    PictureTransfer(GrocyClient grocy, Services services) {
+        this.grocy = grocy;
+        this.services = services;
+    }
+
+    /**
+     * Fetches and attaches a picture.
+     *
+     * @return {@code false} when that was not possible; the report says why
+     * @throws GrocyFailure when Grocy does not answer any more
+     */
+    boolean isDone(Picture picture, StageReport report) {
+        byte[] content = fetched(picture, report);
+        PreparedPicture prepared = content == null ? null : prepared(picture, content, report);
+        return prepared != null && isAttached(picture, prepared, report);
+    }
+
+    private byte @Nullable [] fetched(Picture picture, StageReport report) {
+        byte[] content;
+        try {
+            content = grocy.productPicture(picture.fileName());
+        } catch (GrocyFailure failure) {
+            if (isAboutThePicture(failure)) {
+                failuresInARow = 0;
+                sayMissing(picture, failure, report);
+                return null;
+            }
+            failuresInARow++;
+            report.say(picture.ref(), ImportMessageCode.PICTURE_NOT_READ, ImportArgument.label(failure.status()));
+            if (failuresInARow >= MAX_FAILURES_IN_A_ROW) {
+                throw failure;
+            }
+            return null;
+        }
+        failuresInARow = 0;
+        if (content.length == 0) {
+            report.say(picture.ref(), ImportMessageCode.PICTURE_EMPTY);
+            return null;
+        }
+        return content;
+    }
+
+    /** Whether Grocy has answered, about this file. */
+    private static boolean isAboutThePicture(GrocyFailure failure) {
+        return failure.status() == GrocyConnectionStatus.TOO_LARGE
+                || failure.httpStatus() != null && NO_SUCH_FILE.contains(failure.httpStatus());
+    }
+
+    private static void sayMissing(Picture picture, GrocyFailure failure, StageReport report) {
+        if (failure.status() == GrocyConnectionStatus.TOO_LARGE) {
+            sayTooLarge(picture, report);
+        } else {
+            report.say(picture.ref(), ImportMessageCode.PICTURE_NOT_FOUND);
+        }
+    }
+
+    private static void sayTooLarge(Picture picture, StageReport report) {
+        report.say(picture.ref(), ImportMessageCode.PICTURE_TOO_LARGE,
+                ImportArgument.number(FileService.MAX_SIZE_BYTES / BYTES_PER_MEBIBYTE));
+    }
+
+    /** The one way a picture is decoded; while others are decoded it is tried once more. */
+    private @Nullable PreparedPicture prepared(Picture picture, byte[] content, StageReport report) {
+        try {
+            try {
+                return services.pictures().prepare(content);
+            } catch (ConflictException busy) {
+                pause();
+                return services.pictures().prepare(content);
+            }
+        } catch (ConflictException stillBusy) {
+            report.say(picture.ref(), ImportMessageCode.PICTURE_NOT_DECODED_IN_TIME);
+        } catch (FileTooLargeException tooLarge) {
+            sayTooLarge(picture, report);
+        } catch (ValidationException refused) {
+            report.say(picture.ref(), ImportMessageCode.PICTURE_REFUSED,
+                    ImportArgument.rule(refused.getViolations().getFirst()));
+        }
+        return null;
+    }
+
+    /** @throws CancellationException when the application stops */
+    private static void pause() {
+        try {
+            Thread.sleep(PAUSE);
+        } catch (InterruptedException stopped) {
+            Thread.currentThread().interrupt();
+            throw new CancellationException("The application stops");
+        }
+    }
+
+    private boolean isAttached(Picture picture, PreparedPicture prepared, StageReport report) {
+        try {
+            return Boolean.TRUE.equals(services.transaction()
+                    .execute(transaction -> attached(picture, prepared, report)));
+        } catch (NotFoundException | ConflictException changed) {
+            report.say(picture.ref(), ImportMessageCode.PICTURE_PRODUCT_CHANGED);
+        } catch (RuntimeException failure) {
+            if (ConcurrencyFailures.classify(failure).isEmpty()) {
+                throw failure;
+            }
+            report.say(picture.ref(), ImportMessageCode.PICTURE_PRODUCT_CHANGED);
+        }
+        return false;
+    }
+
+    /** Much time can have passed since the plan: whatever else changed about the product, only its picture counts. */
+    private boolean attached(Picture picture, PreparedPicture prepared, StageReport report) {
+        Optional<ProductPicture> now = services.productSync().findPicture(picture.productId());
+        if (now.isEmpty()) {
+            report.say(picture.ref(), ImportMessageCode.PICTURE_PRODUCT_CHANGED);
+            return false;
+        }
+        if (!Objects.equals(now.get().pictureFileId(), picture.attached())) {
+            report.say(picture.ref(), ImportMessageCode.PICTURE_OF_USER);
+            return false;
+        }
+        Long file = services.products().attachPicture(picture.productId(), now.get().version(), prepared)
+                .pictureFileId();
+        services.mappings().savePicture(picture, Objects.requireNonNull(file, "just attached"));
+        return true;
+    }
+}
