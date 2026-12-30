@@ -7,7 +7,8 @@ import { useUp } from '@/test/booking/bookingServer';
 import { confirmation, openedDialog, pressButton } from '@/test/booking/bookingPages';
 import { onPage, pageBecomes, routeIs } from '@/test/events';
 import { problem } from '@/test/masterData/masterDataServer';
-import { plain, type User } from '@/test/pageActions';
+import { holdAnswers, plain, type User } from '@/test/pageActions';
+import { settle } from '@/test/app';
 import { jsonResponse } from '@/test/fakeServer';
 import { renderStocked, STOCK_READER, type StockedPageOptions } from '@/test/products/stockedProductPages';
 import { buttonsOf, heads, named, rowOf, table } from '@/test/stock/stockPages';
@@ -303,6 +304,9 @@ describe('the numbers in the tabs (W04.1)', () => {
         fail: () => {
           state.isDown = true;
         },
+        recover: () => {
+          state.isDown = false;
+        },
         arrange: ((_booking, server) => {
           const figures = server.handlerFor('GET', figuresPath(1));
           server.on('GET', figuresPath(1), async (request) => {
@@ -407,6 +411,45 @@ describe('the numbers in the tabs (W04.1)', () => {
       await filterByPantry(user);
       await new Promise((resolve) => { setTimeout(resolve, 20); }); // a filtered answer asks for nothing
       expect(server.requestsTo('GET', figuresPath(1))).toHaveLength(2);
+    });
+
+    it('W04.1, W04.6: figures that could not be read are no message of the page, and the next answer of the list tries again', async () => {
+      const figures = interrupted();
+      const { user, booking, server } = await openStock(1, 'Milk', figures);
+      await pageBecomes(() => expect(tabOf('Stock')).toBe('Stock (2)'));
+      const asked = server.requestsTo('GET', figuresPath(1)).length;
+      const sortAnew = () => user.click(within(table()).getByRole('button', { name: /^Amount/ }));
+      useUp(booking, 102);
+      figures.fail();
+      for (const failed of [1, 2]) {
+        await sortAnew();
+        await pageBecomes(() => expect(server.requestsTo('GET', figuresPath(1))).toHaveLength(asked + failed));
+        await settle();
+        expect(tabOf('Stock')).toBe('Stock');
+        expect(screen.queryByRole('alert')).toBeNull();
+      }
+      figures.recover();
+      await sortAnew();
+      await pageBecomes(() => expect(tabOf('Stock')).toBe('Stock (1)'));
+      await settle();
+      expect(server.requestsTo('GET', figuresPath(1))).toHaveLength(asked + 3);
+    });
+
+    it('W04.6: what the list has read before a change of the stock is not compared with the number after it', async () => {
+      let isHeld = false;
+      const held = holdAnswers('GET', STOCK_PATH, () => isHeld);
+      const { booking, server } = await openStock(1, 'Milk', { arrange: (_state, fake) => { held.before(fake); } });
+      await pageBecomes(() => expect(tabOf('Stock')).toBe('Stock (2)'));
+      const asked = server.requestsTo('GET', figuresPath(1)).length;
+      useUp(booking, 102);
+      isHeld = true;
+      stockChanged();
+      await pageBecomes(() => expect(tabOf('Stock')).toBe('Stock (1)'));
+      await settle();
+      held.open();
+      await pageBecomes(() => expect(heads()).toHaveLength(1));
+      await settle();
+      expect(server.requestsTo('GET', figuresPath(1))).toHaveLength(asked + 1);
     });
 
     it('W04.1: a booking by someone else is followed when the product is saved', async () => {

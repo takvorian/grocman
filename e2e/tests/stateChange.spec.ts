@@ -39,9 +39,9 @@ test('Q-QA-5 W20.4 W03.2 W03.7 W00.8 W21.2 FM-BK-3 FM-BK-15 FM-ST-1 FM-ST-3 FM-S
   const result = { ...raw, amount: 8, location: fridge, state: cooked, dueDate: '', opened: false,
     priceOfOne: 0.2 };
   const stockPage = new StockPage(german, 'de', product, portion);
-  const { amount, subject } = stockPage;
-  /** The confirmation names what went in, as it was entered. */
-  const changed = subject(taken);
+  const { amount } = stockPage;
+  /** The confirmation names what came out, with its state. */
+  const changed = t('web.booking.done.rowInState', [amount(result.amount), product.name, cooked.name]);
 
   const confirmation = await test.step('the dialog offers the action and says what comes out', async () => {
     await page.goto('/');

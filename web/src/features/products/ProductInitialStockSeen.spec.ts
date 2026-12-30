@@ -266,6 +266,28 @@ describe('the key of the first stock on the page (FM-K, D66)', () => {
     expect(state.initialBookings).toMatchObject([{ key: 'Initial stock' }]);
   });
 
+  it('W05.4, FM-P-6, FM-K, D66: with neither the keys nor the preview, the page says that the server chooses the key before that is booked', async () => {
+    const down = (fake: FakeServer): void => {
+      fake.on('GET', TYPES_PATH, () => problem(503, 'INTERNAL_ERROR'));
+      fake.on('POST', PREVIEW_PATH, () => problem(503, 'INTERNAL_ERROR'));
+    };
+    const { user, server, state } = await open(booker({ before: down }));
+    await user.type(name(), 'Barley');
+    await add(user, 1, '500');
+    await user.selectOptions(inEntry(1, 'Unit', 'combobox'), 'Gram (g)');
+    await user.selectOptions(inEntry(1, 'Location', 'combobox'), 'Pantry');
+    await user.click(button('Save & next'));
+    await pageShows(UNCHECKED);
+    expect(created(server)).toEqual([]);
+    expect(choice('Key')).toHaveDisplayValue('The key meant for the initial stock, if there is one (by itself)');
+    expect(choice('Key')).toHaveAccessibleDescription('The name of this key could not be read. The server chooses it when it books.');
+    expect(choice('Key')).not.toBeRequired();
+    await user.click(button('Save & next'));
+    await pageShows(BOOKED);
+    expect((await bodyOf(server)).initialStockBooking).not.toHaveProperty('keyId');
+    expect(state.initialBookings).toMatchObject([{ key: 'Initial stock' }]);
+  });
+
   it('FM-K, D66: another key than the page shows stops the press once, and is named', async () => {
     let isOther = false;
     const { user, server } = await open(booker({ before: (fake) =>

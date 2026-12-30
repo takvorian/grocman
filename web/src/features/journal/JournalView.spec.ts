@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { screen, within } from '@testing-library/vue';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { stockChanged } from '@/shared/booking';
@@ -44,6 +46,24 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks());
 
 describe('what the journal shows (W21.2)', () => {
+  it('W21.1, Q-UX-1: the smallest widths fit 1280 px beside what no word can narrow; only below that do words widen a column', async () => {
+    // Measured in Chromium at 1280 px: the table's region, and all of the table but the smallest widths (times, amounts, paddings, buttons).
+    const [region, everythingElse, pixelsPerRem] = [976, 430, 15];
+    await renderJournal();
+    const cells = [...lineOf(1).querySelectorAll('.data-table__content--limited')];
+    // the test page has no styles of components
+    const source = (file: string) => readFileSync(resolve(import.meta.dirname, '../../shared/journal', file), 'utf8');
+    expect(source('JournalList.vue')).toMatch(/@media \(max-width: 79\.99rem\) \{\s*\.journal :deep\(\.data-table__content--limited\) \{\s*overflow-wrap: break-word;/);
+    expect(source('JournalReference.vue')).not.toContain('overflow-wrap');
+    const smallest = cells.map((cell) => Number.parseFloat((cell as HTMLElement).style.minWidth));
+    expect(smallest).toHaveLength(6); // type, key, product, location, reference, user
+    expect(smallest.reduce((sum, width) => sum + width, 0) * pixelsPerRem + everythingElse).toBeLessThanOrEqual(region);
+    expect(lineOf(1).querySelectorAll('.data-table__content--single-line')).toHaveLength(2);
+    const markers = [...table().querySelectorAll('.ui-color-marker')]; // keys and states
+    expect(markers.length).toBeGreaterThan(0);
+    expect(markers.filter((marker) => !marker.classList.contains('ui-color-marker--wrapping'))).toEqual([]);
+  });
+
   it('W21.1, W21.2: the latest booking first, with type, key, product, amount before and after, place, reference, user and source', async () => {
     await renderJournal();
     expect(lines()).toEqual(EVERY_LINE);

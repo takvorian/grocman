@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from '@testing-library/vue';
+import { cleanup, render, screen, within } from '@testing-library/vue';
 import { settle } from '@/test/app';
 import { attributeSet } from '@/test/events';
 import userEvent from '@testing-library/user-event';
@@ -93,6 +93,28 @@ describe('menu button (W00.6, shared)', () => {
     await settle();
     expect(document.querySelector('.p-menu')).toBeNull();
     expect(button).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('Q-UX-1, W03.7, W00.9: a heading is a group with its name, which owns exactly the actions below it; the keys pass it by', async () => {
+    const action = (id: string, label: string) => ({ kind: 'action' as const, id, label, select: vi.fn() });
+    const [cook, note] = [action('cook', 'Cook'), action('note', 'Note')];
+    const entries: MenuEntry[] = [action('edit', 'Edit'), { kind: 'group', id: 'state', label: 'Change state', actions: [action('slice', 'Slice'), cook] },
+      { kind: 'separator', id: 'line' }, { kind: 'group', id: 'details', label: 'Change details', actions: [note] }];
+    render(UiMenuButton, { props: { id: 'menu', label: 'Actions', entries }, global: { plugins: [{ install: installUiKit }],
+      stubs: { transition: false } } }); // with the real transition: the menu takes the focus
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'Actions' }));
+    const menu = await screen.findByRole('menu');
+    const groups = within(menu).getAllByRole('group').map((group) => [group.getAttribute('aria-label'), group.textContent.trim(),
+      (group.getAttribute('aria-owns') ?? '').split(' ').map((id) => document.getElementById(id))]);
+    const item = (name: string) => within(menu).getByRole('menuitem', { name });
+    expect(groups).toEqual([['Change state', 'Change state', [item('Slice'), item('Cook')]], ['Change details', 'Change details', [item('Note')]]]);
+    expect(within(menu).getAllByRole('menuitem')).toHaveLength(4);
+    await user.keyboard('{ArrowDown}{ArrowDown}{ArrowDown}');
+    expect(menu).toHaveAttribute('aria-activedescendant', item('Cook').id);
+    await user.keyboard('{ArrowDown}{Enter}');
+    expect(note.select).toHaveBeenCalledOnce();
+    expect(cook.select).not.toHaveBeenCalled();
   });
 
   it('M1-W0b (N8) W00.6, Q-UX-1: closed by a press on nothing, the menu gives the focus back to its button', async () => {

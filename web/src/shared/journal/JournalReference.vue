@@ -39,6 +39,5 @@ const parts = computed(() => texts.reference(props.line));
   padding: 0;
   margin: 0;
   list-style: none;
-  overflow-wrap: anywhere;
 }
 </style>

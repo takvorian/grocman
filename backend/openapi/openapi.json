@@ -7383,7 +7383,7 @@
             "type" : "string"
           },
           "enteredAmount" : {
-            "description" : "The amount as it was entered, in enteredUnit; for a correction the amount found, not the difference. When a state change turned a whole entry, the amount that went in, not the one that came out (amountNew).",
+            "description" : "The amount as it was entered, in enteredUnit; for a correction the amount found, not the difference. When a state change turned a whole entry, the amount that went in, not the one that came out (amountNew). When it turned a part, the row of the entry it was taken from has the amount that went in, and the row that created the entry of the part (entryCreated) the result as it was entered, absent if none was entered.",
             "type" : "number"
           },
           "enteredUnit" : {
