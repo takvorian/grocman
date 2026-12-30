@@ -2,7 +2,7 @@
 
 Stand 30.12.2026. Für alle, die den Import schreiben. Jede Aussage trägt ihre Quelle:
 
-- **[B]**: beobachtet an der Testinstanz `deploy/grocy-test` (Grocy 4.8.0); steht es in den Aufzeichnungen `backend/src/test/resources/importing/grocy/`, ist die Datei genannt.
+- **[B]**: beobachtet an der Testinstanz `deploy/grocy-test` (Grocy 4.8.0), auch an Fällen, die danach nur zum Ausprobieren gebucht wurden; steht es in den Aufzeichnungen `backend/src/test/resources/importing/grocy/`, ist die Datei genannt.
 - **[Q]**: im Quelltext von Grocy gelesen (github.com/grocy/grocy); ohne Angabe Version 4.8.0, Pfade ab der Wurzel des Repositorys.
 - **[F]**: Folgerung daraus, keine Aussage von Grocy.
 
@@ -15,8 +15,9 @@ In Tabellen gilt die Quelle in der Überschrift für alle Zeilen, wenn die Zeile
 3. **Grocy kann negative Bestandsmengen enthalten** (4.4). Die Testinstanz enthält eine.
 4. Ein falscher Pfad unter `/api` antwortet mit **200 und leerem Inhalt**, ein falscher Schlüssel mit 401 und leerem Inhalt. „Status 2xx“ beweist also nichts; erst JSON mit `grocy_version` (2.2).
 5. **Immer `order=id` senden.** Ohne diese Angabe hängt die Reihenfolge von den Filtern ab (3.2).
-6. Mengen und Preise sind je **heutiger Bestandseinheit** des Produkts, auch in alten Journalzeilen; Zeiten sind Ortszeit ohne Zone (3.3, 4.6).
-7. Etiketten von Bestandssätzen heißen `grcy:p:<Produkt>:<stock_id>`. GrocMan erkennt heute nur `grcy:p:<Produkt>` (6).
+6. **Der Import muss 4.7.1 lesen können.** Die Aufzeichnungen aus 4.8.0 sind dafür eine tragfähige Grundlage: Dieselben Daten ergaben auf 4.7.1 dieselbe Form (1.1).
+7. Mengen und Preise sind je **heutiger Bestandseinheit** des Produkts, auch in alten Journalzeilen; Zeiten sind Ortszeit ohne Zone (3.3, 4.6).
+8. Etiketten von Bestandssätzen heißen `grcy:p:<Produkt>:<stock_id>`. GrocMan erkennt heute nur `grcy:p:<Produkt>` (6).
 
 ## 1. Version
 
@@ -35,7 +36,23 @@ In Tabellen gilt die Quelle in der Überschrift für alle Zeilen, wenn die Zeile
 | 4.4.0 | `disable_open`, `default_purchase_price_type` (0248), `recipes_pos.round_up` (0249) |
 | 4.7.1 | Schlüssel funktioniert auch, wenn Grocy in einem Unterverzeichnis liegt |
 
-Ältere Versionen als 4.8.0 wurden nicht ausgeführt.
+Ältere Versionen als 4.7.1 wurden nicht ausgeführt.
+
+### 1.1 4.7.1 und 4.8.0 im Vergleich
+
+Zielversion des ersten Imports ist **4.7.1** (04.09.2026, `db_version` 257). **Die Aufzeichnungen aus 4.8.0 sind dafür eine tragfähige Grundlage.**
+
+- Beobachtet [B]: Das Image `lscr.io/linuxserver/grocy:4.7.1` gibt es (Index-Digest `sha256:93975fb6e86b4580ed0306160e604ef32e05779ad4462175bbc28d6da88bef81`). Dieselbe `seed.php` lief darauf ohne Änderung durch und ergab dieselben 34 Produkte, 45 Bestandszeilen und 106 Journalzeilen. In allen 29 JSON-Antworten sind Felder und Typen gleich, ebenso Status und Medientyp aller 31 Antworten. Der Inhalt unterscheidet sich nur in:
+  - `system-info.json`: Versionen von Grocy und SQLite, `db_version`;
+  - `error-unknown-picture.json`: eine Zeilennummer in der Aufrufliste;
+  - den Zeilen, die Grocy selbst für den Wochenplan anlegt (Rezeptnummern ≤ 0): andere Nummern, und in 4.7.1 mehr davon (`recipes_nestings` 14 statt 4, `recipes_pos` 9 statt 7 Zeilen). Die eigenen Rezepte sind gleich.
+- Quelltext [Q, `git diff v4.7.1 v4.8.0`]: Die Migrationen 0258 bis 0261 ändern Sichten und Trigger, **keine Spalte**. `BaseApiController`, `FilesApiController`, `SystemApiController` und die Anmeldung sind unverändert.
+
+| Unterschied | Folge für den Import |
+|---|---|
+| 0259 räumt beim Update einmalig Zeilen auf, deren Produkt oder Rezept es nicht mehr gibt (Bestand, Journal, Barcodes, Umrechnungen, Rezeptzeilen, Wochenplan, Einkaufszettel, eigene Felder) [Q] | In 4.7.1 können solche verwaisten Zeilen **noch vorhanden** sein. Der Import muss sie erkennen, auslassen und zählen, statt zu scheitern [F]. Die Aufzeichnungen enthalten keine |
+| Verbrauchen und Öffnen prüfen in 4.8.0 nur den eigenen Bestand, in 4.7.1 den einschließlich der Unterprodukte [Q] | keine: In beiden Fällen steht in der Zeile das Produkt, von dem genommen wurde |
+| `/stock/volatile`, `/stock/shoppinglist/copy`, `location_id` beim Öffnen [Q] | keine, der Import benutzt sie nicht |
 
 ## 2. Anmeldung und „Verbindung prüfen“
 
@@ -52,14 +69,26 @@ In Tabellen gilt die Quelle in der Überschrift für alle Zeilen, wenn die Zeile
 |---|---|---|
 | richtig | 200, `application/json`, Objekt mit `grocy_version` | `system-info.json` |
 | falscher oder fehlender Schlüssel | **401, `text/html`, leerer Inhalt** | `error-wrong-key.txt` |
-| unbekannter Pfad unter `/api` | **200, `text/html`, leerer Inhalt** | – |
-| Pfad außerhalb von `/api` | 404 mit HTML-Seite von Grocy; ohne Anmeldung 302 nach `/login` [Q] | – |
+| unbekannter Pfad unter `/api`, Schlüssel richtig | **200, `text/html`, leerer Inhalt** | – |
+| unbekannter Pfad unter `/api`, Schlüssel falsch oder fehlend | 401, wie oben | – |
+| vorhandene Seite außerhalb von `/api` (`/stockoverview`), ohne Anmeldung | 302 nach `/login` | – |
+| unbekannter Pfad außerhalb von `/api` (`/foo`), ohne Anmeldung | 404 mit HTML-Seite von Grocy | – |
 | Startadresse `/` | 302 | – |
 | unbekannter Datensatz | 404 `{"error_message":"Object not found"}` | `error-unknown-object.json` |
 | unbekannte oder nicht freigegebene Entität | 400 `{"error_message":"Entity does not exist or is not exposed"}` | `error-unknown-entity.json` |
 | unbekanntes Feld in Filter oder Sortierung | **500** mit `error_message` und `error_details` (Aufrufliste) | – |
 
-- Vorschlag für die Prüfung [F]: `GET <Adresse>/api/system/info`. 200 mit JSON und `grocy_version.Version` → Grocy; 401 → Schlüssel falsch; alles andere → „dort antwortet kein Grocy“. Umleitungen nicht folgen, damit der Schlüssel an keine andere Adresse geht.
+- Vorschlag für die Prüfung [F]: `GET <Adresse>/api/system/info`, Umleitungen nicht folgen, damit der Schlüssel an keine andere Adresse geht. Was ein Client daraus schließen kann:
+
+| Antwort | Was feststeht | Was die Meldung sagen darf |
+|---|---|---|
+| 200, JSON mit `grocy_version.Version` | Adresse und Schlüssel stimmen | „Verbunden mit Grocy <Version>“ |
+| 401 | nur, dass die Anmeldung abgelehnt wurde. Das kann Grocy sein, aber auch ein Proxy mit eigener Anmeldung davor, und auch der Pfad kann falsch sein: Grocy prüft den Schlüssel vor dem Pfad | „Der Server hat den Zugang abgelehnt. Schlüssel und Adresse prüfen; steht vor Grocy eine eigene Anmeldung, muss sie `/api` durchlassen“ |
+| 200 ohne dieses JSON | Dort antwortet etwas, aber nicht diese Schnittstelle. Eine Anmeldeseite eines Proxys sieht genauso aus | „Unter dieser Adresse antwortet kein Grocy“ |
+| 3xx | Die Adresse leitet um (http → https, Anmeldung eines Proxys) | „Die Adresse leitet um“, mit Ziel ohne Abfrageteil |
+| anderes, keine Verbindung | nichts über den Schlüssel | Status bzw. Netzfehler nennen |
+
+- Ein 401 von Grocy selbst hat leeren Inhalt und löscht mit `Set-Cookie` das Cookie `grocy_session_access_token` [B, 4.7.1]. Das ist ein Indiz für Grocy, kein Beweis: Ein Proxy kann die Zeile entfernen, und in 4.0.0 hieß das Cookie noch `grocy_session` [Q].
 - Jede Antwort setzt `Set-Cookie`-Zeilen, die Sitzungs-Cookies löschen; ein Client ohne Cookies ignoriert sie [B].
 - Grocy kann in einem Unterverzeichnis liegen (`BASE_PATH`); die eingegebene Adresse ist mit ihrem Pfad zu übernehmen [Q].
 - Nach einem Update führt Grocy die Migrationen erst beim Aufruf der Startseite aus [Q, `controllers/SystemController.php`]. Meldet die Instanz eine andere `db_version` als erwartet, einmal die Oberfläche öffnen [F].
@@ -86,16 +115,19 @@ In Tabellen gilt die Quelle in der Überschrift für alle Zeilen, wenn die Zeile
 | Zahl | JSON-Zahl: `6`, `1.5`, `0.16666666666666666` | Gleitkommawerte mit bis zu 17 Stellen; eine Spalte schickt mal ganze, mal gebrochene Zahlen. Bis 3.3.2 Zeichenketten [Q, `changelog/70_4.0.0_2023-07-29.md`] |
 | Ja/Nein | `0` oder `1`, nie `true`/`false` | |
 | Datum | `"2035-05-31"` | `"2999-12-31"` heißt „nie“ |
-| Zeitpunkt | `"2026-12-30 01:03:33"` | **Ortszeit des Servers ohne Zone**; die Zone nennt `GET /api/system/time` in `timezone` (`system-time.json`). In der doppelten Stunde der Zeitumstellung mehrdeutig [F] |
+| Zeitpunkt | `"2026-12-30 01:03:33"` | **Ortszeit des Servers ohne Zone**; die Zone nennt `GET /api/system/time` in `timezone` (`system-time.json`). In der doppelten Stunde der Zeitumstellung mehrdeutig [F]. Zwei Uhren, siehe unten |
 | leer | `null` | auch leere Zeichenketten werden `null` [Q, `services/DatabaseService.php`] |
 | Text | UTF-8, Umlaute als `\u00fc` | mögliche Leerzeichen am Rand: `"Zwiebeln \"rot\" "` |
 
+- **Zwei Uhren**: Fast alle Zeitpunkte (`row_created_timestamp`, auch die Zeit der Buchung) setzt SQLite mit `datetime('now', 'localtime')`; `undone_timestamp`, `used_date` und `opened_date` setzt PHP [Q]. `GET /api/system/time` nennt beide als `time_local_sqlite3` und `time_local`, dazu `time_utc` und `timezone` (die von PHP). In den Aufzeichnungen sind sie gleich; stehen Betriebssystem und PHP auf verschiedenen Zonen, weichen sie ab. Zu vergleichen ist `time_local_sqlite3` mit `time_local`: Bei mehr als wenigen Sekunden Abstand gilt `timezone` nicht für die Buchungszeiten; deren heutiger Abstand zu UTC ist `time_local_sqlite3` − `time_utc` [F].
+- Zahlen sind Gleitkommawerte mit ihren Resten: Von 1 blieben nach Entnahme von 0,99999 als Bestand `9.9999999999545e-06`, also auch **Exponentenschreibweise** [B].
 - Alle Texte gehen beim Schreiben durch HTMLPurifier; spitze Klammern in Namen verschwinden (`Zwiebeln "rot" <mild>` wurde zu `Zwiebeln "rot" ` mit Leerzeichen am Ende) [B].
+- Längen begrenzt Grocy nicht: Die Spalten sind `TEXT` ohne Höchstlänge, die Eingabefelder der Stammdaten haben kein `maxlength` [Q]; ein Produktname mit 300, ein Lagerortname mit 300, eine Beschreibung mit 20.007 und eine Notiz mit 3.000 Zeichen wurden angenommen [B].
 - `description` von Produkten, Rezepten und Einkaufszetteln ist HTML, darin aber `&` statt `&amp;` [B, `objects-products.json`, Produkt 20].
 
 ### 3.4 Verweise
 
-Grocy hat **keine Fremdschlüssel** [Q, `migrations/`]. Verweise auf gelöschte Zeilen kommen vor; in den Aufzeichnungen: Produkt 24 → Gruppe 10; Bestand und Journal von Produkt 21 → Lagerort 8 und Einkaufsstätte 6; Journalzeile 9 → Benutzer 3 [B]. Auch eine benutzte Einheit ließ sich löschen (204) [B]. Wird ein Produkt gelöscht, verschwinden Bestand, Journal, Barcodes und Umrechnungen mit [Q; für das Journal B].
+Grocy hat **keine Fremdschlüssel** [Q, `migrations/`]. Verweise auf gelöschte Zeilen kommen vor; in den Aufzeichnungen: Produkt 24 → Gruppe 10; Bestand und Journal von Produkt 21 → Lagerort 8 und Einkaufsstätte 6; Journalzeile 9 → Benutzer 3 [B]. Auch eine benutzte Einheit und der Standardlagerort eines Produkts mit Bestand ließen sich löschen (204); Produkt und Bestandszeile zeigen danach beide auf den gelöschten Ort [B]. Wird ein Produkt gelöscht, verschwinden Bestand, Journal, Barcodes und Umrechnungen mit [Q; für das Journal B].
 
 ## 4. Bestand und Journal
 
@@ -109,11 +141,11 @@ Grocy hat **keine Fremdschlüssel** [Q, `migrations/`]. Verweise auf gelöschte 
 |---|---|---|
 | Teilmenge umlagern | neue Zeile am Ziel mit **derselben** `stock_id` | [B] Produkt 4 |
 | Verbrauch stornieren | Teilmenge kommt als zusätzliche Zeile mit **derselben** `stock_id` zurück | [B] Produkt 14 |
-| Teilmenge öffnen | der geöffnete Teil behält die `stock_id`, der **ungeöffnete Rest erhält eine neue, die in keiner Journalzeile steht** | [B] Produkte 3, 10, 13, 17 |
+| Teilmenge öffnen | der geöffnete Teil behält die `stock_id`, der **ungeöffnete Rest erhält eine neue, die in keiner Journalzeile steht** | [B] Produkte 3, 10, 13, 17, 36 |
 | zwei völlig gleiche Einkäufe | Grocy fasst sie zu einer Zeile zusammen und **schreibt die `stock_id` im Journal um** (`CompactStockEntries`, nach Einkauf und Bearbeitung) | [B] Produkt 26, [Q] |
 | Produkte zusammenführen | `product_id` und Menge der Journalzeilen werden umgeschrieben, der Preis nicht umgerechnet | [B] Produkt 26, [Q] |
 
-In der Testinstanz haben 4 Kennungen mehrere Bestandszeilen, und 4 von 40 Bestandszeilen haben eine Kennung ohne Journalzeile [B].
+In der Testinstanz haben 4 Kennungen mehrere Bestandszeilen, und 5 von 45 Bestandszeilen haben eine Kennung ohne Journalzeile [B].
 
 ### 4.2 Felder von `stock`
 
@@ -126,8 +158,8 @@ In der Testinstanz haben 4 Kennungen mehrere Bestandszeilen, und 4 von 40 Bestan
 | `purchased_date` | Datum | rückdatierbar |
 | `stock_id` | Text | siehe 4.1 |
 | `price` | Zahl/`null` | je Bestandseinheit. `null` = unbekannt; `0` kommt ebenfalls ohne Preisangabe vor (4.6) |
-| `open` | 0/1 | |
-| `opened_date` | Datum/`null` | Tag des Öffnens, ohne Uhrzeit |
+| `open` | 0/1 | **allein maßgeblich** dafür, ob der Satz offen ist |
+| `opened_date` | Datum/`null` | Tag des Öffnens, ohne Uhrzeit. **Kann bei `open` = 0 gefüllt sein** (4.5): nie daraus auf „offen“ schließen |
 | `location_id` | Zahl | kann auf Gelöschtes zeigen |
 | `shopping_location_id` | Zahl/`null` | wie oben |
 | `note` | Text/`null` | |
@@ -156,17 +188,27 @@ Ein Einfrierdatum gibt es nicht. Verbrauchte Sätze werden gelöscht, nicht mit 
 
 ### 4.4 Was jede Art schreibt
 
-Alle neun Arten kommen in den Aufzeichnungen vor (100 Zeilen).
+Alle neun Arten kommen in den Aufzeichnungen vor (106 Zeilen).
 
 | `transaction_type` | Zeilen gültig / storniert [B] | Menge | Besonderes |
 |---|---|---|---|
-| `purchase` | 36 / 1 | positiv | „Etikett je Einheit“: eine Zeile und ein Satz je Einheit, gemeinsame `transaction_id` |
-| `consume` | 22 / 3 | negativ | eine Zeile je angebrochenem Satz; `spoiled` = 1 für Verderb: **einen Typ `spoiled` gibt es nicht** |
+| `purchase` | 40 / 1 | positiv | „Etikett je Einheit“: eine Zeile und ein Satz je Einheit, gemeinsame `transaction_id` |
+| `consume` | 23 / 3 | negativ | eine Zeile je angebrochenem Satz, bei „Unterprodukte erlauben“ mit `product_id`, Einheit und Preis **des Unterprodukts** (siehe unten); `spoiled` = 1 für Verderb: **einen Typ `spoiled` gibt es nicht** |
 | `inventory-correction` | 6 / 2 | positiv oder negativ | mehr: neuer Satz mit letztem Preis; weniger: Abgänge wie beim Verbrauch, je Satz eine Zeile |
 | `transfer_from`, `transfer_to` | je 6 / 2 | negativ / positiv | Paar mit einer `correlation_id`; alter Ort und alte Fälligkeit / neuer Ort und neue Fälligkeit (Einfrieren, Auftauen) |
-| `product-opened` | 5 / 2 | **positiv, ändert den Bestand aber nicht** | `best_before_date` ist die **alte** Fälligkeit; die neue steht in keiner Zeile. „Beim Öffnen umlagern“ ergänzt ein `transfer_…`-Paar in derselben `transaction_id` |
+| `product-opened` | 6 / 2 | **positiv, ändert den Bestand aber nicht** | `best_before_date` ist die **alte** Fälligkeit; zur neuen siehe unten |
 | `stock-edit-old`, `stock-edit-new` | je 2 / 1 | beide positiv: **vorher und nachher, keine Differenz** | Paar mit `correlation_id` und `stock_row_id`; geändert sein können Menge, Fälligkeit, Preis, Ort, Einkaufsstätte, offen, Einkaufsdatum, Notiz |
 | `self-production` | 1 / 0 | positiv | Ergebnis eines Rezepts; `note` = Name des Rezepts, Preis = Kosten je Portion; eigene `transaction_id`, also nicht mit dem Verbrauch der Zutaten verbunden. `recipe_id` ist hier `null`. Nicht stornierbar (400 „This booking cannot be undone“) |
+
+**Neue Fälligkeit nach dem Öffnen**: Die Zeile `product-opened` nennt sie nie. Sie steht
+
+- im Bestand, solange der geöffnete Satz da ist;
+- bei „Beim Öffnen umlagern“ im Journal, wenn das Öffnen wirklich umgelagert hat: Es ergänzt dann in derselben `transaction_id` ein `transfer_…`-Paar, und **beide** Zeilen tragen schon die neue Fälligkeit (Zeilen 35/36 und 39/40, Produkt 13) [B];
+- in jeder späteren Zeile desselben Satzes, weil jede Buchung den Stand des Satzes abschreibt [Q].
+
+Ohne Umlagern und ohne spätere Buchung eines verbrauchten Satzes gibt es sie nicht (Zeile 105, Produkt 36).
+
+**Unterprodukt genommen** [B]: Verlangt waren 750 g „Linsen“ (34), genommen wurde das zuerst fällige Unterprodukt „Rote Linsen“ (35), das in Beuteln zu 500 g geführt wird. Zeile 103 lautet auf Produkt 35 und −1,5; dass das Oberprodukt verlangt war, steht nirgends. Für den Import ist die Zeile richtig, wie sie ist. Geöffnetes geht vor: Zeile 98 (Käse, 10) nimmt trotz der Erlaubnis vom Oberprodukt selbst, weil dort noch ein Teil offen war (4.5).
 
 **Negative Menge** [B]: Produkt 12 hatte an einem Lagerort 2 geöffnete Flaschen mit derselben `stock_id` wie die Kellerflaschen. 3 weitere wurden dorthin umgelagert, die Umlagerung storniert. Grocy zog die 3 von der falschen Zeile ab: Zeile 18 steht auf −1, eine Zeile mit 3 blieb stehen. Nur die Summe (12) stimmt. Ursache: `UndoBooking` sucht die Zeile allein über `stock_id` und Lagerort [Q].
 
@@ -176,7 +218,17 @@ Alle neun Arten kommen in den Aufzeichnungen vor (100 Zeilen).
 - **Bestand allein aus dem Journal: nein.**
   - Je Satz geht es nicht (4.1).
   - Je Produkt stimmte die Summe der gültigen Zeilen (ohne `product-opened`, Bearbeitungen als Differenz) in der Testinstanz für alle Produkte mit dem Bestand überein [B]. Verlassen kann man sich darauf nicht: 5 gekauft, 2 verbraucht, dann der Einkauf storniert. Grocy nimmt das an und löscht den Satz; im Journal bleibt der gültige Verbrauch von −2 bei Bestand 0 [B, in einer weggeworfenen Instanz]. Die Sperre „nachfolgende Buchungen“ greift nur bei Buchungen mit `correlation_id` [Q, `UndoBooking`].
-- Weitere Lücken: neue Fälligkeit nach dem Öffnen; neue `stock_id` des Rests; Zusammenfassen gleicher Sätze ohne Zeile; gelöschte Produkte samt Journal [B, Q].
+- **Stornieren stellt den alten Zustand nicht immer her** [B, in einer weggeworfenen Instanz, wenn keine Zeile genannt ist; Ursachen Q, `UndoBooking`]:
+
+| Vorgang | Ergebnis |
+|---|---|
+| 5 gekauft, 2 geöffnet, Einkauf storniert | Die 3 ungeöffneten bleiben im Bestand, unter einer `stock_id` ohne Journalzeile und ohne gültigen Einkauf: **Bestand zu hoch**. Der geöffnete Teil ist weg, seine Zeile `product-opened` gilt weiter |
+| ganzen Satz umgelagert, storniert | Der Satz liegt am **Standardlagerort des Produkts**, nicht am Ausgangsort: Die neue Zeile entsteht ohne `location_id`, ein Trigger füllt den Standard ein. Nur eine Teilmenge kommt an den richtigen Ort zurück |
+| dasselbe mit geöffnetem Satz | dazu `open` = 0 bei gefülltem `opened_date` |
+| Öffnen über zwei Zeilen mit gleicher `stock_id` und gleicher Menge storniert | Nur eine Zeile wird wieder geschlossen, die andere bleibt offen (Zeilen 92 und 93; der Verbrauch in Zeile 98 trifft deshalb Geöffnetes) |
+| Bearbeitung storniert, die auch die Einkaufsstätte änderte | Menge, Fälligkeit, Preis, Ort, „offen“, Einkaufsdatum und Notiz kommen zurück, die **neue Einkaufsstätte bleibt** |
+
+- Weitere Lücken: neue Fälligkeit nach dem Öffnen, soweit 4.4 sie nicht nennt; neue `stock_id` des Rests; Zusammenfassen gleicher Sätze ohne Zeile; gelöschte Produkte samt Journal [B, Q].
 
 ### 4.6 Einheiten und Preise
 
@@ -184,7 +236,14 @@ Alle neun Arten kommen in den Aufzeichnungen vor (100 Zeilen).
 - In welcher Einheit eingegeben wurde, ist nirgends gespeichert [Q].
 - Die Oberfläche rundet den Preis je Bestandseinheit beim Einkauf auf die eingestellten Nachkommastellen (Vorgabe 2) [Q, `public/viewjs/purchase.js`]. **Bei Bestandseinheit Gramm wird daraus leicht 0**; solche Preise sind verloren. Der Fall steht in Journalzeile 4.
 - Fehlt einem Produkt jeder Preis, bucht eine Inventur nach oben `0` statt `null` [B, Produkt 20].
-- Der Preis eines nachträglich bearbeiteten Einkaufs steht nur in der jüngsten Zeile `stock-edit-new`; Grocys eigener Preisverlauf verwendet sie [Q, Sicht `products_price_history`].
+- Eine nachträgliche Preisänderung ändert die Zeile `purchase` nicht; der neue Preis steht nur in `stock-edit-new`.
+- **Grocys eigener Preisverlauf ist kein Vorbild** (Sicht `products_price_history`, `GET /stock/products/{id}/price-history`). Er nimmt gültige Zugänge (`purchase`, `inventory-correction`, `self-production`), deren `stock_id` nie bearbeitet wurde, und für jede je bearbeitete `stock_id` stattdessen **genau eine** Zeile: die `stock-edit-new` mit der höchsten Nummer, ohne auf `undone` zu achten. Danach fallen stornierte Zeilen und Preise bis 0 heraus [Q]. Beobachtet [B]:
+
+| Vorgang | Preisverlauf |
+|---|---|
+| 5 zu 1 gekauft, 2 davon umgelagert, Preis des umgelagerten Teils auf 3 | nur 3; die 5 zu 1 sind verschwunden |
+| zweimal 5 zu 1 gekauft (zusammengefasst), einmal auf 2 bearbeitet | vorher zwei Einträge, danach einer |
+| 5 zu 1 gekauft, auf 2 bearbeitet, Bearbeitung storniert | **leer**, obwohl der Einkauf zu 1 gilt |
 - Tara: In `stock` und `stock_log` steht die Nettomenge, obwohl mit Glas gewogen wurde [B, Produkt 6].
 
 ## 5. Übrige Entitäten
@@ -213,6 +272,7 @@ Abkürzung, Art (Gewicht, Volumen, Anzahl, Packung) und Nachkommastellen kennt G
 
 - **Jede Umrechnung steht zweimal da**, die Gegenrichtung als gerundeter Kehrwert (0,16666666666666666 zu 6). GrocMan speichert ein Paar einmal.
 - Weicht beim Anlegen eines Produkts die Einkaufs-, Verbrauchs- oder Preiseinheit ab und fehlt eine Umrechnung, erzeugt Grocy **selbst eine 1:1** (Umrechnungen 9/10: 1 Packung = 1 Liter; 17/18: **1 Milliliter = 1 Flasche**, was offenkundig falsch ist). Von einer gewollten ist sie nicht zu unterscheiden.
+- Welche Richtung eingegeben wurde, zeigt meist die Nummer: Den Kehrwert legt ein Trigger unmittelbar danach an, die eingegebene Richtung hat also die **kleinere `id`** (19/20: Flasche → Liter 0,75 eingegeben, Liter → Flasche 1,3333333333333333 errechnet; ebenso bei den selbst erzeugten, 9/10 und 17/18). Grocy verlässt sich beim Kopieren eines Produkts selbst darauf (`MIN(id)`) [Q]. Ausnahme: Wird später die Gegenrichtung bearbeitet, trägt die kleinere Nummer den gerundeten Wert (aus 3 und 0,3333333333333333 wurde nach Eingabe von 0,3 in der Gegenrichtung 3,3333333333333335) [B].
 - `quantity_unit_conversions_resolved` liefert je Produkt alle ableitbaren Faktoren (alle mit `id` −1); nützlich zum Vergleichen, nicht zum Übernehmen.
 
 ### 5.3 `locations`, `shopping_locations`, `product_groups` [B]
@@ -244,12 +304,12 @@ Abkürzung, Art (Gewicht, Volumen, Anzahl, Packung) und Nachkommastellen kennt G
 | `treat_opened_as_out_of_stock` | 0/1, **Vorgabe 1** | „Geöffnetes zählt als fehlend“ (dort Vorgabe nein) |
 | `due_type` | 1 = Mindesthaltbarkeit, 2 = Verbrauchsdatum | Fälligkeitsart |
 | `default_best_before_days` | Tage; 0 = heute bzw. keine Angabe; **−1 = nie** | Tage bis fällig / „läuft nie ab“ |
-| `default_best_before_days_after_open` | Tage; 0 = keine Regel | Tage nach Öffnen |
-| `default_best_before_days_after_freezing` | Tage; 0 = keine Regel; **−1 = nie** | Tage nach Einfrieren; −1 **keine** |
+| `default_best_before_days_after_open` | Tage; 0 = keine Regel; **gilt auch bei „nie“** (Produkt 36: −1 und 60) | Tage nach Öffnen; bei „läuft nie ab“ abgelehnt (D35) |
+| `default_best_before_days_after_freezing` | Tage; **−1 = nie**; 0 = keine Regel nur beim Umlagern in einen Gefrierort. Wird ohne Datum direkt dorthin eingekauft, heißt 0 „heute fällig“ [B] | Tage nach Einfrieren; −1 **keine** |
 | `default_best_before_days_after_thawing` | Tage; 0 | Tage nach Auftauen |
 | `should_not_be_frozen` | 0/1 | nicht einfrierbar (umgekehrt) |
 | `enable_tare_weight_handling`, `tare_weight` | 0/1, Zahl | Tara; Gewicht nur gültig, wenn der Schalter 1 ist |
-| `parent_product_id` | Zahl/`null` | übergeordnetes Lebensmittel (auch in Grocy nur eine Ebene) |
+| `parent_product_id` | Zahl/`null` | übergeordnetes Lebensmittel ; **mehrere Ebenen möglich**, siehe unten |
 | `no_own_stock` | 0/1 | **keine** (nur Oberbegriff, Einkauf wird abgelehnt) |
 | `calories` | Zahl/`null` je Bestandseinheit | Brennwert; Einheit laut `ENERGY_UNIT` in `system-config.json` (kcal oder kJ) |
 | `not_check_stock_fulfillment_for_recipes` | 0/1 | „in Rezepten prüfen“ (umgekehrt) |
@@ -261,6 +321,8 @@ Abkürzung, Art (Gewicht, Volumen, Anzahl, Packung) und Nachkommastellen kennt G
 | `default_purchase_price_type` | 1, 2, 3 | **keine** (Vorgabe des Eingabefelds) |
 | `default_stock_label_type`, `auto_reprint_stock_label` | 0/1/2, 0/1 | **keine** (Etikettendrucker; laut FM-IMP-3 ins Protokoll) |
 | `userfields` | Objekt, nur mit eigenen Feldern | keine (laut FM-IMP-3 nicht Teil) |
+
+**Ebenen**: Grocy sagt, es unterstütze eine Ebene, setzt sie aber nur in einem Fall durch: Ein Produkt, das selbst Unterprodukte hat, bekommt beim Ändern kein übergeordnetes mehr (Trigger `enfore_product_nesting_level`, nur `BEFORE UPDATE`) [Q]. Anlegen prüft nichts, und beim Ändern lässt sich ein Produkt wählen, das selbst ein übergeordnetes hat (204) [B]. In den Aufzeichnungen: Nüsse (31) ← Haselnüsse (32) ← Haselnüsse, gemahlen (33). GrocMan lehnt zwei Ebenen ab (FM-P-2).
 
 ### 5.5 `product_barcodes` → `product_barcode` [B]
 
@@ -276,6 +338,8 @@ Abkürzung, Art (Gewicht, Volumen, Anzahl, Packung) und Nachkommastellen kennt G
 
 `last_price` schreibt nur die Einkaufsseite: den Inhalt des Preisfelds, wie eingegeben [Q, `public/viewjs/purchase.js`]. Beim nächsten Einkauf mit dem Barcode liest sie ihn als **Gesamtpreis**. Ob er Einzel- oder Gesamtpreis war, ist nicht gespeichert.
 
+**Inhalt und Kaufeinheit**: In Grocy hat jeder Barcode seine eigene Einheit, das Produkt eine Einkaufseinheit; beide dürfen verschiedene Packungen meinen. Apfelsaft (12) wird im Kasten gekauft (1 Kasten = 6 Flaschen), Barcode `2000000000060` klebt am Kasten, `2000000000077` an der Flasche (Inhalt 1 Flasche) [B]. GrocMan versteht den Inhalt als „1 Kaufeinheit = Inhalt“ (FM-P-4, D40; `BarcodeConversions`) und legte für den zweiten **„1 Kasten = 1 Flasche“** an; sie ginge für diesen Barcode der richtigen vor (FM-U-3).
+
 ### 5.6 `shopping_lists`, `shopping_list` [B]
 
 | Entität | Felder | Besonderes |
@@ -290,7 +354,8 @@ Abkürzung, Art (Gewicht, Volumen, Anzahl, Packung) und Nachkommastellen kennt G
 - `recipes`: `name`, `description` (HTML), `base_servings`, `desired_servings`, `product_id` (Ergebnis), `picture_file_name`, `not_check_shoppinglist`, `type`. **Nur `type` = `normal` sind Rezepte**; `mealplan-day`, `mealplan-week` und `mealplan-shadow` legt Grocy für den Wochenplan selbst an, mit Nummern ≤ 0.
 - `recipes_pos`: `recipe_id`, `product_id`, `amount` und `qu_id`, `variable_amount` (freier Text statt Menge), `ingredient_group`, `note`, `only_check_single_unit_in_stock`, `not_check_stock_fulfillment`, `price_factor`, `round_up`. `amount` steht wie beim Einkaufszettel in der Bestandseinheit, außer `only_check_single_unit_in_stock` ist 1, dann in `qu_id` [Q, Sicht `recipes_pos_resolved`].
 - `recipes_nestings`: `recipe_id` enthält `includes_recipe_id` mit `servings`; auch hier gehören Zeilen mit Nummern ≤ 0 zum Wochenplan.
-- `meal_plan`: `day`, `type` (`recipe`, `product`, `note`), dazu `recipe_id` und `recipe_servings`, `product_id`, `product_amount` und `product_qu_id` oder `note`; `done`, `section_id`. Der Abschnitt −1 ohne Namen (`meal_plan_sections`) heißt „ohne Abschnitt“.
+- `meal_plan`: `day`, `type` (`recipe`, `product`, `note`), dazu `recipe_id` und `recipe_servings`, `product_id`, `product_amount` und `product_qu_id` oder `note`; `done`, `section_id`. 
+- `meal_plan_sections`: `name`, `sort_number` (ganze Zahl oder `null`, nach ihr ordnet Grocy die Abschnitte eines Tages) und `time_info` (freier Text oder `null`, im Formular „Zeit“; Grocy zeigt ihn unter dem Namen und wertet ihn nicht aus) [Q]. Immer vorhanden ist der Abschnitt −1 ohne Namen mit `sort_number` −1, „ohne Abschnitt“ [B, `objects-meal-plan-sections.json`]; eigene Abschnitte enthält die Testinstanz nicht.
 - `/api/users`: `id`, `username`, `first_name`, `last_name`, `display_name`, `picture_file_name`, keine Kennwörter. Damit lässt sich `user_id` benennen; gelöschte Benutzer fehlen (`users.json`).
 
 ## 6. Dateien und Etiketten
@@ -313,7 +378,7 @@ Abkürzung, Art (Gewicht, Volumen, Anzahl, Packung) und Nachkommastellen kennt G
 ## 7. Was die API nicht hergibt
 
 - Einheiten: Abkürzung, Art, Nachkommastellen. Lagerorte: Kühlung. Einkaufsstätten: Logo, Farbe. Gruppen: Reihenfolge.
-- Buchungen: eingegebene Menge und Einheit, Barcode, Buchungsschlüssel, neue Fälligkeit nach dem Öffnen, Einfrierdatum, wer storniert hat.
+- Buchungen: eingegebene Menge und Einheit, Barcode, Buchungsschlüssel, neue Fälligkeit nach dem Öffnen außer in den Fällen von 4.4, Einfrierdatum, wer storniert hat.
 - Preise: den auf der Packung gezahlten Preis, wenn je Gramm gerundet wurde.
 - Journal gelöschter Produkte. Welche 1:1-Umrechnung gewollt ist.
 - Zeitzone je Zeitpunkt: nur die heutige des Servers.
@@ -331,7 +396,7 @@ Gemessen am 30.12.2026 auf dem Entwicklungsrechner (Docker unter Windows, Datenb
 
 - Das Journal bestand aus Kopien der aufgezeichneten Zeilen, die direkt in die Datenbank geschrieben wurden, nicht aus 50.000 Buchungen über die API: Ein Trigger rechnet bei jeder neuen Zeile den Durchschnittspreis neu, und schon das direkte Einfügen war mit ihm nach über 3 Minuten nicht fertig. Für das Lesen macht das keinen Unterschied [F].
 - Grocy komprimiert nicht (gleiche Größe mit `Accept-Encoding: gzip`) [B].
-- PHP darf in diesem Image 128 MB belegen. Ob ein noch viel größeres Journal in einer Antwort daran scheitert, wurde nicht geprüft; seitenweises Lesen vermeidet die Frage. Auf einem kleinen Heimserver dauert es länger, wie viel, ist unbekannt.
+- PHP darf in diesem Image je Anfrage 256 MB belegen (`/etc/php85/conf.d/grocy.ini`, bestätigt mit `php-fpm85 -i`) [B]. Ob ein noch viel größeres Journal in einer Antwort daran scheitert, wurde nicht geprüft; seitenweises Lesen vermeidet die Frage. Auf einem kleinen Heimserver dauert es länger, wie viel, ist unbekannt.
 
 ## 9. Offene Fragen und Vorschläge
 
@@ -346,25 +411,32 @@ Nichts davon ist entschieden.
 | 5 | `self-production`: fehlt in FM-IMP-3 | `PRODUCE` |
 | 6 | FM-IMP-3 nennt einen Typ `spoiled` | gemeint sein kann nur `consume` mit `spoiled` = 1 → `SPOIL`; Text berichtigen |
 | 7 | `stock-edit` → `INVENTORY`: Menge ist vorher/nachher, oft ändert sich nur Preis oder Ort | ein Vorgang je Paar mit der Differenz; ohne Änderung von Menge oder Datum weglassen und zählen |
-| 8 | Preiseinträge bei bearbeiteten Einkäufen | wie Grocy den Preis der jüngsten gültigen `stock-edit-new` verwenden; stornierte Einkäufe ohne Preiseintrag |
+| 8 | Preiseinträge: Welche Zeilen belegen einen wirklich gezahlten Preis, und was heißt ein bearbeiteter? (4.6) | Nicht Grocys Preisverlauf übernehmen. Beleg ist jede gültige Zeile `purchase` mit Preis > 0, je Zeile ein Eintrag; `inventory-correction` (letzter Preis, nicht gezahlt) und `self-production` (errechnet) keiner, wie FM-PR-2. Eine gültige Bearbeitung, die den Preis ändert, gilt als Berichtigung des Einkaufs, wenn sie den ganzen Rest betraf: Menge in `stock-edit-old` = Einkäufe dieser `stock_id` minus frühere Abgänge; dann zählt der Preis der jüngsten solchen für alle Einkäufe der `stock_id`. Sonst bleibt der Preis des Einkaufs, mit Hinweis. Stornierte Bearbeitungen zählen nicht |
 | 9 | Preis `0` (gerundet oder unbekannt) | als „kein Preis“ übernehmen und zählen. Wirklich Geschenktes verliert so die 0 |
 | 10 | Art und Abkürzung neuer Einheiten | Vorschau fragt ab; Vorschlag: Art aus der Umrechnung zu einer bekannten Einheit, sonst Packung; Abkürzung = Name; fehlende Mehrzahl = Name |
 | 11 | Selbst erzeugte 1:1-Umrechnungen (5.2) | zwischen verschiedenen Einheiten mit Faktor 1 in der Vorschau zur Prüfung zeigen, zwischen Maßeinheit und Packung nicht vorausgewählt |
-| 12 | Doppelte Richtung | je Paar die Richtung mit Faktor ≥ 1 übernehmen |
+| 12 | Doppelte Richtung, nur eine wird gespeichert | je Paar die Richtung, die ohne Runden in 6 Nachkommastellen passt; passen beide oder keine, die mit der kleineren `id`. „Faktor ≥ 1“ wäre falsch: Bei 19/20 ist 0,75 genau und 1,3333333333333333 gerundet |
 | 13 | `last_price` des Barcodes: Einzel- oder Gesamtpreis (5.5) | nicht übernehmen; GrocMan leitet ihn ohnehin aus Einkäufen ab (D62) |
 | 14 | Barcodes, die GrocMan ablehnt oder für gleich hält (D40) | den ersten nach `id` übernehmen, die anderen ins Protokoll |
 | 15 | Barcode ohne `amount` | Barcode ohne Inhalt übernehmen, keine Umrechnung |
 | 16 | Namen, die für GrocMan gleich sind (`Keller`, `keller`) | in der Vorschau zusammenlegen oder umbenennen lassen; Vorgabe: Stammdaten zusammenlegen, Produkte mit Zusatz „(2)“ |
-| 17 | Verweise auf Gelöschtes | Gruppe und Einkaufsstätte leer; fehlender Lagerort eines Bestands: Standardlagerort des Produkts; fehlende Einheit: Produkt nicht übernehmen, Hinweis |
+| 17 | Verweise auf Gelöschtes; auch der Standardlagerort des Produkts kann gelöscht sein (3.4) | Gruppe und Einkaufsstätte leer. Lagerort eines Bestands: Standardlagerort des Produkts; gibt es auch den nicht mehr, ein Lagerort, den die Vorschau einmal für alle solchen Fälle abfragt, vorher ist der Import dieser Stufe nicht möglich. Fehlende Einheit: Produkt nicht übernehmen, Hinweis. Verwaiste Zeilen ohne Produkt (1.1): auslassen und zählen |
 | 18 | „Nie“: `2999-12-31`, −1 | wie D35: kein Datum; `default_best_before_days` = −1 → „läuft nie ab“. Nach dem Einfrieren −1 hat keine Entsprechung: leer lassen, Hinweis |
 | 19 | 0 bei Tagen | nach Öffnen, Einfrieren, Auftauen: leer. `default_best_before_days` = 0 ebenfalls leer (in Grocy zugleich „heute“ und „nicht gepflegt“) |
 | 20 | `no_own_stock`, `disable_open`, `cumulate_…`, `hide_on_stock_overview`, `quick_open_amount`, `qu_id_price` | entfallen, im Protokoll je Feld gezählt; mit `no_own_stock` nicht „Bestand nicht geführt“ setzen |
 | 21 | `treat_opened_as_out_of_stock` ist in Grocy meist nur wegen der Vorgabe 1 | übernehmen, wie es ist, sonst ändern sich die Mindestbestands-Meldungen; in der Vorschau sagen |
 | 22 | Kalorien in kJ (`ENERGY_UNIT`) | umrechnen wie bei Etiketten; `0` übernehmen, `null` leer |
 | 23 | Beschreibungen in HTML | in reinen Text wandeln (Absätze und Listen als Zeilen) |
-| 24 | Zeitzone der Zeitpunkte | `timezone` aus `/system/time`; in der doppelten Stunde die frühere |
+| 24 | Zeitzone der Zeitpunkte, zwei Uhren (3.3) | `timezone` aus `/system/time`, wenn `time_local_sqlite3` und `time_local` höchstens wenige Sekunden auseinanderliegen; sonst in der Vorschau nach der Zone der Buchungszeiten fragen. In der doppelten Stunde die frühere |
 | 25 | Benutzer der Buchungen | Vorschau ordnet Grocy-Benutzer GrocMan-Benutzern zu; ohne Zuordnung leer |
 | 26 | Einkaufszettel: Menge in Bestandseinheit | in `qu_id` umrechnen, wenn ein Weg besteht, sonst in der Bestandseinheit. Zettel 1 wird nicht von selbst Standard: abfragen |
-| 27 | Etiketten von Bestandssätzen und DataMatrix (FM-QR-7) | `LabelCodes` um den Zusatz erweitern und das Produkt auflösen. DataMatrix im Scanner ist eine eigene Entscheidung: ohne sie sind Grocys normale Etiketten mit GrocMan im Web nicht lesbar |
-| 28 | Älteste unterstützte Version | 4.0.0; ältere mit klarer Meldung ablehnen, statt Zeichenketten als Zahlen zu lesen |
+| 27 | Etiketten von Bestandssätzen und DataMatrix (FM-QR-7) | erledigt: Von Grocy gedruckte Etiketten gibt es im Haushalt des ersten Imports nicht (Auskunft vom 30.12.2026). Mehr als das heutige `grcy:p:<Nummer>` ist nicht nötig |
+| 28 | Älteste unterstützte Version | 4.0.0 der Form nach; ausgeführt wurden nur 4.7.1 und 4.8.0. Ältere mit klarer Meldung ablehnen, statt Zeichenketten als Zahlen zu lesen |
 | 29 | Bilder über 10 MiB oder unlesbar | Produkt ohne Bild, Hinweis |
+| 30 | Zwei Ebenen übergeordneter Produkte (5.4); GrocMan lehnt sie ab (FM-P-2) | das unterste Produkt an das oberste hängen (33 → 31), in der Vorschau nennen. So zählt sein Bestand weiter beim obersten mit, beim mittleren nicht mehr. Ein Kreis: alle ohne übergeordnetes |
+| 31 | Genauigkeit: Grocy rechnet mit Gleitkommazahlen, GrocMan nimmt Mengen mit 4, Faktoren mit 6 und Packungspreise mit 4 Nachkommastellen (`DECIMAL(12,4)`) und lehnt mehr ab. 0,00079 je g passt nicht | Der Import rundet selbst, kaufmännisch, und meldet, wenn mehr als ein Rest unter 0,0001 verloren geht. Bestand oder Journalzeile, die auf 0 rundet: auslassen und zählen (ein offener Satz braucht eine Menge > 0). Preiseintrag aus **Menge × Preis** der Zeile, nie aus dem Preis je Gramm: 2.500 g zu 0,00079 → 1,975 für 2.500 g; rundet der Betrag oder der Preis je Einheit auf 0, kein Eintrag. Der Preis am Bestandssatz hat 16 Nachkommastellen und passt |
+| 32 | „Nie“ zusammen mit Tagen nach dem Öffnen oder mit datierten Sätzen (Produkt 36: −1 und 60; geöffneter Satz mit Datum, ungeöffneter mit `2036-07-31`). GrocMan lehnt Tage und Fälligkeit bei „läuft nie ab“ ab (D35) | „läuft nie ab“ nur setzen, wenn alle anderen Tage leer sind und kein offener Satz ein Datum hat. Sonst „Tage bis fällig“ leer lassen und die übrigen Tage übernehmen: Ein leeres Datum heißt auch dann „läuft nie ab“, und das Öffnen schlägt weiter 60 Tage vor. In der Vorschau nennen |
+| 33 | Barcode an einer anderen Packung als der Kaufeinheit (5.5) | Inhalt übernehmen, wenn seine Einheit die Kaufeinheit oder eine Maßeinheit ist (500 g je Packung). Ist sie eine andere Packung oder Anzahl, nur, wenn er genau einer Kaufeinheit des Produkts entspricht; sonst Barcode **ohne Inhalt** und Hinweis. Folge: Beim Scan der Flasche wird dann der Kasten als Einheit vorgeschlagen. Will man das nicht, muss der Benutzer die Kaufeinheit in der Vorschau ändern oder GrocMan eine Packungseinheit je Barcode bekommen |
+| 34 | Zweiter Import des Journals: Grocy ändert alte Zeilen (Storno setzt `undone`, ein Einheitenwechsel Menge und Preis, Zusammenfassen `stock_id`, Zusammenführen `product_id`; mit einem Produkt verschwinden seine Zeilen). „Nur Neues“ ließe eine später stornierte Buchung samt Preis weiterzählen | jedes Mal das ganze Journal lesen (50.000 Zeilen unter 1 s) und nach `stock_log.id` abgleichen: jetzt Storniertes samt Preiseintrag entfernen, Geändertes ersetzen, Neues ergänzen; Verschwundenes behalten und nennen. Das geht, weil importierte Vorgänge den Bestand nicht bewegen (Nr. 1). Bei „überspringen“ (FM-IMP-1) wenigstens die Zahl der geänderten Zeilen melden |
+| 35 | Globale Umrechnungen, die GrocMan mitbringt (kg → g 1.000, l → ml 1.000, EL 15 ml, TL 5 ml, Tasse 250 ml), mit anderem Faktor in Grocy; je Paar gibt es nur eine (FM-U-1) | gleicher Faktor: zuordnen. Anderer: GrocMans Wert bleibt, die Vorschau zeigt beide und lässt den von Grocy wählen. Vergleichen über den Weg, nicht nur das Paar: EL → l 0,02 widerspricht EL → ml 15 ebenso |
+| 36 | Längen: GrocMan begrenzt, Grocy nicht (3.3). Namen von Produkten, Orten, Einkaufsstätten, Gruppen und Einheiten 100, Abkürzung 20, Barcode 64, Produktbeschreibung 2.000, übrige Beschreibungen und Notizen 500 Zeichen | Namen nicht still kürzen: in der Vorschau ändern lassen, Vorschlag die ersten 100 Zeichen, eindeutig gemacht. Beschreibungen (nach dem Umwandeln aus HTML) und Notizen kürzen und im Protokoll nennen. Zu lange Barcodes auslassen, Hinweis |
