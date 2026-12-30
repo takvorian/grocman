@@ -480,7 +480,8 @@ $edited = request('PUT', 'stock/entry/' . entry($loaf)['id'], ['amount' => 1, 'b
     'price' => 3.4, 'location_id' => $freezer, 'open' => false, 'purchased_date' => '2024-10-05']);
 undoTransaction($edited);
 
-// Opened stock goes first: the undone opening above has left 100 g of the cheese open, so nothing is taken from its child.
+// Opened stock goes first: the undone opening above has left 100 g of the cheese open, so nothing is taken from its
+// child.
 book('consume', $cheese, ['amount' => 100, 'allow_subproduct_substitution' => true]);
 
 // --- what is switched off or deleted once it has been used ----------------------------------------------------------
