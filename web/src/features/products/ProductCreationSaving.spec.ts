@@ -1,20 +1,22 @@
 import { screen, waitFor } from '@testing-library/vue';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createProductInDialog, openProductCreation } from '@/shared/composables/productCreation';
 import { settle } from '@/test/app';
 import { appeared, arrivalAt, pageBecomes } from '@/test/events';
 import { withPermissions, type FakeServer } from '@/test/fakeServer';
 import { problem } from '@/test/masterData/masterDataServer';
-import { expectBusyWithFocus, holdAnswers, replace, sent } from '@/test/pageActions';
+import { expectBusyWithFocus, expectReady, holdAnswers, replace, sent } from '@/test/pageActions';
 import {
-  code, created, focused, handScanner, name, open, openWithChocolate, pageShows, searchFor, valued,
+  code, created, focused, handScanner, lookupsOf, MILK, name, open, openWithChocolate, pageShows, searchFor, valued,
 } from '@/test/products/creationPage';
-import { CHOCOLATE, JUICE, LOOKUP_PATH } from '@/test/products/lookupServer';
-import { button, check, choice, text, WRITER } from '@/test/products/productPages';
-import { PRODUCTS_PATH, type ProductsState } from '@/test/products/productsServer';
+import { chocolate, CHOCOLATE, JUICE, LOOKUP_PATH } from '@/test/products/lookupServer';
+import { button, check, choice, renderProducts, text, WRITER } from '@/test/products/productPages';
+import { defaultSettings, PRODUCTS_PATH, type ProductsState } from '@/test/products/productsServer';
 
 const SOURCE = `${PRODUCTS_PATH}/100/lookup-source`;
 const PICTURE = `${PRODUCTS_PATH}/100/lookup-picture`;
 const scan = handScanner();
+afterEach(() => openProductCreation().value?.answer(undefined));
 const status = () => document.getElementById('product-status');
 const unreachable = () => pageBecomes(() => expect(status()).toHaveTextContent('The server cannot be reached.'));
 const namesIn = ({ products }: ProductsState) => products.slice(6).map((product) => product.name);
@@ -52,7 +54,7 @@ function connection() {
 /** Another product of the name "Rice", created earlier today. */
 const olderRice = (state: ProductsState) => {
   state.products.push({ ...state.products[1]!, id: 50, name: 'Rice', description: 'From the shop' });
-  state.createdOn = { 50: '9999-12-31' };
+  state.createdAt = { 50: new Date().toISOString() };
 };
 
 describe('a save whose answer is lost (W05.5)', () => {
@@ -192,6 +194,39 @@ describe('a save whose answer is lost (W05.5)', () => {
     expect(screen.queryByText(/“Barley” has already been created/)).toBeNull();
   });
 
+  it('W05.5, D74: a product of which nobody knows whose it is gets neither picture nor origin', async () => {
+    const line = connection();
+    const { user, server, state } = await openWithChocolate({ before: line.before });
+    line.is('stored');
+    await user.click(button('Save & next'));
+    await unreachable();
+    state.createdAt[100] = new Date(Date.now() - 6 * 60_000).toISOString();
+    line.is('good');
+    await user.click(button('Save & next'));
+    await pageShows('“Milk chocolate” is there with everything you entered, but it is not known whether');
+    await settle();
+    expect(server.requests.filter(({ method, url }) => method === 'PUT' && url.includes('/lookup-'))).toEqual([]);
+  });
+
+  it('W05.5, D74: it stays unknown whose it is, however often the name is refused', async () => {
+    const line = connection();
+    const { user, server, state } = await open({ before: line.before });
+    await user.type(name(), 'Barley');
+    line.is('stored');
+    await user.click(button('Save & next'));
+    await unreachable();
+    state.createdAt[100] = new Date(Date.now() - 6 * 60_000).toISOString();
+    line.is('good');
+    for (const requests of [1, 2, 3]) { // found before anything is sent, then twice after a refusal
+      await user.click(button('Save & next'));
+      await waitFor(() => expect(created(server)).toHaveLength(requests));
+      await waitFor(() => expect(button('Save & next')).not.toHaveAttribute('aria-busy'));
+      await settle();
+      await pageShows('“Barley” is there with everything you entered, but it is not known whether');
+      expect(document.body).not.toHaveTextContent('is already used');
+    }
+  });
+
   it('W05.5: (d) the product of the earlier attempt gets the picture and origin of its own barcode', async () => {
     const line = connection();
     const { user, state, lookup } = await openWithChocolate({ before: line.before });
@@ -319,6 +354,227 @@ describe('after "save & next" (W05.5)', () => {
     expect(button('Save & next')).toHaveAttribute('aria-busy', 'true');
     held.open();
     await pageShows('“Milk chocolate” has been created');
+  });
+
+  it('W05.1, W05.5: a barcode scanned into the empty field while the product is saved waits for the next one', async () => {
+    const answers = holdAnswers('POST', PRODUCTS_PATH);
+    const { user, server } = await open({ before: answers.before });
+    await user.type(name(), 'My chocolate');
+    await user.selectOptions(choice('Stock unit'), 'Gram');
+    await user.click(code());
+    await user.keyboard('{Control>}{Enter}{/Control}');
+    await waitFor(() => expect(created(server)).toHaveLength(1));
+    expect(code()).toHaveFocus();
+    await scan(user, CHOCOLATE);
+    await pageShows(`Scanned: ${CHOCOLATE}.`);
+    await settle();
+    expect(code()).toHaveValue('');
+    expect(lookupsOf(server, CHOCOLATE)).toHaveLength(0);
+    answers.open();
+    await pageShows('“My chocolate” has been created.');
+    await valued(name, 'Milk chocolate');
+    expect(code()).toHaveValue(CHOCOLATE);
+    expect(screen.queryByText(new RegExp(`Scanned: ${CHOCOLATE}`))).toBeNull();
+  });
+
+  describe('a button that has the focus when Ctrl+Enter saves (Q-UX-1)', () => {
+    type Page = Awaited<ReturnType<typeof open>>;
+
+    /** Saves by the keys; the button keeps the focus, takes no press and is not said to be busy. */
+    async function savesBeside({ user, server }: Page, label: string, answers: ReturnType<typeof holdAnswers>) {
+      expectReady(button(label));
+      const before = created(server).length;
+      button(label).focus();
+      await user.keyboard('{Control>}{Enter}{/Control}');
+      await waitFor(() => expect(created(server)).toHaveLength(before + 1));
+      await settle();
+      const requests = server.requests.length;
+      expect(button(label)).toHaveFocus();
+      expect(button(label)).toHaveAttribute('aria-disabled', 'true');
+      expect(button(label)).not.toHaveAttribute('aria-busy');
+      await user.click(button(label));
+      await settle();
+      expect(server.requests).toHaveLength(requests);
+      expect(button(label)).toHaveFocus();
+      answers.open();
+      await settle();
+      await pageBecomes(() => expectReady(button('Save & next')));
+      expect(document.body).not.toHaveFocus();
+    }
+
+    it.each(['Search again', 'Add the barcode to “Milk”'])('W05.1, Q-UX-1: "%s" keeps it', async (label) => {
+      const answers = holdAnswers('POST', PRODUCTS_PATH);
+      const page = await open({ before: answers.before, arrange: (_state, _server, { known }) => {
+        known.set(CHOCOLATE, { ...chocolate(), name: 'Whole Milk' });
+      } });
+      await searchFor(page.user, CHOCOLATE);
+      await valued(name, 'Whole Milk');
+      await settle();
+      await savesBeside(page, label, answers);
+    });
+
+    it('W05.1, W05.5, Q-UX-1: "Discard this product and search" of a waiting barcode keeps it', async () => {
+      const answers = holdAnswers('POST', PRODUCTS_PATH);
+      const page = await openWithChocolate({ before: answers.before });
+      await scan(page.user, JUICE);
+      await pageShows(`Scanned: ${JUICE}.`);
+      await savesBeside(page, 'Discard this product and search', answers);
+    });
+
+    it('W05.1, W05.5, Q-UX-1: so does "Search for it now", and it stays that button', async () => {
+      const answers = holdAnswers('POST', PRODUCTS_PATH);
+      const page = await open({ before: answers.before });
+      await page.user.type(name(), 'My chocolate');
+      await page.user.selectOptions(choice('Stock unit'), 'Gram');
+      await scan(page.user, CHOCOLATE);
+      await pageShows(`Scanned: ${CHOCOLATE}.`);
+      await savesBeside(page, 'Search for it now', answers);
+      await valued(() => text('Description'), 'Example Brand');
+    });
+
+    it('W05.5, Q-UX-1: so does "Discard the input and go on" beside a product created before', async () => {
+      const line = connection();
+      const answers = holdAnswers('POST', PRODUCTS_PATH, () => isHeld);
+      let isHeld = false;
+      const page = await open({ before: (server) => {
+        line.before(server);
+        answers.before(server);
+      } });
+      await page.user.type(name(), 'Barley');
+      line.is('stored');
+      await page.user.click(button('Save & next'));
+      await unreachable();
+      line.is('good');
+      await page.user.type(text('Description'), 'Pearled');
+      await page.user.click(button('Save & next'));
+      await pageShows('“Barley” has already been created by your earlier attempt to save.');
+      await replace(page.user, name(), 'Pearl barley');
+      isHeld = true;
+      await savesBeside(page, 'Discard the input and go on', answers);
+    });
+
+    it('W05.1, FM-P-5, Q-UX-1: so it does while a barcode is being added to a product there is', async () => {
+      const path = `${PRODUCTS_PATH}/1/barcodes`;
+      const answers = holdAnswers('POST', path);
+      const { user, server } = await open({ before: answers.before, arrange: (_state, _server, { known }) => {
+        known.set(CHOCOLATE, { ...chocolate(), name: 'Whole Milk' });
+      } });
+      await searchFor(user, CHOCOLATE);
+      await valued(name, 'Whole Milk');
+      await settle();
+      await scan(user, JUICE);
+      await pageShows(`Scanned: ${JUICE}.`);
+      await user.click(button('Add the barcode to “Milk”'));
+      await waitFor(() => expect(server.requestsTo('POST', path)).toHaveLength(1));
+      const discard = button('Discard this product and search');
+      discard.focus();
+      await user.keyboard('{Enter}');
+      await user.click(discard);
+      await settle();
+      expect(discard).toHaveFocus();
+      expect(discard).toHaveAttribute('aria-disabled', 'true');
+      expect([(code() as HTMLInputElement).value, (name() as HTMLInputElement).value]).toEqual([CHOCOLATE, 'Whole Milk']);
+      answers.open();
+      await pageShows(`The barcode ${CHOCOLATE} now belongs to “Milk”.`);
+      await valued(code, JUICE);
+    });
+
+    /** The creation as a dialog above another page, with a product ready to be saved. */
+    async function openCalled(entered: { name?: string }, before: (server: FakeServer) => void) {
+      const app = await renderProducts('/products', { before, arrange: (_state, server, { known }) => {
+        server.settings.push(...defaultSettings(1, 1));
+        known.set(CHOCOLATE, { ...chocolate(), name: 'Whole Milk' });
+      } });
+      const answered = vi.fn();
+      void createProductInDialog(entered).then(answered);
+      await appeared('[role="dialog"] .product-creation');
+      await pageBecomes(() => expect(choice('Stock unit')).toHaveDisplayValue('Gram'));
+      await settle();
+      return { ...app, answered };
+    }
+
+    it('W05.5, W05.6, Q-UX-1: "Use …" of a product created before hands nothing over while another is saved', async () => {
+      const line = connection();
+      const answers = holdAnswers('POST', PRODUCTS_PATH, () => isHeld);
+      let isHeld = false;
+      const page = await openCalled({ name: 'Barley' }, (server) => {
+        line.before(server);
+        answers.before(server);
+      });
+      line.is('stored');
+      await page.user.click(button('Save'));
+      await unreachable();
+      line.is('good');
+      await page.user.type(text('Description'), 'Pearled');
+      await page.user.click(button('Save'));
+      await pageShows('“Barley” has already been created by your earlier attempt to save.');
+      await replace(page.user, name(), 'Pearl barley');
+      isHeld = true;
+      const use = button('Use “Barley”');
+      const before = created(page.server).length;
+      use.focus();
+      await page.user.keyboard('{Control>}{Enter}{/Control}');
+      await waitFor(() => expect(created(page.server)).toHaveLength(before + 1));
+      await settle();
+      await page.user.click(use);
+      await settle();
+      expect(page.answered).not.toHaveBeenCalled();
+      expect(use).toHaveFocus();
+      expect(use).toHaveAttribute('aria-disabled', 'true');
+      expect(name()).toHaveValue('Pearl barley');
+      answers.open();
+      await waitFor(() => expect(page.answered).toHaveBeenCalledWith(expect.objectContaining({ name: 'Pearl barley' })));
+    });
+
+    it.each(['its button', 'Enter'])('W05.1, W05.6, FM-P-5: while a barcode is being added to a product, no other is searched '
+      + 'for (%s), so none hands its product over', async (how) => {
+      const path = `${PRODUCTS_PATH}/1/barcodes`;
+      const answers = holdAnswers('POST', path);
+      const { user, server, answered } = await openCalled({}, answers.before);
+      await searchFor(user, CHOCOLATE);
+      await user.click(await screen.findByRole('button', { name: 'Add the barcode to “Milk”' }));
+      await waitFor(() => expect(server.requestsTo('POST', path)).toHaveLength(1));
+      await replace(user, code(), MILK);
+      if (how === 'Enter') {
+        await user.keyboard('{Enter}');
+      } else {
+        await user.click(button('Search'));
+        expect(button('Search')).toHaveFocus();
+        expect(button('Search')).toHaveAttribute('aria-disabled', 'true');
+      }
+      await settle();
+      const use = screen.queryByRole('button', { name: 'Use “Milk”' });
+      if (use !== null) {
+        await user.click(use);
+        await settle();
+      }
+      expect(answered).not.toHaveBeenCalled();
+      expect(lookupsOf(server, MILK)).toHaveLength(0);
+      answers.open();
+      await waitFor(() => expect(answered).toHaveBeenCalledTimes(1));
+      expect(answered).toHaveBeenCalledWith(expect.objectContaining({ id: 1 }));
+    });
+
+    it('W05.1, Q-UX-1: "Stop searching" goes with its search; the field of the barcode has the focus then', async () => {
+      const lookup = holdAnswers('GET', `${LOOKUP_PATH}/${CHOCOLATE}`);
+      const answers = holdAnswers('POST', PRODUCTS_PATH);
+      const { user, server } = await open({ before: (fake) => {
+        lookup.before(fake);
+        answers.before(fake);
+      } });
+      await user.type(name(), 'My chocolate');
+      await user.selectOptions(choice('Stock unit'), 'Gram');
+      await searchFor(user, CHOCOLATE);
+      await pageShows(`Searching for ${CHOCOLATE}.`);
+      button('Stop searching').focus();
+      await user.keyboard('{Control>}{Enter}{/Control}');
+      await waitFor(() => expect(created(server)).toHaveLength(1));
+      await settle();
+      expect(code()).toHaveFocus();
+      answers.open();
+      lookup.open();
+      await pageShows('“My chocolate” has been created.');
+    });
   });
 
   it('W05.5, W00.7: the emptied form shows no message, wherever the focus was', async () => {

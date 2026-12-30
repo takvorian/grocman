@@ -1,5 +1,5 @@
 import type {
-  BarcodeCreateRequest, LookupAttemptResponse, LookupResponse, LookupSourceResponse, ProductResponse, ProductSuggestionResponse, UnitRef,
+  LookupAttemptResponse, LookupResponse, LookupSourceResponse, ProductSuggestionResponse, UnitRef,
 } from '@/api';
 import { comparisonKey } from '@/shared/list';
 import { jsonResponse, type FakeServer } from '@/test/fakeServer';
@@ -34,8 +34,8 @@ export interface LookupState {
 const SERVICE = 'Open Food Facts';
 /** 5 March in the time zone of the installation. */
 const TAKEN_AT = '2026-03-04T23:30:00Z';
-export const GRAMS: UnitRef = { id: 1, name: 'Gram', namePlural: 'Grams', abbreviation: 'g', decimals: 0 };
-export const MILLILITRES: UnitRef = { id: 3, name: 'Millilitre', namePlural: 'Millilitres', abbreviation: 'ml', decimals: 0 };
+export const GRAMS: UnitRef = { id: 1, name: 'Gram', namePlural: 'Grams', abbreviation: 'g', decimals: 0, kind: 'WEIGHT' };
+export const MILLILITRES: UnitRef = { id: 3, name: 'Millilitre', namePlural: 'Millilitres', abbreviation: 'ml', decimals: 0, kind: 'VOLUME' };
 
 /** The last of 13 digits (GS1). */
 export function article(twelveDigits: string): string {
@@ -190,33 +190,5 @@ export function installLookupServer(server: FakeServer, state: ProductsState): L
     const id = Number(match[1]);
     return state.products.some((product) => product.id === id) ? sourcesOf(id) : problem(404, 'NOT_FOUND');
   });
-  installCreationWithBarcodes(server, state);
   return lookup;
 }
-
-/** `ProductService.create` with barcodes: all of it or nothing, errors on `barcodes[i].…`. */
-function installCreationWithBarcodes(server: FakeServer, state: ProductsState): void {
-  const create = server.handlerFor('POST', PRODUCTS_PATH);
-  server.on('POST', PRODUCTS_PATH, async (request) => {
-    const { barcodes, ...product } = await request.json() as { barcodes?: BarcodeCreateRequest[] };
-    const answer = await create(new Request(request.url, { method: 'POST', body: JSON.stringify(product) }));
-    if (!answer.ok || barcodes === undefined) {
-      return answer;
-    }
-    const { id } = await answer.clone().json() as ProductResponse;
-    for (const [index, barcode] of barcodes.entries()) {
-      const path = `${PRODUCTS_PATH}/${id}/barcodes`;
-      const added = await server.handlerFor('POST', path)(
-        new Request(new URL(path, request.url), { method: 'POST', body: JSON.stringify(barcode) }));
-      if (!added.ok) {
-        state.products.splice(state.products.findIndex((entry) => entry.id === id), 1);
-        state.barcodes.splice(0, state.barcodes.length, ...state.barcodes.filter(({ productId }) => productId !== id));
-        const refusal = await added.json() as { errors?: { field: string }[] };
-        const errors = refusal.errors?.map((error) => ({ ...error, field: `barcodes[${index}].${error.field}` }));
-        return new Response(JSON.stringify({ ...refusal, errors }), { status: added.status, headers: added.headers });
-      }
-    }
-    return answer;
-  });
-}
-

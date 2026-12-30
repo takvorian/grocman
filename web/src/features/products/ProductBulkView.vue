@@ -74,6 +74,8 @@ const lostDoubts = edits.lostDoubtCount;
 /** W06.4: cells in which saving would overwrite someone else: listed before the question about them comes. */
 const conflicts = edits.conflictCount;
 const doubts = edits.doubtCount;
+/** FM-U-6, D68: said before the changes are saved, because the server then changes more than the cells entered. */
+const newStockUnits = computed(() => edits.changed.value.filter(({ changes }) => changes.has('stockUnitId')).length);
 const hasInput = computed(() => edits.withInput.value.length > 0);
 const changedProducts = computed(() => edits.changed.value.length);
 const refusal = computed(() => (saving.outcome.value?.kind === 'refused' ? saving.outcome.value : undefined));
@@ -172,6 +174,9 @@ function discard(): Promise<void> {
         :label="t('web.record.failed.retry')" :busy="saving.busy.value" @click="readUnread" />
       <p v-if="refusal?.stepwise" class="product-bulk__line product-bulk__hint">{{ t('web.products.bulk.stepwise') }}</p>
     </GridProblems>
+    <UiMessage v-if="newStockUnits > 0" tone="info" politeness="polite">
+      {{ t('web.products.bulk.stockUnits', [format.number(newStockUnits)]) }}
+    </UiMessage>
     <UiMessage v-if="success !== undefined" :id="savedId" class="product-bulk__saved" tone="info" politeness="polite" :dismiss-label="t('web.list.dismiss')"
       @dismiss="saving.outcome.value = undefined">
       <p class="product-bulk__line">{{ t('web.products.bulk.saved', [format.number(success.products)]) }}</p>

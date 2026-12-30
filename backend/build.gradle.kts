@@ -37,6 +37,9 @@ dependencies {
     // outbound requests (module barcode): the JDK's client cannot check the address a name resolves to before it
     // connects, this one takes a resolver of its own
     implementation("org.apache.httpcomponents.client5:httpclient5")
+    // mails (module notification.domain.SmtpClient): only the SMTP client, because the server is a setting and Spring's
+    // JavaMailSender has no time limit for a whole mail (EPL-2.0, GPL-2.0 with Classpath Exception or BSD-3-Clause)
+    implementation("org.eclipse.angus:angus-mail")
     // compiled against in one place only (file.persistence.MariaDbBinaryUploads reads the URL with the driver's own
     // parser, ArchitectureTest), shipped like the other drivers
     compileOnly("org.mariadb.jdbc:mariadb-java-client")
@@ -51,6 +54,11 @@ dependencies {
     testImplementation("org.testcontainers:testcontainers-mariadb")
     testImplementation("org.testcontainers:testcontainers-postgresql")
     testImplementation(libs.archunit.junit5)
+    // an SMTP server inside the JVM (Apache-2.0)
+    testImplementation(libs.greenmail) {
+        exclude(group = "org.eclipse.angus", module = "jakarta.mail") // the same classes as angus-mail
+        exclude(group = "junit") // its JUnit 4 rule is not used
+    }
     // the ArchitectureTest fixture that depends on the drivers' own classes
     testCompileOnly("org.mariadb.jdbc:mariadb-java-client")
     testCompileOnly("org.postgresql:postgresql")
@@ -81,10 +89,14 @@ springBoot {
 val testDatabaseProperty = "grocman.test.database"
 
 tasks.withType<Test>().configureEach {
-    // Gradle's default of 512 MB no longer holds the cached Spring contexts plus the 10 MiB uploads of the file tests.
-    maxHeapSize = "1g"
-    // Each cached Spring context holds about 30 MB. Spring's default of 32 contexts fills the heap; most of them serve
-    // one test class only, and the shared one stays, because it is the one used most recently.
+    // The cached Spring contexts stay alive for the whole run. Measured on 2026-12-29 (H2 run, 4,224 tests): about
+    // 870 MB of live objects from the sixth minute on, of which the shared in-memory database held about 35 MB at the
+    // end; most of the rest are the 12 contexts (roughly 55 MB each, growing with every module) and what ArchUnit
+    // imported. With 1 GB the larger tests (40,000 journal rows, the 10 MiB uploads) ran out of memory in two runs of
+    // three.
+    maxHeapSize = "1536m"
+    // Spring's default of 32 contexts fills any heap; most of them serve one test class only, and the shared one stays,
+    // because it is the one used most recently.
     systemProperty("spring.test.context.cache.maxSize", "12")
     // The application must not depend on the JVM time zone; CI runs in UTC, so tests run in a zone with DST.
     systemProperty("user.timezone", "Europe/Berlin")

@@ -19,7 +19,16 @@ public record ProblemResponse(
         @Schema(description = "Stable error code, see ErrorCodes.", example = "VALIDATION_FAILED") String code,
         @Schema(description = "Invalid fields: for VALIDATION_FAILED, and for a conflict caused by the value of a "
                 + "field (e.g. NAME_NOT_UNIQUE on name, with the same code).")
-        @Nullable List<FieldErrorResponse> errors) {
+        @Nullable List<FieldErrorResponse> errors,
+        @Schema(description = "The records that stand in the way: for REVERSAL_BLOCKED the later stock transactions, "
+                + "oldest first.")
+        @Nullable List<BlockingRecord> blockedBy,
+        @Schema(description = "The amounts that are not there: for INSUFFICIENT_STOCK and STOCK_AMOUNT_EXCEEDED, one "
+                + "per amount concerned.")
+        @Nullable List<Shortage> shortages,
+        @Schema(description = "What the names may have meant: for NAME_NOT_RESOLVED, one per name that names no active "
+                + "record or several.")
+        @Nullable List<NameCandidates> candidates) {
 
     /** Problem type used for all problems; clients distinguish problems by {@code code}. */
     public static final String TYPE = "about:blank";

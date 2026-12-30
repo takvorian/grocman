@@ -4,6 +4,7 @@ import de.tiktak.grocman.common.error.ErrorCodes;
 import de.tiktak.grocman.common.error.FieldViolation;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.regex.Pattern;
 
 /**
@@ -47,6 +48,11 @@ public final class BarcodeCodes {
         String stored = stored(code);
         return GTIN.matcher(stored).matches() ? "0".repeat(GTIN_LENGTH - stored.length()) + stored
                 : stored.toUpperCase(Locale.ROOT);
+    }
+
+    /** A key that no code has, for it contains a character that is not accepted; another one with every call. */
+    static String unclaimedKey() {
+        return "%" + UUID.randomUUID();
     }
 
     /** Whether {@code code} is the text of a label GrocMan or Grocy prints ({@code grocman:…}, {@code grcy:…}). */

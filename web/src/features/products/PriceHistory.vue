@@ -1,7 +1,11 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, useId, useTemplateRef, watch } from 'vue';
 import { isApiError } from '@/api';
+import { useReachable } from '@/app/navigation/reachable';
+import { useStockRevision } from '@/shared/booking';
+import { journalOf } from '@/shared/booking/reversal';
 import { keepingFocus } from '@/shared/composables/focusReturn';
+import type { ReadingOptions } from '@/shared/composables/useReading';
 import { TRY_AGAIN, useStoredMessages } from '@/shared/form';
 import { useFormat } from '@/shared/format';
 import { enumKey, textKey, useText, type TextKey } from '@/shared/i18n';
@@ -61,7 +65,7 @@ const recordedPrice = ({ pricePerUnit, unit }: Price): string => t('web.products
   [format.price(pricePerUnit), unit.name]);
 const storeName = ({ store }: Price): string => store?.name ?? t('web.products.prices.noStore');
 
-/** Where an entry comes from is a column of its own: the way to its booking or receipt gets its place there. */
+/** Where an entry comes from is a column of its own, with the way to its booking (FM-PR-2). */
 const columns = computed(() => listColumns<PriceHistoryEntry>()([
   { key: 'date', label: textKey('web.products.prices.date'), type: 'date', value: ({ entry }) => entry.date,
     sortField: 'date', hideable: false },
@@ -87,9 +91,15 @@ const columns = computed(() => listColumns<PriceHistoryEntry>()([
   { key: 'note', label: textKey('web.products.prices.note'), value: ({ entry }) => entry.note, width: NOTE_WIDTH },
 ]));
 
-/** FM-PR-3, D44 (h): so far a price only comes by hand; the others appear with bookings, receipts and the import. */
+/** FM-PR-3, D44 (h): every source there is, also those of which this product has no price yet. */
 const sourceOptions = () => PRICE_SOURCES.map((source: Source) => ({ value: source,
   label: t(enumKey('PriceSource', source)) }));
+const isReachable = useReachable();
+/** FM-PR-2: the booking of a purchase in the journal, for who may read it. */
+function bookingOf({ stockTransactionId }: Price): ReturnType<typeof journalOf> | undefined {
+  const target = stockTransactionId === undefined ? undefined : journalOf(stockTransactionId);
+  return target !== undefined && isReachable(target.name) ? target : undefined;
+}
 const rowName = ({ entry }: PriceHistoryEntry): string => t('web.products.prices.entryName',
   [format.date(entry.date), storeName(entry), format.price(entry.packPrice)]);
 
@@ -132,11 +142,17 @@ const list = useListView({
 });
 
 /** Chart, figures and table together; the table is done last. */
-function refresh(): Promise<void> {
-  void prices.load();
+function read(options?: ReadingOptions): Promise<void> {
+  void prices.load(options);
   return list.reload();
 }
-watch(() => props.product.version, () => void refresh());
+const refresh = (): Promise<void> => read();
+/**
+ * FM-BK-3, FM-PR-2: a purchase made or undone, wherever that was, records or withdraws prices. Nobody waits for that
+ * reading: when it fails, what is shown stays, and the page says that it may be out of date.
+ */
+watch([() => props.product.version, useStockRevision()], ([version], [before]) =>
+  void read({ background: version === before }));
 
 const changes = useRecordChanges({ refresh });
 const editing = useRecordEditing<{ price?: Price }>(refresh);
@@ -310,6 +326,12 @@ onMounted(() => props.page.arrived(head.value?.heading ?? null));
     </div>
     <ReferenceFailure :list="units" :text="t('web.products.prices.unitsFailed')" :next-field="unitFieldId" />
 
+    <UiMessage v-if="prices.outdated.value" tone="info" politeness="polite">
+      <span class="price-history__failure">
+        <span>{{ t('web.products.prices.outdated') }}</span>
+        <UiButton variant="secondary" icon="reload" :label="t('web.record.failed.retry')" @click="keepingFocus(refresh)" />
+      </span>
+    </UiMessage>
     <UiMessage v-if="prices.failure.value !== undefined">
       <span class="price-history__failure">
         <span>{{ messages.text(prices.failure.value, TRY_AGAIN) }}</span>
@@ -354,6 +376,13 @@ onMounted(() => props.page.arrived(head.value?.heading ?? null));
       <template #cell-store="{ row, text }">
         <UiChartMarker :style-index="styleIndexOf(prices.stores.value, row.entry.store?.id)" :color="row.entry.store?.color"
           :kind="markerKind(row.entry)" /> {{ text }}
+      </template>
+      <template #cell-source="{ row, text }">
+        <RouterLink v-if="bookingOf(row.entry)" :to="bookingOf(row.entry) ?? ''"
+          :aria-label="t('web.products.prices.booking', [text, rowName(row)])">
+          {{ text }}
+        </RouterLink>
+        <template v-else>{{ text }}</template>
       </template>
       <template #cell-price="{ row, text }">
         <template v-if="row.price !== undefined">{{ text }}</template>

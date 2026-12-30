@@ -6,16 +6,18 @@
  */
 export { default as AppLogo } from './AppLogo.vue';
 export { DIALOG_ACTIONS_CLASS, LAYER, NOTICE_AREA_HEIGHT, OUTSIDE_MODALS, PAGE_LAYER_LIMIT } from './layers';
-export { isTopModal, returnFocusToModal } from './modal';
+export { isTopModal, keepFocusInModal, returnFocusToModal } from './modal';
 export { default as FieldErrors, type FieldMessage } from './FieldErrors.vue';
 export { default as UiBadge, type BadgeTone } from './UiBadge.vue';
 export { default as UiButton, type ButtonVariant } from './UiButton.vue';
 export { default as UiChartMarker } from './UiChartMarker.vue';
 export { default as UiCheckbox } from './UiCheckbox.vue';
+export { default as UiCheckboxGroup } from './UiCheckboxGroup.vue';
 export { default as UiColorField } from './UiColorField.vue';
 export { default as UiColorMarker } from './UiColorMarker.vue';
 export { default as UiComboField } from './UiComboField.vue';
 export { default as UiDateField } from './UiDateField.vue';
+export { default as UiDateTimeField } from './UiDateTimeField.vue';
 export { default as UiDecimalField } from './UiDecimalField.vue';
 export { default as UiDialog } from './UiDialog.vue';
 export { default as UiDrawer } from './UiDrawer.vue';
@@ -32,6 +34,7 @@ export { default as UiOrderableList } from './UiOrderableList.vue';
 export { default as UiPageHeader } from './UiPageHeader.vue';
 export { default as UiProgress } from './UiProgress.vue';
 export { default as UiQrCode } from './UiQrCode.vue';
+export { default as UiRadioGroup } from './UiRadioGroup.vue';
 export { default as UiSegmented } from './UiSegmented.vue';
 export { default as UiSelect } from './UiSelect.vue';
 export { default as UiSelectField } from './UiSelectField.vue';

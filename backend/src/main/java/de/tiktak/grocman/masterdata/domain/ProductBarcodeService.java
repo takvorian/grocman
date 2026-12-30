@@ -90,7 +90,7 @@ public class ProductBarcodeService {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public BarcodeView create(long productId, BarcodeDraft draft) {
         Product product = lockProduct(productId);
-        return BarcodeView.of(rules.add(product, List.of(check(draft, null))).getFirst());
+        return BarcodeView.of(rules.add(product, List.of(check(draft, null)), true).getFirst());
     }
 
     /**

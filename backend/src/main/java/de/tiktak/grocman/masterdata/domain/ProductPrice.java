@@ -11,6 +11,7 @@ import jakarta.persistence.ManyToOne;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
+import java.util.Comparator;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 
@@ -27,6 +28,9 @@ public class ProductPrice extends BaseEntity {
     public static final int NOTE_MAX_LENGTH = 500;
     /** Decimal places of a price ({@code DECIMAL(12,4)}). */
     static final int PRICE_SCALE = 4;
+    /** The latest entry last; ids grow in the order the entries are recorded. */
+    static final Comparator<ProductPrice> CHRONOLOGICAL = Comparator.comparing(ProductPrice::getPriceDate)
+            .thenComparing(ProductPrice::getId);
     /** Decimal places of the content in the stock unit ({@code DECIMAL(21,10)}): prices are calculated from it. */
     static final int STOCK_AMOUNT_SCALE = 10;
     private static final int STOCK_AMOUNT_PRECISION = 21;
@@ -82,6 +86,14 @@ public class ProductPrice extends BaseEntity {
     @Column(length = NOTE_MAX_LENGTH)
     private @Nullable String note;
 
+    /** The purchase that recorded the price (FM-PR-2); its table belongs to the stock module. */
+    @Column(updatable = false)
+    private @Nullable Long stockTransactionId;
+
+    /** What one package of the barcode cost in this purchase, as it was calculated then (FM-P-4). */
+    @Column(precision = PRICE_PRECISION, scale = PRICE_SCALE)
+    private @Nullable BigDecimal barcodePrice;
+
     protected ProductPrice() {
     }
 
@@ -92,6 +104,16 @@ public class ProductPrice extends BaseEntity {
         this.source = source;
         store(draft, references);
         price(perStockUnit);
+    }
+
+    /** The entry of a line of a purchase (FM-PR-2). */
+    static ProductPrice ofPurchase(long stockTransactionId, PreparedPrice prepared) {
+        ObservedPrice observed = prepared.observed();
+        ProductPrice price = new ProductPrice(observed.product(), PriceSource.PURCHASE, observed.toDraft(),
+                observed.references(), prepared.perStockUnit());
+        price.stockTransactionId = stockTransactionId;
+        price.barcodePrice = prepared.barcodePrice();
+        return price;
     }
 
     /** Replaces what was observed, but not what follows from it for the stock unit. */
@@ -151,6 +173,7 @@ public class ProductPrice extends BaseEntity {
     /** The barcode is deleted; the price stays (FM-PR-8). */
     void forgetBarcode() {
         productBarcode = null;
+        barcodePrice = null;
     }
 
     /** What a user would enter for this price. */
@@ -217,5 +240,13 @@ public class ProductPrice extends BaseEntity {
 
     public @Nullable String getNote() {
         return note;
+    }
+
+    public @Nullable Long getStockTransactionId() {
+        return stockTransactionId;
+    }
+
+    @Nullable BigDecimal getBarcodePrice() {
+        return barcodePrice;
     }
 }

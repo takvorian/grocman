@@ -52,7 +52,7 @@ public class ContainerTypeController {
     }
 
     @GetMapping
-    @RequiresPermission(Permission.MASTERDATA_READ)
+    @RequiresPermission({Permission.MASTERDATA_READ, Permission.STOCK_READ})
     @Operation(operationId = "listContainerTypes", summary = "Container types, active or not, with their use count",
             description = "Without sort parameter in their order (sortOrder); equal positions (two container types "
                     + "created at the same moment) by id, like every sort.")
@@ -68,10 +68,18 @@ public class ContainerTypeController {
     }
 
     @GetMapping("/{id}")
-    @RequiresPermission(Permission.MASTERDATA_READ)
+    @RequiresPermission({Permission.MASTERDATA_READ, Permission.STOCK_READ})
     @Operation(operationId = "getContainerType", summary = "One container type")
     public ContainerTypeResponse get(@PathVariable long id) {
         return mapper.toResponse(containerTypes.get(id));
+    }
+
+    @GetMapping("/{id}/tare-use")
+    @RequiresPermission(Permission.MASTERDATA_READ)
+    @Operation(operationId = "getContainerTypeTareUse", summary = "How many stock entries follow a changed tare",
+            description = "To be asked before updateContainerType is sent with stockEntriesFollow (W08.4).")
+    public ContainerTareUseResponse tareUse(@PathVariable long id) {
+        return mapper.toResponse(containerTypes.tareUse(id));
     }
 
     @PostMapping
@@ -101,11 +109,14 @@ public class ContainerTypeController {
     @RequiresPermission(Permission.MASTERDATA_WRITE)
     @Operation(operationId = "updateContainerType", summary = "Replace every field of a container type but its "
             + "position", description = "Deactivate a container type that is in use instead of deleting it. "
-                    + "400 CAPACITY_INCOMPLETE, UNIT_UNKNOWN; 409 NAME_NOT_UNIQUE, CONCURRENT_MODIFICATION.")
+                    + "400 CAPACITY_INCOMPLETE, UNIT_UNKNOWN; 409 NAME_NOT_UNIQUE, CONCURRENT_MODIFICATION. A "
+                    + "changed tareWeight counts for new assignments, with stockEntriesFollow for stock entries, too; "
+                    + "that is no booking. Everything changes together or nothing does.")
     public ContainerTypeResponse update(@PathVariable long id, @Valid @RequestBody ContainerTypeUpdateRequest request,
             @RequestHeader(name = HttpHeaders.IF_MATCH, required = false) @Nullable String ifMatch) {
         long version = OptimisticLocking.requestedVersion(request.version(), ifMatch);
-        return mapper.toResponse(containerTypes.update(id, version, mapper.toDraft(request)));
+        return mapper.toResponse(containerTypes.update(id, version, mapper.toDraft(request),
+                Boolean.TRUE.equals(request.stockEntriesFollow())));
     }
 
     @DeleteMapping("/{id}")

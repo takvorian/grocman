@@ -319,6 +319,38 @@ describe('the CSV file of products: import (W06.5)', () => {
     expect(importRows()[1]).toMatch(/^Without a name \(row 3\): Refused/);
   });
 
+  it('FM-U-6, W06.5, D68: a row with another stock unit says what it does; what stands against it is refused at its cells', async () => {
+    const { user, stored, start } = await renderBulk({ arrange: ({ products }) => {
+      Object.assign(products[1]!, { minStockAmount: 1500 });
+    } });
+    await checkFile(user, [['name', 'stockUnit'], ['Milk', 'Piece'], ['Flour', 'Kilogram']]);
+    expect(importRows()[0]).toMatch(/^Milk \(row 2\): Refused.*Stock unit \(column stockUnit\): "Milk" has stock or bookings in Millilitre/);
+    expect(importRows()[0]).toMatch(/Minimum stock \(column minStockAmount\): There is no conversion from Millilitre to Piece/);
+    expect(importRows()[0]).not.toContain('What it still has in stock');
+    await chooseFile(user, [['name', 'stockUnit'], ['Flour', 'Kilogram']]);
+    await user.click(button('Check file'));
+    await vi.waitFor(() => expect(importRows()).toEqual([expect.stringContaining('Minimum stock: from “1,500” to “1.5”')]));
+    expect(importRows()[0]).toContain('What it still has in stock is converted into the new stock unit; past bookings keep their unit.');
+    await start();
+    expect(stored('Flour')).toMatchObject({ stockUnitId: 2, minStockAmount: 1.5 });
+  });
+
+  it('FM-U-3, W06.5, D68: another purchase unit of a product recorded in packages is refused at its cell', async () => {
+    const { user } = await renderBulk({ arrange: ({ recordedPackages }) => {
+      recordedPackages.push({ barcodeId: 11, unitId: 4 });
+    } });
+    await checkFile(user, [['name', 'purchaseUnit'], ['Milk', 'Piece']]);
+    expect(importRows()[0]).toMatch(
+      /^Milk \(row 2\): Refused.*Purchase unit \(column purchaseUnit\): Stock, bookings or prices of "Milk" are recorded in Package/);
+  });
+
+  it('FM-U-6, W06.5: a new product has no stock to convert, so its row says nothing about it', async () => {
+    const { user } = await renderBulk();
+    await checkFile(user, [['name', 'stockUnit'], ['Barley', 'Gram']]);
+    expect(importRows()[0]).toMatch(/^Barley \(row 2\): .*Stock unit/);
+    expect(importRows()[0]).not.toContain('still has in stock');
+  });
+
   it('W06.5, W06.4: with an entry someone else ruled out no file is taken', async () => {
     const { user, state, allColumns } = await renderBulk();
     await allColumns();

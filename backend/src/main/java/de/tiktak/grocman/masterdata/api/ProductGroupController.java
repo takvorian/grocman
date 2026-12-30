@@ -58,7 +58,7 @@ public class ProductGroupController {
     }
 
     @GetMapping
-    @RequiresPermission(Permission.MASTERDATA_READ)
+    @RequiresPermission({Permission.MASTERDATA_READ, Permission.STOCK_READ})
     @Operation(operationId = "listProductGroups", summary = "Product groups with their use counts",
             description = "Without sort parameter in the default order "
                     + "(sortOrder). The order of a store: GET /product-groups/order?storeId=.")
@@ -74,7 +74,7 @@ public class ProductGroupController {
     }
 
     @GetMapping("/{id}")
-    @RequiresPermission(Permission.MASTERDATA_READ)
+    @RequiresPermission({Permission.MASTERDATA_READ, Permission.STOCK_READ})
     @Operation(operationId = "getProductGroup", summary = "One product group")
     public ProductGroupResponse get(@PathVariable long id) {
         return mapper.toResponse(groups.get(id));

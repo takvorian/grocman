@@ -2,7 +2,7 @@
 
 import { type Client, type ClientMeta, formDataBodySerializer, type Options as Options2, type RequestResult, type TDataShape } from './client';
 import { client } from './client.gen';
-import type { AddToPrintListData, AddToPrintListErrors, AddToPrintListResponses, ChangeMySettingsData, ChangeMySettingsErrors, ChangeMySettingsResponses, ChangePasswordData, ChangePasswordErrors, ChangePasswordResponses, ChangeSettingsData, ChangeSettingsErrors, ChangeSettingsResponses, ClearPrintListData, ClearPrintListErrors, ClearPrintListResponses, CopyProductTransitionData, CopyProductTransitionErrors, CopyProductTransitionResponses, CreateActionData, CreateActionErrors, CreateActionResponses, CreateBarcodeProviderData, CreateBarcodeProviderErrors, CreateBarcodeProviderResponses, CreateContainerTypeData, CreateContainerTypeErrors, CreateContainerTypeResponses, CreateKeyData, CreateKeyErrors, CreateKeyResponses, CreateKeyTypeData, CreateKeyTypeErrors, CreateKeyTypeResponses, CreateLabelFormatData, CreateLabelFormatErrors, CreateLabelFormatResponses, CreateLanguageData, CreateLanguageErrors, CreateLanguageResponses, CreateLocationData, CreateLocationErrors, CreateLocationResponses, CreateOwnTokenData, CreateOwnTokenErrors, CreateOwnTokenResponses, CreatePairingCodeData, CreatePairingCodeErrors, CreatePairingCodeResponses, CreateProductBarcodeData, CreateProductBarcodeErrors, CreateProductBarcodeResponses, CreateProductData, CreateProductErrors, CreateProductGroupData, CreateProductGroupErrors, CreateProductGroupResponses, CreateProductPriceData, CreateProductPriceErrors, CreateProductPriceResponses, CreateProductResponses, CreateProductTransitionData, CreateProductTransitionErrors, CreateProductTransitionResponses, CreateRoleData, CreateRoleErrors, CreateRoleResponses, CreateStateData, CreateStateErrors, CreateStateResponses, CreateStoreData, CreateStoreErrors, CreateStoreResponses, CreateUnitConversionData, CreateUnitConversionErrors, CreateUnitConversionResponses, CreateUnitData, CreateUnitErrors, CreateUnitResponses, CreateUserData, CreateUserErrors, CreateUserResponses, CreateUserTokenData, CreateUserTokenErrors, CreateUserTokenResponses, DeleteActionData, DeleteActionErrors, DeleteActionResponses, DeleteBarcodeProviderData, DeleteBarcodeProviderErrors, DeleteBarcodeProviderResponses, DeleteContainerTypeData, DeleteContainerTypeErrors, DeleteContainerTypeResponses, DeleteKeyData, DeleteKeyErrors, DeleteKeyResponses, DeleteKeyTypeData, DeleteKeyTypeErrors, DeleteKeyTypeResponses, DeleteLabelFormatData, DeleteLabelFormatErrors, DeleteLabelFormatResponses, DeleteLanguageData, DeleteLanguageErrors, DeleteLanguageResponses, DeleteLocationData, DeleteLocationErrors, DeleteLocationResponses, DeleteProductBarcodeData, DeleteProductBarcodeErrors, DeleteProductBarcodeResponses, DeleteProductData, DeleteProductErrors, DeleteProductGroupData, DeleteProductGroupErrors, DeleteProductGroupResponses, DeleteProductPriceData, DeleteProductPriceErrors, DeleteProductPriceResponses, DeleteProductResponses, DeleteProductTransitionData, DeleteProductTransitionErrors, DeleteProductTransitionResponses, DeleteRoleData, DeleteRoleErrors, DeleteRoleResponses, DeleteStateData, DeleteStateErrors, DeleteStateResponses, DeleteStoreData, DeleteStoreErrors, DeleteStoreResponses, DeleteUnitConversionData, DeleteUnitConversionErrors, DeleteUnitConversionResponses, DeleteUnitData, DeleteUnitErrors, DeleteUnitResponses, DeleteUserData, DeleteUserErrors, DeleteUserResponses, DeleteViewData, DeleteViewErrors, DeleteViewResponses, DownloadData, DownloadErrors, DownloadResponses, ExportProductsData, ExportProductsErrors, ExportProductsResponses, ExportTextsData, ExportTextsErrors, ExportTextsResponses, FindBarcodeData, FindBarcodeErrors, FindBarcodeResponses, GetActionData, GetActionErrors, GetActionResponses, GetBarcodeProviderData, GetBarcodeProviderErrors, GetBarcodeProviderResponses, GetContainerTypeData, GetContainerTypeErrors, GetContainerTypeResponses, GetKeyData, GetKeyErrors, GetKeyResponses, GetKeyTypeData, GetKeyTypeErrors, GetKeyTypeResponses, GetLabelFormatData, GetLabelFormatErrors, GetLabelFormatResponses, GetLabelFormatTestPageData, GetLabelFormatTestPageErrors, GetLabelFormatTestPageResponses, GetLocationData, GetLocationErrors, GetLocationResponses, GetMySettingsData, GetMySettingsErrors, GetMySettingsResponses, GetPrintListData, GetPrintListErrors, GetPrintListResponses, GetProductBarcodeData, GetProductBarcodeErrors, GetProductBarcodeResponses, GetProductData, GetProductErrors, GetProductGroupData, GetProductGroupErrors, GetProductGroupOrderData, GetProductGroupOrderErrors, GetProductGroupOrderResponses, GetProductGroupResponses, GetProductNutritionData, GetProductNutritionErrors, GetProductNutritionResponses, GetProductPriceData, GetProductPriceErrors, GetProductPriceHistoryData, GetProductPriceHistoryErrors, GetProductPriceHistoryResponses, GetProductPriceResponses, GetProductQrCodeData, GetProductQrCodeErrors, GetProductQrCodeResponses, GetProductResponses, GetProductTransitionData, GetProductTransitionErrors, GetProductTransitionResponses, GetRoleData, GetRoleErrors, GetRoleResponses, GetSettingsData, GetSettingsErrors, GetSettingsResponses, GetStateData, GetStateErrors, GetStateResponses, GetStoreData, GetStoreErrors, GetStoreResponses, GetSystemInfoData, GetSystemInfoErrors, GetSystemInfoResponses, GetUnitConversionData, GetUnitConversionErrors, GetUnitConversionResponses, GetUnitData, GetUnitErrors, GetUnitResponses, GetUserData, GetUserErrors, GetUserResponses, GetViewData, GetViewErrors, GetViewResponses, ImportProductsData, ImportProductsErrors, ImportProductsResponses, ImportTextsData, ImportTextsErrors, ImportTextsResponses, IssueTokenData, IssueTokenErrors, IssueTokenResponses, LanguageData, LanguageErrors, LanguageProgressData, LanguageProgressErrors, LanguageProgressResponses, LanguageResponses, LanguagesData, LanguagesErrors, LanguagesResponses, ListActionsData, ListActionsErrors, ListActionsResponses, ListBarcodeProvidersData, ListBarcodeProvidersErrors, ListBarcodeProvidersResponses, ListBookingTypesData, ListBookingTypesErrors, ListBookingTypesResponses, ListContainerTypesData, ListContainerTypesErrors, ListContainerTypesResponses, ListKeysData, ListKeysErrors, ListKeysResponses, ListKeyTypesData, ListKeyTypesErrors, ListKeyTypesResponses, ListLabelFormatsData, ListLabelFormatsErrors, ListLabelFormatsResponses, ListLocationsData, ListLocationsErrors, ListLocationsResponses, ListLookupSourcesData, ListLookupSourcesErrors, ListLookupSourcesResponses, ListOwnTokensData, ListOwnTokensErrors, ListOwnTokensResponses, ListPermissionsData, ListPermissionsErrors, ListPermissionsResponses, ListProductBarcodesData, ListProductBarcodesErrors, ListProductBarcodesResponses, ListProductGroupsData, ListProductGroupsErrors, ListProductGroupsResponses, ListProductsData, ListProductsErrors, ListProductsResponses, ListProductTransitionsData, ListProductTransitionsErrors, ListProductTransitionsResponses, ListRolesData, ListRolesErrors, ListRolesResponses, ListStatesData, ListStatesErrors, ListStatesResponses, ListStoresData, ListStoresErrors, ListStoresResponses, ListTextAreasData, ListTextAreasErrors, ListTextAreasResponses, ListTextsData, ListTextsErrors, ListTextsResponses, ListUnitConversionsData, ListUnitConversionsErrors, ListUnitConversionsResponses, ListUnitsData, ListUnitsErrors, ListUnitsResponses, ListUsersData, ListUsersErrors, ListUsersResponses, ListUserTokensData, ListUserTokensErrors, ListUserTokensResponses, LoginData, LoginErrors, LoginResponses, LogoutData, LogoutErrors, LogoutResponses, LookUpBarcodeData, LookUpBarcodeErrors, LookUpBarcodeResponses, MaintainedLanguagesData, MaintainedLanguagesErrors, MaintainedLanguagesResponses, MeData, MeErrors, MeResponses, MetadataData, MetadataErrors, MetadataResponses, PatchProductPriceData, PatchProductPriceErrors, PatchProductPriceResponses, PatchProductsData, PatchProductsErrors, PatchProductsResponses, PrintLabelsData, PrintLabelsErrors, PrintLabelsResponses, PutViewData, PutViewErrors, PutViewResponses, RecordLookupSourceData, RecordLookupSourceErrors, RecordLookupSourceResponses, RedeemPairingCodeData, RedeemPairingCodeErrors, RedeemPairingCodeResponses, RemoveFromPrintListData, RemoveFromPrintListErrors, RemoveFromPrintListResponses, RemoveProductPictureData, RemoveProductPictureErrors, RemoveProductPictureResponses, RemoveStoreLogoData, RemoveStoreLogoErrors, RemoveStoreLogoResponses, RemoveUserPasswordData, RemoveUserPasswordErrors, RemoveUserPasswordResponses, ReorderBarcodeProvidersData, ReorderBarcodeProvidersErrors, ReorderBarcodeProvidersResponses, ReorderContainerTypesData, ReorderContainerTypesErrors, ReorderContainerTypesResponses, ReorderKeysData, ReorderKeysErrors, ReorderKeysResponses, ReorderLocationsData, ReorderLocationsErrors, ReorderLocationsResponses, ReorderStoresData, ReorderStoresErrors, ReorderStoresResponses, ReplaceProductPictureData, ReplaceProductPictureErrors, ReplaceProductPictureResponses, ReplaceStoreLogoData, ReplaceStoreLogoErrors, ReplaceStoreLogoResponses, ResetProductGroupOrderData, ResetProductGroupOrderErrors, ResetProductGroupOrderResponses, ResetTextsData, ResetTextsErrors, ResetTextsResponses, ResolveScanData, ResolveScanErrors, ResolveScanResponses, ResolveUnitConversionData, ResolveUnitConversionErrors, ResolveUnitConversionResponses, RevokeOwnTokenData, RevokeOwnTokenErrors, RevokeOwnTokenResponses, RevokeUserTokenData, RevokeUserTokenErrors, RevokeUserTokenResponses, SaveProductGroupOrderData, SaveProductGroupOrderErrors, SaveProductGroupOrderResponses, SaveTextsData, SaveTextsErrors, SaveTextsResponses, SetUserPasswordData, SetUserPasswordErrors, SetUserPasswordResponses, TakeLookupPictureData, TakeLookupPictureErrors, TakeLookupPictureResponses, TestBarcodeProviderData, TestBarcodeProviderErrors, TestBarcodeProviderResponses, TextsData, TextsErrors, TextsResponses, UpdateActionData, UpdateActionErrors, UpdateActionResponses, UpdateBarcodeProviderData, UpdateBarcodeProviderErrors, UpdateBarcodeProviderResponses, UpdateContainerTypeData, UpdateContainerTypeErrors, UpdateContainerTypeResponses, UpdateKeyData, UpdateKeyErrors, UpdateKeyResponses, UpdateKeyTypeData, UpdateKeyTypeErrors, UpdateKeyTypeResponses, UpdateLabelFormatData, UpdateLabelFormatErrors, UpdateLabelFormatResponses, UpdateLanguageData, UpdateLanguageErrors, UpdateLanguageResponses, UpdateLocationData, UpdateLocationErrors, UpdateLocationResponses, UpdatePrintListEntryData, UpdatePrintListEntryErrors, UpdatePrintListEntryResponses, UpdateProductBarcodeData, UpdateProductBarcodeErrors, UpdateProductBarcodeResponses, UpdateProductData, UpdateProductErrors, UpdateProductGroupData, UpdateProductGroupErrors, UpdateProductGroupResponses, UpdateProductResponses, UpdateProductTransitionData, UpdateProductTransitionErrors, UpdateProductTransitionResponses, UpdateProfileData, UpdateProfileErrors, UpdateProfileResponses, UpdateRoleData, UpdateRoleErrors, UpdateRoleResponses, UpdateStateData, UpdateStateErrors, UpdateStateResponses, UpdateStoreData, UpdateStoreErrors, UpdateStoreResponses, UpdateUnitConversionData, UpdateUnitConversionErrors, UpdateUnitConversionResponses, UpdateUnitData, UpdateUnitErrors, UpdateUnitResponses, UpdateUserData, UpdateUserErrors, UpdateUserResponses, UploadData, UploadErrors, UploadResponses } from './types.gen';
+import type { AddToPrintListData, AddToPrintListErrors, AddToPrintListResponses, BookConsumptionData, BookConsumptionErrors, BookConsumptionResponses, BookCorrectionData, BookCorrectionErrors, BookCorrectionResponses, BookMergeData, BookMergeErrors, BookMergeResponses, BookOpeningData, BookOpeningErrors, BookOpeningResponses, BookPurchaseData, BookPurchaseErrors, BookPurchaseResponses, BookSplitData, BookSplitErrors, BookSplitResponses, BookSpoilageData, BookSpoilageErrors, BookSpoilageResponses, BookStateChangeData, BookStateChangeErrors, BookStateChangeResponses, BookTransferData, BookTransferErrors, BookTransferResponses, ChangeMySettingsData, ChangeMySettingsErrors, ChangeMySettingsResponses, ChangePasswordData, ChangePasswordErrors, ChangePasswordResponses, ChangeSettingsData, ChangeSettingsErrors, ChangeSettingsResponses, ClearPrintListData, ClearPrintListErrors, ClearPrintListResponses, CopyProductTransitionData, CopyProductTransitionErrors, CopyProductTransitionResponses, CreateActionData, CreateActionErrors, CreateActionResponses, CreateBarcodeProviderData, CreateBarcodeProviderErrors, CreateBarcodeProviderResponses, CreateContainerTypeData, CreateContainerTypeErrors, CreateContainerTypeResponses, CreateKeyData, CreateKeyErrors, CreateKeyResponses, CreateKeyTypeData, CreateKeyTypeErrors, CreateKeyTypeResponses, CreateLabelFormatData, CreateLabelFormatErrors, CreateLabelFormatResponses, CreateLanguageData, CreateLanguageErrors, CreateLanguageResponses, CreateLocationData, CreateLocationErrors, CreateLocationResponses, CreateOwnTokenData, CreateOwnTokenErrors, CreateOwnTokenResponses, CreatePairingCodeData, CreatePairingCodeErrors, CreatePairingCodeResponses, CreateProductBarcodeData, CreateProductBarcodeErrors, CreateProductBarcodeResponses, CreateProductData, CreateProductErrors, CreateProductGroupData, CreateProductGroupErrors, CreateProductGroupResponses, CreateProductPriceData, CreateProductPriceErrors, CreateProductPriceResponses, CreateProductResponses, CreateProductTransitionData, CreateProductTransitionErrors, CreateProductTransitionResponses, CreateRoleData, CreateRoleErrors, CreateRoleResponses, CreateStateData, CreateStateErrors, CreateStateResponses, CreateStoreData, CreateStoreErrors, CreateStoreResponses, CreateUnitConversionData, CreateUnitConversionErrors, CreateUnitConversionResponses, CreateUnitData, CreateUnitErrors, CreateUnitResponses, CreateUserData, CreateUserErrors, CreateUserResponses, CreateUserTokenData, CreateUserTokenErrors, CreateUserTokenResponses, DeleteActionData, DeleteActionErrors, DeleteActionResponses, DeleteBarcodeProviderData, DeleteBarcodeProviderErrors, DeleteBarcodeProviderResponses, DeleteContainerTypeData, DeleteContainerTypeErrors, DeleteContainerTypeResponses, DeleteKeyData, DeleteKeyErrors, DeleteKeyResponses, DeleteKeyTypeData, DeleteKeyTypeErrors, DeleteKeyTypeResponses, DeleteLabelFormatData, DeleteLabelFormatErrors, DeleteLabelFormatResponses, DeleteLanguageData, DeleteLanguageErrors, DeleteLanguageResponses, DeleteLocationData, DeleteLocationErrors, DeleteLocationResponses, DeleteProductBarcodeData, DeleteProductBarcodeErrors, DeleteProductBarcodeResponses, DeleteProductData, DeleteProductErrors, DeleteProductGroupData, DeleteProductGroupErrors, DeleteProductGroupResponses, DeleteProductPriceData, DeleteProductPriceErrors, DeleteProductPriceResponses, DeleteProductResponses, DeleteProductTransitionData, DeleteProductTransitionErrors, DeleteProductTransitionResponses, DeleteRoleData, DeleteRoleErrors, DeleteRoleResponses, DeleteStateData, DeleteStateErrors, DeleteStateResponses, DeleteStoreData, DeleteStoreErrors, DeleteStoreResponses, DeleteUnitConversionData, DeleteUnitConversionErrors, DeleteUnitConversionResponses, DeleteUnitData, DeleteUnitErrors, DeleteUnitResponses, DeleteUserData, DeleteUserErrors, DeleteUserResponses, DeleteViewData, DeleteViewErrors, DeleteViewResponses, DownloadData, DownloadErrors, DownloadResponses, ExportProductsData, ExportProductsErrors, ExportProductsResponses, ExportStockJournalData, ExportStockJournalErrors, ExportStockJournalResponses, ExportTextsData, ExportTextsErrors, ExportTextsResponses, FindBarcodeData, FindBarcodeErrors, FindBarcodeResponses, GetActionData, GetActionErrors, GetActionResponses, GetBarcodeProviderData, GetBarcodeProviderErrors, GetBarcodeProviderResponses, GetContainerTypeData, GetContainerTypeErrors, GetContainerTypeResponses, GetContainerTypeTareUseData, GetContainerTypeTareUseErrors, GetContainerTypeTareUseResponses, GetKeyData, GetKeyErrors, GetKeyResponses, GetKeyTypeData, GetKeyTypeErrors, GetKeyTypeResponses, GetLabelFormatData, GetLabelFormatErrors, GetLabelFormatResponses, GetLabelFormatTestPageData, GetLabelFormatTestPageErrors, GetLabelFormatTestPageResponses, GetLocationData, GetLocationErrors, GetLocationResponses, GetMySettingsData, GetMySettingsErrors, GetMySettingsResponses, GetPrintListData, GetPrintListErrors, GetPrintListResponses, GetProductBarcodeData, GetProductBarcodeErrors, GetProductBarcodeResponses, GetProductData, GetProductErrors, GetProductFiguresData, GetProductFiguresErrors, GetProductFiguresResponses, GetProductGroupData, GetProductGroupErrors, GetProductGroupOrderData, GetProductGroupOrderErrors, GetProductGroupOrderResponses, GetProductGroupResponses, GetProductNutritionData, GetProductNutritionErrors, GetProductNutritionResponses, GetProductPriceData, GetProductPriceErrors, GetProductPriceHistoryData, GetProductPriceHistoryErrors, GetProductPriceHistoryResponses, GetProductPriceResponses, GetProductQrCodeData, GetProductQrCodeErrors, GetProductQrCodeResponses, GetProductResponses, GetProductTransitionData, GetProductTransitionErrors, GetProductTransitionResponses, GetRoleData, GetRoleErrors, GetRoleResponses, GetSettingsData, GetSettingsErrors, GetSettingsResponses, GetStateData, GetStateErrors, GetStateResponses, GetStockEntryData, GetStockEntryErrors, GetStockEntryResponses, GetStockJournalTotalsData, GetStockJournalTotalsErrors, GetStockJournalTotalsResponses, GetStockOverviewData, GetStockOverviewErrors, GetStockOverviewResponses, GetStockSummaryData, GetStockSummaryErrors, GetStockSummaryResponses, GetStockTransactionData, GetStockTransactionErrors, GetStockTransactionResponses, GetStoreData, GetStoreErrors, GetStoreResponses, GetSystemInfoData, GetSystemInfoErrors, GetSystemInfoResponses, GetUnitConversionData, GetUnitConversionErrors, GetUnitConversionResponses, GetUnitData, GetUnitErrors, GetUnitResponses, GetUserData, GetUserErrors, GetUserResponses, GetViewData, GetViewErrors, GetViewResponses, ImportProductsData, ImportProductsErrors, ImportProductsResponses, ImportTextsData, ImportTextsErrors, ImportTextsResponses, IssueTokenData, IssueTokenErrors, IssueTokenResponses, LanguageData, LanguageErrors, LanguageProgressData, LanguageProgressErrors, LanguageProgressResponses, LanguageResponses, LanguagesData, LanguagesErrors, LanguagesResponses, ListActionsData, ListActionsErrors, ListActionsResponses, ListBarcodeProvidersData, ListBarcodeProvidersErrors, ListBarcodeProvidersResponses, ListBookingTypesData, ListBookingTypesErrors, ListBookingTypesResponses, ListContainerTypesData, ListContainerTypesErrors, ListContainerTypesResponses, ListExpiringStockData, ListExpiringStockErrors, ListExpiringStockResponses, ListKeysData, ListKeysErrors, ListKeysResponses, ListKeyTypesData, ListKeyTypesErrors, ListKeyTypesResponses, ListLabelFormatsData, ListLabelFormatsErrors, ListLabelFormatsResponses, ListLeftoversData, ListLeftoversErrors, ListLeftoversResponses, ListLocationsData, ListLocationsErrors, ListLocationsResponses, ListLookupSourcesData, ListLookupSourcesErrors, ListLookupSourcesResponses, ListMailRecipientChoicesData, ListMailRecipientChoicesErrors, ListMailRecipientChoicesResponses, ListMyNotificationMailsData, ListMyNotificationMailsErrors, ListMyNotificationMailsResponses, ListNotificationsData, ListNotificationsErrors, ListNotificationsResponses, ListOwnTokensData, ListOwnTokensErrors, ListOwnTokensResponses, ListPermissionsData, ListPermissionsErrors, ListPermissionsResponses, ListProductBarcodesData, ListProductBarcodesErrors, ListProductBarcodesResponses, ListProductGroupsData, ListProductGroupsErrors, ListProductGroupsResponses, ListProductsData, ListProductsErrors, ListProductsResponses, ListProductTransitionsData, ListProductTransitionsErrors, ListProductTransitionsResponses, ListProductUnitsData, ListProductUnitsErrors, ListProductUnitsResponses, ListRolesData, ListRolesErrors, ListRolesResponses, ListStatesData, ListStatesErrors, ListStatesResponses, ListStockEntriesData, ListStockEntriesErrors, ListStockEntriesResponses, ListStockJournalData, ListStockJournalErrors, ListStockJournalResponses, ListStockJournalUsersData, ListStockJournalUsersErrors, ListStockJournalUsersResponses, ListStoresData, ListStoresErrors, ListStoresResponses, ListTextAreasData, ListTextAreasErrors, ListTextAreasResponses, ListTextsData, ListTextsErrors, ListTextsResponses, ListUnitConversionsData, ListUnitConversionsErrors, ListUnitConversionsResponses, ListUnitsData, ListUnitsErrors, ListUnitsResponses, ListUsersData, ListUsersErrors, ListUsersResponses, ListUserTokensData, ListUserTokensErrors, ListUserTokensResponses, LoginData, LoginErrors, LoginResponses, LogoutData, LogoutErrors, LogoutResponses, LookUpBarcodeData, LookUpBarcodeErrors, LookUpBarcodeResponses, MaintainedLanguagesData, MaintainedLanguagesErrors, MaintainedLanguagesResponses, MarkNotificationReadData, MarkNotificationReadErrors, MarkNotificationReadResponses, MarkNotificationsReadData, MarkNotificationsReadErrors, MarkNotificationsReadResponses, MeData, MeErrors, MeResponses, MetadataData, MetadataErrors, MetadataResponses, PatchProductPriceData, PatchProductPriceErrors, PatchProductPriceResponses, PatchProductsData, PatchProductsErrors, PatchProductsResponses, PatchStockEntriesData, PatchStockEntriesErrors, PatchStockEntriesResponses, PatchStockEntryData, PatchStockEntryErrors, PatchStockEntryResponses, PreviewDailyMailData, PreviewDailyMailErrors, PreviewDailyMailResponses, PreviewProductData, PreviewProductErrors, PreviewProductResponses, PrintLabelsData, PrintLabelsErrors, PrintLabelsResponses, PutViewData, PutViewErrors, PutViewResponses, RecordLookupSourceData, RecordLookupSourceErrors, RecordLookupSourceResponses, RedeemPairingCodeData, RedeemPairingCodeErrors, RedeemPairingCodeResponses, RemoveFromPrintListData, RemoveFromPrintListErrors, RemoveFromPrintListResponses, RemoveProductPictureData, RemoveProductPictureErrors, RemoveProductPictureResponses, RemoveStoreLogoData, RemoveStoreLogoErrors, RemoveStoreLogoResponses, RemoveUserPasswordData, RemoveUserPasswordErrors, RemoveUserPasswordResponses, ReorderBarcodeProvidersData, ReorderBarcodeProvidersErrors, ReorderBarcodeProvidersResponses, ReorderContainerTypesData, ReorderContainerTypesErrors, ReorderContainerTypesResponses, ReorderKeysData, ReorderKeysErrors, ReorderKeysResponses, ReorderLocationsData, ReorderLocationsErrors, ReorderLocationsResponses, ReorderStoresData, ReorderStoresErrors, ReorderStoresResponses, ReplaceProductPictureData, ReplaceProductPictureErrors, ReplaceProductPictureResponses, ReplaceStoreLogoData, ReplaceStoreLogoErrors, ReplaceStoreLogoResponses, ResetProductGroupOrderData, ResetProductGroupOrderErrors, ResetProductGroupOrderResponses, ResetTextsData, ResetTextsErrors, ResetTextsResponses, ResolveScanData, ResolveScanErrors, ResolveScanResponses, ResolveUnitConversionData, ResolveUnitConversionErrors, ResolveUnitConversionResponses, ReverseStockTransactionData, ReverseStockTransactionErrors, ReverseStockTransactionResponses, RevokeOwnTokenData, RevokeOwnTokenErrors, RevokeOwnTokenResponses, RevokeUserTokenData, RevokeUserTokenErrors, RevokeUserTokenResponses, SaveProductGroupOrderData, SaveProductGroupOrderErrors, SaveProductGroupOrderResponses, SaveTextsData, SaveTextsErrors, SaveTextsResponses, SendTestMailData, SendTestMailErrors, SendTestMailResponses, SetUserPasswordData, SetUserPasswordErrors, SetUserPasswordResponses, TakeLookupPictureData, TakeLookupPictureErrors, TakeLookupPictureResponses, TestBarcodeProviderData, TestBarcodeProviderErrors, TestBarcodeProviderResponses, TextsData, TextsErrors, TextsResponses, UpdateActionData, UpdateActionErrors, UpdateActionResponses, UpdateBarcodeProviderData, UpdateBarcodeProviderErrors, UpdateBarcodeProviderResponses, UpdateContainerTypeData, UpdateContainerTypeErrors, UpdateContainerTypeResponses, UpdateKeyData, UpdateKeyErrors, UpdateKeyResponses, UpdateKeyTypeData, UpdateKeyTypeErrors, UpdateKeyTypeResponses, UpdateLabelFormatData, UpdateLabelFormatErrors, UpdateLabelFormatResponses, UpdateLanguageData, UpdateLanguageErrors, UpdateLanguageResponses, UpdateLocationData, UpdateLocationErrors, UpdateLocationResponses, UpdatePrintListEntryData, UpdatePrintListEntryErrors, UpdatePrintListEntryResponses, UpdateProductBarcodeData, UpdateProductBarcodeErrors, UpdateProductBarcodeResponses, UpdateProductData, UpdateProductErrors, UpdateProductGroupData, UpdateProductGroupErrors, UpdateProductGroupResponses, UpdateProductResponses, UpdateProductTransitionData, UpdateProductTransitionErrors, UpdateProductTransitionResponses, UpdateProfileData, UpdateProfileErrors, UpdateProfileResponses, UpdateRoleData, UpdateRoleErrors, UpdateRoleResponses, UpdateStateData, UpdateStateErrors, UpdateStateResponses, UpdateStoreData, UpdateStoreErrors, UpdateStoreResponses, UpdateUnitConversionData, UpdateUnitConversionErrors, UpdateUnitConversionResponses, UpdateUnitData, UpdateUnitErrors, UpdateUnitResponses, UpdateUserData, UpdateUserErrors, UpdateUserResponses, UploadData, UploadErrors, UploadResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -341,7 +341,7 @@ export const testBarcodeProvider = <ThrowOnError extends boolean = false>(option
 /**
  * The product and the content of the package with this barcode
  *
- * 404 BARCODE_NOT_FOUND when no product has it. An inactive product is found. A client checks the text against the rule of the parameter first and percent-encodes it (a full stop stays as it is). Other texts are no barcodes and may not even reach this operation: /, \, ;, %, control characters, a lone full stop or an overlong text are answered by the web server with 400 or 414, without this code and partly without problem details. Those that do reach it are 404 BARCODE_NOT_FOUND too.
+ * With STOCK_READ also what is in stock of the product. 404 BARCODE_NOT_FOUND when no product has it. An inactive product is found. A client checks the text against the rule of the parameter first and percent-encodes it (a full stop stays as it is). Other texts are no barcodes and may not even reach this operation: /, \, ;, %, control characters, a lone full stop or an overlong text are answered by the web server with 400 or 414, without this code and partly without problem details. Those that do reach it are 404 BARCODE_NOT_FOUND too.
  */
 export const findBarcode = <ThrowOnError extends boolean = false>(options: Options<FindBarcodeData, ThrowOnError>): RequestResult<FindBarcodeResponses, FindBarcodeErrors, ThrowOnError> => (options.client ?? client).get<FindBarcodeResponses, FindBarcodeErrors, ThrowOnError>({
     security: [{
@@ -356,7 +356,7 @@ export const findBarcode = <ThrowOnError extends boolean = false>(options: Optio
 /**
  * All booking types in one page
  *
- * Per booking type its key type (null: free for a key type, W22.3), whether a key is required, and the active keys in order with the default marked: everything a booking dialog needs. The list is fixed and short, so it is not paged.
+ * Per booking type its key type (absent: free for a key type, W22.3), whether a key is required, and the active keys in order with the default marked: everything a booking dialog needs. shippedKey tells a key shipped with the application from one the user made, whatever it is called now; initialStockKey says which key createProduct takes for initial stock when the request names none, and whether it still can (FM-P-6). The list is fixed and short, so it is not paged.
  */
 export const listBookingTypes = <ThrowOnError extends boolean = false>(options?: Options<ListBookingTypesData, ThrowOnError>): RequestResult<ListBookingTypesResponses, ListBookingTypesErrors, ThrowOnError> => (options?.client ?? client).get<ListBookingTypesResponses, ListBookingTypesErrors, ThrowOnError>({
     security: [{
@@ -464,7 +464,7 @@ export const getContainerType = <ThrowOnError extends boolean = false>(options: 
 /**
  * Replace every field of a container type but its position
  *
- * Deactivate a container type that is in use instead of deleting it. 400 CAPACITY_INCOMPLETE, UNIT_UNKNOWN; 409 NAME_NOT_UNIQUE, CONCURRENT_MODIFICATION.
+ * Deactivate a container type that is in use instead of deleting it. 400 CAPACITY_INCOMPLETE, UNIT_UNKNOWN; 409 NAME_NOT_UNIQUE, CONCURRENT_MODIFICATION. A changed tareWeight counts for new assignments, with stockEntriesFollow for stock entries, too; that is no booking. Everything changes together or nothing does.
  */
 export const updateContainerType = <ThrowOnError extends boolean = false>(options: Options<UpdateContainerTypeData, ThrowOnError>): RequestResult<UpdateContainerTypeResponses, UpdateContainerTypeErrors, ThrowOnError> => (options.client ?? client).put<UpdateContainerTypeResponses, UpdateContainerTypeErrors, ThrowOnError>({
     security: [
@@ -482,6 +482,21 @@ export const updateContainerType = <ThrowOnError extends boolean = false>(option
         'Content-Type': 'application/json',
         ...options.headers
     }
+});
+
+/**
+ * How many stock entries follow a changed tare
+ *
+ * To be asked before updateContainerType is sent with stockEntriesFollow (W08.4).
+ */
+export const getContainerTypeTareUse = <ThrowOnError extends boolean = false>(options: Options<GetContainerTypeTareUseData, ThrowOnError>): RequestResult<GetContainerTypeTareUseResponses, GetContainerTypeTareUseErrors, ThrowOnError> => (options.client ?? client).get<GetContainerTypeTareUseResponses, GetContainerTypeTareUseErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        }, { scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/container-types/{id}/tare-use',
+    ...options
 });
 
 /**
@@ -1358,6 +1373,21 @@ export const updateProfile = <ThrowOnError extends boolean = false>(options: Opt
 });
 
 /**
+ * Which events are mailed to the signed-in user
+ *
+ * One entry per event, in the order of the events. Of several obstacles the first is named, in the order USER_INACTIVE, NOT_A_RECIPIENT, ADDRESS_MISSING, EVENT_NOT_MAILED (mailed to nobody), UNSUBSCRIBED, NO_MAIL_SERVER, ADDRESS_INVALID.
+ */
+export const listMyNotificationMails = <ThrowOnError extends boolean = false>(options?: Options<ListMyNotificationMailsData, ThrowOnError>): RequestResult<ListMyNotificationMailsResponses, ListMyNotificationMailsErrors, ThrowOnError> => (options?.client ?? client).get<ListMyNotificationMailsResponses, ListMyNotificationMailsErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        }, { scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/me/notification-mails',
+    ...options
+});
+
+/**
  * Change the own password
  *
  * Clears a pending password change, ends all other web sessions of the user (with an access token: all of them) and renews the session id. The user's access tokens stay valid; they are revoked one by one (DELETE /me/tokens/{id}). A wrong current password is a field error WRONG_PASSWORD and counts as failed sign-in (Q-SEC-4).
@@ -1520,6 +1550,112 @@ export const putView = <ThrowOnError extends boolean = false>(options: Options<P
         'Content-Type': 'application/json',
         ...options.headers
     }
+});
+
+/**
+ * Notifications for the signed-in user
+ *
+ * Events that the settings switch off for this client, or that the user has unsubscribed from, are left out. Without sort parameter the newest first. With unread=true and without since, totalElements is the number of open notifications the user has not read. When the product or the stock entry of a notification has been deleted, an open one is neither shown nor counted; the next hourly run resolves it, and from then on since lists it without what is gone.
+ */
+export const listNotifications = <ThrowOnError extends boolean = false>(options?: Options<ListNotificationsData, ThrowOnError>): RequestResult<ListNotificationsResponses, ListNotificationsErrors, ThrowOnError> => (options?.client ?? client).get<ListNotificationsResponses, ListNotificationsErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        }, { scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/notifications',
+    ...options
+});
+
+/**
+ * What the next daily mail to the signed-in user would say, as far as it is known now
+ *
+ * With the saved settings and the stock as it is, in the language of the user; sends and changes nothing. It does not consider the time of day nor that there is at most one daily mail a day: when today's has been sent, it speaks of tomorrow's. It names what is so now and has not been in a mail to the user yet, nor is in one that is about to be sent or tried again. An obstacle that holds for some events only leaves these out; one that holds for all is named. As the mail itself does, it names products, amounts, locations and dates whether or not the caller holds STOCK_READ.
+ */
+export const previewDailyMail = <ThrowOnError extends boolean = false>(options?: Options<PreviewDailyMailData, ThrowOnError>): RequestResult<PreviewDailyMailResponses, PreviewDailyMailErrors, ThrowOnError> => (options?.client ?? client).get<PreviewDailyMailResponses, PreviewDailyMailErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        }, { scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/notifications/daily-mail-preview',
+    ...options
+});
+
+/**
+ * The users to choose from for the setting notifications.mailRecipients
+ *
+ * All users, by name, inactive ones and those without address too. An id of the setting that is not listed belongs to a user who has been deleted.
+ */
+export const listMailRecipientChoices = <ThrowOnError extends boolean = false>(options?: Options<ListMailRecipientChoicesData, ThrowOnError>): RequestResult<ListMailRecipientChoicesResponses, ListMailRecipientChoicesErrors, ThrowOnError> => (options?.client ?? client).get<ListMailRecipientChoicesResponses, ListMailRecipientChoicesErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        }, { scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/notifications/mail-recipients',
+    ...options
+});
+
+/**
+ * Mark several notifications as read, all or nothing
+ *
+ * For the signed-in user only. Exactly the ones named: what was reported after the client read its list stays unread. Marking one again changes nothing, and one that does not exist any more needs no mark. At most 500; for more unread ones read the next page and send again.
+ */
+export const markNotificationsRead = <ThrowOnError extends boolean = false>(options: Options<MarkNotificationsReadData, ThrowOnError>): RequestResult<MarkNotificationsReadResponses, MarkNotificationsReadErrors, ThrowOnError> => (options.client ?? client).post<MarkNotificationsReadResponses, MarkNotificationsReadErrors, ThrowOnError>({
+    security: [
+        { name: 'X-XSRF-TOKEN', type: 'apiKey' },
+        {
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        },
+        { scheme: 'bearer', type: 'http' }
+    ],
+    url: '/api/v1/notifications/read',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Send a test mail to the signed-in user
+ *
+ * With the saved settings, in the user's language; answers when the mail server has answered, after at most 25 seconds. 422 with the kind of the failure: MAIL_NOT_CONFIGURED, MAIL_ADDRESS_MISSING (the user has none), MAIL_SERVER_UNREACHABLE, MAIL_ENCRYPTION_FAILED, MAIL_AUTHENTICATION_FAILED, MAIL_SENDER_REFUSED, MAIL_RECIPIENT_REFUSED, MAIL_TEMPORARILY_REFUSED, MAIL_TIMEOUT or MAIL_NOT_SENT.
+ */
+export const sendTestMail = <ThrowOnError extends boolean = false>(options?: Options<SendTestMailData, ThrowOnError>): RequestResult<SendTestMailResponses, SendTestMailErrors, ThrowOnError> => (options?.client ?? client).post<SendTestMailResponses, SendTestMailErrors, ThrowOnError>({
+    security: [
+        { name: 'X-XSRF-TOKEN', type: 'apiKey' },
+        {
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        },
+        { scheme: 'bearer', type: 'http' }
+    ],
+    url: '/api/v1/notifications/test-mail',
+    ...options
+});
+
+/**
+ * Mark a notification as read
+ *
+ * For the signed-in user only. Marking it again changes nothing.
+ */
+export const markNotificationRead = <ThrowOnError extends boolean = false>(options: Options<MarkNotificationReadData, ThrowOnError>): RequestResult<MarkNotificationReadResponses, MarkNotificationReadErrors, ThrowOnError> => (options.client ?? client).post<MarkNotificationReadResponses, MarkNotificationReadErrors, ThrowOnError>({
+    security: [
+        { name: 'X-XSRF-TOKEN', type: 'apiKey' },
+        {
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        },
+        { scheme: 'bearer', type: 'http' }
+    ],
+    url: '/api/v1/notifications/{id}/read',
+    ...options
 });
 
 /**
@@ -1821,7 +1957,7 @@ export const listProducts = <ThrowOnError extends boolean = false>(options?: Opt
 /**
  * Change several products together, all or nothing
  *
- * 1 to 500 products, each once, with id, version and the changed fields: absent = unchanged, null = cleared; nutrition likewise value by value. The rules of updateProduct apply to what all changes make of the products together: two products can swap their names (their versions then count up by 2). The request is checked in stages, and a stage begins only when the one before found nothing, so that correcting its errors can bring up others. 1: the JSON types; only the first wrong value is named (INVALID). 2: every value by itself (required, digits, range, length of description); all violations are named. 3: ids, versions, names, label texts, references and the rules between fields, for all products; all violations are named. Errors are on products[i].<field>. Stage 3 has UNKNOWN_ID or DUPLICATE on id, CONCURRENT_MODIFICATION on version (changed since it was read), NAME_NOT_UNIQUE on name (also for two products of the request), and the other codes of updateProduct. The status is 409 when there are only conflicts (code CONCURRENT_MODIFICATION if a version is among them, else NAME_NOT_UNIQUE), otherwise 400. 409 CONCURRENT_MODIFICATION without errors: a record was deleted or a name taken in the same moment, try again. The answer has the nutrition warnings of every product (FM-NU-4).
+ * 1 to 500 products, each once, with id, version and the changed fields: absent = unchanged, null = cleared; nutrition likewise value by value. The rules of updateProduct apply to what all changes make of the products together: two products can swap their names (their versions then count up by 2). The request is checked in stages, and a stage begins only when the one before found nothing, so that correcting its errors can bring up others. 1: the JSON types; only the first wrong value is named (INVALID). 2: every value by itself (required, digits, range, length of description); all violations are named. 3: ids, versions, names, label texts, references and the rules between fields, for all products; all violations are named. Errors are on products[i].<field>. Stage 3 has UNKNOWN_ID or DUPLICATE on id, CONCURRENT_MODIFICATION on version (changed since it was read), NAME_NOT_UNIQUE on name (also for two products of the request), and the other codes of updateProduct. The status is 409 when there are only conflicts (code CONCURRENT_MODIFICATION if a version is among them, else NAME_NOT_UNIQUE), 422 when only changes of units are refused (PACKAGE_UNIT_REQUIRED, PACKAGE_CONTENT_IN_USE, STOCK_UNIT_NOT_CONVERTIBLE, STOCK_UNIT_OUT_OF_RANGE), otherwise 400. When the stock unit of a product changes, with or without stock, a minStockAmount or quickConsumeAmount that is absent is converted with it by the conversions of the product, not of its barcodes. On such an amount CONVERSION_NOT_FOUND (in a 422 STOCK_UNIT_NOT_CONVERTIBLE) or STOCK_UNIT_OUT_OF_RANGE refuses the change: send it in the new unit, or null. One that is sent counts in the new unit as it is. 409 CONCURRENT_MODIFICATION without errors: a record was deleted or a name taken in the same moment, try again. The answer has the nutrition warnings of every product (FM-NU-4).
  */
 export const patchProducts = <ThrowOnError extends boolean = false>(options: Options<PatchProductsData, ThrowOnError>): RequestResult<PatchProductsResponses, PatchProductsErrors, ThrowOnError> => (options.client ?? client).patch<PatchProductsResponses, PatchProductsErrors, ThrowOnError>({
     security: [
@@ -1842,9 +1978,9 @@ export const patchProducts = <ThrowOnError extends boolean = false>(options: Opt
 });
 
 /**
- * Create a product without picture, optionally with barcodes
+ * Create a product without picture, optionally with barcodes and initial stock
  *
- * 400 names every violated rule: NOT_NULL on stockUnitId (none given and no default), UNIT_UNKNOWN, UNKNOWN_ID, REFERENCE_INACTIVE (an inactive record chosen anew), PARENT_IS_SELF, PARENT_IS_CHILD, PRODUCT_HAS_CHILDREN (one level of parents only), DUPLICATE on keyIds, KEY_NOT_FOR_PRODUCTS, STOCK_NOT_TRACKED (minimum stock without tracked stock), NOT_NULL on chillDays, NOT_NULL on nutrition.refUnitId (none given and the default unit is missing or inactive), NEVER_EXPIRES on defaultDueDays, dueDaysAfterOpen, dueDaysAfterFreezing, dueDaysAfterThawing and on chillMode DAYS_BEFORE_DUE (neverExpires: such a product has no due date). Implausible nutrition values are saved and reported in nutrition.warnings of the answer. 409 NAME_NOT_UNIQUE, CONCURRENT_MODIFICATION (also when a record the product refers to was deleted meanwhile). The barcodes are created in the same transaction, with the errors of createProductBarcode on barcodes[i].… and DUPLICATE for a code named twice.
+ * 400 names every violated rule: NOT_NULL on stockUnitId (none given and no default), UNIT_UNKNOWN, UNKNOWN_ID, REFERENCE_INACTIVE (an inactive record chosen anew), PARENT_IS_SELF, PARENT_IS_CHILD, PRODUCT_HAS_CHILDREN (one level of parents only), DUPLICATE on keyIds, KEY_NOT_FOR_PRODUCTS, STOCK_NOT_TRACKED (minimum stock without tracked stock), NOT_NULL on chillDays, NOT_NULL on nutrition.refUnitId (none given and the default unit is missing or inactive), NEVER_EXPIRES on defaultDueDays, dueDaysAfterOpen, dueDaysAfterFreezing, dueDaysAfterThawing and on chillMode DAYS_BEFORE_DUE (neverExpires: such a product has no due date). Implausible nutrition values are saved and reported in nutrition.warnings of the answer. Another stockUnitId for a product with stock or bookings converts its open stock entries in the same transaction, each with the package of its barcode: amounts are rounded once to 4 places, and an entry keeps its value (shown with 4 places it can differ by one in the last place). Used-up entries and bookings keep their unit, and a booking from before cannot be reversed (REVERSAL_UNIT_CHANGED) unless the unit is changed back without a rounding. 422 STOCK_UNIT_NOT_CONVERTIBLE on stockUnitId: there is no conversion from the present unit for an open entry; without open entries, one way is enough for the used-up ones and the bookings: a conversion of the product or that of the barcode of one used-up entry. Create a conversion of the product or, where each barcode stands for one present stock unit, save that as the purchase unit first. 422 STOCK_UNIT_OUT_OF_RANGE: an amount or price could not be stored in the new unit. 422 PACKAGE_UNIT_REQUIRED on purchaseUnitId, with or without stock: the barcodes would lose their conversion '1 package = content'. The unit of the packages has to stay as the purchase unit; without a purchase unit that is the present stock unit, so send it as purchaseUnitId. To replace the unit of the packages, change the purchase unit first, then the stock unit. 422 PACKAGE_CONTENT_IN_USE on purchaseUnitId, while the stock unit stays: stock entries, bookings or prices of a barcode are recorded in the unit of the packages, and with another purchase unit nothing would say any more how much such a package holds. Keep the unit, or first give the product a conversion of its own that says the same as its barcodes. (400 instead of 422 when other rules are violated as well.) 409 NAME_NOT_UNIQUE, CONCURRENT_MODIFICATION (also when a record the product refers to was deleted meanwhile). The barcodes are created in the same transaction, with the errors of createProductBarcode on barcodes[i].… and DUPLICATE for a code named twice. initialStock is booked in the same transaction as one booking (INVENTORY or PURCHASE), planned like the lines of bookPurchase. It needs the permission STOCK_BOOK besides MASTERDATA_WRITE: 403 FORBIDDEN without it, and nothing is created. Errors as for bookPurchase on initialStock[i].… and on initialStockBooking.keyId and .occurredAt; on initialStock itself PRODUCT_NOT_STOCK_TRACKED or REFERENCE_INACTIVE when the new product takes no stock; BARCODE_NOT_LISTED on initialStock[i].barcode for a code that is not among barcodes; NOT_APPLICABLE on initialStockBooking without initialStock. They are reported together with those of the product, except REQUIRED on unit and location, NOT_FREEZABLE and the conversion codes: these follow once nothing else is wrong. There is no Idempotency-Key: as long as a product has that name, a request sent again is 409 NAME_NOT_UNIQUE and books nothing; once the product is renamed or deleted, it creates another one with stock of its own. The answer names the booking in initialStockBooking.
  */
 export const createProduct = <ThrowOnError extends boolean = false>(options: Options<CreateProductData, ThrowOnError>): RequestResult<CreateProductResponses, CreateProductErrors, ThrowOnError> => (options.client ?? client).post<CreateProductResponses, CreateProductErrors, ThrowOnError>({
     security: [
@@ -1903,7 +2039,7 @@ export const exportProducts = <ThrowOnError extends boolean = false>(options?: O
  *
  * Longest texts, surrounding white space not counted: name 100 characters (NAME_TOO_LONG); description 2000, labelText 100, a name of a record 255, the cell keys 32767 (TEXT_TOO_LONG).
  *
- * All rows are one transaction with the rules of patchProducts. With dryRun=true nothing is saved and the answer is always 200 for a readable file, with the changes, the errors and the nutrition warnings (FM-NU-4) of every row; warnings refuse nothing. Otherwise a file with any error is refused: errors names rows[i].<column>, i counting the products from 0, with the status 409 when there are only conflicts, else 400. Codes besides those of patchProducts: CSV_NUMBER_FORMAT, VALUE_NOT_ALLOWED, INVALID, NAME_UNKNOWN, NAME_AMBIGUOUS, TEXT_TOO_LONG; DUPLICATE on id or name for a product named twice. The import does not notice that a product was changed since the file was exported: dryRun shows what would be overwritten.
+ * All rows are one transaction with the rules of patchProducts. With dryRun=true nothing is saved and the answer is always 200 for a readable file, with the changes, the errors and the nutrition warnings (FM-NU-4) of every row; warnings refuse nothing. Otherwise a file with any error is refused: errors names rows[i].<column>, i counting the products from 0, with the status 409 when there are only conflicts, 422 when only changes of stock units are refused (PACKAGE_UNIT_REQUIRED, STOCK_UNIT_NOT_CONVERTIBLE, STOCK_UNIT_OUT_OF_RANGE), else 400. A file that changes stockUnit converts the stock (updateProduct). Without their columns minStockAmount and quickConsumeAmount are converted too, or refuse the row (patchProducts); with them the values of the file count in the new unit as they are: an exported file in which only stockUnit was changed from g to kg makes 1000 g into 1000 kg. Codes besides those of patchProducts: CSV_NUMBER_FORMAT, VALUE_NOT_ALLOWED, INVALID, NAME_UNKNOWN, NAME_AMBIGUOUS, TEXT_TOO_LONG; DUPLICATE on id or name for a product named twice. The import does not notice that a product was changed since the file was exported: dryRun shows what would be overwritten.
  *
  * 400 on file, also with dryRun: FILE_EMPTY, CSV_UNREADABLE (not UTF-8 or misplaced quotes), CSV_COLUMN_UNKNOWN, CSV_COLUMN_TWICE, CSV_COLUMN_MISSING (neither id nor name), CSV_SURPLUS_CELL, CSV_TOO_MANY_ROWS.
  *
@@ -1924,6 +2060,29 @@ export const importProducts = <ThrowOnError extends boolean = false>(options?: O
     headers: {
         'Content-Type': null,
         ...options?.headers
+    }
+});
+
+/**
+ * What createProduct would create now, without creating it
+ *
+ * For the page that creates a product with initial stock: the proposals of each line and the units an amount can be entered in, by the units, barcodes and conversions the request would create. Nothing is saved and nothing is booked. The body and the permissions are those of createProduct, and so are the errors: it needs a complete request with a free name, so there are no units before a name is there (400 REQUIRED on name; 409 NAME_NOT_UNIQUE for a taken one). Exceptions: a line without amount, unit or location is shown without it, a missing key is keyRequired without key (the default key is never proposed, because the creation does not take it), and a missing confirmNotFreezable is notFreezable. A line without a unit whose purchase unit does not convert is shown in the stock unit but refused by the creation with CONVERSION_NOT_FOUND on unit: send the unit the preview has shown. Previews can run side by side, also while the product is being created: they never make a creation fail. An accepted preview reserves nothing: the creation can still be refused for what others changed meanwhile.
+ */
+export const previewProduct = <ThrowOnError extends boolean = false>(options: Options<PreviewProductData, ThrowOnError>): RequestResult<PreviewProductResponses, PreviewProductErrors, ThrowOnError> => (options.client ?? client).post<PreviewProductResponses, PreviewProductErrors, ThrowOnError>({
+    security: [
+        { name: 'X-XSRF-TOKEN', type: 'apiKey' },
+        {
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        },
+        { scheme: 'bearer', type: 'http' }
+    ],
+    url: '/api/v1/products/preview',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
     }
 });
 
@@ -1962,7 +2121,7 @@ export const getProduct = <ThrowOnError extends boolean = false>(options: Option
 /**
  * Replace every field of a product; picture and barcodes stay
  *
- * The conversions of the barcodes follow the purchase unit, without one a stock unit of kind PACKAGE (FM-P-4). Deactivate a product in use instead of deleting it. 400 names every violated rule: NOT_NULL on stockUnitId (none given and no default), UNIT_UNKNOWN, UNKNOWN_ID, REFERENCE_INACTIVE (an inactive record chosen anew), PARENT_IS_SELF, PARENT_IS_CHILD, PRODUCT_HAS_CHILDREN (one level of parents only), DUPLICATE on keyIds, KEY_NOT_FOR_PRODUCTS, STOCK_NOT_TRACKED (minimum stock without tracked stock), NOT_NULL on chillDays, NOT_NULL on nutrition.refUnitId (none given and the default unit is missing or inactive), NEVER_EXPIRES on defaultDueDays, dueDaysAfterOpen, dueDaysAfterFreezing, dueDaysAfterThawing and on chillMode DAYS_BEFORE_DUE (neverExpires: such a product has no due date). Implausible nutrition values are saved and reported in nutrition.warnings of the answer. 409 NAME_NOT_UNIQUE, CONCURRENT_MODIFICATION (also when a record the product refers to was deleted meanwhile).
+ * The conversions of the barcodes follow the purchase unit, without one a stock unit of kind PACKAGE (FM-P-4). minStockAmount and quickConsumeAmount are taken as they are sent and count in the stock unit of the request: whoever changes the unit sends them converted, for the unchanged number 1000 means 1000 kg instead of 1000 g. Deactivate a product in use instead of deleting it. 400 names every violated rule: NOT_NULL on stockUnitId (none given and no default), UNIT_UNKNOWN, UNKNOWN_ID, REFERENCE_INACTIVE (an inactive record chosen anew), PARENT_IS_SELF, PARENT_IS_CHILD, PRODUCT_HAS_CHILDREN (one level of parents only), DUPLICATE on keyIds, KEY_NOT_FOR_PRODUCTS, STOCK_NOT_TRACKED (minimum stock without tracked stock), NOT_NULL on chillDays, NOT_NULL on nutrition.refUnitId (none given and the default unit is missing or inactive), NEVER_EXPIRES on defaultDueDays, dueDaysAfterOpen, dueDaysAfterFreezing, dueDaysAfterThawing and on chillMode DAYS_BEFORE_DUE (neverExpires: such a product has no due date). Implausible nutrition values are saved and reported in nutrition.warnings of the answer. Another stockUnitId for a product with stock or bookings converts its open stock entries in the same transaction, each with the package of its barcode: amounts are rounded once to 4 places, and an entry keeps its value (shown with 4 places it can differ by one in the last place). Used-up entries and bookings keep their unit, and a booking from before cannot be reversed (REVERSAL_UNIT_CHANGED) unless the unit is changed back without a rounding. 422 STOCK_UNIT_NOT_CONVERTIBLE on stockUnitId: there is no conversion from the present unit for an open entry; without open entries, one way is enough for the used-up ones and the bookings: a conversion of the product or that of the barcode of one used-up entry. Create a conversion of the product or, where each barcode stands for one present stock unit, save that as the purchase unit first. 422 STOCK_UNIT_OUT_OF_RANGE: an amount or price could not be stored in the new unit. 422 PACKAGE_UNIT_REQUIRED on purchaseUnitId, with or without stock: the barcodes would lose their conversion '1 package = content'. The unit of the packages has to stay as the purchase unit; without a purchase unit that is the present stock unit, so send it as purchaseUnitId. To replace the unit of the packages, change the purchase unit first, then the stock unit. 422 PACKAGE_CONTENT_IN_USE on purchaseUnitId, while the stock unit stays: stock entries, bookings or prices of a barcode are recorded in the unit of the packages, and with another purchase unit nothing would say any more how much such a package holds. Keep the unit, or first give the product a conversion of its own that says the same as its barcodes. (400 instead of 422 when other rules are violated as well.) 409 NAME_NOT_UNIQUE, CONCURRENT_MODIFICATION (also when a record the product refers to was deleted meanwhile).
  */
 export const updateProduct = <ThrowOnError extends boolean = false>(options: Options<UpdateProductData, ThrowOnError>): RequestResult<UpdateProductResponses, UpdateProductErrors, ThrowOnError> => (options.client ?? client).put<UpdateProductResponses, UpdateProductErrors, ThrowOnError>({
     security: [
@@ -2305,6 +2464,21 @@ export const patchProductPrice = <ThrowOnError extends boolean = false>(options:
 });
 
 /**
+ * The units an amount of a product can be entered in
+ *
+ * Exactly those that convert into its stock unit, so that a booking never refuses one of them with CONVERSION_NOT_FOUND. The order: the stock unit, then the consume unit and the purchase unit as far as they convert, then all others by name. It proposes nothing for a booking type: the unit a dialog proposes comes from its preview. An inactive unit is among them only if the product uses it itself. Ask once per product and package, not per input. 400 UNKNOWN_ID or BARCODE_NOT_OF_PRODUCT on productBarcodeId; 404 for an unknown product.
+ */
+export const listProductUnits = <ThrowOnError extends boolean = false>(options: Options<ListProductUnitsData, ThrowOnError>): RequestResult<ListProductUnitsResponses, ListProductUnitsErrors, ThrowOnError> => (options.client ?? client).get<ListProductUnitsResponses, ListProductUnitsErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        }, { scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/products/{productId}/units',
+    ...options
+});
+
+/**
  * List roles with their permissions and number of users
  */
 export const listRoles = <ThrowOnError extends boolean = false>(options?: Options<ListRolesData, ThrowOnError>): RequestResult<ListRolesResponses, ListRolesErrors, ThrowOnError> => (options?.client ?? client).get<ListRolesResponses, ListRolesErrors, ThrowOnError>({
@@ -2386,7 +2560,7 @@ export const updateRole = <ThrowOnError extends boolean = false>(options: Option
 /**
  * What a scanned code stands for (FM-QR-2, FM-QR-7)
  *
- * A barcode gives its product and package, as GET /barcodes/{code} does; the QR code of a label (grocman:p:<id>, grcy:p:<number> of an imported product) gives its product without package. White space and case do not matter; an inactive product is found. 404 BARCODE_NOT_FOUND: no label and no product's barcode, a new product can be offered if the text can be a barcode (rule of POST /products/{id}/barcodes); 404 LABEL_NOT_FOUND: a label (grocman:…, grcy:…) that names nothing known here. Codes of other records may be added: the answer then has another property in place of product, and a client that knows none of those present treats the code as an unknown label.
+ * A barcode gives its product and package, as GET /barcodes/{code} does; the QR code of a label (grocman:p:<id>, grcy:p:<number> of an imported product) gives its product without package. With STOCK_READ it also says what is in stock of the product. White space and case do not matter; an inactive product is found. 404 BARCODE_NOT_FOUND: no label and no product's barcode, a new product can be offered if the text can be a barcode (rule of POST /products/{id}/barcodes); 404 LABEL_NOT_FOUND: a label (grocman:…, grcy:…) that names nothing known here. Codes of other records may be added: the answer then has another property in place of product, and a client that knows none of those present treats the code as an unknown label.
  */
 export const resolveScan = <ThrowOnError extends boolean = false>(options: Options<ResolveScanData, ThrowOnError>): RequestResult<ResolveScanResponses, ResolveScanErrors, ThrowOnError> => (options.client ?? client).get<ResolveScanResponses, ResolveScanErrors, ThrowOnError>({
     security: [{
@@ -2520,6 +2694,458 @@ export const updateState = <ThrowOnError extends boolean = false>(options: Optio
         { scheme: 'bearer', type: 'http' }
     ],
     url: '/api/v1/states/{id}',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Stock overview
+ *
+ * What is in stock, per product or per entry, with sums and counters. Without sort parameter by the name of the product, and the entries of one product by due date. A product with several entries is sorted by the first of its locations, its earliest dates and the sums of its entries; id is that of the product. Rows without a value of the sort property come last.
+ */
+export const getStockOverview = <ThrowOnError extends boolean = false>(options?: Options<GetStockOverviewData, ThrowOnError>): RequestResult<GetStockOverviewResponses, GetStockOverviewErrors, ThrowOnError> => (options?.client ?? client).get<GetStockOverviewResponses, GetStockOverviewErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        }, { scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/stock',
+    ...options
+});
+
+/**
+ * Stock entries
+ *
+ * Without sort parameter by due date. Entries without a value of the sort property come last, such as those that never expire.
+ */
+export const listStockEntries = <ThrowOnError extends boolean = false>(options?: Options<ListStockEntriesData, ThrowOnError>): RequestResult<ListStockEntriesResponses, ListStockEntriesErrors, ThrowOnError> => (options?.client ?? client).get<ListStockEntriesResponses, ListStockEntriesErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        }, { scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/stock-entries',
+    ...options
+});
+
+/**
+ * Change up to 500 stock entries together, all or nothing
+ *
+ * Absent = unchanged, null = cleared. New locations are booked as one TRANSFER, dates that are set right as one INVENTORY transaction after it; note, container type and tare are no booking (as in patchStockEntry). An entry with a new location and a due date has the due date in the transfer; it is corrected besides only when its due date is cleared or chillFrom is not what the transfer makes of it. 422 STOCK_ENTRY_CLOSED on entries[i].stockEntryId, then 409 CONCURRENT_MODIFICATION on entries[i].version when an entry is not as the user has seen it, then 400 with every other violated rule on entries[i].…: UNKNOWN_ID, DUPLICATE, REFERENCE_INACTIVE, SAME_LOCATION, NEVER_EXPIRES, NOTHING_CHANGED (a date of an entry that is not moved is what it was), NOT_FREEZABLE on confirmNotFreezable; REQUIRED, UNKNOWN_ID, REFERENCE_INACTIVE on transferKeyId and correctionKeyId; DATE_IN_FUTURE on occurredAt. With preview=true the answer has only preview, and the same is refused but a missing confirmNotFreezable (shown as notFreezable) and a missing key (keyRequired). 409 CONCURRENT_MODIFICATION when a record involved was changed or deleted meanwhile.
+ */
+export const patchStockEntries = <ThrowOnError extends boolean = false>(options: Options<PatchStockEntriesData, ThrowOnError>): RequestResult<PatchStockEntriesResponses, PatchStockEntriesErrors, ThrowOnError> => (options.client ?? client).patch<PatchStockEntriesResponses, PatchStockEntriesErrors, ThrowOnError>({
+    security: [
+        { name: 'X-XSRF-TOKEN', type: 'apiKey' },
+        {
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        },
+        { scheme: 'bearer', type: 'http' }
+    ],
+    url: '/api/v1/stock-entries',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * One stock entry, in stock or closed
+ */
+export const getStockEntry = <ThrowOnError extends boolean = false>(options: Options<GetStockEntryData, ThrowOnError>): RequestResult<GetStockEntryResponses, GetStockEntryErrors, ThrowOnError> => (options.client ?? client).get<GetStockEntryResponses, GetStockEntryErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        }, { scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/stock-entries/{id}',
+    ...options
+});
+
+/**
+ * Change note, container type or tare of a stock entry
+ *
+ * Everything else changes only through bookings. Absent = unchanged, null = cleared. 400 UNKNOWN_ID, REFERENCE_INACTIVE on containerTypeId. 409 CONCURRENT_MODIFICATION when a record involved was changed or deleted meanwhile.
+ */
+export const patchStockEntry = <ThrowOnError extends boolean = false>(options: Options<PatchStockEntryData, ThrowOnError>): RequestResult<PatchStockEntryResponses, PatchStockEntryErrors, ThrowOnError> => (options.client ?? client).patch<PatchStockEntryResponses, PatchStockEntryErrors, ThrowOnError>({
+    security: [
+        { name: 'X-XSRF-TOKEN', type: 'apiKey' },
+        {
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        },
+        { scheme: 'bearer', type: 'http' }
+    ],
+    url: '/api/v1/stock-entries/{id}',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * The journal: booking rows with their transactions
+ *
+ * Without sort parameter the latest first. The sort property location is the one after the booking; type and source sort by their codes, not by the labels. 400 PERIOD_REVERSED on before.
+ */
+export const listStockJournal = <ThrowOnError extends boolean = false>(options?: Options<ListStockJournalData, ThrowOnError>): RequestResult<ListStockJournalResponses, ListStockJournalErrors, ThrowOnError> => (options?.client ?? client).get<ListStockJournalResponses, ListStockJournalErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        }, { scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/stock-transactions',
+    ...options
+});
+
+/**
+ * The filtered journal as CSV file
+ *
+ * Filters and sort order are those of listStockJournal; page and size have no effect: all rows found are exported, at most 10000 (422 JOURNAL_EXPORT_TOO_LARGE). UTF-8 with byte-order mark, lines end with CRLF, cells quoted per RFC 4180. Accept-Language chooses the language of the column heads and labels, and separator and decimal mark (German: semicolon and comma). Times are YYYY-MM-DD HH:mm:ss in the time zone of the installation, beside them in UTC as ISO-8601; dates are YYYY-MM-DD. A text that a spreadsheet would run as a formula is preceded by an apostrophe.
+ */
+export const exportStockJournal = <ThrowOnError extends boolean = false>(options?: Options<ExportStockJournalData, ThrowOnError>): RequestResult<ExportStockJournalResponses, ExportStockJournalErrors, ThrowOnError> => (options?.client ?? client).get<ExportStockJournalResponses, ExportStockJournalErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        }, { scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/stock-transactions/export',
+    ...options
+});
+
+/**
+ * The sums of the journal: receipts, consumption, spoilage, corrections
+ *
+ * Over everything the filter finds, not only one page; the filters are those of listStockJournal. A booking that was reversed counts nowhere, nor does its reversal, also when only one of them lies in the period; with reversed=true or reversal=true all sums are therefore 0 beside a list that is not empty. Rows without a price are left out of the values and counted. Amounts of different stock units are not added.
+ */
+export const getStockJournalTotals = <ThrowOnError extends boolean = false>(options?: Options<GetStockJournalTotalsData, ThrowOnError>): RequestResult<GetStockJournalTotalsResponses, GetStockJournalTotalsErrors, ThrowOnError> => (options?.client ?? client).get<GetStockJournalTotalsResponses, GetStockJournalTotalsErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        }, { scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/stock-transactions/totals',
+    ...options
+});
+
+/**
+ * The users who have booked
+ *
+ * The choices of the filter userId, by name; deleted users come last. At most 500.
+ */
+export const listStockJournalUsers = <ThrowOnError extends boolean = false>(options?: Options<ListStockJournalUsersData, ThrowOnError>): RequestResult<ListStockJournalUsersResponses, ListStockJournalUsersErrors, ThrowOnError> => (options?.client ?? client).get<ListStockJournalUsersResponses, ListStockJournalUsersErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        }, { scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/stock-transactions/users',
+    ...options
+});
+
+/**
+ * One stock transaction with its rows
+ */
+export const getStockTransaction = <ThrowOnError extends boolean = false>(options: Options<GetStockTransactionData, ThrowOnError>): RequestResult<GetStockTransactionResponses, GetStockTransactionErrors, ThrowOnError> => (options.client ?? client).get<GetStockTransactionResponses, GetStockTransactionErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        }, { scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/stock-transactions/{id}',
+    ...options
+});
+
+/**
+ * Undo a stock transaction
+ *
+ * Books a REVERSAL that puts every entry back as it was; an entry the transaction created is closed with the amount 0. A container type or tare changed without a booking since stays. 422 REVERSAL_BLOCKED: later transactions changed the same entries, blockedBy lists them, oldest first; reverse them first. 422 REVERSAL_NOT_REVERSIBLE (a reversal), REVERSAL_UNIT_CHANGED (the product has another stock unit now). 409 ALREADY_REVERSED. 400 on keyId as for every booking. 409 CONCURRENT_MODIFICATION when a record involved was changed or deleted meanwhile.
+ */
+export const reverseStockTransaction = <ThrowOnError extends boolean = false>(options: Options<ReverseStockTransactionData, ThrowOnError>): RequestResult<ReverseStockTransactionResponses, ReverseStockTransactionErrors, ThrowOnError> => (options.client ?? client).post<ReverseStockTransactionResponses, ReverseStockTransactionErrors, ThrowOnError>({
+    security: [
+        { name: 'X-XSRF-TOKEN', type: 'apiKey' },
+        {
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        },
+        { scheme: 'bearer', type: 'http' }
+    ],
+    url: '/api/v1/stock-transactions/{id}/reversal',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Consume stock of products or from chosen stock entries
+ *
+ * All lines or none. Lines that name an entry are served before those that name a product; two lines that name the same entry add up. 400 names every violated rule on lines[i].…: REQUIRED (also keyId when the key type requires one), UNKNOWN_ID, INVALID, UNIT_UNKNOWN, REFERENCE_INACTIVE (unit), CONVERSION_NOT_FOUND on unit, CONVERSION_OUT_OF_RANGE on amount. 422 STOCK_ENTRY_CLOSED on stockEntryId (used up), also with preview=true; it is reported before every other rule except the form of the single values (JSON types, digits, amounts above 0, storable text) and the Idempotency-Key. 422 STOCK_AMOUNT_EXCEEDED on amount (the entry named has less; the next one is never taken instead) and INSUFFICIENT_STOCK on amount (there is less of the product without a state; the field has INSUFFICIENT_STOCK_IN_STATE when the line names a state), with the available amount of each line in shortages. Besides, 400 PRODUCT_NOT_STOCK_TRACKED and BARCODE_NOT_OF_PRODUCT. 409 CONCURRENT_MODIFICATION when a record involved was changed or deleted meanwhile.
+ */
+export const bookConsumption = <ThrowOnError extends boolean = false>(options: Options<BookConsumptionData, ThrowOnError>): RequestResult<BookConsumptionResponses, BookConsumptionErrors, ThrowOnError> => (options.client ?? client).post<BookConsumptionResponses, BookConsumptionErrors, ThrowOnError>({
+    security: [
+        { name: 'X-XSRF-TOKEN', type: 'apiKey' },
+        {
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        },
+        { scheme: 'bearer', type: 'http' }
+    ],
+    url: '/api/v1/stock/consumptions',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Set stock entries right, or enter stock that was found
+ *
+ * Books an INVENTORY transaction, all lines or none. A line with stockEntryId says what is there now: the amount, the due date, the day to chill from; the row shows the difference, 0 when only dates change. A line with productId creates an entry by the rules of a purchase. 400 names every violated rule on lines[i].…: REQUIRED (neither stockEntryId nor productId, version, unit beside amount; what a purchase needs), NOT_APPLICABLE (a property of the other kind of line, false included, or a date both given and cleared), NOT_APPLICABLE on leaveEmpty[i] (a field that is given as well, or cannot be left empty here), UNKNOWN_ID, DUPLICATE (an entry twice), NOTHING_CHANGED, NEVER_EXPIRES, CONVERSION_NOT_FOUND on unit, CONVERSION_OUT_OF_RANGE on amount, and those of a purchase line for stock that was found, which has to be of an active product whose stock is tracked (REFERENCE_INACTIVE, PRODUCT_NOT_STOCK_TRACKED); REQUIRED on keyId. 422 NAME_NOT_RESOLVED, judged before the records are looked at, when a name does not name exactly one active record: NAME_UNKNOWN, NAME_AMBIGUOUS or REFERENCE_INACTIVE on each such name and what it may have meant in candidates. 422 STOCK_ENTRY_CLOSED on lines[i].stockEntryId, before all of these but the form of the single values, to which a record given twice or by a blank name belongs: the entry is used up; reverse the booking that closed it, or enter the stock as found. With preview=true the answer has only preview, and the same is refused with three exceptions: a missing confirmNotFreezable (shown as notFreezable), a missing key (keyRequired), and a missing amount, unit or location of stock that was found, which gets the proposals as in the preview of a purchase. A line without a unit whose purchase unit does not convert is shown by the preview in the stock unit but refused by the booking with CONVERSION_NOT_FOUND on unit: send the unit the preview has shown. 409 CONCURRENT_MODIFICATION when a record involved was changed or deleted meanwhile. It names lines[i].version when the entry is not as the user has seen it, also when only its note, container or tare was changed.
+ */
+export const bookCorrection = <ThrowOnError extends boolean = false>(options: Options<BookCorrectionData, ThrowOnError>): RequestResult<BookCorrectionResponses, BookCorrectionErrors, ThrowOnError> => (options.client ?? client).post<BookCorrectionResponses, BookCorrectionErrors, ThrowOnError>({
+    security: [
+        { name: 'X-XSRF-TOKEN', type: 'apiKey' },
+        {
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        },
+        { scheme: 'bearer', type: 'http' }
+    ],
+    url: '/api/v1/stock/corrections',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Expired and expiring stock entries
+ *
+ * Without sort parameter by due date. Rows without a value of the sort property come last.
+ */
+export const listExpiringStock = <ThrowOnError extends boolean = false>(options?: Options<ListExpiringStockData, ThrowOnError>): RequestResult<ListExpiringStockResponses, ListExpiringStockErrors, ThrowOnError> => (options?.client ?? client).get<ListExpiringStockResponses, ListExpiringStockErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        }, { scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/stock/expiring',
+    ...options
+});
+
+/**
+ * Stock entries in cooled locations, to be used up
+ *
+ * Entries with discard=true are past their use-by date: throw them away, never plan with them. Without sort parameter by due date. Rows without a value of the sort property come last.
+ */
+export const listLeftovers = <ThrowOnError extends boolean = false>(options?: Options<ListLeftoversData, ThrowOnError>): RequestResult<ListLeftoversResponses, ListLeftoversErrors, ThrowOnError> => (options?.client ?? client).get<ListLeftoversResponses, ListLeftoversErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        }, { scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/stock/leftovers',
+    ...options
+});
+
+/**
+ * Pour stock entries of one product together
+ *
+ * The target takes up the other entries, which are used up. 422 STOCK_ENTRY_CLOSED comes before everything else, then 409 CONCURRENT_MODIFICATION on entries[i].version, then 422 MERGE_NOT_POSSIBLE with MERGE_PRODUCT_DIFFERS or MERGE_STATE_DIFFERS on entries[i].stockEntryId, compared with the target. 400 names every other rule violated: UNKNOWN_ID and DUPLICATE on entries[i].stockEntryId, MERGE_TARGET_UNKNOWN on targetEntryId, RESULT_AMOUNT_OUT_OF_RANGE on entries, REFERENCE_INACTIVE and UNKNOWN_ID on locationId, NEVER_EXPIRES and INVALID on dueDate, MERGE_HAS_OPENED on opened, NOT_APPLICABLE on leaveEmpty[i] (a field that is given as well, or cannot be left empty here), NOT_FREEZABLE on confirmNotFreezable. All of it also with preview=true, except NOT_FREEZABLE. 409 CONCURRENT_MODIFICATION when a record involved was changed or deleted meanwhile.
+ */
+export const bookMerge = <ThrowOnError extends boolean = false>(options: Options<BookMergeData, ThrowOnError>): RequestResult<BookMergeResponses, BookMergeErrors, ThrowOnError> => (options.client ?? client).post<BookMergeResponses, BookMergeErrors, ThrowOnError>({
+    security: [
+        { name: 'X-XSRF-TOKEN', type: 'apiKey' },
+        {
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        },
+        { scheme: 'bearer', type: 'http' }
+    ],
+    url: '/api/v1/stock/merges',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Open a stock entry or a part of it
+ *
+ * An opened part becomes an entry of its own. 400 names every violated rule: UNKNOWN_ID, REFERENCE_INACTIVE, UNIT_UNKNOWN, REQUIRED (amount without unit or the other way round), CONVERSION_NOT_FOUND on unit, CONVERSION_OUT_OF_RANGE on amount, NEVER_EXPIRES on dueDate, NOT_FREEZABLE on confirmNotFreezable. 422 STOCK_ENTRY_CLOSED (used up) and STOCK_AMOUNT_EXCEEDED (not that much left), with the fields in errors and, for STOCK_AMOUNT_EXCEEDED, the available amounts in shortages; also with preview=true. Besides, 422 STOCK_ENTRY_OPENED on stockEntryId. 409 CONCURRENT_MODIFICATION when a record involved was changed or deleted meanwhile.
+ */
+export const bookOpening = <ThrowOnError extends boolean = false>(options: Options<BookOpeningData, ThrowOnError>): RequestResult<BookOpeningResponses, BookOpeningErrors, ThrowOnError> => (options.client ?? client).post<BookOpeningResponses, BookOpeningErrors, ThrowOnError>({
+    security: [
+        { name: 'X-XSRF-TOKEN', type: 'apiKey' },
+        {
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        },
+        { scheme: 'bearer', type: 'http' }
+    ],
+    url: '/api/v1/stock/openings',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * The key figures of a product
+ *
+ * What is in stock, the average price, the last purchase, and what was used up in the last 30 days. All of the product itself: child products have figures of their own. What cannot be computed is absent, never 0. 404 for an unknown product.
+ */
+export const getProductFigures = <ThrowOnError extends boolean = false>(options: Options<GetProductFiguresData, ThrowOnError>): RequestResult<GetProductFiguresResponses, GetProductFiguresErrors, ThrowOnError> => (options.client ?? client).get<GetProductFiguresResponses, GetProductFiguresErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        }, { scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/stock/products/{productId}',
+    ...options
+});
+
+/**
+ * Book a purchase: one new stock entry per line
+ *
+ * All lines or none. 400 names every violated rule on lines[i].…: REQUIRED (amount, unit and location without a proposal; keyId when the key type requires one), UNKNOWN_ID, UNIT_UNKNOWN, REFERENCE_INACTIVE, BARCODE_NOT_OF_PRODUCT, PRODUCT_NOT_STOCK_TRACKED, NEVER_EXPIRES, DATE_IN_FUTURE, CONVERSION_NOT_FOUND on unit (it does not convert into the stock unit), CONVERSION_OUT_OF_RANGE on amount (too large or too small in the stock unit), NOT_FREEZABLE on confirmNotFreezable, NOT_APPLICABLE on leaveEmpty[i] (a field that is given as well, or cannot be left empty here). 422 NAME_NOT_RESOLVED, judged before the records are looked at, when a name does not name exactly one active record: NAME_UNKNOWN, NAME_AMBIGUOUS or REFERENCE_INACTIVE on each such name and what it may have meant in candidates. With preview=true the answer has only preview; amount, unit, location and key may then be missing. A line without a unit whose purchase unit does not convert is shown by the preview in the stock unit but refused by the booking with CONVERSION_NOT_FOUND on unit: send the unit the preview has shown. 409 CONCURRENT_MODIFICATION when a record involved was changed or deleted meanwhile.
+ */
+export const bookPurchase = <ThrowOnError extends boolean = false>(options: Options<BookPurchaseData, ThrowOnError>): RequestResult<BookPurchaseResponses, BookPurchaseErrors, ThrowOnError> => (options.client ?? client).post<BookPurchaseResponses, BookPurchaseErrors, ThrowOnError>({
+    security: [
+        { name: 'X-XSRF-TOKEN', type: 'apiKey' },
+        {
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        },
+        { scheme: 'bearer', type: 'http' }
+    ],
+    url: '/api/v1/stock/purchases',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Split a stock entry
+ *
+ * Every part becomes an entry of its own, the rest stays in the entry. Parts inherit everything they do not name, the note included. 400 names every violated rule: UNKNOWN_ID, REFERENCE_INACTIVE, UNIT_UNKNOWN, REQUIRED (amount without unit or the other way round), CONVERSION_NOT_FOUND on unit, CONVERSION_OUT_OF_RANGE on amount, NEVER_EXPIRES on dueDate, NOT_FREEZABLE on confirmNotFreezable. 422 STOCK_ENTRY_CLOSED (used up) and STOCK_AMOUNT_EXCEEDED (not that much left), with the fields in errors and, for STOCK_AMOUNT_EXCEEDED, the available amounts in shortages; also with preview=true. Besides, 400 NOT_APPLICABLE on leaveEmpty[i] (a field that is given as well, or cannot be left empty here) and 422 SPLIT_NOTHING_LEFT. 409 CONCURRENT_MODIFICATION when a record involved was changed or deleted meanwhile.
+ */
+export const bookSplit = <ThrowOnError extends boolean = false>(options: Options<BookSplitData, ThrowOnError>): RequestResult<BookSplitResponses, BookSplitErrors, ThrowOnError> => (options.client ?? client).post<BookSplitResponses, BookSplitErrors, ThrowOnError>({
+    security: [
+        { name: 'X-XSRF-TOKEN', type: 'apiKey' },
+        {
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        },
+        { scheme: 'bearer', type: 'http' }
+    ],
+    url: '/api/v1/stock/splits',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Throw away stock entries or parts of them
+ *
+ * All lines or none; two lines that name the same entry add up. 400 names every violated rule on lines[i].…: REQUIRED (also keyId when the key type requires one), UNKNOWN_ID, INVALID, UNIT_UNKNOWN, REFERENCE_INACTIVE (unit), CONVERSION_NOT_FOUND on unit, CONVERSION_OUT_OF_RANGE on amount. 422 STOCK_ENTRY_CLOSED on stockEntryId (used up), also with preview=true; it is reported before every other rule except the form of the single values (JSON types, digits, amounts above 0, storable text) and the Idempotency-Key. 422 STOCK_AMOUNT_EXCEEDED on amount (the entry named has less; the next one is never taken instead), with the available amount of each line in shortages. 409 CONCURRENT_MODIFICATION when a record involved was changed or deleted meanwhile.
+ */
+export const bookSpoilage = <ThrowOnError extends boolean = false>(options: Options<BookSpoilageData, ThrowOnError>): RequestResult<BookSpoilageResponses, BookSpoilageErrors, ThrowOnError> => (options.client ?? client).post<BookSpoilageResponses, BookSpoilageErrors, ThrowOnError>({
+    security: [
+        { name: 'X-XSRF-TOKEN', type: 'apiKey' },
+        {
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        },
+        { scheme: 'bearer', type: 'http' }
+    ],
+    url: '/api/v1/stock/spoilages',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Give stock entries or parts of them another state
+ *
+ * All lines or none. A part becomes an entry of its own; the value stays, whatever the amount that comes out. 422 STATE_CHANGE_NOT_POSSIBLE on actionId when the product has no such action in the present state of the entry, after STOCK_ENTRY_CLOSED and an outdated version and before everything else. 400 names every violated rule: UNKNOWN_ID, REFERENCE_INACTIVE, UNIT_UNKNOWN, REQUIRED (amount without unit or the other way round), CONVERSION_NOT_FOUND on unit, CONVERSION_OUT_OF_RANGE on amount, NEVER_EXPIRES on dueDate, NOT_FREEZABLE on confirmNotFreezable. 422 STOCK_ENTRY_CLOSED (used up) and STOCK_AMOUNT_EXCEEDED (not that much left), with the fields in errors and, for STOCK_AMOUNT_EXCEEDED, the available amounts in shortages; also with preview=true. Besides, 400 NOT_APPLICABLE on leaveEmpty[i] (a field that is given as well, or cannot be left empty here), DUPLICATE on stockEntryId (an entry may be named once), REFERENCE_INACTIVE on actionId, TARGET_STATE_INACTIVE there (the new state is inactive), and on resultAmount RESULT_AMOUNT_OUT_OF_RANGE (0 after rounding, or too large) and PRICE_OUT_OF_RANGE. 409 CONCURRENT_MODIFICATION when a record involved was changed or deleted meanwhile.
+ */
+export const bookStateChange = <ThrowOnError extends boolean = false>(options: Options<BookStateChangeData, ThrowOnError>): RequestResult<BookStateChangeResponses, BookStateChangeErrors, ThrowOnError> => (options.client ?? client).post<BookStateChangeResponses, BookStateChangeErrors, ThrowOnError>({
+    security: [
+        { name: 'X-XSRF-TOKEN', type: 'apiKey' },
+        {
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        },
+        { scheme: 'bearer', type: 'http' }
+    ],
+    url: '/api/v1/stock/state-changes',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Counters of the start page about the stock
+ *
+ * The same numbers as statusCounts of the overview without filter.
+ */
+export const getStockSummary = <ThrowOnError extends boolean = false>(options?: Options<GetStockSummaryData, ThrowOnError>): RequestResult<GetStockSummaryResponses, GetStockSummaryErrors, ThrowOnError> => (options?.client ?? client).get<GetStockSummaryResponses, GetStockSummaryErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        }, { scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/stock/summary',
+    ...options
+});
+
+/**
+ * Move stock entries or parts of them to another location
+ *
+ * All lines or none. A part becomes an entry of its own; nothing is merged with stock that is there already. 400 names every violated rule: UNKNOWN_ID, REFERENCE_INACTIVE, UNIT_UNKNOWN, REQUIRED (amount without unit or the other way round), CONVERSION_NOT_FOUND on unit, CONVERSION_OUT_OF_RANGE on amount, NEVER_EXPIRES on dueDate, NOT_FREEZABLE on confirmNotFreezable. 422 STOCK_ENTRY_CLOSED (used up) and STOCK_AMOUNT_EXCEEDED (not that much left), with the fields in errors and, for STOCK_AMOUNT_EXCEEDED, the available amounts in shortages; also with preview=true. Besides, 400 NOT_APPLICABLE on leaveEmpty[i] (a field that is given as well, or cannot be left empty here), SAME_LOCATION on locationId and DUPLICATE on stockEntryId (an entry may be named once). 409 CONCURRENT_MODIFICATION when a record involved was changed or deleted meanwhile.
+ */
+export const bookTransfer = <ThrowOnError extends boolean = false>(options: Options<BookTransferData, ThrowOnError>): RequestResult<BookTransferResponses, BookTransferErrors, ThrowOnError> => (options.client ?? client).post<BookTransferResponses, BookTransferErrors, ThrowOnError>({
+    security: [
+        { name: 'X-XSRF-TOKEN', type: 'apiKey' },
+        {
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        },
+        { scheme: 'bearer', type: 'http' }
+    ],
+    url: '/api/v1/stock/transfers',
     ...options,
     headers: {
         'Content-Type': 'application/json',

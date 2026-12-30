@@ -272,17 +272,18 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   `common.domain.ReadCommitted.require(purpose)`, which refuses (`IllegalStateException`) to run in a joined transaction
   of another isolation. Used by `AdministratorGuard`, `PairingService`, `ProductService.create` / `update` and
   `ProductBarcodeService`; a caller with an outer transaction (bulk change, import) starts it as `READ_COMMITTED`.
-- Settings (FM-SET): a module declares each setting as a `@Bean` of `setting.domain.SettingDefinition` in its
-  `config` (`SettingDefinition.global(key, codec, default)`, `.perUser(…)`, `.secret(key, maxLength)`; optional
+- Settings (FM-SET): a module declares each setting as a `@Bean` of `setting.domain.SettingDefinition` in its `config`
+  (`SettingDefinition.global(key, codec, default)`, `.perUser(…)`, `.secret(key, maxLength)`; optional
   `.readableByAll()`, `.changeableWith(Permission)`; default permission `SETTINGS_ADMIN`). Key `<group>.<name>` in
   camelCase, group `view` is reserved; value types from `SettingCodecs` (text, integer, decimal, boolean, choice, enum,
   enum set, time of day, time zone, currency). Values are canonical strings in table `setting`; a value never changed
-  needs no row. A reset keeps the row with value `null`, so its version keeps counting; rows disappear only with
-  their user. Read them through `setting.domain.SettingsService` (`timeZone()`, `currency()`,
-  `weekStart()`, `value(definition)`, `userValue(definition, userId)`, `secret(definition)`): an in-memory snapshot
-  replaced after each committed change, so reading costs no query (single instance). Never use a constant time zone
-  or currency: `SettingsService.timeZone()` / `currency()` (Q-NF-5). Changes go only through
-  `PUT /api/v1/settings` and `PUT /api/v1/me/settings` (version per entry, `null` = never changed).
+  needs no row. A reset keeps the row with value `null`, so its version keeps counting; rows disappear only with their
+  user. Read them through `setting.domain.SettingsService` (`timeZone()`, `currency()`, `weekStart()`,
+  `value(definition)`, `userValue(definition, userId)`, `secret(definition)`): an in-memory snapshot replaced after each
+  committed change, so reading costs no query (single instance). Never use a constant time zone or currency:
+  `SettingsService.timeZone()` / `currency()` (Q-NF-5). Changes go only through `PUT /api/v1/settings` and `PUT
+  /api/v1/me/settings` (version per entry, `null` = never changed). The answer names the settings a bound secret is sent
+  to (`destinationKeys`, from `.sentTo(…)`); a client keeps no table of its own.
 - Secrets (Q-SEC-9): `SettingDefinition.secret` values are encrypted with AES-256-GCM under a key derived (HKDF-SHA-256)
   from `GROCMAN_SECRET_KEY` (at least 32 characters; the application does not start without it, except profile `dev`
   with its public development key). The API returns only `stored`; writing `null` deletes, an absent `value` keeps it.
@@ -318,15 +319,19 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   transaction, with growing random pauses, at most `common.domain.StartupAttempts.MAX_ATTEMPTS` times, then the start
   fails with an ERROR (`key.domain.KeysBootstrap`, `security.domain.SecurityBootstrap`). Shipped names are texts
   `common.<…>` in `i18n/<module>_*.properties`.
-- Keys (`key`): booking types are the enum `key.domain.BookingType`; a booking dialog reads
-  `BookingTypeService.setup(type)` (key type, required, active keys, default). A module that uses keys (products,
-  bookings) declares a bean implementing `key.domain.KeyUsageCounter`: the key module then refuses to delete used
-  keys (FM-K-3, 409 `KEY_IN_USE`) and shows the counts; reference `booking_key(id)` with a foreign key as well and
-  name that foreign key in `KeyUsageCounter.foreignKeys()`: a deletion it refuses because of a concurrent use is
-  then `KEY_IN_USE` / `KEY_TYPE_IN_USE` too, not the generic `CONSTRAINT_VIOLATION`.
-  A shipped key is found again, whatever it is called now, through the enum `key.domain.ShippedKey` (the bootstrap's
-  source too): `BookingKeyService.findShipped(ShippedKey.INVENTORY_REASON_INITIAL_STOCK)` (or `PURCHASE_KIND_…`,
-  FM-P-6); it may be inactive, and it is empty once the user deleted it. A required key type always has an active key (422 otherwise).
+- Keys (`key`): booking types are the enum `common.domain.BookingType` (it lives in `common` so that shared answers can
+  name it, like `common.domain.UnitKind`); a booking dialog reads `BookingTypeService.setup(type)` (key type, required,
+  active keys, default). A module that uses keys (products, bookings) declares a bean implementing
+  `key.domain.KeyUsageCounter`: the key module then refuses to delete used keys (FM-K-3, 409 `KEY_IN_USE`) and shows the
+  counts; reference `booking_key(id)` with a foreign key as well and name that foreign key in
+  `KeyUsageCounter.foreignKeys()`: a deletion it refuses because of a concurrent use is then `KEY_IN_USE` /
+  `KEY_TYPE_IN_USE` too, not the generic `CONSTRAINT_VIOLATION`. A shipped key is found again, whatever it is called
+  now, through the enum `key.domain.ShippedKey` (the bootstrap's source too):
+  `BookingKeyService.findShipped(ShippedKey.INVENTORY_REASON_INITIAL_STOCK)` (or `PURCHASE_KIND_…`, FM-P-6); it may be
+  inactive, and it is empty once the user deleted it. `GET /booking-types` marks shipped keys (`keys[].shippedKey`) and
+  says for `INVENTORY` and `PURCHASE` what the creation of a product books its first stock with (`initialStockKey` with
+  `state` `OFFERED`, `INACTIVE`, `OTHER_BOOKING_TYPE` or `DELETED`): in every state but `OFFERED` the creation takes no
+  key in its place. A required key type always has an active key (422 otherwise).
 - Units (`masterdata`, FM-U): amounts are converted only through `masterdata.domain.UnitConversionResolver`: `resolve`
   (422 `CONVERSION_NOT_FOUND` without a path, 422 `CONVERSION_OUT_OF_RANGE` beyond `DECIMAL(15,4)` or when an amount
   would round to 0), `tryResolve` and `tryResolveAll` for display (no exception, one load of the conversions per call
@@ -338,7 +343,10 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   connect its two units (D32). Scope, product and barcode of a `UnitConversion` are set by its factory methods and never
   change. A request names a unit by id or abbreviation (API-C-9): `UnitService.requireReferenced(UnitReference)`;
   abbreviations are therefore unique by comparison key and never digits only. Responses show a unit as `UnitRef` (name,
-  plural, abbreviation, decimals). A shipped unit is found again through the enum `ShippedUnit`
+  plural, abbreviation, decimals, kind). Which units an amount of a product can be entered in is decided only by
+  `EnterableUnits` (`GET /products/{id}/units?productBarcodeId=`); `EnteredUnits` accepts by the same rule. A dialog
+  asks once per product and package and never offers another unit; the order of that list proposes nothing: the unit a
+  dialog proposes comes from its preview. A shipped unit is found again through the enum `ShippedUnit`
   (`UnitService.findShipped`); it is empty once the user deleted it. Shipped units can be deleted, so their first
   installation is recorded in table `shipped_data`.
 - Master data with a name (`masterdata`, FM-L, FM-ST-1: locations, stores, product groups, states, actions): the
@@ -360,6 +368,25 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   `KEY_ORDER_MISMATCH`), a stale version is 409 `CONCURRENT_MODIFICATION`. `PUT /product-groups/order?storeId=` saves
   a store's own order, where groups not placed yet are sent without version; `DELETE /product-groups/order?storeId=`
   returns to the default order and needs no version.
+- Query parameters (API-C-5, D67) are read by one rule for the whole API, in `common.api` (`QueryParameterCheck`,
+  `QueryParameters`, `QueryParameterBinding`, `QueryValues`); never check their form in a controller or filter, never
+  add an `@InitBinder`. Only the query is bound, never headers, cookies, path values or parts of a form. A known
+  parameter that is empty, repeated although single-valued, written with an index, a dot or in another case, of the
+  wrong type or with white space around its value (allowed only around a single free text) is 400 `INVALID` on its name.
+  An unknown name is ignored by `GET` and `HEAD` and refused by every changing method (400 `UNKNOWN_PARAMETER`), so a
+  client never sends an undeclared parameter with a change. The same holds for every part of a multipart form, with or
+  without a file name: file parts are declared with `@RequestPart`, a part named like a query parameter is `INVALID`,
+  any other is `UNKNOWN_PARAMETER`. "Any" is an absent parameter. Lists take a repeated name or one text with commas,
+  not both (only `sort` may mix). An undecodable query, an empty name and whatever Spring Security's firewall rejects
+  are 400 `MALFORMED_REQUEST`, inside Spring MVC (`SecurityExceptionHandler`, `GlobalExceptionHandler`) and in the
+  filter chain (`RejectedRequests`), never logged with the raw text. The form is checked before the permission (400
+  before 403 `FORBIDDEN`), after 401 and the 403 answers about the session. Query objects are records with
+  `@ParameterObject`. `QueryParametersIT` walks every operation of the contract, so a new endpoint is covered by itself;
+  what only a real Tomcat does is in `QueryParametersContainerIT`.
+- Reference lists the stock page and the booking dialogs choose from are readable with
+  `@RequiresPermission({Permission.MASTERDATA_READ, Permission.STOCK_READ})` (D63); `ReferenceListAccessIT` holds the
+  complete list and fails when an endpoint is opened or closed without it. Price history, export, nutrition, labels and
+  barcode lookup stay closed to `STOCK_READ`.
 - Uploaded pictures (FM-L-2, FM-P-9): logos and product pictures go through
   `masterdata.domain.PictureImages.prepare(PictureUse, bytes)`: type, size, pixels and, for JPEG,
   segments and scans are checked before `javax.imageio` decodes anything (`JpegSegments` must walk the markers
@@ -412,6 +439,21 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   `MANUAL` are changed or deleted (422 `PRICE_NOT_MANUAL`). Other modules read prices through
   `PriceHistoryService.lastPrice(productId, storeId)` / `lastPrices(productIds, storeId)` and
   `LastPrice.priceOf(amount)`, never the column `price_per_unit`.
+- Prices of purchases (`masterdata`, FM-PR-2, FM-PR-5, FM-P-4, D62): a purchase records and withdraws its prices only
+  through `PurchasePrices`, in its own transaction, by the number of the transaction, never through the stock entry (a
+  merge can empty its barcode). `product_barcode.last_price` is derived, never set: `BarcodePrices.follow` takes the
+  latest purchase that counts, unless the price typed in by hand (`TypedPrice`) is newer (typed on a later day, or the
+  same day after that purchase was recorded); never recognise the origin of a price by its amount. Last prices from
+  before the upgrade count as typed on 1900-01-01, so every purchase replaces them. A purchase with a price raises the
+  version of its barcode: a test or a dialog that changes a barcode afterwards reads it again. `PriceProposals`
+  proposes, in this order: barcode at the store, product at the store, last price of the barcode for whole packages,
+  product anywhere; a proposal is never booked by itself.
+- Names in requests of scripts (API-SCRIPT-2, D62): resolved by `RecordNames` before the locks (`LineNames` in
+  `stock.api`); a line gives each record once, by id or by name (`@RecordsGivenOnce`); a name that cannot be resolved is
+  422 `NAME_NOT_RESOLVED` with up to 10 `candidates`, and a correction reports it after closed entries and the shape of
+  the lines. Similar names are found only by `NameSimilarity`, for the barcode lookup too; words written together count
+  only when one name contains every word of the other exactly, with at most two linking letters left over. A constraint
+  that judges several properties reports its codes with `common.validation.FieldCode`.
 - Labels (`label`, FM-QR): `LabelCodes` alone decides what the code of a label is (`grocman:p:<id>`; `grcy:p:<number>`
   for labels printed by Grocy, found through the one bean of `label.domain.GrocyProductNumbers` that the import module
   declares) and reads it like a barcode; `ScanService` resolves any scanned text, label or barcode. `LabelGeometry` is
@@ -445,10 +487,263 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   of the data are taken over by `LookupTakeoverService` from what the service itself said (cache, or asked again), never
   from an address a client sent; the origin (D34 b) is recorded by `LookupSourceService` and goes along when a product
   is copied.
-- The test JVMs of the backend run with 1 GB of heap (`backend/build.gradle.kts`); a test that needs more is wrong. They
-  keep at most 12 Spring contexts (`spring.test.context.cache.maxSize`): a test that needs another clock imports
+- Stock (`stock`, FM-S, FM-BK): `StockLedger` is the only writer of stock entries, transactions and rows (exception:
+  `StockEntryDetails` for note, container type and tare). Each booking type is a service of its own on top of it, in
+  files of its own, in one `READ_COMMITTED` transaction: it locks the products, then the entries, each in the order of
+  their ids (`RecordReferences.lockProducts`, `StockLedger.lock`, which also loads what the entries refer to, so nothing
+  is loaded per line: `StockStatementCountsIT`), checks the head with `BookingHeads`, describes one `EntryChange` per
+  entry, calls `StockLedger.book` and answers through `StockViews`. A new entry has an amount above 0; the amount 0
+  closes an entry. Every row records the content of its entry before and after (`EntryContent`): a new field of an entry
+  goes into `EntryContent` and its `restored` (`ReversalIT` fails otherwise), and `ReversalService` works from the rows
+  alone, so a new booking type needs no code there. Container type and tare are restored together. New foreign keys of
+  stock tables go into `StockLedger.REFERENCE_FOREIGN_KEYS`.
+- Booking requests (FM-BK-6, D54): every booking `POST` requires `Idempotency-Key` (a UUID) and runs through
+  `BookingRequests.once(key, operation, request, booking)` outside any transaction, returning its `BookingAnswer`: the
+  first and every repeated answer are the same stored bytes, so the controller names the response class with
+  `@ApiResponse`; the operation is part of the fingerprint; with `preview=true` nothing is booked and no key is needed;
+  the answer is 200. The records go with their user (`deleteCascade`) and after 30 days (`IdempotencyCleanUp`, daily,
+  user by user, taking `UserDirectory.lock(userId)` first as the deletion of a user does; whoever changes records in
+  bulk that go with their user does the same, before any other lock). The app sends `X-Grocman-Client: ANDROID`; nothing
+  but the display depends on it. Tests that book use a user that exists in the database: `TestUsers.existing(…)`, not
+  `withPermissions(…)`.
+- Amounts, times and prices of bookings: `occurredAt` up to `BookingHeads.CLOCK_TOLERANCE` ahead counts as now, later is
+  400 `DATE_IN_FUTURE` (D52). The units of all lines are read once with `UnitService.findReferenced` and checked with
+  `EnteredUnits.find`; an amount that does not convert is a field error of its line (`EnteredUnits.stockAmount`:
+  `CONVERSION_NOT_FOUND` on `unit`, `CONVERSION_OUT_OF_RANGE` on `amount`), reported with all others. The price per
+  stock unit of an entry has 16 decimals (`EntryPrice`, D50): never calculate with the `pricePerUnit` of a response, and
+  a second amount comes only from `StockAmounts`. Changing the stock unit is the next bullet.
+- Changing the stock unit (FM-U-6, D68): `masterdata.domain.StockUnitChanges` alone decides, for the single save, the
+  bulk change and the CSV import; `stock.domain.StockUnitConversion` (hook `StockUnitFollower`) converts the open
+  entries, each with its own barcode, exactly and rounded once, with their value kept, and one without a way refuses the
+  change (`STOCK_UNIT_NOT_CONVERTIBLE`, `STOCK_UNIT_OUT_OF_RANGE` on `stockUnitId`). Used-up entries and bookings keep
+  their unit, are never converted and refuse nothing beside open ones; a product with nothing but a history needs one
+  way (a conversion of the product, or the barcode of one used-up entry). `StockLedger.restate` is the only change of an
+  entry without a row and publishes no `StockBooked`. An amount of the product that is not sent is converted by the
+  product's conversions or refuses the change (`CONVERSION_NOT_FOUND` on it); a new amount of the product in the stock
+  unit goes into `StockUnitChanges` and `NamedAmounts`. The contents of barcodes are not lost by the change: the unit of
+  the package stays (`PACKAGE_UNIT_REQUIRED` on `purchaseUnitId`), and another purchase unit alone is refused
+  (`PACKAGE_CONTENT_IN_USE`, `PackageContents`, FM-U-3, D81) while a stock entry, a booking or a price is recorded in
+  the package unit of a barcode, unless a conversion of the product, its parent or a global one gives exactly the same
+  content (known limits: that conversion deleted afterwards, the parent removed afterwards, the kind of a unit changed).
+  Never read the amount or price of a closed entry in the product's present unit: its `pricePerUnit` and `value` are
+  absent while the units differ, and a reversal of a booking in another unit is 422 `REVERSAL_UNIT_CHANGED`. Initial
+  stock (FM-P-6): `POST /products` books `initialStock` in its own transaction through the hook `InitialStockBooker`,
+  planned and checked by `PurchasePlanner.review` before the product is saved; it needs `STOCK_BOOK` besides
+  `MASTERDATA_WRITE`, and `initialStockBooking` without lines is 400 `NOT_APPLICABLE`. There is no `Idempotency-Key`:
+  the unique name prevents a double booking only while a product has that name. The answer names the booking
+  (`initialStockBooking`: id and type) and the product its `createdAt`. `POST /products/preview` (D81) runs the steps of
+  the creation in a transaction of its own and takes it back (never inside another one: `IllegalStateException`). It
+  only reads name and codes: what it saves claims neither (`claimNoName`, `claimNoCode`), so previews never make a
+  creation fail (`ProductPreviewRacesIT`); whoever adds a unique key to what a creation saves does the same for the
+  preview. It refuses what the creation refuses, except what is missing in a line, a missing key (`keyRequired`; never
+  the default key), a missing freezer confirmation (`notFreezable`), and a line without unit whose purchase unit does
+  not convert: it is shown in the stock unit, and the creation refuses it unless the unit is sent. The client of a
+  booking is read through `common.api.ClientHeader` and `BookingSource.of`.
+- Key figures of a product (W04.2, D73) come only from `ProductFiguresService` (`GET /stock/products/{id}`,
+  `STOCK_READ`): stock from `ProductStockService`, the average from `PriceHistoryService` (the mean of the price history
+  over its default period, absent without `MASTERDATA_READ`, D63), the last purchase from the journal (`LastPurchases`:
+  latest effective day, a missing one being that of the booking, then the one recorded last), usage from `JournalPart`
+  sums (`ProductUsages`, today and the 29 days before, of the installation). What cannot be computed is absent or in
+  `notConverted`, also what all of a unit together would round to 0; an amount of 0 means that nothing was booked. Child
+  products are not added. Entries of a product are added up only by `EntrySums`. `stockFigures` (open entries, opened
+  amount, value and how far it is known) follow the totals of the stock overview (`StockValues`).
+  `averagePrice.readable` is in the unit 1,000 times as large when prices are too small to tell apart, the first by name
+  when there are several: `ReadablePriceUnits` and `web/src/features/products/priceUnit.ts` follow one rule, change both
+  together. The first moment of a day comes from `InstallationCalendar.startOf`. Other modules show stock in their
+  answers through `masterdata.domain.StockOfProducts` (`product.stock` at `GET /barcodes/{code}` and `GET /scan`), which
+  is empty without `STOCK_READ`: the property is then absent, never a 403. A refusal for missing stock always carries
+  `missing`; `BlockingRecord.type` is a `BookingType`; the journal can be asked for one transaction (`transactionId`),
+  `GET /stock` for one product or entry.
+- Dividing stock (`stock`, FM-BK-10 to FM-BK-13, D57): a part of an entry becomes an entry of its own only through
+  `EntryDivision` (the whole amount changes the entry itself; a part inherits content, product, barcode, store, state
+  and note, never `externalRef`; a content amount of 0 is an `IllegalArgumentException`, so a booking type whose result
+  can round to 0 checks it itself and answers with a field error). A booking type that takes amounts from named entries
+  runs through `EntryBookings` (lock, plan, book or preview) and reads its amounts with `EntryAmounts.take`, a thin
+  layer over `RequestedAmounts`: amount and unit both absent mean everything there is, and refusals name the line. What
+  changes about a part is a `PartChange`; opening has the same effect in every booking type (a split part marked opened
+  gets what an opening gives, but is not moved to the consume location). A split names only the parts taken out; the
+  rest has no amount.
+- Dates of divided stock (D57): due dates of opened, frozen and thawed stock come only from `DueDates.proposal`, for
+  purchases too, and whether something is frozen or thawed only from `FreezerPassage`. In a freezer opening changes no
+  due date; what is open when it is thawed gets the earlier of the thawing limit and day of thawing +
+  `dueDaysAfterOpen`. `chillFrom` follows a due date changed by the booking only with `DAYS_BEFORE_DUE`
+  (`ChillDates.following`), else it stays. `useDefaults=false` leaves the due date of an existing entry as it is. The
+  day is that of the installation (`BookingDayIT`). Stock that is not freezable gets into a freezer only with
+  `confirmNotFreezable` (400 `NOT_FREEZABLE` on it). A preview refuses whatever the booking refuses, except this
+  confirmation (shown as `notFreezable`), a missing key (`keyRequired`), for withdrawals only stock that is not there
+  (shown as data, D58), and for found stock of a correction a missing amount, unit or location (it gets the proposals of
+  a purchase, D59), and for a purchase or found stock a line without unit whose purchase unit does not convert (shown in
+  the stock unit, D62): integration tests send refused requests through `DivisionClient.refused`, which checks both.
+- Withdrawals (`stock`, FM-BK-8, FM-BK-9, D58): consumption and spoilage are one `WithdrawalService`. The order "use
+  first" (FM-S-4) exists once, in `StockChoice.USE_FIRST` (an unknown purchase date comes last). A line for a product
+  takes only stock without a state unless it names one, wherever it is stored; a line for an entry never goes on with
+  the next entry and is served before the lines for products; all lines of a request share one `StockChoice`, so nothing
+  is counted twice. The products are locked first, all at once in the order of their ids; only then are the open entries
+  looked up and locked. An entry has one row per booking: entered amounts of one unit add up, different units give no
+  entered amount. The value withdrawn is not stored: it follows from the row (D50).
+- Amounts taken out of the stock, by whatever booking type, are read, converted, shared among the lines and checked only
+  by `RequestedAmounts`. What is not there is a `StockShortageException`: 422 `INSUFFICIENT_STOCK` for a product
+  (`INSUFFICIENT_STOCK_IN_STATE` on a line that names a state), `STOCK_AMOUNT_EXCEEDED` for an entry, always with
+  `errors` and `shortages`, both from `Availability`, which the preview of a withdrawal uses too. `missing` is exact and
+  in the stock unit; a client never computes it from `availableAsEntered` (rounded, for display). An entry used up is
+  found only by `EntryBookings.requireNoneUsedUp` and is reported, in a preview too, before every other rule except the
+  form of the single values and the `Idempotency-Key`. A test that counts the statements of bookings takes the smaller
+  of two measurements: ids come in blocks of 50.
+- Corrections (`stock`, FM-BK-16, D59): `CorrectionService` books the counted amount of an entry together with the
+  `version` the count was made against (a stale one is 409 on `lines[i].version`); the row stores the difference.
+  Amount, due date and `chillFrom` can be corrected, nothing else. Stock that was found is planned by `PurchasePlanner`
+  like a line of a purchase (same rules, proposals and freezer confirmation) but writes no price entry. Refusals come in
+  the order of every booking: `Idempotency-Key` and the form of the single values, then closed entries
+  (`EntryBookings.requireNoneUsedUp`), then the shape of the lines, then everything else.
+- What a booking request says beyond its values (D57, D62, D66, D72): a request that names entries may carry the
+  `version` the user has seen: `EntryBookings` compares it (`requireUnchanged`: 409 on `….version`, after closed entries
+  and before every other rule; absent: the entry is taken as it is). A correction uses the same comparison
+  (`EntryBookings.outdated`) but reports it after its 400s (D59); never compare versions of entries by hand.
+  `leaveEmpty` names the fields the user has left empty on purpose (`EmptyField`, `EmptyFields.check` with the fields
+  possible at that place), never JSON `null` or a `clear…` flag: they get no proposal, absent ones do; a field that is
+  given as well, or cannot be left empty there, is `NOT_APPLICABLE` on `leaveEmpty[i]`, a field named twice is accepted,
+  and an empty list says nothing. What counts from an empty field is not proposed either (without `PURCHASED_ON` no date
+  that counts from the purchase, without `DUE_DATE` no `chillFrom` counted back from it, without `CONTAINER_TYPE` no
+  tare); opening and freezing have a day of their own, that of the booking, so their due dates are proposed without a
+  purchase date too. Dates of divided, merged and changed stock are `EnteredDates`: a given `chillFrom` wins over
+  `ChillDates.following`. The preview of a purchase or of found stock proposes the purchase unit only if it converts for
+  the line (`PurchasePlanner.withUsableUnits`), else the stock unit; the booking of a line without unit is then
+  `CONVERSION_NOT_FOUND` on `unit`, and an amount too large for the purchase unit stays `CONVERSION_OUT_OF_RANGE` in
+  both (`DivisionClient.refused` is not for this case: such a test asks for each answer). Statuses of a content that is
+  not booked yet come from `StatusRules.of(EntryContent, DueType)`. A client that went away while its answer was written
+  is recognised only by `common.error.LostConnections`, by the types of the causes: one DEBUG line, no answer; other
+  answers that cannot be written stay ERROR and 500.
+- Several stock entries at once (`stock`, W06.6, FM-BK-11, FM-BK-16, D76): `PATCH /stock-entries`
+  (`StockEntryBulkService`, at most `MAX_ENTRIES` = 500, all or nothing) changes entries by the rules of the single
+  bookings, never by a second way: moves become one `TRANSFER` transaction, corrections of amounts and dates one
+  `INVENTORY` transaction after it, and note, container type and tare go through `StockEntryDetails`. One save can so
+  make two transactions, which are reversed separately, the correction first (422 `REVERSAL_BLOCKED` otherwise). The
+  `Idempotency-Key` is required except for a preview, also when only a note or a container changes. The date rule of
+  corrections is `DateCorrection`, for both ways; a named entry that is unknown, used up or named twice is refused alike
+  everywhere (`EntryBookings.refusal`). `StockLedger` takes an entry it has itself written in this transaction as
+  locked. A `Patch` is written to JSON only for the fingerprint of the `Idempotency-Key` (`common.api.PatchSerializer`:
+  `[]`, `[null]`, `[value]`), never in an answer.
+- A changed tare of a container type (W08.4, FM-CT-1, FM-CT-2, D76): `PUT /container-types/{id}` with
+  `stockEntriesFollow` (which needs `STOCK_BOOK` besides `MASTERDATA_WRITE`: 403 and nothing changed otherwise) lets the
+  open entries follow whose tare is the one the type had before; there is no stored mark, so a tare typed by hand that
+  equals it follows too, and an entry with another tare or none keeps what it has (`GET /container-types/{id}/tare-use`
+  counts both). The hook is `masterdata.domain.ContainerTareFollower`, implemented by `stock.domain.ContainerTares`, in
+  one `READ_COMMITTED` transaction: the products are locked first, the entries looked up and locked only then, in the
+  order of their ids, and the type is written last; an entry of a product that was not locked and turns up at the second
+  look is 409 `CONCURRENT_MODIFICATION`. No journal row is written and the versions of the entries rise, so a correction
+  made against an older version is answered with 409. Known limit: an entry committed after the look-up keeps the old
+  tare, and a change of the tare alone locks nothing.
+- Merging and state changes (`stock`, FM-BK-14, FM-BK-15, FM-ST-4, D61): what entries poured together become is decided
+  only by `EntryMerge` (a date that an entry lacks never displaces one that another has; container type, tare, note and
+  `externalRef` are the target's), what a transition makes of an entry only by `StateChange`; both run through
+  `EntryBookings.book(command, planner, changes)` and `previewed`, with the head of every preview from
+  `BookingHeads.preview`. Store and barcode of an entry belong to its `EntryContent`: a merge empties what its entries
+  do not agree on, and a reversal restores it; read them from the content (`e.content.store`), never from columns of the
+  entry. Prices of results come only from `EntryPrice`: `mean` (a share without price leaves the mixture without price,
+  shown as `priceMissing`; the one place of that rule), `ofResult` (the value stays, FM-ST-4), `isStorable`, and
+  `valueChange` for the `value` of a row, which is the value of the entry afterwards minus before and not amount times
+  price. A state change names the action; its transitions are found with `ProductTransitionService.findForActions`, and
+  the days of the transition win over the product's freezing and thawing days. Field paths of lines are built only with
+  `FieldPaths`. Whoever saves a `StockEntry` outside a booking locks it with `StockLedger.lock` first. Merges and state
+  changes refuse in an order of their own (D61): closed entries, then stale versions (merge) or a missing transition
+  (state change), then the 400s together, then stock that is not there.
+- Journal (`stock`, FM-BK-18, W21, D59): what a booking type counts as in the sums (inflow, consumption, spoilage,
+  corrections up and down, nothing) is decided once, by `JournalPart`, in a `switch` without default, so a new
+  `BookingType` does not compile until it is assigned; reversed transactions and their reversals count nowhere, rows
+  without price are counted in `rowsWithoutPrice`, never valued with another price. List, `/totals` and `/export` share
+  `JournalListFilter` (the parameters as sent; a form it cannot use is 400 `INVALID` on the parameter) and
+  `JournalFilter`. Every row names the amount of its entry before and after (`amountOld`, `amountNew`). `enteredAmount`
+  of a state change is what went in only at a row with `amountOld`; at the row that created its entry it is the entered
+  result, and the web says "went in" only at the former. The columns of the CSV export are the enum `JournalColumn` with
+  texts `server.stockJournal.column.<key>`; times are in the installation's time zone with seconds, and in UTC beside
+  them; more than `JournalExportService.MAX_ROWS` rows are 422 `JOURNAL_EXPORT_TOO_LARGE`. The users of the filter come
+  from `GET /stock-transactions/users`, readable like the journal with `STOCK_READ` or `JOURNAL_READ`.
+- Status of stock (`stock`, FM-S-3, FM-S-6, FM-CH-2, D60): what a status is on a day is decided only by `StatusRules`
+  (`StatusCalendar` makes them for the present day of the installation with the lead times of `StatusSettings`); an
+  entry that has expired is not expiring any more, and without a due date nothing expires (D35). `StockAssessment` reads
+  the whole stock in a fixed number of statements (`StockOverviewStatementsIT`) and is the only source of the overview
+  (`GET /stock`, `/expiring`, `/leftovers`, `/summary`), the lists and the counters. Other modules (notifications,
+  shopping, meal plan) ask `StockStatusService` (`entriesWith`, `expiring`, `leftovers`, `belowMinimum`, `summary`) and
+  never compare dates or amounts themselves. The minimum stock is compared only by `MinimumStocks`: the stock of the
+  product and of its child products is added exactly and rounded once (`UnitConversionResolver.sumEach`; `incomplete`
+  when an amount has no conversion path), opened stock counts as the product with the minimum says, and stock past its
+  use-by date never counts, while stock past a best-before date does. Only food has a minimum or can be out of stock
+  (`StockedProduct.hasMinimum`, `canBeOutOfStock`; FM-CK-9); a dish as child still counts for its parent. `OUT_OF_STOCK`
+  means that nothing is there at all: stock to be discarded is still stock. In `GET /stock` several statuses, tags or
+  states mean any of them, a filter of entries leaves out products without stock, and the counters follow the other
+  filters but not the chosen status. The totals say how far the value is known: `entriesAtLastPrice` (counted with the
+  last price of the product) and `entriesWithoutPrice` (counted with 0); both come from `StockValues` together with the
+  values.
+- A race test never lets many requests queue for one product: its lock is waited for at most 3 s
+  (`StoreRepository.LOCK_TIMEOUT_MILLIS`), which a slow machine reaches without any deadlock. Use
+  `HeldTransactions.race`, at most two requests at once per product, or a product for each request; a test of the lock
+  order must fail with a real deadlock on MariaDB and PostgreSQL when the order is wrong. `IdempotencyCleanUp` limits a
+  run by the records it removes, gives every user a turn and starts with the oldest record.
+- Scheduling is switched on in `GrocmanApplication`: a `@Scheduled` method takes the time from the `Clock` and works in
+  transactions of its own, never in that of a request. Hibernate sends writes in JDBC batches, ordered by entity
+  (`application.yaml`): a test that counts statements sees one per batch, not one per row; `common.domain.JdbcBatchIT`
+  protects version checks and constraint names in batches and follows the configured batch size.
+- Mails and notification settings (`notification`, FM-N, D56): other modules send mail only through
+  `notification.domain.MailService.send(userId, MailContent)`: subject and paragraphs are `MailText`s (key + arguments:
+  numbers as `BigDecimal`, dates as `LocalDate` in the installation's time zone, no other date or time type, never
+  formatted beforehand), resolved in the recipient's language. Call it outside any transaction (it refuses to run inside
+  one); it waits for the mail server, at most 25 s. What prevents a mail is a `MailResult`, never an exception:
+  `isTemporary()` says whether trying again later can help (a mistyped host counts too, so limit the retries),
+  `mayHaveArrived()` whether the mail server may have accepted the mail without answering; only a mail that failed
+  temporarily and has certainly not arrived is sent again. Nothing the server said is logged or returned:
+  `SmtpClient.SILENCED` drops the library's log at every level, and a newly used part of the library adds its logger
+  there. Who gets a mail for an event is answered only by `NotificationRecipients` (`mailRecipients(type)`,
+  `isEnabled(type, channel)`, `hasUnsubscribed(userId, type)`). Whether a mail about an event reaches a user, and if not
+  why (`MailObstacle`), is answered there too (`mailReach`; one rule for the mails and for what the pages say). A new
+  `NotificationType` needs its channel setting (`NotificationSettings`, bean in `NotificationConfig`), texts, and its
+  entry in `dynamicKeys.ts`. The mail server may have any address (an administrator chose it); `MailHosts` checks only
+  its text. `GROCMAN_SMTP_HOST` / `_PORT` / `_SECURITY` are only defaults of the settings,
+  `GROCMAN_SMTP_TRUSTED_CERTIFICATES_FILE` adds trusted certificates for the mail server only; an invalid one stops the
+  start and the message names the variable. Tests send only to GreenMail or `SmtpTestServer` on localhost.
+- Notifications (`notification`, FM-N, D64): only `NotificationRun` creates and resolves notifications, always from
+  `StockStatusService.statuses()` / `statusesOf(…)` read after `NotificationGuardRepository.lock()`; one open
+  notification per type and subject is enforced by `open_key`. `notification` names product and stock entry by id
+  **without foreign key** (deliberate exception: the check of a foreign key locks the row, and on MariaDB runs
+  deadlocked with bookings): a run never locks or waits for a product or stock entry (`NotificationLocksIT`); never add
+  such a key. An open notification whose product or entry is gone is shown, counted and mailed nowhere until the next
+  full run resolves it; once resolved, `since` lists it without what is gone (`product` is optional). `StockLedger.book`
+  publishes `StockBooked`; the listener runs after the commit in a thread of its own and never fails or delays the
+  booking. Mails go only through `NotificationMailQueue` / `NotificationMails`, in one thread of their own (`run()`
+  hands over, `sendDue()` is one round): the attempt is noted before sending, at most 5 attempts, a round ends when the
+  server is down or the application stops, and `close()` interrupts the mail under way and waits for its note. Only a
+  mail that may have arrived is final; every other failure, and an attempt that had nothing to send, gives the
+  notifications back for the next daily mail (`giveUp`). A new producer extends `NotificationEvent.type`. Tests use
+  `NotificationFixture` (`runAfterBookings()`, `runAll()`); schedules are off in profile `test`; `NotificationMailsIT`
+  has a database of its own (`grocman_notification_mails`), because the daily mail looks at all stock, and it leaves
+  reversed transactions in place (a transaction and its reversal refer to each other, so MariaDB deletes neither).
+- More of the notifications (D69, D70, D77): the preview of the daily mail (`DailyMailPreviewService`, for the caller
+  only) goes the way of the real one: `NotificationRun.openAfterwards`, `NotificationMailQueue.news`,
+  `NotificationMailTexts`, `MailTexts`, read in one `REPEATABLE_READ` snapshot; whoever changes what a mail says or to
+  whom it goes changes it there, never in the preview. Read marks are written only by `NotificationService`: first
+  `UserDirectory.lockShared`, then the notifications in ascending id, the order in which `NotificationCleanUp` deletes
+  them; several are marked by their ids (at most 500), never by a time. Requests of one user run side by side, so an
+  attempt that another mark or a removal got in the way of is repeated, at most `MAX_ATTEMPTS` times, then 409
+  `CONCURRENT_MODIFICATION`.
+- Users for other modules: `security.domain.UserDirectory` (`displayNames(ids)`, `contact(id)` and `contacts(ids)` with
+  language and address, `lock(id)`); never a repository of `security`. `lock(id)` is for changing in bulk what goes with
+  a user; `lockShared(id)` is for a user's own request that adds such records: it waits for `lock` and for the deletion
+  of the user, not for other requests of the same kind (on H2 it is exclusive among its holders, so test what depends on
+  sharing on MariaDB and PostgreSQL). Both come before any other lock. `allContacts()` is for choosing among users; an
+  endpoint passes on the display name and flags, never the address or the user name. A secret that is sent to a
+  configurable server names the settings of its destination: `SettingDefinition.secret(…).sentTo(host, port, …)`.
+  Changing one of them while the secret is stored is 400 `STORED_SECRET_BOUND`, unless the same request sets or deletes
+  the secret; such a change always writes the row of the secret too (created without value, or its version raised), so
+  that a secret stored at the same moment, or with the version of before, is answered with 409.
+- No test asks a name server or an outside address: connections go to a loopback address or `localhost`, other names
+  appear only as stored values, and validation never resolves a name. Liquibase's usage analytics stay off
+  (`spring.liquibase.analytics-enabled: false`); a new library is checked for calls home before it is added.
+- The test JVMs of the backend run with 1.5 GB of heap (`backend/build.gradle.kts`: about 870 MB stay alive for the
+  whole run, most of it the cached Spring contexts; measured there); a test that needs much memory of its own is wrong.
+  They keep at most 12 Spring contexts (`spring.test.context.cache.maxSize`): a test that needs another clock imports
   `testsupport.MutableClockConfiguration` (one shared context; set the time absolutely before every test) instead of a
   nested configuration, which would be a context of its own.
+- An in-memory H2 database of a test's own has `;DB_CLOSE_DELAY=-1` in its URL: an idle pool closes its connections, and
+  H2 would drop the database with the last one.
 - `backend/openapi/openapi.json` is the committed API contract. Whoever changes it runs `npm run generate:api` in `web/`
   and commits the result (`npm run check` fails otherwise). A test fails when it does not match the code; regenerate it
   with the Gradle task documented below. Web and app clients are generated from this file. A property whose type is an
@@ -593,21 +888,24 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   typed in the user's language) and `UiDateField` (`YYYY-MM-DD`). Convert with `fromApiNumber` / `toApiNumber`
   (`@/shared/format`), never `Number(…)` on input. Paths as the server names them (`lines[2].amount`; rules and labels
   under `lines[].amount`; lint accepts only path-shaped literals); array fields through `form.rows('lines')` (`items`,
-  `key(i)`, `add`, `remove`, `move`; errors move with their row). Rules: `required()`, `maxLength(n)`, `positive(key)`, `pattern(regex,
-  key)`, `decimal({ fractionDigits, integerDigits, min, max })`, `wholeNumber({ min, max })`, `calendarDate()` or an
-  own `(value, context) => ValidationMessage | undefined`. Only fields on the page are checked, when left and on save
-  (focus goes to the first invalid one); a hidden conditional field never blocks saving. Server field errors land at
-  their field and go when it changes; errors of fields not on the page (named by `labels`) and other failures are the
-  form's message (`<FormStatus :form>`). `save(values, { version, changes })` returns the saved resource, `saved`
-  turns it into `{ values, version }`. Dirty tracking is deep (`null`, absent and `''` are the same empty text). A
-  PATCH body is `patchBody(changes, clearableFields)` plus `version`. 409 `CONCURRENT_MODIFICATION` offers "Reload",
-  which calls `reload` and discards the input. `form.busy` blocks a second save. A newer state of the record that arrives while
-  the user edits (the session user after a language switch, a password set beside the form) goes through
-  `form.rebase(values, version)`, never `form.load` followed by `set`: changed fields keep input and messages. While a form is dirty, leaving the
-  route, reloading the tab and signing out ask first; an ended session and the sign-in and password pages never ask. A
-  form in a dialog closes through `if (await form.confirmDiscard()) emit('close')`. Leaving waits for a running save
-  before it asks (`useForm` and the setting entries register it); own `trackUnsavedChanges` callers with saves pass a
-  `settle`.
+  `key(i)`, `add`, `remove`, `move`; errors move with their row). Rules: `required()`, `maxLength(n)`, `positive(key)`,
+  `pattern(regex, key)`, `decimal({ fractionDigits, integerDigits, min, max })`, `wholeNumber({ min, max })`,
+  `calendarDate()` or an own `(value, context) => ValidationMessage | undefined`. Only fields on the page are checked,
+  when left and on save (focus goes to the first invalid one); a hidden conditional field never blocks saving. Server
+  field errors land at their field and go when it changes; errors of fields not on the page (named by `labels`) and
+  other failures are the form's message (`<FormStatus :form>`). `save(values, { version, changes })` returns the saved
+  resource, `saved` turns it into `{ values, version }`. Dirty tracking is deep (`null`, absent and `''` are the same
+  empty text). A PATCH body is `patchBody(changes, clearableFields)` plus `version`. 409 `CONCURRENT_MODIFICATION`
+  offers "Reload", which calls `reload` and discards the input. `form.busy` blocks a second save. A newer state of the
+  record that arrives while the user edits (the session user after a language switch, a password set beside the form)
+  goes through `form.rebase(values, version)`, never `form.load` followed by `set`: changed fields keep input and
+  messages. A value the page fills in for a single field (a proposal of the server, a default that arrives late) goes
+  through `form.propose(path, value)`, also inside rows: it fills an untouched field, never replaces input, and never
+  makes the form dirty or clean; adding, removing and moving a row are changes of the user until taken back, even if the
+  values are equal, and `rows.add` copies the row it gets. While a form is dirty, leaving the route, reloading the tab
+  and signing out ask first; an ended session and the sign-in and password pages never ask. A form in a dialog closes
+  through `if (await form.confirmDiscard()) emit('close')`. Leaving waits for a running save before it asks (`useForm`
+  and the setting entries register it); own `trackUnsavedChanges` callers with saves pass a `settle`.
 - How to build a list page: a route, a view with `UiPageHeader` (title, primary action in `#actions`), `useListView`
   and `<DataTable :list>`; the naming column links to the edit page in `#cell-<key>`, edit and delete in
   `rowActions`. Example `src/test/demo/DemoListView.vue`, tests `src/shared/list/DataTable.spec.ts` (`server.views`
@@ -621,8 +919,10 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   column's `blocked` rule with the reason; a paste or a value set for a selection is judged by the state it produces as
   a whole. Nothing of another user is replaced or emptied without the question at saving: a cell is a conflict while
   saving would replace or empty a value read again that differs from the state the row's change was made against,
-  whatever wrote the cell (undo included); own input that such a value rules out is listed, never sent and never dropped
-  silently. Copy and paste are exact inverses (multi-line texts and names with separators are quoted). Example
+  whatever wrote the cell (undo included); a value of someone else that has stood against an input stays a conflict for
+  that cell, also when they set it back to what it was at first, and only taking their value or a successful save ends
+  it (D51); own input that such a value rules out is listed, never sent and never dropped silently. Copy and paste are
+  exact inverses (multi-line texts and names with separators are quoted). Example
   `features/products/ProductBulkView.vue`, demo `src/test/demo/DemoGridView.vue`.
 - In the editable table the active cell, the selection and an open editor belong to their row and column by key
   (`shared/list/grid/activeCell.ts`), never to a position: rows that arrive move no input to another record; when the
@@ -642,9 +942,14 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   barcode and goes with it (`barcodeBound.ts`: untouched values, marks, result, origin; content, nutrition values and
   the choice of the picture also when corrected), and comes back exactly with the same barcode; a field is the user's
   while it is not empty and differs from what the page put there last (`givenValues.ts`), never by an input event. After
-  a lost answer a product counts as created only if the server has it with every value sent (`creationRequest.ts`).
-  Picture and origin are requests after the product (`followUps.ts`): what is missing is named and can be tried again,
-  by the same user only. Scans go through `scannerInput`; Enter never saves.
+  a lost answer a product counts as created only if the server has it with every value sent and its `createdAt` lies
+  within the tolerance (`creationRequest.ts`, `isNotBefore`); outside it nobody knows whose it is: it is named and
+  linked, never reported as created, never treated as someone else's, and gets neither picture nor origin. While a
+  creation is undecided, a taken name or barcode is said only after the page has looked for its own product
+  (`recognise`); any other refusal says nothing about the lost request and keeps it undecided. The notice about a
+  product of which nobody knows whose it is claims "everything you entered" only while the input is the one that was
+  compared (`isSameRequest`). Picture and origin are requests after the product (`followUps.ts`): what is missing is
+  named and can be tried again, by the same user only. Scans go through `scannerInput`; Enter never saves.
 - The price tab (W04.9, D46, `features/products/PriceHistory.vue`): chart, key figures and table show one answer of
   `getProductPriceHistory` (`usePriceHistory`); nothing is calculated from prices in the client, and the request always
   names a first day ("everything" is 1900-01-01). Prices too small to tell apart (any shown price above 0 and below
@@ -653,7 +958,9 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   a fixed `styleIndex` (marker shape and dashes besides its colour) that does not depend on filters, a mark that must
   show on any colour is drawn in the text colour, and the page shows the same values as a table and says so in
   `description`. A table that is the text version of something else on the page sets `rememberFilters: false` in
-  `useListView` (sort, page size and columns are still remembered) and says when it is filtered.
+  `useListView` (sort, page size and columns are still remembered) and says when it is filtered. The tab reads again on
+  every change of the stock (`useStockRevision`), in the background: a failure keeps what is shown and says that it may
+  be out of date.
 - How to build an edit page: load the resource in `onMounted` from the route parameter through `useRoutedRecord({
   reload, onGone })` (`@/shared/form`: `record.load(() => call(api.getX(…)))`, `record.guard(…)` in `save`,
   `record.run(…)` for other actions on the record) and show `<RecordUnavailable v-if="record.unavailable.value" :record
@@ -676,15 +983,27 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   draws the tab bar (`AppSectionTabs`) above every page whose route name is a tab name or a tab name followed by an
   upper-case letter (`settingsUsersRoles`: a sub-page, it needs the tab's permissions plus its own). A tab page has
   its own `h1`, no page title "Settings" (D28). Never draw a second tab bar.
-- How to show settings of a group (FM-SET): `useSettingEntries({ include, texts, applied })` and
-  `<SettingEntriesForm :settings :legend>` from `@/shared/settings` (fields by value type, secrets, reset to default,
-  version per entry, conflict mark, unsaved-changes question). Choices come from the contract's `allowedValues`, and
-  a setting with `changeable: false` is shown read-only: never derive either in the client. A 400, 409 or 422 that
-  names an entry (`settings[i].…`) is shown at that entry. The feature exports `SETTING_TEXTS` from
+- How to show settings of a group (FM-SET): `useSettingEntries({ include, texts, applied })` and `<SettingEntriesForm
+  :settings :legend>` from `@/shared/settings` (fields by value type, secrets, reset to default, version per entry,
+  conflict mark, unsaved-changes question). Choices come from the contract's `allowedValues`, and a setting with
+  `changeable: false` is shown read-only: never derive either in the client. A 400, 409 or 422 that names an entry
+  (`settings[i].…`) is shown at that entry. The feature exports `SETTING_TEXTS` from
   `src/features/<feature>/settingTexts.ts`: setting `<group>.<name>` ↔ texts `web.settings.<group>.<name>.label` and
   `.help` in `web-settings_*.properties` (checked by `shared/settings/settingTexts.spec.ts` and the backend's
   `SettingTextsIT`); a setting without texts is not shown. Pass `usePreferencesStore().applySettings` as `applied`.
-  Example `features/settings/GeneralSettingsView.vue`.
+  Example `features/settings/GeneralSettingsView.vue`. `<SettingEntriesForm>` itself shows that the settings are
+  loading, or that this failed with "try again" (a page never repeats this; `waiting` while the choices of a setting are
+  still loading), and nothing of the form, slots included, while the settings are not there. A page with several
+  headings passes `groups` (`table`: sets of the same enum as one table, with a column for every value a row allows;
+  slot `after-<id>`); a setting in no group is still shown, after them. Options of `useSettingEntries`: `source:
+  OWN_SETTINGS` for the user's own settings (`applied` may then be a no-op when the page changes nothing the preferences
+  hold), `choices` also for a TEXT setting that lists ids (labels from `recordOptions` for a single record), `inverted`
+  for a set that names what is not wanted, What a secret is bound to (D56 b) comes from `destinationKeys` of the
+  contract; the client keeps no table. Test servers: `test/settings/settingsServer.ts` (`installSettingsServer`, which
+  follows the `destinationKeys` of its rows, `installOwnSettingsServer`), `test/settings/notificationSettings.ts`
+  (settings and test mail) and `test/settings/notificationMails.ts` (`installMyMails`, `installDailyMailPreview`,
+  `installMailRecipients`; installed after the settings servers); they answer like the backend, pinned in
+  `settingsServer.spec.ts`. The test mail always uses the saved settings (D69).
 - More shared pieces: `callForText(api.x(…))` for endpoints that answer text (exports; `{ text, response }`); list
   column `labelArgs` for a head with arguments; `useDeletion().remove({ …, question: { message, args } })` when deleting
   takes more with it than the name says; `trackUnsavedChanges(hasChanges, settle?)` (`@/shared/form`) for editing
@@ -826,15 +1145,17 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   and gives a field back what it had (`contentOf`, `putBack`); no key of a scan presses anything: the page prevents
   every key for which `wouldPress(kind, event)` says so (Enter anywhere, a space on a button, link, check box or date).
   Right after the Enter of a whole scan the next one may follow at once. A page or dialog that takes no scans but has
-  controls a scan could press wraps them in `features/labels/ScanGuard.vue` (it moves to `@/shared` with its second
-  feature), which says that the scan was not used.
+  controls a scan could press wraps them in `<ScanGuard>` from `@/shared/scan`, which says that the scan was not used.
 - Buttons while an action runs (Q-UX-1): a button whose own action runs is `:busy` (`aria-busy`, `aria-disabled`; it
   takes no press, stays in the Tab order and keeps the focus), never `:disabled`: a disabled button loses the focus to
   the page. A button beside it that may have the focus when the other action starts (a shortcut such as Ctrl+Enter) is
-  `:blocked`: the same without the sign of being busy. A control that is disabled because of the action of another
-  control stays `:disabled`; if it can hold the focus then, its component calls `returnFocusWhenDisabled(control,
-  disabled)` (`@/shared/composables/focusReturn`) inside an element with `data-focus-home`. Tests check with
-  `expectReady` and `expectBusyWithFocus` (`test/pageActions.ts`), because `toBeEnabled()` does not see a busy button.
+  `:blocked`: the same without the sign of being busy. A page with several actions that exclude each other (saving a
+  product, adding its barcode to another one) blocks with one computed state for all of them, and the action itself
+  refuses as well, because Enter in a field reaches it without the button. A control that is disabled because of the
+  action of another control stays `:disabled`; if it can hold the focus then, its component calls
+  `returnFocusWhenDisabled(control, disabled)` (`@/shared/composables/focusReturn`) inside an element with
+  `data-focus-home`. Tests check with `expectReady` and `expectBusyWithFocus` (`test/pageActions.ts`), because
+  `toBeEnabled()` does not see a busy button.
 - Further rules of the follow-ups of M1: products reach the print list only through `addToPrintList` of
   `@/shared/labels`. In the editable table a conflict that exists only because the answer to an own save was lost is
   never called someone else's change (`mayBeOwn`, `mayBeOwnSave` in `shared/list/grid/edits.ts`); what was sent without
@@ -854,6 +1175,211 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   damaged codes again, with a fresh seed. Tests use `installFakeCamera()` (`test/scan/fakeCamera.ts`) and drawn codes
   (`test/scan/drawnCodes.ts`). The licence check understands SPDX expressions (`OR`, `AND`;
   `web/scripts/dependencyRules.mjs`): never add an exception for one package.
+- Stock pages and bookings (W03, W00.8): a page that shows stock calls `useStockBooking(reload)` from `@/shared/booking`
+  in its setup and opens bookings only through its `book(request)`: `reload` runs once for every change of the stock,
+  whoever made it, and `book` answers after it with the focus returned; never reload again after a booking. A `reload`
+  that rejects is reported once by the global handler, and `book` still answers what was booked. Whoever changes stock
+  without a booking dialog (an undone booking) calls `stockChanged()`. A booking dialog is registered in
+  `features/<feature>/bookingDialogs.ts` with `defineBookingDialogs` (one dialog per kind, checked by the types; found
+  by the shell by itself); it gets the read-only prop `request` (copy what is edited, field by field) and emits
+  `booked(result)`, `changed` (the stock may differ: a lost answer, a conflict; the dialog stays open) and `close`. A
+  request made while a dialog is open or loading is answered `undefined`: one booking dialog cannot open another. An
+  action is offered only if `isBookingAvailable(kind)` and the permission in `BOOKING_KINDS` allow it, with label and
+  pictogram (W00.9) from there; the names of bookings are `web.booking.*` (`web-booking_*.properties`). Tests register
+  dialogs with `withBookings` (`test/booking`). The stock page (`features/stock/StockView.vue`) shows amounts, second
+  units, statuses, counters and sums as the server sends them and computes none; the name of an entry for assistive
+  technology tells it apart by everything the page shows apart (`stockTexts.ts`).
+- More of the shared list (W03): rows below rows (`subRows`; they are not counted or exported), marks (`canMark`,
+  `list.marks`, slot `marks`; marks exist only for rows that are shown and only while the list is ready), buttons in
+  rows (`rowButtons`, each with an icon), a remembered choice of `arrangements` (with `count`: what the pager counts),
+  sums of the server (slot `summary`), a column's `wordInstead` (a word for a missing value, also in the export), a
+  filter's `offered`, `open` and `complete` (while it is `false`, chosen values that are not among the options stay,
+  also when the user changes the choice). Demo `src/test/demo/DemoNestedView.vue`. A button that shows only its icon has
+  an `aria-label` and `tooltip` (`UiTooltip`: shown under the mouse and at keyboard focus; the Escape that hides it is
+  used up, so a dialog around it stays), never a `title`.
+- Building a booking dialog (W19, W20): everything comes from `@/shared/booking/form`; example `features/bookings`
+  (consumption, spoilage). `useProductBooking` (a booking about one product) or `useBookingForm`, the fields inside
+  `<BookingFields>`, one form component shown by `<BookingDialog>` and by `<BookingPage>` (the route under "Buchen");
+  never write a product choice (`<ProductChoice>`: search, typed code, hand scanner, camera), entry choice
+  (`<EntryChoice>`), amount with unit (`<AmountFields>`), head (`<BookingHeadFields>`: key, note, time in the
+  installation's zone) or preview of your own. Name `firstField` (where the focus goes once there is a product) and
+  `entryField` (the rule "still in stock", which a repetition skips). Entries come from `known`, never from
+  `start.entry`: what was handed over says nothing about another product. Pass `given` to `<BookingFields>`: a scan
+  replaces a product handed over only after "choose another product". Values the form fills in go through
+  `booking.propose(path, value)` (`lines[0].dueDate`), an amount of the server through `booking.takeAmount(line,
+  amount)`; never `form.set` or `rebase` for that. Previews are read with `useBookingPreview({ subject, input, read })`,
+  once per change and without key: while `pending` nothing is known yet, while `outdated` nothing of the old answer is
+  shown unmarked; order, shares, shortages (`<ShortageNote :line>`) and values come from the server, never from the
+  client.
+- Sending a booking (FM-BK-6, D54): only through `createBookingSender` (`useBookingForm` does it). A key is made when an
+  input is sent for the first time and is kept, with the very body, only while its answer is lost (network, timeout,
+  5xx): the same input then repeats that request. It ends with an answered booking, a refusal by the booking itself
+  (400, 404, 409, 422) or `forget()` when the user gives up the input (final, also for a request still running); 401,
+  403, 429, 5xx and 409 `CONCURRENT_MODIFICATION` keep it, because they say nothing about the booking. Whatever books
+  calls `bookingDone(kind, result, subject?)` once: `BookingHost` and `<BookingPage>` do it, a dialog only emits
+  `booked`. The confirmation with "undo" (W00.8, Q-UX-5) exists once, in `app/errors` (`BookedNotices.vue`,
+  `undoing.ts`): 10 seconds, held by pointer and focus; undo reads the setup of `REVERSAL` when pressed and sends its
+  default key; where a key is required and none is the default it says so and names the journal only together with its
+  link; a refused key can be tried again; after a lost answer the same request goes again. Its shortcut is recognised by
+  the letter (`isUndoShortcut`), never by `event.code` alone, and is not named where Alt types characters. A new
+  `BookingKind` needs its text `web.booking.done.<kind>`. Tests of booking forms start from `renderBooking` /
+  `renderStockForBooking` and `installBookingServer` (`test/booking`), which answers like the backend
+  (`bookingServer.spec.ts`); type into a dialog only after `openedDialog`, and call `likePerson()` of `simulateKeys`
+  before a longer text followed by Enter, or it counts as a scan.
+- Bookings with proposals (W19.4, W19.5, D62, D66): what is booked is what the form showed at the press.
+  `request(values)` is built from its argument and from what `useProposals` answers about empty fields, never from the
+  live form otherwise. A field left empty is named in `leaveEmpty` with `leftEmpty(fields, isEmpty)`: in a preview only
+  what the user emptied (`isEmptied`), in a booking what `Proposals.isLeftEmpty(path)` says: emptied by the user, or
+  shown empty by the answer to the present input (the latest preview, not outdated, not failed). Never keep a flag "a
+  preview has answered" in the form values. A field that is empty because nobody knows (`Proposals.isUnknown(path)`) is
+  not named, and its hint says that the booking sets it. Ask the preview with the entered fields only (`isEntered`;
+  `isEmptied` for a field left empty on purpose) and with the same decisions the booking will send. Put its answer into
+  the form only through `useProposals(booking, preview, { proposed, fields, demanded })`: `fields` names every field on
+  the page a proposal can go into, `demanded` the confirmations asked for but not given
+  (`useFreezerConfirmations(…).unconfirmed`). It checks at the press: a change nobody has seen books nothing and is
+  named by `labels` (give every proposed field one); if the server cannot be asked, that is said once and the next press
+  books what is shown. It takes a `ProposalTarget`, so a form that is no booking form (the first stock of a creation)
+  uses it too. From the press to the answer, and while an input would repeat a lost request, the form does not change:
+  `booking.propose` holds values back, `<BookingFields>` refuses keys, presses, choices and scans. Work begun before a
+  press and finished later (a scan) takes `const isUnsent = booking.mark()` first and is dropped when `isUnsent()` is
+  false. A notice of a press speaks of that press only ("This time nothing was booked"), never of earlier ones: while a
+  booking without an answer can still be repeated, `booking.unanswered` says so and `<BookingFields>` shows the warning
+  beside every other message; a booking form writes no text of its own about it. A scan is never dropped silently:
+  `scannerInput({ dropped })` reports one that came while keys were blocked, and what became of a scan that arrived
+  another way is said with `say` of `<BookingFields>`. The purchase and opening dialogs (`features/bookings`) are the
+  examples; tests hold requests with `holdBookings` (`test/booking/heldBookings.ts`), and the fake of the stock-in
+  endpoints is `installStockInServer` (`stockInServer.spec.ts` pins it against the backend).
+- Bookings about one entry (W20.1, W20.2, W03.7, D72): `useEntryBooking` reads the entry by id with its version, and
+  `<EntrySummary>` shows it with everything that tells it apart (a form that can repeat a booking passes
+  `:unanswered="booking.hasUnanswered.value"`, so that nothing is claimed about an entry whose booking has no answer
+  yet); what a booking does beyond the input is listed with `<EffectList>` in the words of `useChangeTexts`. A form
+  whose booking can do more than was entered (a correction that closes the entry or takes "chill from" along) passes
+  `mustBeSeen` to `useProposals`: the press stops once until the page has shown it, also after a preview that failed. A
+  request about an entry sends the version shown as a form value (`lines[0].version`, for several entries `versions`)
+  through `useSeenEntry(booking, { entry, entryField, versionField, refresh, changed })` after `useProposals` (D72,
+  D82): nothing is read at the press, a refusal because of the entry reads it again, says so and keeps the input, and
+  the preview is asked through `watched`; an entry a preview found changed is shown anew and said once, politely
+  (`hasMoved`, not while a booking has no answer, gone with a press), and no press stops for it. What identifies an
+  input is what the user entered: values named `version` and `versions` are left out (`inputOf` in `bookingForm.ts`), so
+  after a lost answer the same input with a newer version is still the same booking; whatever else a page puts into the
+  form without the user gets one of these names or stays out of the values. The exception is a correction
+  (`useEntryBooking`, `isAgainstVersion`, D59): it always counts against the newest state of the entry the page has
+  read, which the form takes at once, also beside input and while a booking has no answer, and it is a repetition only
+  while that state is the one it was sent against. If that newer state came while the form held input, the next press
+  books nothing, once, and says `entryChanged`, unless the user asked for the state with "Reload"; the press after it
+  books what is shown. What the page says of a lost answer follows the input at every moment: "not booked twice" only
+  while the input, proposals included, is the one that was sent, else that it would be booked in addition.
+  `booking.hasUnanswered` (a repetition is still possible) is not `booking.unanswered` (the warning). A change of an
+  entry that is no booking (container, note: `useEntryDetails`) is a record dialog registered as a booking kind: no
+  confirmation with "undo", afterwards the stock page is told. Tests: `entryServer.ts`, `renderEntries`,
+  `openFromButton`, `openFromMenu`, `tabTo`, `chooseWithKeys`, `deactivate`, `useUp` (`test/booking`).
+- Merges and state changes (W20.3, W20.4, D61, D66, D75): a booking about several entries with versions uses
+  `useEntrySelection` with `<EntriesChoice>`: it says why an entry cannot be chosen, sends the version shown last, keeps
+  an entry that is gone until the user takes it out, and marks what a 409 names (`conflictText` of `useBookingForm`; for
+  a refused preview `refused(error, sent)` gets the ids of the request that was sent). What tells an entry apart in a
+  choice is drawn only by `<EntryFacts>`; a choice between earliest, latest and own due date is `useDueDateChoice` with
+  `<DueDateChoice>`; several of a few records, each with details, are `UiCheckboxGroup`, where a box that goes or can no
+  longer be used hands the focus on. Which fields a form shows or what they offer, when it follows from what was read
+  (the entry, its actions, the product), goes through `whileOpen(booking, source)`: after a lost answer the entry is
+  read again as the booking left it, and a field that went then would make the repetition another booking. It never
+  depends on the latest preview alone, which is unknown after a refusal or a failure. What leaves the page is withdrawn:
+  first `booking.propose(path, '')`, then `withdrawInput(form, path)`, and the focus is returned. A merge passes
+  everything its effects say beyond the input through `mustBeSeen`. What the confirmation of a merge or a state change
+  names is decided in `features/bookings/outcome.ts`, by the dialog, before it reports `booked`. An action that cannot
+  be booked is a disabled option of `UiRadioGroup` with its reason as the option's `note` (its description), from the
+  `active` flags of the transition; a chosen option that becomes disabled stays chosen, only the focus goes on. A status
+  is drawn only with `StatusBadge` (`@/shared/stock`). What a form offers for an entry that was sent (the actions of a
+  state change, its fields) stays while a repetition is possible; another input is then booked only with the answer of
+  the preview to exactly it on the page (`shownNow`, `undetermined` of `booking.beforeSending`), and the input that was
+  sent is repeated without one (D82). Tests: `mergeServer.ts` and `stateChangeServer.ts` answer like the backend
+  (`mixingServers.spec.ts`), and `confirmed()` is the whole text of the confirmation.
+- The table of stock entries (W06.6, D51, D54, D66, D76, D78): `features/stock/entryTable`, on the editable table of
+  `@/shared/list/grid`; at most 500 entries a save. Nothing is sent before `<SaveEntriesDialog>` has shown the preview
+  of exactly this input; only the repetition of a request without an answer is exempt, and while it is possible the
+  fields are fixed and the preview is not asked. A save makes up to two transactions, reported once as
+  `bookingDone('entries', { transaction, later, detailsChanged })`; undo reverses the last one first, and "still booked"
+  is said only when it is known. Each key is sent only with a booking of its kind. A save without an answer whose
+  entries hold everything that was sent needs no repetition (`arrived`); the page says only that, never who did it,
+  because somebody else may have made the same change. While it is sent again the view stays open and the table locked;
+  a refused repetition ends the memory of the lost save. Only `isUndone` (`ownReversal.ts`) tells an undo of the user.
+  More of the editable table: `type: 'date'` (typed in the user's language; outside 1900 to 9999 it is
+  `DATE_OUT_OF_RANGE`), `readonly: true` for a column that is only shown, `goneTexts` for records that are used up,
+  `detail(row)` of the naming column, which tells rows of the same name apart below the name, wraps and is never cut
+  off. What the user changed in another way goes through `edits.follow(rows)`, never `rebase`, which would call it
+  someone else's. A page that keeps input on stock entries listens with `onOwnReversal` (`@/shared/booking`), told
+  before `stockChanged()`; `entries` is `undefined` when the answer was lost, and then no text names anybody.
+  `useRecordPanel` with a question at saving: `form.ready` may ask before the request, `failureText` words a refusal
+  that is no conflict of the form, together with `offersReload: () => false`; `stockEntriesFollow` of a container type
+  is sent only through `useTareQuestion` (`features/locations/tareQuestion.ts`, W08.4, FM-CT-2; tests use
+  `installContainerTares`). `<BookingFields>`: `foundOut` replaces the warning "nobody knows" once the page has found
+  that the records hold everything that was sent; `booking.beforeSending` may also answer `shownNow` (the view has only
+  now been determined) and `undetermined` (nothing is sent). Tests: `renderEntryTable`, `installEntriesServer`.
+- Lists of the stock and the journal, and the tabs of a product (W04.1, W04.2, W04.6, D79): the lists live in
+  `@/shared/stock` (`StockList`) and `@/shared/journal` (`JournalList`); the pages and the tabs of a product show the
+  same component (`product` / `productId`; filters are then not remembered); never write a second one. Shared code knows
+  neither session nor navigation: the page passes `usePageAccess()` as `access`. The `head` slot of `StockList` gives
+  `actions`, `presetActive`, `filters` and `search` (what the list is narrowed by now). `sortFields.spec.ts` follows a
+  conditional `defaultSort`; its fields stay literals. Units of an amount (FM-U-4, FM-U-5) come only from
+  `useEnterableUnits` / `useUnitsOfEntry` (`@/shared/booking/form`): `choices(field)` for the field, `available` as its
+  rule, `refused(error)` after a refusal, `:units-loading="units.isLoading(field)"` at `<AmountFields>`, and
+  `<ReferenceFailure :list="units.list">` in every form. Until the list is known only the stock unit is offered. A
+  repetition after a lost answer is excepted by `useBookingForm`, never by a rule. What was in stock when a code was
+  scanned is `ChosenProduct.stock`; it goes with the next change of the stock. The number of the stock tab is
+  `stockFigures.entries` of the key figures (`useProductFigures`, one reading for the page); an unfiltered answer of the
+  list with another count reads the figures again, once per answer, and until then the tab shows no number;
+  `usage.stockEntries` counts used-up entries too and never decides an action. How far a value is known is said only
+  with `useValueKnown` (`shared/stock/valueKnown.ts`). A tab offers no booking the server would refuse and says why
+  instead (not tracked, inactive; a dish can be bought). Key figures are shown only by `ProductKeyFigures.vue`.
+- The first stock of a product and another stock unit (W05.4, W04.2, FM-P-6, FM-U-6, D68, D74): the first stock is part
+  of the creation (`initialStock.ts`, `useInitialStock.ts`) and has no `Idempotency-Key`: after a lost answer
+  `stockOfCreation.ts` says "booked" only when the first rows of the product's journal are this very request (user,
+  type, key, note, every line sent, recorded at most 5 minutes before the press by the browser's clock) and "not booked"
+  only for a product without any booking; everything else, a journal that cannot be read included, is "not known", and
+  nothing is sent again by itself. A new field of a line that a journal row carries is compared there too. Units and
+  proposals of the first stock come only from `useStockPreview` (`POST /products/preview`, asked with the request of the
+  creation), never from the client: only fields on the page hold it up (`form.invalidFields`), and every rule of a field
+  of the creation has a label in `creationForm.ts`, so that the section can name what does (`creationForm.spec.ts`). The
+  key is a proposal like every other and comes from the preview; a press without a shown answer is "could not be
+  checked", never a silent booking, and an empty field is booked empty (`useDefaults: false`). From the press on the
+  preview is held (`hold()`, `release()` after a refusal): a preview after the commit would be a 409 about the product
+  itself. The confirmation calls `stockChanged()` first and reads the booking with a short time limit; `confirmBooking`
+  with only a `transactionId` offers "undo" without its content. The head of a booking that is part of another form uses
+  `useBookingHead(() => type)` and `<BookingHeadFields :booking :automatic-key>`; `automaticKey` says what no key means
+  where the server chooses one. Another stock unit in the product form goes only through `useStockUnitChange`
+  (`features/products/stockUnitChange.ts`): amounts are converted by the server or demanded again, and the package unit
+  is proposed as the purchase unit; a new amount in the stock unit is added to `STOCK_UNIT_AMOUNTS`.
+- Notifications, start page and journal (W02, W00.5, W21, D70, D71): open notifications come only from
+  `app/notifications/source.ts` (`useNotifications()` for bell and start page, one source; never read `/notifications`
+  elsewhere), their words from `words.ts`, their quick actions from `quickActions.ts`; a new `NotificationType` is added
+  to both. "New" is judged by the report time of the server; what the user's own change of the stock causes is not
+  announced, until the reading of its last follow-up ends; at most 100 are read, and one that is missing counts as
+  settled only if the list is complete (`isKnownSettled`). Marking as read always names the ids shown and counted
+  (`markNotificationsRead`, at most 500 per request), never "everything unread"; it ends with its session. Why no mail
+  reaches a user is said only with `MailObstacle` from the server (W23.5), and recipients are named through
+  `listMailRecipientChoices`, never through `/users`. The preview of the daily mail belongs to the saved settings and
+  the user's language it was asked with (`savedState`, as for the test mail): when they change, a shown preview goes and
+  the page says so, and a running one is read again; never a `:key`, which would take the button and the focus along. A
+  quick action is a booking through `createBookingSender` and belongs to its session: a move without an answer keeps its
+  notification (`source.keep`) until it is answered or given up. A request outside a form that leaving must wait for
+  registers a `settle` with `trackUnsavedChanges`. Regular readings use `useRegularRefresh` / `startRegularRefresh`
+  (`@/shared/composables/regularRefresh`), never a timer of their own, never in a hidden tab; a `useReading` read this
+  way calls `load({ background: true })`: a failure keeps what is shown, and the page says politely that it is
+  `outdated`. A tile of the start page is one entry in `features/home/homeTiles.ts`, its number comes from the server;
+  `useReachable()` (`app/navigation/reachable.ts`) says whether a route exists and the user may open it. A list opened
+  from a link reads its filters with `useListView({ preset: () => route.query, presetNames })` (`presetOf`: text,
+  choice, multi-choice and record filters by their keys or by the names in `presetNames`, and `search`); never read
+  filters from the address in a feature. While `presetActive`, the user's own filters wait unchanged and nothing about
+  filters is remembered; `'unfiltered'` in place of the query: the address shows something that is no filter (one
+  booking of the journal, `?transactionId=`). `recordFilter` is a filter by one record of many; a filter whose value is
+  a record id says with `choosable` whether the user may read the records: without it nothing is requested, but a value
+  from the address or the remembered view applies, is shown as "No. n" and can be removed (`offered` is for a filter
+  that is not there at all). `exportFile` is for an endpoint that writes the file itself, `subRowsOnDemand` for rows
+  read when a row unfolds. The reversal is a booking form (`kind: 'reversal'`) inside `<BookingFields>`; the bookings
+  that block one are shown with `<BlockingBookings>` and lead to the journal through `journalOf(id)`. A dialog on a page
+  that stays for another query asks before leaving with `onBeforeRouteUpdate` and `confirmLeave()`; what it reports
+  after the user has gone elsewhere is said only to the same user, still signed in (`useLeftNotice`), and not once the
+  user chose to stay (`stayCount()` from `@/shared/form`). Tests: `renderNotified`, `signOut`, `endSession`, `nextUser`
+  (`test/notifications/notificationPages.ts`).
 - Texts only screen readers hear go through `useAnnouncer()` and `<UiLiveRegion :announcer politeness>`; never add
   marks to repeat a text. A visible message that reports a state, not a failure, is
   `<UiMessage politeness="polite">`.
@@ -1029,11 +1555,12 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
 
 - The tests in `e2e/` (Playwright, Chromium only; a package of its own with its own lockfile, pinned versions and
   licence check) use the complete image in a real browser against a stack of their own: `deploy/docker-compose.e2e.yml`
-  (`grocman-e2e-app`, `grocman-e2e-db`, `grocman-e2e-product-service`, `grocman-e2e-gateway`; the database in memory,
-  port 18090 on localhost only, project and names apart from the test stack). The stack has no way to the internet:
-  application, database and the stand-in for a barcode service are in a network marked `internal`, and only the gateway,
-  which passes TCP on to the application unchanged, publishes the port. They cover the main flows of a milestone; rules
-  and special cases are tested in `backend/` and `web/`.
+  (`grocman-e2e-app`, `grocman-e2e-db`, `grocman-e2e-product-service`, `grocman-e2e-mailpit`, `grocman-e2e-gateway`; the
+  database in memory, ports 18090 and, for the page of the mail catcher, 18091 on localhost only, project and names
+  apart from the test stack). The stack has no way to the internet: application, database, the stand-in for a barcode
+  service and the mail catcher are in a network marked `internal`, and only the gateway, which passes TCP on to the
+  application and to the page of the mail catcher unchanged, publishes the ports. They cover the main flows of a
+  milestone; rules and special cases are tested in `backend/` and `web/`.
 - Only `scripts/e2e.sh [--keep] [image] [-- arguments of playwright test]` starts them: it never builds the image,
   starts the stack, waits until the application is healthy, runs the tests, removes the stack (also after a failure,
   Ctrl+C or a closed terminal) and ends with the exit code of the tests; `--stop` removes a stack that was kept or left
@@ -1053,6 +1580,20 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   `e2e/support/productService.ts` (`lentilsOfService`, `oatDrinkOfService`, `barcodeUnknownToService`). No test, and
   nobody working on the tests, opens a connection to an address outside the machine, not even to prove that none is
   possible: isolation is shown from the configuration of the network and the routes.
+- Mails go only to the mail catcher `grocman-e2e-mailpit` (internal network, no relay, recipients at `example.org` only)
+  and are read with the fixture `mails` (`mailsTo(user)` with `expect.poll`). `notifications.setup.ts` sets the sender
+  and the time of the daily mail (23:59) once and takes users of killed runs out of the recipients; no test changes
+  these settings. Who gets mails is one list of the installation: only the fixture `mailRecipients` changes it.
+  Notifications are about the stock of all tests: a test looks only at its own product, and stock that is not about
+  notifications gets a far-off due date or none. Whoever lets stock become due does it inside `withNotificationsAlone`
+  (`exclusive.ts`; not nested), from the first booking until all of its own notifications are settled, because the bell
+  shows only the 8 newest; such a test adds `NOTIFICATIONS_WAIT_MILLISECONDS` to its time limit.
+- Stock is booked through the API with the fixture `stock`, on the pages with `BookingDialog`, `BookingPage` (under
+  "Bookings") and `StockPage` (`expectEntries` names every entry of a product and reads its cells); `JournalPage`
+  (`expectRow`, `expectSums`), `Notifications` and `csvRecords` read journal, bell / start page and exports. Days and
+  times come from the fixture `clock` (time zone of the installation as the server names it); a day the server chooses
+  is compared with the day read before and after it. A new helper that takes a text of the page or arguments of a key is
+  entered in `FIRST_ARGUMENT` / `KEY_ARGUMENTS` of `e2e/eslint/no-written-text.js`. Dates in mails: `mailDateIn`.
 - Helpers of `e2e/support`: a PDF is read with `readPdf` (`pdf.ts`: texts and drawn shapes of every page in millimetres
   from the top left corner; a sheet of labels is compared with the numbers of its format as the API gives them, never
   with other labels of the same sheet); a picture counts only when it has loaded (`app.expectPicture`); row menus are
@@ -1061,14 +1602,43 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   `withProductGroupsAlone` (`exclusive.ts`; not nested): an order names every group there is. A new helper of
   `support/app.ts` that takes a text of the page as its first argument is entered in `FIRST_ARGUMENT` of
   `e2e/eslint/no-written-text.js`.
+- More helpers of `e2e/support` (W06, W04, D78, D79): tables edited like a spreadsheet are driven with `EditableTable`
+  (`editableTable.ts`: `cell(row, column)`, `edit(row, column, text)`), the table of stock entries with `EntryTable` and
+  its `SaveView` (`entryTable.ts`: `expectPlanned` compares all that is said of an entry, `book` waits for the
+  confirmation). A test narrows the stock page by a location of its own before "Edit as table", because the search text
+  does not come along, and reads in this table, opened anew, that the server keeps a tare or a note, not only through
+  the API. The page of a product is `ProductPage` (`productPage.ts`): `expectFigures` gets the answer of `GET
+  /stock/products/{id}`, never numbers of the test; `StockPage` with `isInTab: true` reads the list in the tab, where no
+  line names the product; `JournalPage.expectRows` compares several bookings of one type, each with an amount of its own
+  (`key`, `isReversal` where they matter), and `expectReversed` reads the mark of a reversed booking. A record of the
+  test in a list that other tests and earlier runs fill is searched for first: a list shows 25 rows per page, and a kept
+  stack has more. A helper that takes texts of the page in another place than the first is entered in `TEXTS_AT` of the
+  lint rule, one that takes them in a property in `OPTIONS`, each with a refused and an accepted snippet in
+  `rules.test.js`. A confirmation (W00.8) that a test needs for longer than 10 s is hovered; other pages are meanwhile
+  looked at in a second tab (`context.newPage()`). Never call `scripts/e2e.sh --stop` while a run of your own may still
+  be going on in the background: it takes the stack away from it.
+- Helpers of `e2e/support` for merges, state changes and the creation of a product (W20.3, W20.4, W05.4): entries that
+  differ in price or state say so in `ShownEntry` (`priceOfOne`, `state`). Merges start with
+  `StockPage.startMerge(entries)`, state changes with `startStateChange(entry, action)`; `openMenu(entry)` leaves the
+  menu of a line open to look at what it offers; `expectNothing()` knows the words of the page and of the tab. States,
+  actions and transitions come from `masterData.state` / `action` / `transition`, an entry in a state from
+  `stock.changeState`. `JournalPage`: `states` (empty: none is shown), `wentIn` and `counted` of a row,
+  `expectReversed(type, product, lines)` for a booking with several rows. A product is created on the page with
+  `ProductCreation` (`productCreation.ts`): `addStock`, `input` (a field of the first stock), `expectProposed(key,
+  value)` (the field holds it and is marked as proposed), `create(name)`, and `createWithStock(name, subject)`, which
+  also gives the confirmation. `ProductPage.expectFigures` compares every figure of the region with the answer of the
+  server (a new figure is added there), `followFigure('toStock' | 'last.booking')` follows a link below them,
+  `expectShown(tab)` checks which tab is open. After a booking and before "undo", a flow reads the page that stayed
+  open, not only a second tab: a page that does not follow would otherwise pass.
 - Elements are found by role and accessible name, never by CSS class; names are texts of the application and are given
   by their key, never written out: only what the test types itself is written, made unique by `uniqueName` /
   `uniqueMark`. ESLint (`e2e/eslint/no-written-text.js`, tested with snippets in `rules.test.js`) refuses written texts
   where a text of the page is expected; a text arriving through a parameter, a loop, an object property or another file
-  it cannot see: reviews reject it. Expected numbers and dates come from `numberIn` / `dateIn`
-  (`e2e/support/formats.ts`), never from `Intl`.
-- Never wait for a time: wait for what the user sees. No retries: a test that fails now and then has a defect, in the
-  test or in the application; find it.
+  it cannot see: reviews reject it. The arguments of a key helper (`field`, `button`, `dialog`, `region`) are never
+  written out either: `t(…)`, or the constant or property the test made them in. Expected numbers and dates come from
+  `numberIn` / `dateIn` (`e2e/support/formats.ts`), never from `Intl`.
+- Never wait for a time: wait for what the user sees. Lines have at most 120 characters (ESLint). No retries: a test
+  that fails now and then has a defect, in the test or in the application; find it.
 
 ## Build and test
 
@@ -1080,7 +1650,7 @@ Android SDK) are not in git; if the main checkout has `.tools/env.ps1` / `.tools
 | Backend | in `backend/`: `./gradlew clean check` (all), `./gradlew test` (unit + `*IT` on H2), `./gradlew integrationTestMariadb integrationTestPostgres`, `./gradlew updateOpenApi`, `./gradlew bootRun --args='--spring.profiles.active=dev'` | JDK 25; Docker for Testcontainers; IDE test runs need `-Duser.timezone=Europe/Berlin`; profile `dev` signs in as `admin` / `development` (password change forced) |
 | Web | in `web/`: `npm ci`, `npm run check` (generated client up to date, dependency licences, lint, type check, tests with coverage, build to `web/dist`, bundle check), `npm run dev` (proxies `/api` to `GROCMAN_BACKEND_URL`, default `http://localhost:8080`), `npm test`, `npm run generate:api` | Node 24; tests run in `Europe/Berlin` |
 | Android | in `android/`: `./gradlew check` (compile with warnings as errors, Lint, unit + Robolectric/Compose UI tests, Kover ≥ 90 %, build-logic tests), `./gradlew assembleDebug` (APK in `app/build/outputs/apk/debug/`), `./gradlew :app:testDebugUnitTest --tests '*SessionManagerTest'` (one class), `./gradlew :app:contractSmokeTest -PgrocmanServer=http://localhost:<port>` (API layer against a backend started with profile `dev`; changes the password of `admin`) | JDK 21; Android SDK with platform 37.2 and build-tools 37.0.0 (`ANDROID_HOME` or `local.properties`, not in git); release signing only from the environment (`GROCMAN_KEYSTORE_FILE`, `GROCMAN_KEYSTORE_PASSWORD`, `GROCMAN_KEY_ALIAS`, `GROCMAN_KEY_PASSWORD`; `GROCMAN_VERSION_CODE`, `GROCMAN_VERSION_NAME`) |
-| End-to-end | from the repository root, after `npm run build` in `web/` and `./gradlew bootJar` in `backend/`: `sh scripts/build-image.sh --apk none grocman:local`, then `sh scripts/e2e.sh` (another image: `sh scripts/e2e.sh grocman:mine`; one flow: `sh scripts/e2e.sh -- signIn --workers 1`; `--keep` leaves the stack running for `npx playwright test … --headed` in `e2e/`, `--stop` removes it); in `e2e/`: `npm ci`, `npm run check` (licences, lint and the tests of its rule, types, list of tests; needs no stack) | Node 24, Docker with Compose; http://127.0.0.1:18090 (`GROCMAN_E2E_HTTP_PORT`), containers `grocman-e2e-app` / `grocman-e2e-db` / `grocman-e2e-product-service` / `grocman-e2e-gateway` (the images `mariadb` and `nginx` are pulled at the first run), beside the test stack; the image is never built by the script: build it again after a change |
+| End-to-end | from the repository root, after `npm run build` in `web/` and `./gradlew bootJar` in `backend/`: `sh scripts/build-image.sh --apk none grocman:local`, then `sh scripts/e2e.sh` (another image: `sh scripts/e2e.sh grocman:mine`; one flow: `sh scripts/e2e.sh -- signIn --workers 1`; `--keep` leaves the stack running for `npx playwright test … --headed` in `e2e/`, `--stop` removes it); in `e2e/`: `npm ci`, `npm run check` (licences, lint and the tests of its rule, types, list of tests; needs no stack) | Node 24, Docker with Compose; http://127.0.0.1:18090 (`GROCMAN_E2E_HTTP_PORT`), caught mails at http://127.0.0.1:18091 (`GROCMAN_E2E_MAIL_PORT`), containers `grocman-e2e-app` / `grocman-e2e-db` / `grocman-e2e-product-service` / `grocman-e2e-mailpit` / `grocman-e2e-gateway` (the images `mariadb`, `nginx` and `axllent/mailpit` are pulled at the first run), beside the test stack; the image is never built by the script: build it again after a change |
 | Stack | complete image from the repository root, after `npm run build` in `web/`, `./gradlew assembleDebug` in `android/` and `./gradlew bootJar` in `backend/`: `sh scripts/build-image.sh --apk debug grocman:local` (`--apk debug` needs the debug APK; without the Android build use `--apk none`, the download then answers 404; `--apk release` takes the signed APK; `docker build -f backend/Dockerfile .`), smoke test `bash scripts/smoke-test-image.sh grocman:local [apk]`; backup image from the repository root: `docker build -t grocman-backup:local deploy/backup`, its tests: `bash deploy/backup/test.sh` (runs inside that image, no database); test stack from the repository root: `docker compose -f deploy/docker-compose.dev.yml up -d --build` (after the same three builds), stop with `docker compose -f deploy/docker-compose.dev.yml down` (`-v` also deletes the data); docs check: `sh scripts/check-docs.sh`; workflow lint (Git Bash and Linux): `MSYS_NO_PATHCONV=1 docker run --rm -v "$(pwd -W 2>/dev/null || pwd):/repo" -w /repo rhysd/actionlint:1.7.12` | `deploy/docker-compose.dev.yml`: app http://localhost:18080 (web UI, `admin` / `admin-dev`), Adminer :18081, Mailpit :18025; same container names as production, so only one of the two stacks can run |
 
 ## Git

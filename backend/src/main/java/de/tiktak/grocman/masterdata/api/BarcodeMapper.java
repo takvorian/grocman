@@ -1,6 +1,8 @@
 package de.tiktak.grocman.masterdata.api;
 
+import de.tiktak.grocman.common.api.ProductStockResponse;
 import de.tiktak.grocman.common.api.Ref;
+import de.tiktak.grocman.common.api.UnitRef;
 import de.tiktak.grocman.masterdata.domain.BarcodeDraft;
 import de.tiktak.grocman.masterdata.domain.BarcodeLookup;
 import de.tiktak.grocman.masterdata.domain.BarcodeView;
@@ -41,16 +43,16 @@ public class BarcodeMapper {
                 view.note());
     }
 
-    public BarcodeLookupResponse toResponse(BarcodeLookup lookup) {
+    public BarcodeLookupResponse toResponse(BarcodeLookup lookup, @Nullable ProductStockResponse stock) {
         BarcodeView barcode = lookup.barcode();
-        return new BarcodeLookupResponse(barcode.id(), barcode.barcode(), toResponse(lookup.product()),
+        return new BarcodeLookupResponse(barcode.id(), barcode.barcode(), toResponse(lookup.product(), stock),
                 barcode.amount(), unitRef(barcode.unit()), barcode.lastPrice());
     }
 
-    private ScannedProductResponse toResponse(ScannedProduct product) {
+    private ScannedProductResponse toResponse(ScannedProduct product, @Nullable ProductStockResponse stock) {
         return new ScannedProductResponse(product.id(), product.name(), product.active(), product.stockTracked(),
                 product.pictureFileId(), units.toRef(product.stockUnit()), unitRef(product.purchaseUnit()),
-                unitRef(product.consumeUnit()));
+                unitRef(product.consumeUnit()), stock);
     }
 
     private @Nullable UnitRef unitRef(@Nullable UnitSummary unit) {

@@ -1,5 +1,6 @@
 package de.tiktak.grocman.masterdata.api;
 
+import de.tiktak.grocman.common.api.CsvDownload;
 import de.tiktak.grocman.common.api.PageQuery;
 import de.tiktak.grocman.common.api.Paging;
 import de.tiktak.grocman.common.api.SortableFields;
@@ -17,11 +18,8 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 import org.springdoc.core.annotations.ParameterObject;
-import org.springframework.http.ContentDisposition;
-import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -41,8 +39,6 @@ import org.springframework.web.multipart.MultipartFile;
 @Tag(name = "products")
 public class ProductTransferController {
 
-    private static final String CSV = "text/csv";
-    private static final MediaType CSV_UTF_8 = new MediaType("text", "csv", StandardCharsets.UTF_8);
     private static final String FILE_NAME = "products.csv";
     /** The format, in the contract: written here once, for both directions. */
     private static final String FORMAT = """
@@ -90,8 +86,13 @@ public class ProductTransferController {
             All rows are one transaction with the rules of patchProducts. With dryRun=true nothing is saved and the \
             answer is always 200 for a readable file, with the changes, the errors and the nutrition warnings \
             (FM-NU-4) of every row; warnings refuse nothing. Otherwise a file with any error is refused: errors names \
-            rows[i].<column>, i counting the products from 0, with the status 409 when there are only conflicts, else \
-            400. Codes besides those of patchProducts: CSV_NUMBER_FORMAT, VALUE_NOT_ALLOWED, INVALID, NAME_UNKNOWN, \
+            rows[i].<column>, i counting the products from 0, with the status 409 when there are only conflicts, 422 \
+            when only changes of stock units are refused (PACKAGE_UNIT_REQUIRED, STOCK_UNIT_NOT_CONVERTIBLE, \
+            STOCK_UNIT_OUT_OF_RANGE), else 400. A file that changes stockUnit converts the stock (updateProduct). \
+            Without their columns minStockAmount and quickConsumeAmount are converted too, or refuse the row \
+            (patchProducts); with them the values of the file count in the new unit as they are: an exported file in \
+            which only stockUnit was changed from g to kg makes 1000 g into 1000 kg. Codes \
+            besides those of patchProducts: CSV_NUMBER_FORMAT, VALUE_NOT_ALLOWED, INVALID, NAME_UNKNOWN, \
             NAME_AMBIGUOUS, TEXT_TOO_LONG; DUPLICATE on id or name for a product named twice. The import does not \
             notice that a product was changed since the file was exported: dryRun shows what would be overwritten.
 
@@ -117,7 +118,8 @@ public class ProductTransferController {
             description = "Filters and sort order are those of listProducts; page and size have no effect: all "
                     + "products found are exported, at most 2000 (422 EXPORT_TOO_LARGE). Accept-Language chooses the "
                     + "separator.\n\n" + FORMAT)
-    @ApiResponse(responseCode = "200", content = @Content(mediaType = CSV, schema = @Schema(type = "string",
+    @ApiResponse(responseCode = "200", content = @Content(
+            mediaType = CsvDownload.MEDIA_TYPE, schema = @Schema(type = "string",
             description = "The file, see the description of the operation.")))
     @SortableFields({ProductController.NAME, "kind", "productGroup", "defaultLocation", "defaultStore",
         "stockTracked", "minStockAmount", "active", "id"})
@@ -126,10 +128,7 @@ public class ProductTransferController {
         PageQuery sorted = SortDefaults.orDefault(new PageQuery(null, null, query.sort()), ProductController.NAME);
         byte[] file = exports.export(filter.toFilter(), Paging.toPageable(sorted).getSort(),
                 CsvFormat.Dialect.of(locale));
-        HttpHeaders headers = new HttpHeaders();
-        headers.setContentType(CSV_UTF_8);
-        headers.setContentDisposition(ContentDisposition.attachment().filename(FILE_NAME).build());
-        return ResponseEntity.ok().headers(headers).body(file);
+        return CsvDownload.of(FILE_NAME, file);
     }
 
     @PostMapping(path = "/import", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)

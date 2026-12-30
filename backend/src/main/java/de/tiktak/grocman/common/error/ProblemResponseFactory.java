@@ -4,6 +4,7 @@ import de.tiktak.grocman.common.text.MessageNumbers;
 import de.tiktak.grocman.common.text.MessageResolver;
 import java.util.List;
 import java.util.Locale;
+import org.jspecify.annotations.Nullable;
 import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -58,7 +59,9 @@ public class ProblemResponseFactory {
     public ResponseEntity<ProblemResponse> problem(GrocmanException exception, String instance) {
         List<FieldViolation> violations = exception.getFieldViolations();
         return problem(exception.getStatus(), exception.getCode(), exception.getArgs(),
-                violations.isEmpty() ? null : fieldErrors(violations), instance, exception.getHeaders());
+                violations.isEmpty() ? null : fieldErrors(violations),
+                new Obstacles(exception.getBlockedBy(), exception.getShortages(), exception.getCandidates()), instance,
+                exception.getHeaders());
     }
 
     /** The violations with their texts in the language of the request, also for an answer that is no problem. */
@@ -77,12 +80,30 @@ public class ProblemResponseFactory {
 
     public ResponseEntity<ProblemResponse> problem(HttpStatusCode status, String code, List<Object> args,
             List<ProblemResponse.FieldErrorResponse> errors, String instance, HttpHeaders extraHeaders) {
+        return problem(status, code, args, errors, Obstacles.NONE, instance, extraHeaders);
+    }
+
+    /** What stands in the way of a request; an empty list is absent from the answer. */
+    private record Obstacles(List<BlockingRecord> blockedBy, List<Shortage> shortages,
+            List<NameCandidates> candidates) {
+
+        private static final Obstacles NONE = new Obstacles(List.of(), List.of(), List.of());
+
+        private static <T> @Nullable List<T> shown(List<T> obstacles) {
+            return obstacles.isEmpty() ? null : obstacles;
+        }
+    }
+
+    private ResponseEntity<ProblemResponse> problem(HttpStatusCode status, String code, List<Object> args,
+            @Nullable List<ProblemResponse.FieldErrorResponse> errors, Obstacles obstacles, String instance,
+            HttpHeaders extraHeaders) {
         Locale locale = LocaleContextHolder.getLocale();
         String detail = messages.resolve(ERROR_KEY_PREFIX + code, locale, args.stream()
                 .map(arg -> MessageNumbers.localize(arg, locale)).toArray());
         String title = status instanceof HttpStatus known ? known.getReasonPhrase() : null;
         ProblemResponse body = new ProblemResponse(ProblemResponse.TYPE, title, status.value(), detail, instance, code,
-                errors);
+                errors, Obstacles.shown(obstacles.blockedBy()), Obstacles.shown(obstacles.shortages()),
+                Obstacles.shown(obstacles.candidates()));
         HttpHeaders headers = new HttpHeaders();
         headers.addAll(extraHeaders);
         headers.setContentType(MediaType.APPLICATION_PROBLEM_JSON);

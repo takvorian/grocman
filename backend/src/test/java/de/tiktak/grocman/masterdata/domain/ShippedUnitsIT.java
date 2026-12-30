@@ -1,5 +1,6 @@
 package de.tiktak.grocman.masterdata.domain;
 
+import de.tiktak.grocman.common.domain.UnitKind;
 import static de.tiktak.grocman.testsupport.RejectedChanges.assertViolates;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;

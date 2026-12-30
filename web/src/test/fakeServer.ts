@@ -179,10 +179,14 @@ export class FakeServer {
     });
   }
 
-  /** The global settings as the signed-in user gets them: changeable with SETTINGS_ADMIN (M1-B0 (9)). */
+  /**
+   * The global settings as the signed-in user gets them: changeable with SETTINGS_ADMIN (M1-B0 (9)); those of the
+   * notifications only administrators read (NotificationSettings: none is `readableByAll`).
+   */
   settingsForCaller(): SettingResponse[] {
     const administrator = this.user?.permissions.includes('SETTINGS_ADMIN') ?? false;
-    return this.settings.map((setting) => ({ ...setting,
+    const readable = this.settings.filter(({ key }) => administrator || !key.startsWith('notifications.'));
+    return readable.map((setting) => ({ ...setting,
       changeable: administrator && !this.lockedSettings.has(setting.key) }));
   }
 

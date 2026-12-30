@@ -99,8 +99,8 @@ auch zum Signaturschlüssel der App.
 
 ### Ende-zu-Ende-Tests
 
-Die Tests in `e2e/` bedienen die Anwendung in einem echten Browser gegen einen eigenen Stack (Port 18090), den das
-Skript aus einem vorhandenen Image startet und danach entfernt:
+Die Tests in `e2e/` bedienen die Anwendung in einem echten Browser gegen einen eigenen Stack (Ports 18090 und 18091), den
+das Skript aus einem vorhandenen Image startet und danach entfernt:
 
 ```sh
 (cd web && npm ci && npm run build)

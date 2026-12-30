@@ -6,6 +6,7 @@ const CSRF_HEADER = 'X-XSRF-TOKEN';
 /** Largest page the API delivers. */
 const PAGE_SIZE = 500;
 
+type ChangingMethod = 'POST' | 'PUT' | 'PATCH';
 type Query = Record<string, string | number | boolean>;
 
 export interface Page<T> {
@@ -36,8 +37,8 @@ export class Api {
     }
   }
 
-  async post<T>(path: string, data: unknown): Promise<T> {
-    return await answer<T>('POST', path, await this.send('POST', path, data));
+  async post<T>(path: string, data: unknown, headers: Record<string, string> = {}): Promise<T> {
+    return await answer<T>('POST', path, await this.send('POST', path, data, headers));
   }
 
   async put(path: string, data: unknown): Promise<void> {
@@ -49,8 +50,10 @@ export class Api {
   }
 
   /** The bare response of a changing request, for callers that expect a refusal. */
-  async send(method: 'POST' | 'PUT' | 'PATCH', path: string, data: unknown): Promise<APIResponse> {
-    return await this.request.fetch(API + path, { method, data, headers: { [CSRF_HEADER]: await this.csrfToken() } });
+  async send(method: ChangingMethod, path: string, data: unknown, headers: Record<string, string> = {}):
+    Promise<APIResponse> {
+    return await this.request.fetch(API + path,
+      { method, data, headers: { ...headers, [CSRF_HEADER]: await this.csrfToken() } });
   }
 
   /** The server renews the token at sign-in and sign-out, so it is read before every request. */

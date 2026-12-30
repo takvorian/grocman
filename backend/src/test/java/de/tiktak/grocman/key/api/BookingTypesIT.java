@@ -9,7 +9,7 @@ import static de.tiktak.grocman.key.api.KeyApi.keysOf;
 import static de.tiktak.grocman.key.api.KeyApi.unique;
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tiktak.grocman.key.domain.BookingType;
+import de.tiktak.grocman.common.domain.BookingType;
 import de.tiktak.grocman.key.domain.BookingTypeService;
 import de.tiktak.grocman.key.domain.BookingTypeSetup;
 import de.tiktak.grocman.key.domain.TestKeyUsageCounter;
@@ -121,6 +121,46 @@ class BookingTypesIT {
         }
         assertThat(api.getJson(KEY_TYPES + "?usage=BOOKING&size=500").get("content"))
                 .noneMatch(node -> node.get("id").asLong() == typeId);
+    }
+
+    @Test // FM-K, FM-P-6, D74: a shipped key says which one it is, whatever it is called; the own ones say nothing
+    void shippedKeys_areNamed() throws Exception {
+        List<JsonNode> content = content(api.getJson(BOOKING_TYPES));
+
+        assertThat(content.get(BookingType.SPOIL.ordinal()).get("keys"))
+                .extracting(node -> node.get("shippedKey").asString())
+                .startsWith("SPOILAGE_REASON_EXPIRED", "SPOILAGE_REASON_MOULD");
+        JsonNode type = api.createKeyType(keyType(unique("Cooking result"), "BOOKING", false, "PRODUCE"));
+        long typeId = type.get("id").asLong();
+        try {
+            api.createKey(typeId, key("Own", "#00AA00", true, true));
+            JsonNode own = content(api.getJson(BOOKING_TYPES)).get(BookingType.PRODUCE.ordinal()).at("/keys/0");
+            assertThat(own.get("name").asString()).isEqualTo("Own");
+            assertThat(own.has("shippedKey")).as("absent, not null").isFalse();
+        } finally {
+            api.deleteKeyType(typeId);
+        }
+    }
+
+    @Test // FM-P-6, W05.4: which key the initial stock of a new product gets without a choice, and that it still can
+    void initialStockKey_isThatOfItsTwoBookingTypes() throws Exception {
+        List<JsonNode> content = content(api.getJson(BOOKING_TYPES));
+
+        for (BookingType type : BookingType.values()) {
+            JsonNode found = content.get(type.ordinal());
+            if (type != BookingType.INVENTORY && type != BookingType.PURCHASE) {
+                assertThat(found.has("initialStockKey")).as(type.name()).isFalse();
+                continue;
+            }
+            JsonNode key = found.get("initialStockKey");
+            assertThat(key.get("shippedKey").asString()).isEqualTo(type == BookingType.PURCHASE
+                    ? "PURCHASE_KIND_INITIAL_STOCK" : "INVENTORY_REASON_INITIAL_STOCK");
+            assertThat(key.get("state").asString()).isEqualTo("OFFERED");
+            assertThat(found.get("keys")).anySatisfy(offered -> {
+                assertThat(offered.get("id")).isEqualTo(key.at("/key/id"));
+                assertThat(offered.get("shippedKey")).isEqualTo(key.get("shippedKey"));
+            });
+        }
     }
 
     private static List<JsonNode> content(JsonNode page) {

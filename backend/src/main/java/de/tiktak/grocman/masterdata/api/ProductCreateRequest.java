@@ -39,6 +39,8 @@ import org.jspecify.annotations.Nullable;
  * @param keyIds the tags (FM-K-4): keys of key types with usage {@code PRODUCT}, each once, at most
  *     {@value Product#MAX_KEYS}
  * @param barcodes barcodes created with the product (W05.3), at most {@value #MAX_BARCODES}; more can be added later
+ * @param initialStock stock that is there already or was just bought (FM-P-6), at most {@value #MAX_INITIAL_STOCK}
+ * @param initialStockBooking absent: a correction with the reason "initial stock", now
  * @param useDefaults absent or {@code true}: an absent stock unit and default location come from the settings
  *     {@code stock.defaultUnitId} and {@code stock.defaultLocationId}; {@code false}: absent means none (for a form
  *     that has shown the defaults already)
@@ -71,8 +73,18 @@ public record ProductCreateRequest(
         @Nullable @Valid NutritionRequest nutrition,
         @ArraySchema(uniqueItems = true) @Nullable @Size(max = Product.MAX_KEYS) List<@NotNull Long> keyIds,
         @Nullable @Size(max = ProductCreateRequest.MAX_BARCODES) List<@NotNull @Valid BarcodeCreateRequest> barcodes,
+        @Schema(description = "Stock entries booked with the product in one transaction, all or nothing (FM-P-6); "
+                + "needs the permission STOCK_BOOK as well (else 403 and no product). Only here: neither patchProducts "
+                + "nor the CSV import books stock.")
+        @Nullable @Size(max = ProductCreateRequest.MAX_INITIAL_STOCK)
+        List<@NotNull @Valid InitialStockLineRequest> initialStock,
+        @Schema(description = "Absent: a correction with the reason 'initial stock', now. NOT_APPLICABLE without "
+                + "initialStock.")
+        @Nullable @Valid InitialStockBookingRequest initialStockBooking,
         @Nullable Boolean useDefaults) {
 
     /** Most barcodes of one creation. */
     static final int MAX_BARCODES = 100;
+    /** Most stock entries of one creation. */
+    static final int MAX_INITIAL_STOCK = 200;
 }

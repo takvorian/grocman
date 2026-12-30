@@ -1,5 +1,6 @@
 package de.tiktak.grocman.masterdata.domain;
 
+import de.tiktak.grocman.common.domain.UnitKind;
 import de.tiktak.grocman.masterdata.persistence.UnitConversionRepository;
 import java.util.Collection;
 import java.util.List;
@@ -61,12 +62,15 @@ class BarcodeConversions {
     }
 
     /** The unit that stands for one package with a barcode of the product; {@code null}: none does. */
-    private static @Nullable Unit packageUnit(Product product) {
-        Unit purchaseUnit = product.getPurchaseUnit();
+    static @Nullable Unit packageUnit(Product product) {
+        return packageUnit(product.getPurchaseUnit(), product.getStockUnit());
+    }
+
+    /** Likewise for a product with these units. */
+    static @Nullable Unit packageUnit(@Nullable Unit purchaseUnit, Unit stockUnit) {
         if (purchaseUnit != null) {
             return purchaseUnit.getKind().isMeasure() ? null : purchaseUnit;
         }
-        Unit stockUnit = product.getStockUnit();
         return stockUnit.getKind() == UnitKind.PACKAGE ? stockUnit : null;
     }
 

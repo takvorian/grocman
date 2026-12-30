@@ -1,5 +1,5 @@
 import {
-  computed, nextTick, onScopeDispose, reactive, readonly, ref, shallowRef, type ComputedRef, type Ref, type VNode,
+  computed, nextTick, onScopeDispose, reactive, readonly, ref, shallowReactive, shallowRef, type ComputedRef, type Ref, type ShallowRef, type VNode,
 } from 'vue';
 import { ErrorCode, isApiError, type ApiError } from '@/api';
 import { isFocusLost, keepingFocus } from '@/shared/composables/focusReturn';
@@ -40,12 +40,30 @@ export interface FormOptions<T extends object, R> {
   labels?: Readonly<Record<string, TextKey>>;
   /** Arrays whose order is no change (rule paths: `roles`, `lines[].tags`). */
   unordered?: readonly string[];
+  /**
+   * Asked when the fields are right, with the values `save` would get and while the form is `busy` already: `false` ends the
+   * attempt, nothing is saved and the input stays. Whoever answers so says why. What it throws is shown like a failure of `save`.
+   */
+  ready?: (values: T) => Promise<boolean>;
   /** Sends the values; throw the `ApiError` of the call (field errors, 409) and the form shows it. */
   save: (values: T, context: SaveContext<T>) => Promise<R>;
   /** The loaded state after saving; without it the saved values stay as they are (same version). */
   saved?: (result: R) => FormState<T>;
   /** After a 409: loads the current state of the entity (the page calls `form.load(…)` with it). */
   reload?: () => Promise<void>;
+  /**
+   * An own message in place of the form's for a failure: what a lost answer or a conflict (409) means here (a booking,
+   * whose repetition books nothing twice). `undefined`: the usual message; `null`: none, because the page says it itself.
+   */
+  failureText?: (error: ApiError) => TextKey | null | undefined;
+  /** `false` for a conflict (409) that is not about the entity: saving again is enough, and "reload", which discards the input, is not offered. */
+  offersReload?: () => boolean;
+  /**
+   * The field of this form that a field of the server is entered in, where they differ: one that the page offers once for
+   * all lines while the server takes it per line (`lines[1].storeId` → `storeId`). Several errors of it with the same text
+   * are said once. Without it, and for every other field: the same path.
+   */
+  fieldOf?: (serverField: string) => string;
 }
 
 /**
@@ -101,6 +119,11 @@ export interface Form<T extends object, R> {
   set(path: string, value: unknown): void;
   /** The field was left: check it (after the click when a pointer press left it, M1-W0 (2)). */
   touch(path: string): void;
+  /**
+   * The fields on the page that would keep the form from being saved now, by their paths; nothing is said at them. For a page that
+   * asks the server about the input before it is saved. Reactive, so `isMeant` leaves out the fields whose rules depend on that answer.
+   */
+  invalidFields(isMeant: (path: string) => boolean): readonly string[];
   /** Takes a loaded entity as the state to edit (not dirty), clearing every message. */
   load(values: T, version?: number): void;
   /**
@@ -110,6 +133,22 @@ export interface Form<T extends object, R> {
    * version is current now); other messages of the form stay.
    */
   rebase(values: T, version?: number): void;
+  /**
+   * A value the page works out for one field (a default, a date that follows another field), by its path, also inside a
+   * row (`lines[0].dueDate`): a field that holds input keeps it, any other takes the value. Either way it becomes the
+   * loaded state of this one field, so that a proposal is no change of the user, and what the user entered beside it
+   * stays input. A field has input when it differs from its loaded state; in a row that was added, from the row as added.
+   * Whatever happens to the rows before or after it, a proposal never makes the form dirty and never makes it clean: adding,
+   * removing and moving a row are changes of the user until they are taken back.
+   */
+  propose(path: string, value: unknown): void;
+  /**
+   * Whether the user has entered something in the field, also inside a row: its value is not the one loaded or proposed. An
+   * emptied field holds input, too. Reactive.
+   */
+  holdsInput(path: string): boolean;
+  /** The state without any input: what was loaded, saved or proposed since. */
+  readonly loaded: Readonly<ShallowRef<T>>;
   /** Back to the loaded state. */
   reset(): void;
   /** Checks every field, focuses the first invalid one, saves; the result, or `undefined` when it did not save. */
@@ -156,11 +195,11 @@ function rowOf(arrayPath: string, path: string): { index: number; rest: string }
   return match === null ? undefined : { index: Number(match[1]), rest: match[2] ?? '' };
 }
 
-function changedFields<T extends object>(values: T, loaded: T, unordered: ReadonlySet<string>): Partial<T> {
-  return Object.fromEntries(Object.entries(values)
-    .filter(([key, value]) => !sameValues(value, (loaded as Record<string, unknown>)[key], unordered, key))) as
-    Partial<T>;
-}
+/** Where a row of an array field comes from: its index in the loaded state, or the row as the user added it. */
+type RowOrigin = { readonly loaded: number } | { readonly added: unknown };
+
+/** The property of the form a path leads into: `lines[2].amount` → `lines`. */
+const propertyOf = (path: string): string => path.replace(/[.[].*$/s, '');
 
 /**
  * W00.7: the state of an edit form – values, loaded state and version, validation on leaving a field and on save,
@@ -182,17 +221,31 @@ export function useForm<T extends object, R = unknown>(options: FormOptions<T, R
   const formMessage = shallowRef<StoredFormMessage>();
   const stored = useStoredMessages();
   /** Fields on the page now (mounted field component → its path); errors of other fields go to the form's message. */
-  const mountedFields = new Map<object, string>();
+  const mountedFields = shallowReactive(new Map<object, string>());
   /** Stable `v-for` keys of the rows of each array field. */
   const rowKeys = new Map<string, number[]>();
   let nextRowKey = 0;
+  /**
+   * Where the rows of an array field come from, once rows were added, removed or moved: from then on the index of a row leads
+   * to another one in `loaded`. The state of a loaded row without input is only ever in `loaded`.
+   */
+  const rowOrigins = shallowReactive(new Map<string, readonly RowOrigin[]>());
 
   function isShown(path: string): boolean {
     return [...mountedFields.values()].includes(path);
   }
 
   watchPointerPresses();
-  const dirty = computed(() => !sameValues(values, loaded.value, unordered));
+  /** Rows were added, removed or moved and not put back; their values may well be the same (empty lines, proposals). */
+  const isRearranged = (path: string, origins: readonly RowOrigin[]): boolean =>
+    origins.length !== ((valueAt(loaded.value, path) as unknown[] | undefined)?.length ?? 0)
+    || origins.some((origin, index) => !('loaded' in origin) || origin.loaded !== index);
+  const changedKeys = computed<ReadonlySet<string>>(() => new Set([
+    ...Object.keys({ ...loaded.value, ...values }).filter((key) => !sameValues((values as Record<string, unknown>)[key],
+      (loaded.value as Record<string, unknown>)[key], unordered, key)),
+    ...[...rowOrigins].filter(([path, origins]) => isRearranged(path, origins)).map(([path]) => propertyOf(path)),
+  ]));
+  const dirty = computed(() => changedKeys.value.size > 0);
   /** The save running now (`submit`), so that leaving waits for its answer before it asks (W00.7). */
   let saving: Promise<unknown> | undefined;
   onScopeDispose(trackUnsavedChanges(() => dirty.value, () => saving));
@@ -206,10 +259,13 @@ export function useForm<T extends object, R = unknown>(options: FormOptions<T, R
     return `${options.id}-${path.replace(/[[\].]+/g, '-').replace(/-$/, '')}`;
   }
 
+  function failureOf(path: string): ValidationMessage | undefined {
+    const context = { values, path };
+    return (options.rules?.[rulePathOf(path)] ?? []).map((rule) => rule(valueAt(values, path), context)).find((message) => message !== undefined);
+  }
+
   function validate(path: string): boolean {
-    const rules = options.rules?.[rulePathOf(path)] ?? [];
-    const context = { values };
-    const failure = rules.map((rule) => rule(valueAt(values, path), context)).find((message) => message !== undefined);
+    const failure = failureOf(path);
     if (failure === undefined) {
       clientErrors.delete(path);
       return true;
@@ -225,6 +281,7 @@ export function useForm<T extends object, R = unknown>(options: FormOptions<T, R
   }
 
   function set(path: string, value: unknown): void {
+    rowOrigins.delete(path); // other rows altogether: they are compared as they are
     setValueAt(values, path, value);
     serverErrors.delete(path);
     if (clientErrors.has(path)) {
@@ -286,6 +343,26 @@ export function useForm<T extends object, R = unknown>(options: FormOptions<T, R
     return keys;
   }
 
+  /** Call it before every change of the rows of `path`: `change` does to their origins what is done to the rows. */
+  function rearrange(path: string, change: (origins: RowOrigin[]) => void): void {
+    const loadedRows = (valueAt(loaded.value, path) as unknown[] | undefined)?.length ?? 0;
+    const origins = [...rowOrigins.get(path) ?? (valueAt(values, path) as unknown[])
+      .map((row, index): RowOrigin => (index < loadedRows ? { loaded: index } : { added: copyValues(row) }))];
+    change(origins);
+    rowOrigins.set(path, origins);
+  }
+
+  /** Replaces the loaded state while rows are kept: one that is not in it any more counts as added by the user. */
+  function replaceLoaded(next: T): void {
+    const before = loaded.value;
+    loaded.value = copyValues(next);
+    for (const [path, origins] of [...rowOrigins]) {
+      const rowsNow = (valueAt(next, path) as unknown[] | undefined)?.length ?? 0;
+      rowOrigins.set(path, origins.map((origin) => (!('loaded' in origin) || origin.loaded < rowsNow ? origin
+        : { added: copyValues(valueAt(before, `${path}[${origin.loaded}]`)) })));
+    }
+  }
+
   function rows<Item>(path: string): FormRows<Item> {
     const list = (): Item[] => valueAt(values, path) as Item[];
     return {
@@ -295,17 +372,20 @@ export function useForm<T extends object, R = unknown>(options: FormOptions<T, R
       key: (index) => keysOf(path)[index] ?? -1,
       add(item) {
         const keys = keysOf(path);
-        list().push(item);
+        rearrange(path, (origins) => origins.push({ added: copyValues(item) }));
+        list().push(copyValues(item)); // never the caller's own object, often the one empty line of all
         keys.push((nextRowKey += 1));
       },
       remove(index) {
         const keys = keysOf(path);
+        rearrange(path, (origins) => origins.splice(index, 1));
         list().splice(index, 1);
         keys.splice(index, 1);
         moveMessages(path, (old) => (old === index ? undefined : old > index ? old - 1 : old));
       },
       move(from, to) {
         const keys = keysOf(path);
+        rearrange(path, (origins) => origins.splice(to, 0, ...origins.splice(from, 1)));
         const order = list().map((_, index) => index);
         const [item] = list().splice(from, 1);
         const [key] = keys.splice(from, 1);
@@ -333,6 +413,7 @@ export function useForm<T extends object, R = unknown>(options: FormOptions<T, R
     });
     Object.assign(values, copyValues(next));
     rowKeys.clear();
+    rowOrigins.clear();
     version.value = nextVersion;
     clearMessages();
   }
@@ -346,18 +427,52 @@ export function useForm<T extends object, R = unknown>(options: FormOptions<T, R
   }
 
   function rebase(next: T, nextVersion?: number): void {
-    const before = loaded.value as Record<string, unknown>;
-    const target = values as Record<string, unknown>;
-    loaded.value = copyValues(next);
+    const changed = changedKeys.value;
+    replaceLoaded(next);
     for (const [key, value] of Object.entries(copyValues(next))) {
-      if (sameValues(target[key], before[key], unordered, key)) {
+      if (!changed.has(key)) {
         forgetNestedMessages(key);
+        [...rowOrigins.keys()].filter((path) => propertyOf(path) === key).forEach((path) => rowOrigins.delete(path));
         set(key, value);
       }
     }
     version.value = nextVersion;
     if (formMessage.value?.conflict === true) {
       formMessage.value = undefined; // the version is current now: "reload" is no longer needed
+    }
+  }
+
+  /** The state without input that the field at `path` belongs to, how it is reached there, and how a new one is kept. */
+  function baseOf(path: string): { base: object; at: string; keep: (base: object) => void } {
+    for (const [array, origins] of rowOrigins) {
+      const row = rowOf(array, path);
+      const origin = row === undefined ? undefined : origins[row.index];
+      if (row !== undefined && origin !== undefined) {
+        return 'loaded' in origin
+          ? { base: loaded.value, at: `${array}[${origin.loaded}]${row.rest}`, keep: (base) => replaceLoaded(base as T) }
+          : { base: { row: origin.added }, at: `row${row.rest}`, keep: (base) => rowOrigins.set(array,
+            origins.map((other) => (other === origin ? { added: (base as { row: unknown }).row } : other))) };
+      }
+    }
+    return { base: loaded.value, at: path, keep: (base) => replaceLoaded(base as T) };
+  }
+
+  function holdsInput(path: string): boolean {
+    const { base, at } = baseOf(path);
+    const origins = rowOrigins.get(path);
+    return !sameValues(valueAt(values, path), valueAt(base, at), unordered, path)
+      || (origins !== undefined && isRearranged(path, origins));
+  }
+
+  function propose(path: string, value: unknown): void {
+    const { base, at, keep } = baseOf(path);
+    const hasInput = holdsInput(path);
+    const next = copyValues(base);
+    setValueAt(next, at, copyValues(value));
+    keep(next);
+    if (!hasInput) {
+      forgetNestedMessages(path);
+      set(path, copyValues(value));
     }
   }
 
@@ -369,6 +484,8 @@ export function useForm<T extends object, R = unknown>(options: FormOptions<T, R
     clientErrors.clear();
     return [...new Set(mountedFields.values())].filter((path) => !validate(path));
   }
+  const invalidFields = (isMeant: (path: string) => boolean): string[] => [...new Set(mountedFields.values())]
+    .filter((path) => isMeant(path) && failureOf(path) !== undefined);
 
   /** A message of a field the page does not show, with the field's label when the form knows it. */
   function named({ field, message }: ApiError['fieldErrors'][number], language: string): StoredText {
@@ -389,27 +506,47 @@ export function useForm<T extends object, R = unknown>(options: FormOptions<T, R
     elements[0]?.focus();
   }
 
+  /** The errors by the fields of this form; what the server says of every line of a field offered once is said once. */
+  function fieldErrorsOf(error: ApiError): ApiError['fieldErrors'] {
+    const { fieldOf } = options;
+    if (fieldOf === undefined) {
+      return error.fieldErrors;
+    }
+    const mapped = error.fieldErrors.map((fieldError) => ({ ...fieldError, field: fieldOf(fieldError.field) }));
+    return mapped.filter(({ field, message }, index) =>
+      mapped.findIndex((other) => other.field === field && other.message === message) === index);
+  }
+
   function showFailure(error: ApiError, language: string): void {
-    if (error.code === ErrorCode.CONCURRENT_MODIFICATION) {
-      showMessage(textKey('web.form.conflict'), true);
+    const own = options.failureText?.(error);
+    if (own === null) {
       return;
     }
-    for (const fieldError of error.fieldErrors) {
+    if (error.code === ErrorCode.CONCURRENT_MODIFICATION) {
+      showMessage(own ?? textKey('web.form.conflict'), options.offersReload?.() ?? true);
+      return;
+    }
+    if (own !== undefined) {
+      showMessage(own);
+      return;
+    }
+    const fieldErrors = fieldErrorsOf(error);
+    for (const fieldError of fieldErrors) {
       const messages = serverErrors.get(fieldError.field) ?? [];
       serverErrors.set(fieldError.field, [...messages, serverFieldMessage(fieldError, language)]);
     }
-    const unshown = error.fieldErrors.filter((fieldError) => !isShown(fieldError.field));
+    const unshown = fieldErrors.filter((fieldError) => !isShown(fieldError.field));
     if (error.code === ErrorCode.NETWORK || error.code === ErrorCode.TIMEOUT) {
       showMessage(textKey('web.form.unreachable'));
-    } else if (error.fieldErrors.length === 0 || unshown.length > 0) {
+    } else if (fieldErrors.length === 0 || unshown.length > 0) {
       const failure = error.detail === '' ? { key: textKey('web.form.failed') } : { text: error.detail, language };
-      const parts = error.fieldErrors.length === 0 ? [failure]
+      const parts = fieldErrors.length === 0 ? [failure]
         : unshown.map((fieldError) => named(fieldError, language));
       formMessage.value = { parts, conflict: false };
     } else {
       showMessage(textKey('web.form.invalid'));
     }
-    focusFirst(error.fieldErrors.map((fieldError) => fieldError.field).filter(isShown));
+    focusFirst(fieldErrors.map((fieldError) => fieldError.field).filter(isShown));
   }
 
   /** After any save the focus is never on `body` (`keepingFocus`): the save button was disabled while it ran. */
@@ -442,8 +579,12 @@ export function useForm<T extends object, R = unknown>(options: FormOptions<T, R
     const submitted = copyValues<T>(values);
     const language = locale.value;
     try {
+      if (await options.ready?.(submitted) === false) {
+        return undefined;
+      }
       const result = await options.save(submitted, {
-        version: version.value, changes: changedFields(submitted, loaded.value, unordered),
+        version: version.value, changes: Object.fromEntries(Object.entries(submitted)
+          .filter(([key]) => changedKeys.value.has(key))) as Partial<T>,
       });
       const state = options.saved?.(result) ?? { values: submitted, version: version.value };
       load(state.values, state.version);
@@ -488,12 +629,16 @@ export function useForm<T extends object, R = unknown>(options: FormOptions<T, R
     bind,
     rows,
     idOf,
+    invalidFields,
     statusId,
     errorsOf,
     set,
     touch,
     load,
     rebase,
+    propose,
+    holdsInput,
+    loaded: loaded as Readonly<ShallowRef<T>>,
     reset: () => load(loaded.value, version.value),
     submit,
     leaveRequested: () => leaveRequestsAtSave !== undefined && leaveRequestCount() !== leaveRequestsAtSave,

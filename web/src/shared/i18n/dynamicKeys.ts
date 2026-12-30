@@ -1,10 +1,11 @@
 import {
-  PERMISSIONS, type ActionResponse, type BookingTypeResponse, type ConversionResponse, type ConversionStepResponse,
+  PERMISSIONS, type ActionResponse, type BookingTypeResponse, type ConversionResponse, type ConversionStepResponse, type JournalRowResponse,
   type KeyTypeResponse, type LabelFormatResponse, type LocationResponse, type LookupSourceResponse,
-  type NutritionWarningResponse,
+  type MailReachResponse, type MergeRequest,
+  type NotificationResponse, type NutritionWarningResponse,
   type PermissionAreaResponse, type PermissionEntryResponse, type ProductPriceResponse, type ProductResponse,
-  type ProviderPathResponse, type ProviderTestResponse, type SuggestedNutritionResponse, type TextResponse, type TransitionResponse,
-  type UnitResponse,
+  type ProviderPathResponse, type ProviderTestResponse, type StatusCountResponse, type SuggestedNutritionResponse,
+  type TextResponse, type TransitionResponse, type UnitResponse,
 } from '@/api';
 import type { TextKey } from './textKey';
 
@@ -37,6 +38,21 @@ export const BOOKING_TYPES = [
 type MissingBookingType = Exclude<BookingTypeResponse['bookingType'], (typeof BOOKING_TYPES)[number]>;
 const everyBookingTypeListed: [MissingBookingType] extends [never] ? true : never = true;
 void everyBookingTypeListed;
+
+/** FM-BK-5: where a booking comes from, in the order of the contract; the type check fails when it changes. */
+export const BOOKING_SOURCES = ['WEB', 'ANDROID', 'API', 'IMPORT', 'SYSTEM'] as const satisfies
+  readonly JournalRowResponse['source'][];
+type MissingBookingSource = Exclude<JournalRowResponse['source'], (typeof BOOKING_SOURCES)[number]>;
+const everyBookingSourceListed: [MissingBookingSource] extends [never] ? true : never = true;
+void everyBookingSourceListed;
+
+/** FM-BK-2: what a booking belongs to; the type check fails when the contract gains or loses one. */
+const BOOKING_REFERENCE_TYPES = ['RECIPE_STEP', 'COOKING', 'SHOPPING_ITEM', 'STOCKTAKING'] as const satisfies
+  readonly NonNullable<JournalRowResponse['referenceType']>[];
+type MissingReferenceType = Exclude<NonNullable<JournalRowResponse['referenceType']>,
+  (typeof BOOKING_REFERENCE_TYPES)[number]>;
+const everyReferenceTypeListed: [MissingReferenceType] extends [never] ? true : never = true;
+void everyReferenceTypeListed;
 
 /** FM-K-1, FM-K-4: what a key type is for; the type check fails when the contract gains or loses one. */
 export const KEY_USAGES = ['BOOKING', 'PRODUCT'] as const satisfies readonly KeyTypeResponse['usage'][];
@@ -160,11 +176,34 @@ type MissingDueMode = Exclude<TransitionResponse['dueMode'], (typeof TRANSITION_
 const everyDueModeListed: [MissingDueMode] extends [never] ? true : never = true;
 void everyDueModeListed;
 
+/** FM-BK-14: which due date a mixture gets; the type check fails when the contract gains or loses one. */
+const MERGE_DUE_DATE_RULES = ['EARLIEST', 'LATEST'] as const satisfies
+  readonly NonNullable<MergeRequest['dueDateRule']>[];
+type MissingMergeRule = Exclude<NonNullable<MergeRequest['dueDateRule']>, (typeof MERGE_DUE_DATE_RULES)[number]>;
+const everyMergeRuleListed: [MissingMergeRule] extends [never] ? true : never = true;
+void everyMergeRuleListed;
+
 /** D34 (b): what was taken over from a service; the type check fails when the contract gains or loses one. */
 const LOOKUP_PARTS = ['DATA', 'PICTURE'] as const satisfies readonly LookupSourceResponse['part'][];
 type MissingLookupPart = Exclude<LookupSourceResponse['part'], (typeof LOOKUP_PARTS)[number]>;
 const everyLookupPartListed: [MissingLookupPart] extends [never] ? true : never = true;
 void everyLookupPartListed;
+
+/** W23.5, FM-N-2: what keeps a mail from a user, in the order of the contract; the type check fails when it changes. */
+export const MAIL_OBSTACLES = [
+  'USER_INACTIVE', 'NOT_A_RECIPIENT', 'ADDRESS_MISSING', 'EVENT_NOT_MAILED', 'UNSUBSCRIBED', 'NO_MAIL_SERVER', 'ADDRESS_INVALID',
+] as const satisfies readonly NonNullable<MailReachResponse['obstacle']>[];
+type MissingMailObstacle = Exclude<NonNullable<MailReachResponse['obstacle']>, (typeof MAIL_OBSTACLES)[number]>;
+const everyMailObstacleListed: [MissingMailObstacle] extends [never] ? true : never = true;
+void everyMailObstacleListed;
+
+/** FM-S-3, FM-CH-2: the status of stock, in the order of the contract; the type check fails when it changes. */
+export const STOCK_STATUSES = [
+  'EXPIRED', 'EXPIRING', 'TO_CHILL', 'OPENED', 'BELOW_MIN', 'OUT_OF_STOCK',
+] as const satisfies readonly StatusCountResponse['status'][];
+type MissingStockStatus = Exclude<StatusCountResponse['status'], (typeof STOCK_STATUSES)[number]>;
+const everyStockStatusListed: [MissingStockStatus] extends [never] ? true : never = true;
+void everyStockStatusListed;
 
 /**
  * Q-I18N-8: enums whose labels the web app shows, with all their values. Enum values are never shown raw; the label key
@@ -181,6 +220,8 @@ export const DECLARED_ENUMS = {
   PermissionKind: PERMISSION_KINDS,
   TextStatus: TEXT_STATUSES,
   BookingType: BOOKING_TYPES,
+  BookingSource: BOOKING_SOURCES,
+  BookingReferenceType: BOOKING_REFERENCE_TYPES,
   KeyUsage: KEY_USAGES,
   UnitKind: UNIT_KINDS,
   ConversionScope: CONVERSION_SCOPES,
@@ -199,9 +240,24 @@ export const DECLARED_ENUMS = {
   PriceSource: PRICE_SOURCES,
   TransitionDueMode: TRANSITION_DUE_MODES,
   LookupPart: LOOKUP_PARTS,
+  MergeDueDateRule: MERGE_DUE_DATE_RULES,
   /** `shopping.priceHistoryPeriod`. */
   PriceHistoryPeriod: ['SIX_MONTHS', 'ONE_YEAR', 'ALL'],
+  /** The events of notifications (FM-N) and `user.unsubscribedNotifications`. */
+  NotificationType: ['TO_CHILL', 'EXPIRING', 'EXPIRED', 'BELOW_MIN', 'UNMAPPED_INGREDIENTS'],
+  /** `notifications.toChillChannels` and the channels of the other events. */
+  NotificationChannel: ['UI', 'EMAIL', 'APP'],
+  /** `notifications.smtpSecurity`. */
+  SmtpSecurity: ['NONE', 'STARTTLS', 'TLS'],
+  MailObstacle: MAIL_OBSTACLES,
+  StockStatus: STOCK_STATUSES,
 } as const satisfies Record<string, readonly string[]>;
+
+/** FM-N: the type check fails when the contract gains an event that is not listed above. */
+type MissingNotificationType = Exclude<NotificationResponse['type'],
+  (typeof DECLARED_ENUMS.NotificationType)[number]>;
+const everyNotificationTypeListed: [MissingNotificationType] extends [never] ? true : never = true;
+void everyNotificationTypeListed;
 
 export type DeclaredEnum = keyof typeof DECLARED_ENUMS;
 export type EnumValue<E extends DeclaredEnum> = (typeof DECLARED_ENUMS)[E][number];

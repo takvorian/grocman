@@ -34,7 +34,11 @@ export async function loadLargerUnits(units: readonly UnitResponse[], unitId: nu
     .map((unit) => [unit, times.get(unit.id) ?? 0] as const).filter(([, factor]) => factor > 1));
 }
 
-/** The one of which 1 is 1,000 of the smaller unit: kg for g, l for ml. */
+/**
+ * The one of which 1 is 1,000 of the smaller unit: kg for g, l for ml; the first by name when there are several, the
+ * order of `loadAllUnits`. The backend chooses alike for the average price of a product (`ReadablePriceUnits`): change
+ * both together.
+ */
 export function thousandfold(larger: ReadonlyMap<UnitResponse, number>): UnitResponse | undefined {
   return [...larger].find(([, factor]) => factor === LARGER_BY)?.[0];
 }

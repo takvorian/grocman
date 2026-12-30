@@ -98,6 +98,8 @@ public final class ErrorCodes {
     public static final String FIELD_INVALID = "INVALID";
     /** Field: the request contains a property the endpoint does not know. */
     public static final String FIELD_UNKNOWN_PROPERTY = "UNKNOWN_PROPERTY";
+    /** Field: a changing request has a query parameter the endpoint does not know. */
+    public static final String FIELD_UNKNOWN_PARAMETER = "UNKNOWN_PARAMETER";
     /** Field: the value is below the minimum {0}. */
     public static final String FIELD_MIN = "MIN";
     /** Field: the value is above the maximum {0}. */
@@ -212,10 +214,11 @@ public final class ErrorCodes {
     /** 422: the conversion of a barcode follows from its content and is changed only there (FM-P-4). */
     public static final String BARCODE_CONVERSION_READ_ONLY = "BARCODE_CONVERSION_READ_ONLY";
     /**
-     * 422: no chain of conversions leads from unit {0} to unit {1} for product {2}, a dash without product (FM-U-4).
+     * 422, also field: no chain of conversions leads from unit {0} to unit {1} for product {2}, a dash without
+     * product (FM-U-4).
      */
     public static final String CONVERSION_NOT_FOUND = "CONVERSION_NOT_FOUND";
-    /** 422: the amount converted from unit {0} to unit {1} is too large or too small to be stored. */
+    /** 422, also field: the amount converted from unit {0} to unit {1} is too large or too small to be stored. */
     public static final String CONVERSION_OUT_OF_RANGE = "CONVERSION_OUT_OF_RANGE";
     /** 409: the container type is used by stock entries or products: deactivate it instead (FM-CT-1). */
     public static final String CONTAINER_TYPE_IN_USE = "CONTAINER_TYPE_IN_USE";
@@ -255,6 +258,8 @@ public final class ErrorCodes {
     public static final String FIELD_BARCODE_UNKNOWN = "BARCODE_UNKNOWN";
     /** Field: the barcode belongs to another product than the one named beside it (FM-U-3). */
     public static final String FIELD_BARCODE_NOT_OF_PRODUCT = "BARCODE_NOT_OF_PRODUCT";
+    /** Field: the code is not among the barcodes of the new product in the same request (FM-P-6). */
+    public static final String FIELD_BARCODE_NOT_LISTED = "BARCODE_NOT_LISTED";
     /** Field: the content of a package needs both an amount and a unit (FM-P-4). */
     public static final String FIELD_CONTENT_INCOMPLETE = "CONTENT_INCOMPLETE";
     /** Field: a product cannot be its own parent (FM-P-2). */
@@ -329,9 +334,9 @@ public final class ErrorCodes {
     public static final String FIELD_CSV_TOO_MANY_ROWS = "CSV_TOO_MANY_ROWS";
     /** Field: a cell of a CSV file is no number with the decimal mark {0}. */
     public static final String FIELD_CSV_NUMBER_FORMAT = "CSV_NUMBER_FORMAT";
-    /** Field: no record has the name in a cell of a CSV file. */
+    /** Field: no record has the name in a cell of a CSV file or in a request (API-SCRIPT-2). */
     public static final String FIELD_NAME_UNKNOWN = "NAME_UNKNOWN";
-    /** Field: several records have the name in a cell of a CSV file. */
+    /** Field: several records have the name in a cell of a CSV file or in a request (API-SCRIPT-2). */
     public static final String FIELD_NAME_AMBIGUOUS = "NAME_AMBIGUOUS";
 
     // --- barcode lookup (M1-B5: FM-BC, W23.3) ----------------------------------------------------------------------
@@ -373,6 +378,109 @@ public final class ErrorCodes {
     public static final String FIELD_DATE_IN_FUTURE = "DATE_IN_FUTURE";
     /** Field: a period ends before it begins. */
     public static final String FIELD_PERIOD_REVERSED = "PERIOD_REVERSED";
+
+    // --- stock (M2-B1: FM-S, FM-BK) --------------------------------------------------------------------------------
+    /** 422: a stock entry has less than the booking takes (FM-S-2). */
+    public static final String STOCK_AMOUNT_EXCEEDED = "STOCK_AMOUNT_EXCEEDED";
+    /** 422: the stock entry is used up; only the reversal of the booking that closed it opens it again (FM-S-2). */
+    public static final String STOCK_ENTRY_CLOSED = "STOCK_ENTRY_CLOSED";
+    /** 422: later bookings changed the same stock entries; the problem lists them in {@code blockedBy} (FM-BK-3). */
+    public static final String REVERSAL_BLOCKED = "REVERSAL_BLOCKED";
+    /** 422: a reversal cannot be reversed (FM-BK-3). */
+    public static final String REVERSAL_NOT_REVERSIBLE = "REVERSAL_NOT_REVERSIBLE";
+    /** 409: the transaction has been reversed already (FM-BK-3). */
+    public static final String ALREADY_REVERSED = "ALREADY_REVERSED";
+    /** 422: the stock unit of {0} has changed since the booking, so its amounts cannot be restored (FM-BK-3). */
+    public static final String REVERSAL_UNIT_CHANGED = "REVERSAL_UNIT_CHANGED";
+    /**
+     * 422, also field: the barcodes of {2} say what one {0} holds; it must be the purchase unit when the stock unit
+     * becomes {1}, or these contents and the prices per {0} would be lost (FM-U-6, FM-P-4).
+     */
+    public static final String PACKAGE_UNIT_REQUIRED = "PACKAGE_UNIT_REQUIRED";
+    /**
+     * 422, also field: something of {1} is recorded in {0}, whose content only the barcodes say; another purchase unit
+     * would take it from them (FM-P-4, D68).
+     */
+    public static final String PACKAGE_CONTENT_IN_USE = "PACKAGE_CONTENT_IN_USE";
+    /** 422, also field: stock or bookings of {2} do not convert from {0} into the new stock unit {1} (FM-U-6). */
+    public static final String STOCK_UNIT_NOT_CONVERTIBLE = "STOCK_UNIT_NOT_CONVERTIBLE";
+    /** 422, also field: an amount of {2}, or its price, cannot be stored in the new stock unit {1} (FM-U-6). */
+    public static final String STOCK_UNIT_OUT_OF_RANGE = "STOCK_UNIT_OUT_OF_RANGE";
+    /** 409: the {@code Idempotency-Key} was used for another request (FM-BK-6). */
+    public static final String IDEMPOTENCY_KEY_REUSED = "IDEMPOTENCY_KEY_REUSED";
+    /** Field: no stock is kept of this product (FM-P-3). */
+    public static final String FIELD_PRODUCT_NOT_STOCK_TRACKED = "PRODUCT_NOT_STOCK_TRACKED";
+    // M2-B4: correction and journal.
+    /** Field: it has no meaning for this kind of line, or beside another field of it (FM-BK-16). */
+    public static final String FIELD_NOT_APPLICABLE = "NOT_APPLICABLE";
+    /** Field: the correction would leave the stock entry as it is (FM-BK-16). */
+    public static final String FIELD_NOTHING_CHANGED = "NOTHING_CHANGED";
+    /** 422: the filter finds more rows than one file can have, {0} (FM-BK-18). */
+    public static final String JOURNAL_EXPORT_TOO_LARGE = "JOURNAL_EXPORT_TOO_LARGE";
+    // M2-B2: withdrawals.
+    /** 422, also field: only {0} {1} of product {2} without a state are there; has {@code shortages}. */
+    public static final String INSUFFICIENT_STOCK = "INSUFFICIENT_STOCK";
+    /** Field of an {@link #INSUFFICIENT_STOCK}: the same for a line that takes from the state {3} (FM-BK-8). */
+    public static final String FIELD_INSUFFICIENT_STOCK_IN_STATE = "INSUFFICIENT_STOCK_IN_STATE";
+    // M2-B3a: opening, transfer, split (refusals of an entry or its amount name their fields, too).
+    /** 422: the stock entry is open already (FM-BK-10). */
+    public static final String STOCK_ENTRY_OPENED = "STOCK_ENTRY_OPENED";
+    /** 422: the parts are the whole entry, nothing stays in it; what stays is not named as a part (FM-BK-13). */
+    public static final String SPLIT_NOTHING_LEFT = "SPLIT_NOTHING_LEFT";
+    /** Field: {0} is not meant for a freezer; the request has to confirm that it goes there (FM-BK-12). */
+    public static final String FIELD_NOT_FREEZABLE = "NOT_FREEZABLE";
+    /** Field: a transfer to the location where the stock already is (FM-BK-11). */
+    public static final String FIELD_SAME_LOCATION = "SAME_LOCATION";
+    // M2-B5a: names instead of ids.
+    /** 422: names of the request that name no active record, or several; has {@code candidates} (API-SCRIPT-2). */
+    public static final String NAME_NOT_RESOLVED = "NAME_NOT_RESOLVED";
+    // M2-B3b: merge, state change (their refusals name the fields, too).
+    /** 422: the entries to be merged differ in product or state (FM-BK-14). */
+    public static final String MERGE_NOT_POSSIBLE = "MERGE_NOT_POSSIBLE";
+    /** Field of a {@link #MERGE_NOT_POSSIBLE}: the target is of another product, {0}. */
+    public static final String FIELD_MERGE_PRODUCT_DIFFERS = "MERGE_PRODUCT_DIFFERS";
+    /** Field of a {@link #MERGE_NOT_POSSIBLE}: the target is in another state. */
+    public static final String FIELD_MERGE_STATE_DIFFERS = "MERGE_STATE_DIFFERS";
+    /** Field: the target of a merge is not one of its entries (FM-BK-14). */
+    public static final String FIELD_MERGE_TARGET_UNKNOWN = "MERGE_TARGET_UNKNOWN";
+    /** Field: "not opened" is asked for a merge of which a part is opened (FM-BK-14). */
+    public static final String FIELD_MERGE_HAS_OPENED = "MERGE_HAS_OPENED";
+    /** 422, also field: the product {0} has no such action in the present state of the entry (FM-ST-3). */
+    public static final String STATE_CHANGE_NOT_POSSIBLE = "STATE_CHANGE_NOT_POSSIBLE";
+    /** Field: the amount that comes out is 0 after rounding, or too large to be stored (FM-BK-14, FM-ST-4). */
+    public static final String FIELD_RESULT_AMOUNT_OUT_OF_RANGE = "RESULT_AMOUNT_OUT_OF_RANGE";
+    /** Field: the action leads to a state that is inactive and gets no new stock (FM-ST-3). */
+    public static final String FIELD_TARGET_STATE_INACTIVE = "TARGET_STATE_INACTIVE";
+
+    // --- mail and its settings (M2-B7a: FM-N-4, W23.2, Q-SEC-9) ----------------------------------------------------
+    /** 422: no mail server or no sender address is set (W23.2). */
+    public static final String MAIL_NOT_CONFIGURED = "MAIL_NOT_CONFIGURED";
+    /** 422: the signed-in user has no e-mail address to send the test mail to. */
+    public static final String MAIL_ADDRESS_MISSING = "MAIL_ADDRESS_MISSING";
+    /** 422: no connection to the mail server. */
+    public static final String MAIL_SERVER_UNREACHABLE = "MAIL_SERVER_UNREACHABLE";
+    /** 422: no encrypted connection: not offered by the mail server, or its certificate is not trusted. */
+    public static final String MAIL_ENCRYPTION_FAILED = "MAIL_ENCRYPTION_FAILED";
+    /** 422: the mail server refused user name or password, or requires them. */
+    public static final String MAIL_AUTHENTICATION_FAILED = "MAIL_AUTHENTICATION_FAILED";
+    /** 422: the mail server refused the sender address. */
+    public static final String MAIL_SENDER_REFUSED = "MAIL_SENDER_REFUSED";
+    /** 422: the mail server refused the address of the recipient, or no mail can be sent to it. */
+    public static final String MAIL_RECIPIENT_REFUSED = "MAIL_RECIPIENT_REFUSED";
+    /** 422: the mail server refused the mail for now (reply 4xx); trying again later can help. */
+    public static final String MAIL_TEMPORARILY_REFUSED = "MAIL_TEMPORARILY_REFUSED";
+    /** 422: the mail server did not finish in time; the mail may have been sent nevertheless. */
+    public static final String MAIL_TIMEOUT = "MAIL_TIMEOUT";
+    /** 422: the mail server refused the mail for another reason. */
+    public static final String MAIL_NOT_SENT = "MAIL_NOT_SENT";
+    /** Field: neither the name of a server in ASCII nor its IP address. */
+    public static final String FIELD_HOST_NAME_INVALID = "HOST_NAME_INVALID";
+    /** Field: not an e-mail address (same text as {@code @Email}). */
+    public static final String FIELD_EMAIL = "EMAIL";
+    /** Field: not a list of record numbers such as {@code 3,17}. */
+    public static final String FIELD_ID_LIST_INVALID = "ID_LIST_INVALID";
+    /** Field: the change would lead a stored secret to another server; it must be entered again or deleted with it. */
+    public static final String FIELD_STORED_SECRET_BOUND = "STORED_SECRET_BOUND";
 
     private ErrorCodes() {
     }

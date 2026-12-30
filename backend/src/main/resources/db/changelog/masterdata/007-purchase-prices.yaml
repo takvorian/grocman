@@ -1,0 +1,69 @@
+# Prices of purchases (FM-PR-2) and the last price of a barcode (FM-P-4).
+databaseChangeLog:
+  - changeSet:
+      id: masterdata-007-1
+      author: grocman
+      comment: The booking a price entry comes from, and the price of one package of its barcode (FM-PR-2, FM-PR-5)
+      changes:
+        - addColumn:
+            tableName: product_price
+            columns:
+              # The purchase that recorded the price; its reversal deletes the entry (FM-BK-3).
+              - column:
+                  name: stock_transaction_id
+                  type: BIGINT
+                  constraints:
+                    foreignKeyName: fk_product_price_stock_transaction
+                    references: stock_transaction(id)
+              # What one package of the barcode cost, calculated when the purchase was recorded: the last price of the
+              # barcode goes back to it when a later purchase is reversed.
+              - column:
+                  name: barcode_price
+                  type: DECIMAL(12,4)
+        - createIndex:
+            indexName: ix_product_price_stock_transaction
+            tableName: product_price
+            columns:
+              - column:
+                  name: stock_transaction_id
+  - changeSet:
+      id: masterdata-007-2
+      author: grocman
+      comment: What somebody typed in as last price of a barcode, and when (FM-P-4)
+      changes:
+        - addColumn:
+            tableName: product_barcode
+            columns:
+              # Null with a day: the price was cleared by hand.
+              - column:
+                  name: typed_price
+                  type: DECIMAL(12,4)
+              # The day of the installation; null: no last price was ever typed in.
+              - column:
+                  name: typed_price_on
+                  type: DATE
+              # The price entry of the barcode recorded last by then, 0 without one. No foreign key: the entry may be
+              # deleted, its number only separates what was recorded before from what came after.
+              - column:
+                  name: typed_after_price_id
+                  type: BIGINT
+  # A changeSet of its own: MariaDB commits the columns above by themselves, so a repeated start must not add them again.
+  - changeSet:
+      id: masterdata-007-3
+      author: grocman
+      comment: Every last price from before the prices of purchases was typed in by hand (FM-P-4, FM-BK-3)
+      changes:
+        - update:
+            tableName: product_barcode
+            columns:
+              - column:
+                  name: typed_price
+                  valueComputed: last_price
+              # Nobody knows the day any more: the first one that can be stored, so that every purchase replaces it.
+              - column:
+                  name: typed_price_on
+                  valueDate: "1900-01-01"
+              - column:
+                  name: typed_after_price_id
+                  valueNumeric: 0
+            where: last_price IS NOT NULL

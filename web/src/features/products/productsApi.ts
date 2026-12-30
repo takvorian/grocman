@@ -42,6 +42,12 @@ export function loadParentProducts(signal?: AbortSignal): Promise<Product[]> {
     query: { ...paging, topLevel: true, sort: ['name,asc'] }, signal })));
 }
 
+/** FM-P-2: the products below this one, active or not. */
+export function loadChildProducts(id: number, signal: AbortSignal): Promise<Product[]> {
+  return loadAllPages((paging) => call(api.listProducts({
+    query: { ...paging, parentProductId: id, sort: ['name,asc'] }, signal })));
+}
+
 export function loadProductGroups(signal?: AbortSignal): Promise<ProductGroupResponse[]> {
   return loadAllPages((paging) => call(api.listProductGroups({ query: { ...paging, sort: ['sortOrder,asc'] }, signal })));
 }

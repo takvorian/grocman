@@ -1,13 +1,15 @@
-import { screen } from '@testing-library/vue';
+import { render, screen } from '@testing-library/vue';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { h } from 'vue';
 import { renderApp } from '@/test/app';
 import { onPage } from '@/test/events';
 import { testUser } from '@/test/fakeServer';
 import { confirm } from '@/shared/composables/confirmation';
 import { clearPageNotices, showPageNotice } from '@/shared/composables/pageNotices';
 import { textKey } from '@/shared/i18n';
-import { LAYER, NOTICE_AREA_HEIGHT } from '@/shared/ui';
+import { LAYER, NOTICE_AREA_HEIGHT, UiDialog } from '@/shared/ui';
+import { installUiKit } from '@/shared/ui/install';
 
 /**
  * W00, H6: the notices never cover a control. jsdom has no layout: these tests prove the stacking and the reserved
@@ -75,6 +77,49 @@ describe('placement of the notices (W00, H6)', () => {
     await user.keyboard('{Escape}');
     expect(await answer).toBe(false);
     expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+
+  it.each(['question', 'dialog'] as const)('W00.7, Q-UX-1: a click on the text of a notice leaves the focus in the open '
+    + '%s, and Escape closes it at once; the notice can still be dismissed by mouse and keyboard', async (kind) => {
+    const { app, user } = await withNotice();
+    app.notices.show(textKey('web.record.gone.text'));
+    const closed = vi.fn();
+    if (kind === 'question') {
+      void confirm({ title: textKey('web.record.gone.title'), message: textKey('web.record.gone.text'),
+        confirm: textKey('web.record.gone.back'), cancel: textKey('web.confirm.cancel') }).then(closed);
+    } else {
+      render(UiDialog, { props: { open: true, title: 'New unit', closeLabel: 'Close', onClose: closed },
+        slots: { default: () => h('input', { 'aria-label': 'Name' }) },
+        global: { plugins: [{ install: installUiKit }] } });
+    }
+    const modal = await screen.findByRole(kind === 'question' ? 'alertdialog' : 'dialog');
+    await vi.waitFor(() => expect(modal).toContainElement(document.activeElement as HTMLElement));
+    const inside = document.activeElement;
+    await user.click(screen.getByText(MESSAGE));
+    expect(inside).toHaveFocus();
+
+    const close = screen.getAllByRole('button', { name: 'Close message' })[0] as HTMLElement;
+    await user.pointer({ keys: '[MouseLeft>]', target: close });
+    expect(close).toHaveFocus(); // its press is not prevented
+    await user.pointer({ keys: '[/MouseLeft]', target: close });
+    await vi.waitFor(() => expect(inside).toHaveFocus());
+    screen.getByRole('button', { name: 'Close message' }).focus();
+    await user.keyboard('{Enter}');
+    expect(app.notices.notices).toEqual([]);
+    await vi.waitFor(() => expect(inside).toHaveFocus());
+    expect(closed).not.toHaveBeenCalled();
+    await user.keyboard('{Escape}');
+    await vi.waitFor(() => expect(closed).toHaveBeenCalledTimes(1));
+    if (kind === 'question') {
+      expect(closed).toHaveBeenCalledWith(false);
+    }
+  });
+
+  it('W00.7, Q-UX-1: without an open modal the text of a notice can be pressed as any other, to mark it', async () => {
+    await withNotice();
+    const press = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
+    screen.getByText(MESSAGE).dispatchEvent(press);
+    expect(press.defaultPrevented).toBe(false);
   });
 
   it('W00, M1-W0b (N2) Q-UX-1: dismissing a notice without a modal returns the focus to where it was, else to the '

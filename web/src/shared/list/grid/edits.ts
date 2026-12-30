@@ -1,9 +1,9 @@
 import { computed, shallowReactive, shallowRef, type ComputedRef } from 'vue';
 import type { FormRules, StoredFieldMessage } from '@/shared/form';
-import { NOT_A_DECIMAL } from '@/shared/format';
+import { MAX_DATE, MIN_DATE, NOT_A_DECIMAL } from '@/shared/format';
 import { textKey } from '@/shared/i18n';
 import {
-  emptyValue, isInvalidInput, sameValue, type CellBlock, type GridColumn, type GridValue, type ReadCell,
+  emptyValue, isInvalidInput, sameValue, type CellBlock, type GridColumn, type GridValue, type InvalidInput, type ReadCell,
 } from './columns';
 
 /** One cell of the table, whether it is on the page or not. */
@@ -90,6 +90,11 @@ interface Entry<Row> {
   /** The row as it was saved while this input was ruled out and named: what others had made of the cell is known since. */
   known?: Row;
   /**
+   * The cells for which a value of someone else has stood against this input once: the user has seen that value, so none
+   * that is saved afterwards is what the input was made against, not even the one that was there at first (D43 f).
+   */
+  contested?: ReadonlySet<string>;
+  /**
    * A save of this input got no answer, and the row read since holds another value: nobody knows whether someone else
    * has replaced it on purpose, so saving it again asks, whatever the value is. What was sent for the cells of the row:
    * such a value may be the user's own.
@@ -161,6 +166,11 @@ export interface GridEdits<Row> {
    * a conflict. Returns the cells that show a new value.
    */
   rebase(rows: readonly Row[]): readonly CellRef[];
+  /**
+   * The user has changed the rows in another way than by a save of the table (an undone booking): the input stays on top of these states as if
+   * it had been made against them; what someone else had changed before stays theirs.
+   */
+  follow(rows: readonly Row[]): void;
   /** A save of these cells got no answer: until the rows are read in a newer state, nobody knows what became of it. */
   unanswered(rows: readonly RowState<Row>[]): void;
   /** Whether a save of this row got no answer and no newer state of the row was read since. */
@@ -189,10 +199,21 @@ const NO_LOSS: ReadonlyMap<string, LostInput> = new Map<string, LostInput>();
 const NO_CONFLICTS: ReadonlySet<string> = new Set<string>();
 const NOT_BROKEN: ReadonlyMap<string, readonly string[]> = new Map<string, readonly string[]>();
 
+/** Of a column that can only be read. */
+const READ_ONLY: CellBlock = { reason: textKey('web.grid.readOnly'), clears: false };
+/** The example in the "no date" message: shows how the language writes a date. */
+const EXAMPLE_DATE = '2026-12-31';
+
 /** What is wrong with a text that is no value of its column; a decimal is explained by its own rules. */
-function unreadable<Row>(column: GridColumn<Row>, text: string): StoredFieldMessage | undefined {
+function unreadable<Row>(column: GridColumn<Row>, { invalid: text, outOfRange = false }: InvalidInput): StoredFieldMessage | undefined {
   if (column.type === 'boolean') {
     return { code: 'NOT_A_BOOLEAN', key: textKey('web.grid.notYesOrNo'), args: [text] };
+  }
+  if (column.type === 'date' && outOfRange) {
+    return { code: 'DATE_OUT_OF_RANGE', key: textKey('web.grid.dateOutOfRange'), args: [text, { date: MIN_DATE }, { date: MAX_DATE }] };
+  }
+  if (column.type === 'date') {
+    return { code: 'NOT_A_DATE', key: textKey('web.grid.notADate'), args: [text, { date: EXAMPLE_DATE }] };
   }
   return column.type === 'choice' || column.type === 'choices'
     ? { code: 'UNKNOWN_CHOICE', key: textKey('web.grid.unknownChoice'), args: [text] } : undefined;
@@ -215,17 +236,17 @@ export function useGridEdits<Row>(options: GridEditsOptions<Row>): GridEdits<Row
   const sent = new Map<number, { version: number; values: SentValues }>();
 
   function blocksOf(read: ReadCell, row: Row): Map<string, CellBlock> {
-    return new Map(columns.flatMap(({ key, blocked }) => {
-      const block = blocked?.(read, row);
+    return new Map(columns.flatMap(({ key, blocked, readonly = false }) => {
+      const block = readonly ? READ_ONLY : blocked?.(read, row);
       return block === undefined ? [] : [[key, block] as const];
     }));
   }
 
   function messagesOf(column: GridColumn<Row>, value: GridValue, rules: FormRules, context: { values: unknown }):
     readonly StoredFieldMessage[] {
-    const text = isInvalidInput(value) ? value.invalid : undefined;
-    const checked = text === undefined ? value : NOT_A_DECIMAL;
-    const message = (text === undefined ? undefined : unreadable(column, text))
+    const input = isInvalidInput(value) ? value : undefined;
+    const checked = input === undefined ? value : NOT_A_DECIMAL;
+    const message = (input === undefined ? undefined : unreadable(column, input))
       ?? rules[column.key]?.map((rule) => rule(checked, context)).find((found) => found !== undefined);
     return message === undefined ? [] : [message];
   }
@@ -348,10 +369,10 @@ export function useGridEdits<Row>(options: GridEditsOptions<Row>): GridEdits<Row
   }
 
   /** Who saved the value a cell has in the newest state, as far as the user who made this input can know. */
-  function originOfValue({ origin, known, unsure }: Entry<Row>, column: GridColumn<Row>, row: Row): ValueOrigin {
+  function originOfValue({ origin, known, contested, unsure }: Entry<Row>, column: GridColumn<Row>, row: Row): ValueOrigin {
     const value = column.read(row);
     if (unsure === undefined) {
-      return sameValue(value, column.read(known ?? origin)) ? 'seen' : 'others';
+      return contested?.has(column.key) !== true && sameValue(value, column.read(known ?? origin)) ? 'seen' : 'others';
     }
     return [column.read(known ?? origin), ...unsure.get(column.key) ?? []].some((own) => sameValue(value, own)) ? 'unknown'
       : 'others';
@@ -601,6 +622,22 @@ export function useGridEdits<Row>(options: GridEditsOptions<Row>): GridEdits<Row
     return new Map([...before ?? [], ...[...now].map(([key, values]) => [key, [...before?.get(key) ?? [], ...values]] as const)]);
   }
 
+  /** Remembers with an input what others had made of the row; `before`, `now`: the state left and the one read (D43 f). */
+  function contestedBy(entry: Entry<Row>, before: Row, now: Row): Entry<Row> {
+    const base = entry.known ?? entry.origin;
+    const cells = [...changedSince(base, before), ...changedSince(base, now)];
+    return cells.length === 0 ? entry : { ...entry, contested: new Set([...entry.contested ?? [], ...cells]) };
+  }
+
+  /** Every input of a row, also one that only an undo would bring back. */
+  function contest(input: RowInput<Row>, row: Row): RowInput<Row> {
+    const id = rowKey(row);
+    steps.value = steps.value.map((step) => step.map((cell) => (cell.row !== id || cell.before === undefined ? cell
+      : { ...cell, before: contestedBy(cell.before, input.row, row) })));
+    return { ...input, entries: new Map([...input.entries].map(([key, entry]) =>
+      [key, contestedBy(entry, input.row, row)])) };
+  }
+
   /** What was sent without an answer and is not what the row holds now; the same for what an undo brings back. */
   function doubted(id: number, entries: ReadonlyMap<string, Entry<Row>>): ReadonlyMap<string, Entry<Row>> {
     const columnsSent = unansweredOf(id);
@@ -642,12 +679,26 @@ export function useGridEdits<Row>(options: GridEditsOptions<Row>): GridEdits<Row
     }
     const before = judge(input);
     const elsewhere = columns.filter(({ read }) => !sameValue(read(row), read(input.row)));
-    const next = { ...input, row, sent: sentFor(id), entries: doubted(id, withoutAgreed(input, before, row)) };
+    const next = { ...input, row, sent: sentFor(id),
+      entries: doubted(id, withoutAgreed(contest(input, row), before, row)) };
     const { changes, lost } = judge(next);
     // the server spoke of a value that the change of the user now empties, or of input that is ruled out
     const outdated = elsewhere.map(({ key }) => key).filter((key) => changes.has(key) && !before.changes.has(key));
     inputs.set(id, { ...next, answers: without(next.answers, new Set([...outdated, ...lost.keys()])) });
     return elsewhere.filter(({ key }) => !changes.has(key)).map(({ key }) => ({ row: id, column: key }));
+  }
+
+  function followRow(row: Row): void {
+    const id = rowKey(row);
+    const input = inputs.get(id);
+    newest.set(id, current(row));
+    if (input === undefined || versionOf(row) <= versionOf(input.row)) {
+      return;
+    }
+    steps.value = steps.value.map((step) => step.map((cell) => (cell.row !== id || cell.before === undefined ? cell
+      : { ...cell, before: { ...cell.before, known: row } })));
+    inputs.set(id, { ...input, row, entries: new Map([...input.entries].filter(([key, { value }]) => !isSaved(row, key, value))
+      .map(([key, entry]) => [key, { ...entry, known: row }])) });
   }
 
   return {
@@ -687,13 +738,14 @@ export function useGridEdits<Row>(options: GridEditsOptions<Row>): GridEdits<Row
         const lost = new Set(stateWithInput(rowKey(row))?.lost.keys());
         return input === undefined || lost.size === 0 ? [] : [{ ...NO_INPUT, row, sent: input.sent,
           entries: new Map([...input.entries].filter(([key]) => lost.has(key))
-            .map(([key, entry]) => [key, { ...entry, known: row }])) }];
+            .map(([key, entry]) => [key, { ...entry, known: row, contested: NO_CONFLICTS }])) }];
       });
       rows.forEach((row) => newest.set(rowKey(row), row));
       forget(new Set(rows.map(rowKey)));
       named.forEach((input) => inputs.set(rowKey(input.row), input));
     },
     rebase: (rows) => rows.flatMap(rebaseRow),
+    follow: (rows) => rows.forEach(followRow),
     unanswered: (rows) => rows.forEach(({ row, changes }) => sent.set(rowKey(row), { version: versionOf(row),
       values: allSent(unansweredOf(rowKey(row)), new Map([...changes].map(([key, value]) => [key, [value]]))) })),
     isUnanswered: (row) => unansweredOf(row) !== undefined,

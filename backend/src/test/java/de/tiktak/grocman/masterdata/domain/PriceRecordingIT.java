@@ -1,5 +1,6 @@
 package de.tiktak.grocman.masterdata.domain;
 
+import de.tiktak.grocman.common.domain.UnitKind;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assumptions.assumeFalse;
@@ -13,8 +14,10 @@ import de.tiktak.grocman.common.error.FieldViolation;
 import de.tiktak.grocman.common.error.NotFoundException;
 import de.tiktak.grocman.common.error.ValidationException;
 import de.tiktak.grocman.masterdata.persistence.ProductPriceRepository;
+import de.tiktak.grocman.masterdata.persistence.ProductRepository;
 import de.tiktak.grocman.testsupport.HeldTransactions;
 import de.tiktak.grocman.testsupport.IntegrationTest;
+import de.tiktak.grocman.testsupport.RejectedChanges;
 import de.tiktak.grocman.testsupport.TestDatabaseInitializer;
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -46,6 +49,12 @@ class PriceRecordingIT {
 
     @Autowired
     private ProductPriceRepository rows;
+
+    @Autowired
+    private ProductRepository productRows;
+
+    @Autowired
+    private PurchasePrices purchasePrices;
 
     @Autowired
     private ProductService products;
@@ -131,6 +140,10 @@ class PriceRecordingIT {
         return new PriceDraft(DAY, storeId, BigDecimal.TWO, BigDecimal.ONE, unitId, barcodeId, false, null);
     }
 
+    private PriceDraft ofBarcode(LocalDate date, String price, long storeId, long barcodeId) {
+        return new PriceDraft(date, storeId, new BigDecimal(price), BigDecimal.ONE, gram(), barcodeId, false, null);
+    }
+
     private ProductPriceView record(ProductView owner, PriceDraft draft) {
         return caller.execute(status -> prices.record(owner.id(), PriceSource.PURCHASE, draft));
     }
@@ -148,6 +161,10 @@ class PriceRecordingIT {
         assertThat(histories.lastPrice(product.id(), storeId)).hasValueSatisfying(last -> {
             assertThat(last.priceId()).isEqualTo(expected.id());
             assertThat(last.pricePerUnit()).isEqualByComparingTo(pricePerUnit);
+            if (storeId != null) {
+                assertThat(histories.lastPricesAtStores(List.of(product.id()), List.of(storeId)))
+                        .isEqualTo(Map.of(new StoreProduct(storeId, product.id()), last));
+            }
         });
     }
 
@@ -304,6 +321,26 @@ class PriceRecordingIT {
         }
     }
 
+    @Test // FM-PR-5, FM-PR-6: the same among the prices of a barcode at a store, whatever others have usable later
+    void lastPriceOfABarcode_passesOverAPriceThatBecomesZero() {
+        long store = store().id();
+        long barcode = barcode(product).id();
+        ProductPriceView usable = record(product, ofBarcode(DAY, "5", store, barcode));
+        record(product, ofBarcode(DAY.plusDays(1), "0.0002", store, barcode));
+        record(product, ofBarcode(DAY.plusDays(1), "7", store().id(), barcode));
+        record(product, perGram(DAY.plusDays(1), "8", store));
+        conversions.createForProduct(product.id(), new ConversionDraft(shipped(ShippedUnit.PIECE), gram(),
+                new BigDecimal("0.01"), null));
+        stockIn(product, ShippedUnit.PIECE);
+
+        assertThat(histories.lastPricesOfBarcodes(List.of(barcode), List.of(store)))
+                .containsOnlyKeys(new StoreBarcode(store, barcode))
+                .hasEntrySatisfying(new StoreBarcode(store, barcode), last -> {
+                    assertThat(last.priceId()).isEqualTo(usable.id());
+                    assertThat(last.pricePerUnit()).isEqualByComparingTo("0.05");
+                });
+    }
+
     @Test // FM-PR-5: the price of the store asked for, whatever another one recorded later or has usable
     void lastPrice_isNeverThatOfAnotherStore() {
         long here = store().id();
@@ -385,6 +422,28 @@ class PriceRecordingIT {
         assertThat(last.get(product.id()).priceId()).isEqualTo(first.id());
         assertThat(last.get(other.id()).priceId()).isEqualTo(second.id());
         assertThat(histories.lastPrices(List.of(), null)).isEmpty();
+    }
+
+    @Test // FM-PR-5: many products at several stores at once, each with a latest day of its own
+    void lastPrices_ofManyProductsAtSeveralStores() {
+        ProductView other = product(ProductKind.FOOD);
+        long here = store().id();
+        long there = store().id();
+        record(product, perGram(DAY.minusDays(1), "9", here));
+        ProductPriceView productHere = record(product, perGram(DAY, "1", here));
+        ProductPriceView productThere = record(product, perGram(DAY.minusDays(1), "2", there));
+        ProductPriceView otherHere = record(other, perGram(DAY.minusDays(1), "3", here));
+        record(other, perGram(DAY, "4", null));
+
+        Map<StoreProduct, LastPrice> last = histories.lastPricesAtStores(List.of(product.id(), other.id()),
+                List.of(here, there));
+
+        assertThat(last).hasSize(3);
+        assertThat(last.get(new StoreProduct(here, product.id())).priceId()).isEqualTo(productHere.id());
+        assertThat(last.get(new StoreProduct(there, product.id())).priceId()).isEqualTo(productThere.id());
+        assertThat(last.get(new StoreProduct(here, other.id())).priceId()).isEqualTo(otherHere.id());
+        assertThat(histories.lastPricesAtStores(List.of(product.id()), List.of())).isEmpty();
+        assertThat(histories.lastPricesAtStores(List.of(), List.of(here))).isEmpty();
     }
 
     @Test // FM-PR-8: a product deleted while it gets a price: no product, or the price goes with it
@@ -469,5 +528,15 @@ class PriceRecordingIT {
         assertThatThrownBy(change::run).satisfies(refused -> assertThat(refused instanceof ConflictException conflict
                 ? conflict.getCode() : ConcurrencyFailures.classify(refused)
                         .map(lost -> ErrorCodes.CONCURRENT_MODIFICATION).orElse("no conflict")).isEqualTo(code));
+    }
+
+    @Test // FM-PR-2, FM-BK-3: a price names a booking that exists, by the foreign key and not only by the service
+    void priceOfAnUnknownBooking_isRefusedByTheDatabase() {
+        RejectedChanges.assertViolates(() -> caller.executeWithoutResult(status -> {
+            Product bought = productRows.findById(product.id()).orElseThrow();
+            purchasePrices.record(Long.MAX_VALUE, List.of(new ObservedPrice(bought, DAY, null, BigDecimal.TWO,
+                    BigDecimal.ONE, bought.getStockUnit(), null)));
+        }), "fk_product_price_stock_transaction");
+        assertThat(rows.findByProductId(product.id())).isEmpty();
     }
 }

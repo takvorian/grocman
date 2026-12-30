@@ -3,8 +3,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { settle } from '@/test/app';
 import { appeared, removed } from '@/test/events';
 import { expectReady, holdAnswers, plain, replace, type User } from '@/test/pageActions';
-import { code, created, focused, lookupsOf, name, open, pageShows, valued } from '@/test/products/creationPage';
-import { CHOCOLATE } from '@/test/products/lookupServer';
+import { code, created, focused, lookupsOf, name, open, pageShows, searchFor, valued } from '@/test/products/creationPage';
+import { chocolate, CHOCOLATE } from '@/test/products/lookupServer';
 import { button, choice, renderProduct, type ProductPageOptions } from '@/test/products/productPages';
 import { PRODUCTS_PATH } from '@/test/products/productsServer';
 import { type FakeCamera, installFakeCamera, patiently } from '@/test/scan/fakeCamera';
@@ -160,6 +160,26 @@ describe('the camera on the page that creates a product (W05.1)', () => {
       expect(created(server)).toHaveLength(1);
       expect(document.body).not.toHaveFocus();
     });
+
+  it('W05.1, FM-P-5, Q-UX-1: the camera is not opened while a barcode is being added to a product', async () => {
+    installFakeCamera();
+    const path = `${PRODUCTS_PATH}/1/barcodes`;
+    const answers = holdAnswers('POST', path);
+    const { user, server } = await open({ before: answers.before, arrange: (_state, _server, { known }) => {
+      known.set(CHOCOLATE, { ...chocolate(), name: 'Whole Milk' });
+    } });
+    await searchFor(user, CHOCOLATE);
+    await user.click(await screen.findByRole('button', { name: 'Add the barcode to “Milk”' }));
+    await patiently(() => expect(server.requestsTo('POST', path)).toHaveLength(1));
+    const camera = button('Scan with camera');
+    await user.click(camera);
+    await settle();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(camera).toHaveFocus();
+    expect(camera).toHaveAttribute('aria-disabled', 'true');
+    answers.open();
+    await patiently(() => expectReady(camera));
+  });
 
   describe('a question above the camera (W00.7, Q-UX-1)', () => {
     async function leaveWithInput() {

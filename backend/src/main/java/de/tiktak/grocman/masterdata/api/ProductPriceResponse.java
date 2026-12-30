@@ -1,5 +1,6 @@
 package de.tiktak.grocman.masterdata.api;
 
+import de.tiktak.grocman.common.api.UnitRef;
 import de.tiktak.grocman.masterdata.domain.PriceSource;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.math.BigDecimal;
@@ -25,7 +26,10 @@ public record ProductPriceResponse(Long id, Long version, LocalDate date, @Nulla
         @Schema(description = "Only MANUAL entries can be changed and deleted; every entry can be excluded.")
         PriceSource source,
         @Schema(description = "A special offer.") Boolean discounted,
-        @Schema(description = "An outlier that does not count.") Boolean excluded, @Nullable String note) {
+        @Schema(description = "An outlier that does not count.") Boolean excluded, @Nullable String note,
+        @Schema(description = "The stock transaction of the purchase that recorded the price (source PURCHASE); its "
+                + "reversal deletes the entry.")
+        @Nullable Long stockTransactionId) {
 
     /** A store with its colour, {@code #RRGGBB}. */
     public record PriceStoreRef(Long id, String name, String color) {

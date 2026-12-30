@@ -2,13 +2,16 @@ import type { Locator } from '@playwright/test';
 import { Api, type Page } from '../support/api';
 import { numberIn } from '../support/formats';
 import type { NamedRecord } from '../support/masterData';
-import { BarcodeProviders, barcodeUnknownToService, lentilsOfService, oatDrinkOfService, PRODUCT_SERVICE } from '../support/productService';
+import {
+  BarcodeProviders, barcodeUnknownToService, lentilsOfService, oatDrinkOfService, PRODUCT_SERVICE,
+} from '../support/productService';
 import { expect, test } from '../support/test';
 import { uniqueName } from '../support/unique';
 
 const WRITER = { permissions: ['MASTERDATA_READ', 'MASTERDATA_WRITE'] } as const;
 
-test('Q-QA-5 W05.1 W05.3 FM-P-4 FM-P-5 FM-NU-3: a product is created by its barcode with nutrition values, content and picture', async ({ app, masterData, page, users }) => {
+test('Q-QA-5 W05.1 W05.3 FM-P-4 FM-P-5 FM-NU-3: a product by its barcode, with nutrition values, content and picture',
+  async ({ app, masterData, page, users }) => {
   await users.signedIn({ ...WRITER, language: 'de' });
   const german = app.in('de');
   const { t } = german;
@@ -40,12 +43,15 @@ test('Q-QA-5 W05.1 W05.3 FM-P-4 FM-P-5 FM-NU-3: a product is created by its barc
     await german.button('web.products.new').click();
     await german.field('web.products.barcodes.code').fill(barcode);
     await german.button('web.lookup.search').click();
-    await expect(page.getByText(t('web.lookup.result.found', [name, PRODUCT_SERVICE.name]), { exact: true })).toBeVisible();
+    await expect(page.getByText(t('web.lookup.result.found', [name, PRODUCT_SERVICE.name]), { exact: true }))
+      .toBeVisible();
   });
 
   await test.step('the fields hold what the service said and are marked (W05.1, FM-BC-2)', async () => {
-    const filled = ['web.products.name', 'web.products.description', 'web.products.nutrition.title', 'web.products.barcodes.content'];
-    await expect(page.getByText(t('web.lookup.result.filled', [filled.map((key) => t(key)).join(', ')]), { exact: true })).toBeVisible();
+    const filled = ['web.products.name', 'web.products.description', 'web.products.nutrition.title',
+      'web.products.barcodes.content'];
+    await expect(page.getByText(t('web.lookup.result.filled', [filled.map((key) => t(key)).join(', ')]),
+      { exact: true })).toBeVisible();
     await expect(german.field('web.products.name')).toHaveValue(name);
     await expect(german.field('web.products.name')).toHaveAccessibleDescription(fromSearch);
     await expect(german.field('web.products.description')).toHaveValue(brand);
@@ -64,7 +70,8 @@ test('Q-QA-5 W05.1 W05.3 FM-P-4 FM-P-5 FM-NU-3: a product is created by its barc
     await german.field('web.products.amounts.stockUnit').selectOption({ label: gram.name });
     await german.field('web.products.amounts.purchaseUnit').selectOption({ label: pack.name });
     await expect(page.getByText(t('web.lookup.package.conversion',
-      [t('web.units.conversions.equation', [`1 ${pack.name}`, `500 ${gram.abbreviation}`])]), { exact: true })).toBeVisible();
+      [t('web.units.conversions.equation', [`1 ${pack.name}`, `500 ${gram.abbreviation}`])]), { exact: true }))
+      .toBeVisible();
     await german.field('web.lookup.picture.take', page, [PRODUCT_SERVICE.name]).check();
     await german.button('web.form.save').click();
     await expect(german.heading(name)).toBeVisible();
@@ -89,7 +96,8 @@ test('Q-QA-5 W05.1 W05.3 FM-P-4 FM-P-5 FM-NU-3: a product is created by its barc
     const row = german.row(barcode, german.region('web.products.tab.barcodes'));
     const content = `500 ${gram.abbreviation}`;
     await expect(row.getByRole('cell', { name: content, exact: true })).toBeVisible();
-    await expect(row.getByRole('cell', { name: t('web.units.conversions.equation', [`1 ${pack.name}`, content]), exact: true })).toBeVisible();
+    await expect(row.getByRole('cell', {
+      name: t('web.units.conversions.equation', [`1 ${pack.name}`, content]), exact: true })).toBeVisible();
   });
 
   const { product } = await new Api(page.request).get<{ product: NamedRecord }>(`/barcodes/${barcode}`);
@@ -97,9 +105,12 @@ test('Q-QA-5 W05.1 W05.3 FM-P-4 FM-P-5 FM-NU-3: a product is created by its barc
     nutrition: { ...corrected, refAmount: 100, refUnit: { id: gram.id } } });
 });
 
-test('Q-QA-5 W05.5 FM-BC-3: "Save & next" goes on with the next barcode, also one no service knows', async ({ app, masterData, page, t, users }) => {
+test('Q-QA-5 W05.5 FM-BC-3: "Save & next" goes on with the next barcode, also one no service knows', async ({
+  app, masterData, page, t, users,
+}) => {
   await users.signedIn(WRITER);
-  const [millilitre, litre] = await Promise.all([masterData.shippedUnit('MILLILITRE'), masterData.shippedUnit('LITRE')]);
+  const [millilitre, litre] = await Promise.all([
+    masterData.shippedUnit('MILLILITRE'), masterData.shippedUnit('LITRE')]);
   const { barcode, title: name, brand, nutrients } = oatDrinkOfService();
   const unknown = barcodeUnknownToService();
   const typed = uniqueName('Home-made broth');
@@ -123,7 +134,8 @@ test('Q-QA-5 W05.5 FM-BC-3: "Save & next" goes on with the next barcode, also on
     await app.button('web.lookup.search').click();
     await expect(page.getByText(t('web.lookup.result.notFound'), { exact: true })).toBeVisible();
     const attempts = page.getByRole('list', { name: t('web.lookup.attempts'), exact: true }).getByRole('listitem');
-    await expect(attempts).toHaveText([t('web.lookup.attempt', [PRODUCT_SERVICE.name, t('common.enum.AttemptResult.NOT_FOUND')])]);
+    await expect(attempts)
+      .toHaveText([t('web.lookup.attempt', [PRODUCT_SERVICE.name, t('common.enum.AttemptResult.NOT_FOUND')])]);
     await app.field('web.products.name').fill(typed);
     await app.field('web.products.amounts.stockUnit').selectOption({ label: litre.name });
     await app.button('web.form.save').click();
@@ -142,16 +154,20 @@ test('Q-QA-5 W05.5 FM-BC-3: "Save & next" goes on with the next barcode, also on
   expect(sources.content).toEqual([]);
 });
 
-test('Q-QA-5 W23.3 FM-BC-6: an administrator describes a service and tries it with a barcode', async ({ administrator, app, masterData, page, t, users }) => {
+test('Q-QA-5 W23.3 FM-BC-6: an administrator describes a service and tries it with a barcode', async ({
+  administrator, app, masterData, page, t, users,
+}) => {
   await users.signedIn({ permissions: ['SETTINGS_ADMIN'] });
   const gram = await masterData.shippedUnit('GRAM');
   const article = lentilsOfService();
   const service = uniqueName('Own service');
-  const [name, content] = [{ lookupField: 'NAME', path: '$.product.title' }, { lookupField: 'CONTENT', path: '$.product.size' }];
+  const [name, content] = [
+    { lookupField: 'NAME', path: '$.product.title' }, { lookupField: 'CONTENT', path: '$.product.size' }];
 
   async function fillPath(dialog: Locator, position: number, { lookupField, path }: typeof name): Promise<void> {
     const row = dialog.getByRole('group', { name: t('web.barcodeSettings.paths.row', [position]), exact: true });
-    await app.field('web.barcodeSettings.paths.field', row).selectOption({ label: t(`common.enum.LookupField.${lookupField}`) });
+    await app.field('web.barcodeSettings.paths.field', row)
+      .selectOption({ label: t(`common.enum.LookupField.${lookupField}`) });
     await app.field('web.barcodeSettings.paths.path', row).fill(path);
   }
 
@@ -179,7 +195,8 @@ test('Q-QA-5 W23.3 FM-BC-6: an administrator describes a service and tries it wi
     await expect(values.getByRole('definition')).toHaveText([article.title, article.size]);
     const suggestion = dialog.getByRole('region', { name: t('web.barcodeSettings.test.suggestion'), exact: true });
     await expect(suggestion.getByRole('definition').filter({ hasText: article.title })).toBeVisible();
-    await expect(suggestion.getByRole('definition').getByText(`500 ${gram.abbreviation}`, { exact: true })).toHaveCount(2);
+    await expect(suggestion.getByRole('definition').getByText(`500 ${gram.abbreviation}`, { exact: true }))
+      .toHaveCount(2);
     await expect(app.region('web.barcodeSettings.test.raw').last()).toContainText(article.barcode);
   });
 

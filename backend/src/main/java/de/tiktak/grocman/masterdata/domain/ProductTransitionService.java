@@ -27,6 +27,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -92,6 +93,15 @@ public class ProductTransitionService {
     @Transactional(readOnly = true)
     public TransitionView get(long id) {
         return TransitionView.of(find(id));
+    }
+
+    /**
+     * The transitions of the products that start with one of the actions, from any state, with what a booking needs of
+     * them (FM-ST-3); inactive actions included. One query, in the transaction of the caller.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public List<ProductTransition> findForActions(Set<Long> productIds, Set<Long> actionIds) {
+        return transitions.findByProductIdInAndActionIdIn(productIds, actionIds);
     }
 
     /**

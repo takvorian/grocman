@@ -1,15 +1,16 @@
 package de.tiktak.grocman.masterdata.api;
 
+import de.tiktak.grocman.common.api.ClientHeader;
 import de.tiktak.grocman.common.api.PageQuery;
 import de.tiktak.grocman.common.api.PageResponse;
 import de.tiktak.grocman.common.api.Paging;
 import de.tiktak.grocman.common.api.SortableFields;
 import de.tiktak.grocman.common.domain.OptimisticLocking;
 import de.tiktak.grocman.file.domain.FileService;
+import de.tiktak.grocman.masterdata.domain.CreatedProduct;
 import de.tiktak.grocman.masterdata.domain.ProductBulkService;
 import de.tiktak.grocman.masterdata.domain.ProductPictureService;
 import de.tiktak.grocman.masterdata.domain.ProductService;
-import de.tiktak.grocman.masterdata.domain.ProductView;
 import de.tiktak.grocman.security.domain.Permission;
 import de.tiktak.grocman.security.domain.RequiresPermission;
 import io.swagger.v3.oas.annotations.Operation;
@@ -24,6 +25,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -50,6 +52,26 @@ public class ProductController {
 
     static final String PATH = "/api/v1/products";
     static final String NAME = "name";
+    /** FM-U-6. */
+    private static final String STOCK_UNIT_RULE = "Another stockUnitId for a product with stock or bookings converts "
+            + "its open stock entries in the same transaction, each with the package of its barcode: amounts are "
+            + "rounded once to 4 places, and an entry keeps its value (shown with 4 places it can differ by one in the "
+            + "last place). Used-up entries and bookings keep their unit, and a booking from before cannot be reversed "
+            + "(REVERSAL_UNIT_CHANGED) unless the unit is changed back without a rounding. 422 "
+            + "STOCK_UNIT_NOT_CONVERTIBLE on stockUnitId: there is no conversion from the present unit for an open "
+            + "entry; without open entries, one way is enough for the used-up ones and the bookings: a conversion of "
+            + "the product or that of the barcode of one used-up entry. Create a conversion of the product or, where "
+            + "each barcode stands for one present stock unit, save that as the purchase unit first. 422 "
+            + "STOCK_UNIT_OUT_OF_RANGE: an amount or price could not be stored in the new unit. "
+            + "422 PACKAGE_UNIT_REQUIRED on purchaseUnitId, with or without stock: the barcodes would lose their "
+            + "conversion '1 package = content'. The unit of the packages has to stay as the purchase unit; without "
+            + "a purchase unit that is the present stock unit, so send it as purchaseUnitId. To replace the unit of "
+            + "the packages, change the purchase unit first, then the stock unit. "
+            + "422 PACKAGE_CONTENT_IN_USE on purchaseUnitId, while the stock unit stays: stock entries, bookings or "
+            + "prices of a barcode are recorded in the unit of the packages, and with another purchase unit nothing "
+            + "would say any more how much such a package holds. Keep the unit, or first give the product a "
+            + "conversion of its own that says the same as its barcodes. (400 instead of 422 when "
+            + "other rules are violated as well.) ";
     private static final String RULES = "400 names every violated rule: NOT_NULL on stockUnitId (none given and no "
             + "default), UNIT_UNKNOWN, UNKNOWN_ID, REFERENCE_INACTIVE (an inactive record chosen anew), "
             + "PARENT_IS_SELF, PARENT_IS_CHILD, PRODUCT_HAS_CHILDREN (one level of parents only), DUPLICATE on keyIds, "
@@ -58,8 +80,21 @@ public class ProductController {
             + "on defaultDueDays, dueDaysAfterOpen, dueDaysAfterFreezing, dueDaysAfterThawing and on chillMode "
             + "DAYS_BEFORE_DUE (neverExpires: such a product has no due date). "
             + "Implausible nutrition values are saved and reported in nutrition.warnings of the answer. "
+            + STOCK_UNIT_RULE
             + "409 NAME_NOT_UNIQUE, CONCURRENT_MODIFICATION (also when a record the product refers to was deleted "
             + "meanwhile)";
+    /** FM-P-6. */
+    private static final String INITIAL_STOCK_RULE = "initialStock is booked in the same transaction as one booking "
+            + "(INVENTORY or PURCHASE), planned like the lines of bookPurchase. It needs the permission STOCK_BOOK "
+            + "besides MASTERDATA_WRITE: 403 FORBIDDEN without it, and nothing is created. Errors as for bookPurchase "
+            + "on initialStock[i].… and on initialStockBooking.keyId and .occurredAt; on initialStock itself "
+            + "PRODUCT_NOT_STOCK_TRACKED or REFERENCE_INACTIVE when the new product takes no stock; "
+            + "BARCODE_NOT_LISTED on initialStock[i].barcode for a code that is not among barcodes; NOT_APPLICABLE on "
+            + "initialStockBooking without initialStock. They are "
+            + "reported together with those of the product, except REQUIRED on unit and location, NOT_FREEZABLE and "
+            + "the conversion codes: these follow once nothing else is wrong. There is no Idempotency-Key: "
+            + "as long as a product has that name, a request sent again is 409 NAME_NOT_UNIQUE and books nothing; once "
+            + "the product is renamed or deleted, it creates another one with stock of its own.";
     private static final String PICTURE_ERRORS = " 400 on field file: FILE_EMPTY, FILE_TYPE_NOT_ALLOWED (only PNG, "
             + "JPEG, GIF; never SVG), IMAGE_TOO_LARGE (pixels), IMAGE_TOO_COMPLEX (JPEG with several scans: pixels), "
             + "IMAGE_UNREADABLE; 413 PAYLOAD_TOO_LARGE beyond 10 MiB; 409 CONCURRENT_MODIFICATION, also when other "
@@ -71,24 +106,27 @@ public class ProductController {
     private final ProductMapper mapper;
     private final ProductPatchMapper patchMapper;
     private final BarcodeMapper barcodeMapper;
+    private final ProductPreviewMapper previewMapper;
 
     public ProductController(ProductService products, ProductPictureService pictures, ProductBulkService bulk,
-            ProductMapper mapper, ProductPatchMapper patchMapper, BarcodeMapper barcodeMapper) {
+            ProductMapper mapper, ProductPatchMapper patchMapper, BarcodeMapper barcodeMapper,
+            ProductPreviewMapper previewMapper) {
         this.products = products;
         this.pictures = pictures;
         this.bulk = bulk;
         this.mapper = mapper;
         this.patchMapper = patchMapper;
         this.barcodeMapper = barcodeMapper;
+        this.previewMapper = previewMapper;
     }
 
     @GetMapping
-    @RequiresPermission(Permission.MASTERDATA_READ)
+    @RequiresPermission({Permission.MASTERDATA_READ, Permission.STOCK_READ})
     @Operation(operationId = "listProducts", summary = "Products, active or not, with their use counts",
             description = "Without sort parameter by name. Selection lists ask for active=true. Products without a "
                     + "value of the sort property come last. nutrition.warnings is absent in lists.")
     @SortableFields({NAME, "kind", "productGroup", "defaultLocation", "defaultStore", "stockTracked",
-        "minStockAmount", "active", "id"})
+        "minStockAmount", "active", "createdAt", "id"})
     public PageResponse<ProductResponse> list(@ParameterObject PageQuery query,
             @ParameterObject @Valid ProductListFilter filter) {
         return PageResponse.of(products.list(filter.toFilter(),
@@ -96,7 +134,7 @@ public class ProductController {
     }
 
     @GetMapping("/{id}")
-    @RequiresPermission(Permission.MASTERDATA_READ)
+    @RequiresPermission({Permission.MASTERDATA_READ, Permission.STOCK_READ})
     @Operation(operationId = "getProduct", summary = "One product, active or not, with its nutrition warnings")
     public ProductResponse get(@PathVariable long id) {
         return mapper.toResponse(products.get(id));
@@ -105,20 +143,52 @@ public class ProductController {
     @PostMapping
     @RequiresPermission(Permission.MASTERDATA_WRITE)
     @ResponseStatus(HttpStatus.CREATED)
-    @Operation(operationId = "createProduct", summary = "Create a product without picture, optionally with barcodes",
+    @Operation(operationId = "createProduct", summary = "Create a product without picture, optionally with "
+            + "barcodes and "
+            + "initial stock",
             description = RULES + ". The barcodes are created in the same transaction, with the errors of "
-                    + "createProductBarcode on barcodes[i].… and DUPLICATE for a code named twice.")
-    public ResponseEntity<ProductResponse> create(@Valid @RequestBody ProductCreateRequest request) {
-        ProductView created = products.create(mapper.toDraft(request), barcodeMapper.toDrafts(request.barcodes()),
+                    + "createProductBarcode on barcodes[i].… and DUPLICATE for a code named twice. "
+                    + INITIAL_STOCK_RULE + " The answer names the booking in initialStockBooking.")
+    public ResponseEntity<ProductResponse> create(@Validated(Creation.class) @RequestBody ProductCreateRequest request,
+            @Parameter(description = "For the booking of initialStock. " + ClientHeader.DESCRIPTION)
+            @RequestHeader(name = ClientHeader.NAME, required = false) @Nullable String client) {
+        CreatedProduct created = products.create(mapper.toDraft(request), barcodeMapper.toDrafts(request.barcodes()),
+                mapper.toInitialStock(request, client),
                 !Boolean.FALSE.equals(request.useDefaults()));
-        return ResponseEntity.created(URI.create(PATH + "/" + created.id())).body(mapper.toResponse(created));
+        return ResponseEntity.created(URI.create(PATH + "/" + created.product().id()))
+                .body(mapper.toResponse(created));
+    }
+
+    @PostMapping("/preview")
+    @RequiresPermission(Permission.MASTERDATA_WRITE)
+    @Operation(operationId = "previewProduct", summary = "What createProduct would create now, without creating it",
+            description = "For the page that creates a product with initial stock: the proposals of each line and the "
+                    + "units an amount can be entered in, by the units, barcodes and conversions the request would "
+                    + "create. Nothing is saved and nothing is booked. The body and the permissions are those of "
+                    + "createProduct, and so are the errors: it needs a complete request with a free name, so there "
+                    + "are no units before a name is there (400 REQUIRED on name; 409 NAME_NOT_UNIQUE for a taken "
+                    + "one). Exceptions: a line without amount, unit or location is shown without it, a missing key "
+                    + "is keyRequired without key (the default key is never proposed, because the creation does not "
+                    + "take it), and a missing confirmNotFreezable is notFreezable. A line without a unit whose "
+                    + "purchase unit does not convert is shown in the stock unit but refused by the creation with "
+                    + "CONVERSION_NOT_FOUND on unit: send the unit the preview has shown. Previews can run side by "
+                    + "side, also while the product is being created: they never make a creation fail. An accepted "
+                    + "preview reserves nothing: the creation can still be refused for what others changed "
+                    + "meanwhile.")
+    public ProductPreviewResponse preview(@Valid @RequestBody ProductCreateRequest request) {
+        return previewMapper.toResponse(products.preview(mapper.toDraft(request),
+                barcodeMapper.toDrafts(request.barcodes()), mapper.toInitialStock(request, null),
+                !Boolean.FALSE.equals(request.useDefaults())));
     }
 
     @PutMapping("/{id}")
     @RequiresPermission(Permission.MASTERDATA_WRITE)
     @Operation(operationId = "updateProduct", summary = "Replace every field of a product; picture and barcodes stay",
             description = "The conversions of the barcodes follow the purchase unit, without one a stock unit of "
-                    + "kind PACKAGE (FM-P-4). Deactivate a product in use instead of deleting it. " + RULES + ".")
+                    + "kind PACKAGE (FM-P-4). minStockAmount and quickConsumeAmount are taken as they "
+                    + "are sent and count in the stock unit of the request: whoever changes the unit sends them "
+                    + "converted, for the unchanged number 1000 means 1000 kg instead of 1000 g. "
+                    + "Deactivate a product in use instead of deleting it. " + RULES + ".")
     public ProductResponse update(@PathVariable long id, @Valid @RequestBody ProductUpdateRequest request,
             @RequestHeader(name = HttpHeaders.IF_MATCH, required = false) @Nullable String ifMatch) {
         long version = OptimisticLocking.requestedVersion(request.version(), ifMatch);
@@ -140,7 +210,15 @@ public class ProductController {
                     + "id, CONCURRENT_MODIFICATION on version (changed since it was read), NAME_NOT_UNIQUE on name "
                     + "(also for two products of the request), and the other codes of updateProduct. The status is 409 "
                     + "when there are only conflicts (code CONCURRENT_MODIFICATION if a version is among them, else "
-                    + "NAME_NOT_UNIQUE), otherwise 400. 409 CONCURRENT_MODIFICATION without errors: a record was "
+                    + "NAME_NOT_UNIQUE), 422 when only changes of units are refused (PACKAGE_UNIT_REQUIRED, "
+                    + "PACKAGE_CONTENT_IN_USE, STOCK_UNIT_NOT_CONVERTIBLE, STOCK_UNIT_OUT_OF_RANGE), otherwise "
+                    + "400. When the stock unit of a "
+                    + "product changes, with or without stock, a "
+                    + "minStockAmount or quickConsumeAmount that is absent is converted with it by the conversions of "
+                    + "the product, not of its barcodes. On such an amount CONVERSION_NOT_FOUND (in a 422 "
+                    + "STOCK_UNIT_NOT_CONVERTIBLE) or STOCK_UNIT_OUT_OF_RANGE refuses the change: send it in the new "
+                    + "unit, or null. One that is sent counts in the new unit as it is. 409 "
+                    + "CONCURRENT_MODIFICATION without errors: a record was "
                     + "deleted or a name taken in the same moment, try again. The answer has the nutrition warnings of "
                     + "every product (FM-NU-4).")
     public ProductsResponse patch(@Valid @RequestBody ProductsPatchRequest request) {

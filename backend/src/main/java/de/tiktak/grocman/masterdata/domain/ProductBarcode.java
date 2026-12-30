@@ -2,12 +2,14 @@ package de.tiktak.grocman.masterdata.domain;
 
 import de.tiktak.grocman.common.domain.BaseEntity;
 import jakarta.persistence.Column;
+import jakarta.persistence.Embedded;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.LocalDate;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -48,21 +50,46 @@ public class ProductBarcode extends BaseEntity {
     @Column(precision = PRICE_PRECISION, scale = PRICE_SCALE)
     private @Nullable BigDecimal lastPrice;
 
+    /** {@code null}: nobody has typed a last price in. */
+    @Embedded
+    private @Nullable TypedPrice typedPrice;
+
     @Column(length = NOTE_MAX_LENGTH)
     private @Nullable String note;
 
     protected ProductBarcode() {
     }
 
-    /** A new barcode; the draft and its references have been checked. */
-    ProductBarcode(Product product, BarcodeDraft draft, @Nullable Unit unit, @Nullable Store store) {
+    /**
+     * A new barcode; the draft and its references have been checked.
+     *
+     * @param today the day of the installation
+     */
+    ProductBarcode(Product product, BarcodeDraft draft, @Nullable Unit unit, @Nullable Store store,
+            LocalDate today) {
         this.product = product;
         store(draft, unit, store);
+        typePrice(draft.lastPrice(), today, 0);
     }
 
-    /** Replaces everything but the product. */
-    void change(BarcodeDraft draft, @Nullable Unit newUnit, @Nullable Store newStore) {
+    /**
+     * For a new barcode that is saved for a preview and taken back: it claims no code, so nobody who saves one waits
+     * for the preview or is refused because of it. The caller has checked that the code is free.
+     */
+    void claimNoCode() {
+        normalizedBarcode = BarcodeCodes.unclaimedKey();
+    }
+
+    /**
+     * Replaces everything but the product.
+     *
+     * @param today the day of the installation
+     * @param lastPriceId the price entry of this barcode recorded last, 0 without one
+     */
+    void change(BarcodeDraft draft, @Nullable Unit newUnit, @Nullable Store newStore, LocalDate today,
+            long lastPriceId) {
         store(draft, newUnit, newStore);
+        typePrice(draft.lastPrice(), today, lastPriceId);
     }
 
     private void store(BarcodeDraft draft, @Nullable Unit newUnit, @Nullable Store newStore) {
@@ -71,9 +98,30 @@ public class ProductBarcode extends BaseEntity {
         amount = StoredAmount.of(draft.amount());
         unit = newUnit;
         store = newStore;
-        lastPrice = draft.lastPrice() == null ? null
-                : draft.lastPrice().setScale(PRICE_SCALE, RoundingMode.UNNECESSARY);
         note = OrderedRecord.optionalText(draft.note());
+    }
+
+    /**
+     * A last price other than the present one was typed in; a form sends the present one along with every other change.
+     */
+    private void typePrice(@Nullable BigDecimal price, LocalDate today, long lastPriceId) {
+        if (lastPrice == null || price == null ? lastPrice != price : lastPrice.compareTo(price) != 0) {
+            lastPrice = price == null ? null : price.setScale(PRICE_SCALE, RoundingMode.UNNECESSARY);
+            typedPrice = new TypedPrice(lastPrice, today, lastPriceId);
+        }
+    }
+
+    /**
+     * FM-P-4: what one package cost last follows from what was typed in and what was bought, and from nothing else.
+     *
+     * @param latest the latest purchase of this barcode that counts, {@code null} without one
+     */
+    void followPurchases(@Nullable ProductPrice latest) {
+        if (latest != null && (typedPrice == null || typedPrice.yieldsTo(latest))) {
+            lastPrice = latest.getBarcodePrice();
+        } else {
+            lastPrice = typedPrice == null ? null : typedPrice.price();
+        }
     }
 
     public Product getProduct() {

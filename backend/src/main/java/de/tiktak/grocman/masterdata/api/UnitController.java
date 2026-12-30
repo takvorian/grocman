@@ -5,8 +5,8 @@ import de.tiktak.grocman.common.api.PageResponse;
 import de.tiktak.grocman.common.api.Paging;
 import de.tiktak.grocman.common.api.SortableFields;
 import de.tiktak.grocman.common.domain.OptimisticLocking;
+import de.tiktak.grocman.common.domain.UnitKind;
 import de.tiktak.grocman.masterdata.domain.UnitFilter;
-import de.tiktak.grocman.masterdata.domain.UnitKind;
 import de.tiktak.grocman.masterdata.domain.UnitService;
 import de.tiktak.grocman.masterdata.domain.UnitView;
 import de.tiktak.grocman.security.domain.Permission;
@@ -52,7 +52,7 @@ public class UnitController {
     }
 
     @GetMapping
-    @RequiresPermission(Permission.MASTERDATA_READ)
+    @RequiresPermission({Permission.MASTERDATA_READ, Permission.STOCK_READ})
     @Operation(operationId = "listUnits", summary = "Units, active or not, with their use count",
             description = "Without sort parameter in creation order (the shipped ones first). Sorting by name, "
                     + "namePlural or abbreviation ignores case and accents.")
@@ -69,7 +69,7 @@ public class UnitController {
     }
 
     @GetMapping("/{id}")
-    @RequiresPermission(Permission.MASTERDATA_READ)
+    @RequiresPermission({Permission.MASTERDATA_READ, Permission.STOCK_READ})
     @Operation(operationId = "getUnit", summary = "One unit")
     public UnitResponse get(@PathVariable long id) {
         return mapper.toResponse(units.get(id));

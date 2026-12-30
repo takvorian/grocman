@@ -1,7 +1,7 @@
 package de.tiktak.grocman.masterdata.api;
 
-import static de.tiktak.grocman.masterdata.api.MasterDataClient.OUTSIDER;
 import static de.tiktak.grocman.masterdata.api.MasterDataClient.READER;
+import static de.tiktak.grocman.masterdata.api.MasterDataClient.STOCK_READER;
 import static de.tiktak.grocman.masterdata.api.MasterDataClient.STORES;
 import static de.tiktak.grocman.masterdata.api.MasterDataClient.WRITER;
 import static de.tiktak.grocman.masterdata.api.MasterDataClient.body;
@@ -543,7 +543,7 @@ class ProductPricesIT {
 
     @Test // FM-PR-9: reading needs MASTERDATA_READ, entering and excluding MASTERDATA_WRITE
     void permissions_perEndpoint() throws Exception {
-        assertPermissions(READER, OUTSIDER, WRITER);
+        assertPermissions(READER, STOCK_READER, WRITER);
     }
 
     @Test // FM-PR-9, Q-SEC-3: the same with a token

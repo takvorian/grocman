@@ -59,7 +59,7 @@ public class ProductBarcodeController {
     }
 
     @GetMapping
-    @RequiresPermission(Permission.MASTERDATA_READ)
+    @RequiresPermission({Permission.MASTERDATA_READ, Permission.STOCK_READ})
     @Operation(operationId = "listProductBarcodes", summary = "The barcodes of a product",
             description = "Without sort parameter in creation order. Barcodes without a value of the sort property "
                     + "come last.")
@@ -69,7 +69,7 @@ public class ProductBarcodeController {
     }
 
     @GetMapping("/{id}")
-    @RequiresPermission(Permission.MASTERDATA_READ)
+    @RequiresPermission({Permission.MASTERDATA_READ, Permission.STOCK_READ})
     @Operation(operationId = "getProductBarcode", summary = "One barcode of a product")
     public BarcodeResponse get(@PathVariable long productId, @PathVariable long id) {
         return mapper.toResponse(barcodes.get(productId, id));

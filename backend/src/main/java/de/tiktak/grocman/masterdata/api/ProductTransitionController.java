@@ -59,7 +59,7 @@ public class ProductTransitionController {
     }
 
     @GetMapping
-    @RequiresPermission(Permission.MASTERDATA_READ)
+    @RequiresPermission({Permission.MASTERDATA_READ, Permission.STOCK_READ})
     @Operation(operationId = "listProductTransitions", summary = "State transitions per product",
             description = "Without sort parameter by product. Transitions without a value of the sort property (such "
                     + "as fromState: fresh) come last.")
@@ -77,7 +77,7 @@ public class ProductTransitionController {
     }
 
     @GetMapping("/{id}")
-    @RequiresPermission(Permission.MASTERDATA_READ)
+    @RequiresPermission({Permission.MASTERDATA_READ, Permission.STOCK_READ})
     @Operation(operationId = "getProductTransition", summary = "One state transition")
     public TransitionResponse get(@PathVariable long id) {
         return mapper.toResponse(transitions.get(id));

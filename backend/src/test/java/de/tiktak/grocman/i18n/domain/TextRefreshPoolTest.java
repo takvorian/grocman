@@ -36,7 +36,7 @@ class TextRefreshPoolTest {
 
     private static ConfigurableApplicationContext start() {
         return new SpringApplicationBuilder(GrocmanApplication.class).profiles("test").run("--server.port=0",
-                "--spring.datasource.url=jdbc:h2:mem:pool-" + UUID.randomUUID(),
+                "--spring.datasource.url=jdbc:h2:mem:pool-" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1",
                 "--spring.datasource.username=sa",
                 "--spring.datasource.password=",
                 "--spring.datasource.hikari.maximum-pool-size=1",

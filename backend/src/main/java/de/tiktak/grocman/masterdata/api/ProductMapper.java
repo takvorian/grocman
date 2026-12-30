@@ -1,8 +1,13 @@
 package de.tiktak.grocman.masterdata.api;
 
 import de.tiktak.grocman.common.api.Ref;
+import de.tiktak.grocman.common.api.UnitRef;
+import de.tiktak.grocman.masterdata.domain.BookedInitialStock;
 import de.tiktak.grocman.masterdata.domain.ChillMode;
+import de.tiktak.grocman.masterdata.domain.CreatedProduct;
 import de.tiktak.grocman.masterdata.domain.DueType;
+import de.tiktak.grocman.masterdata.domain.InitialStock;
+import de.tiktak.grocman.masterdata.domain.InitialStockType;
 import de.tiktak.grocman.masterdata.domain.NutritionDraft;
 import de.tiktak.grocman.masterdata.domain.NutritionValues;
 import de.tiktak.grocman.masterdata.domain.NutritionView;
@@ -56,6 +61,26 @@ public class ProductMapper {
                 toDraft(request.nutrition()), orElse(request.keyIds(), List.of()));
     }
 
+    /** @param client value of the header {@link de.tiktak.grocman.common.api.ClientHeader} */
+    public @Nullable InitialStock toInitialStock(ProductCreateRequest request, @Nullable String client) {
+        List<InitialStockLineRequest> lines = request.initialStock() == null ? List.of() : request.initialStock();
+        if (lines.isEmpty() && request.initialStockBooking() == null) {
+            return null;
+        }
+        InitialStockBookingRequest booking = request.initialStockBooking() == null
+                ? new InitialStockBookingRequest(null, null, null, null, null) : request.initialStockBooking();
+        return new InitialStock(orElse(booking.type(), InitialStockType.INVENTORY), booking.keyId(),
+                booking.occurredAt(), booking.note(), client,
+                lines.stream().map(ProductMapper::toLine).toList(),
+                orElse(booking.useDefaults(), true));
+    }
+
+    private static InitialStock.Line toLine(InitialStockLineRequest line) {
+        return new InitialStock.Line(line.barcode(), line.amount(), line.unit(), line.locationId(), line.dueDate(),
+                line.chillFrom(), line.price(), line.storeId(), line.purchasedOn(), orElse(line.opened(), false),
+                line.containerTypeId(), line.tareWeight(), line.note(), orElse(line.confirmNotFreezable(), false));
+    }
+
     public ProductDraft toDraft(ProductUpdateRequest request) {
         return new ProductDraft(request.name(), request.description(), request.kind(), request.labelText(),
                 request.active(),
@@ -72,6 +97,14 @@ public class ProductMapper {
     }
 
     public ProductResponse toResponse(ProductView view) {
+        return toResponse(view, null);
+    }
+
+    public ProductResponse toResponse(CreatedProduct created) {
+        return toResponse(created.product(), created.initialStock());
+    }
+
+    private ProductResponse toResponse(ProductView view, @Nullable BookedInitialStock booked) {
         ProductBehaviour behaviour = view.behaviour();
         ProductAmounts amounts = view.amounts();
         ShelfLife shelfLife = view.shelfLife();
@@ -86,7 +119,8 @@ public class ProductMapper {
                 shelfLife.dueDaysAfterFreezing(), shelfLife.dueDaysAfterThawing(), shelfLife.chillMode(),
                 shelfLife.chillDays(), toResponse(view.nutrition()), view.keys().stream()
                         .map(key -> new ProductKeyResponse(key.id(), key.name(), key.color(), key.active())).toList(),
-                toResponse(view.uses()));
+                toResponse(view.uses()), view.createdAt(), booked == null ? null
+                        : new BookedInitialStockResponse(booked.transactionId(), booked.type()));
     }
 
     private static ProductUsageResponse toResponse(UseCounts uses) {

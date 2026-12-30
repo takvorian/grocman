@@ -3,7 +3,10 @@ import oatDrink from '../product-service/oat-drink.json' with { type: 'json' };
 import type { Api } from './api';
 import { uniqueArticleNumber } from './unique';
 
-/** The stand-in for a barcode service (`product-service` of deploy/docker-compose.e2e.yml), described as FM-BC-6 wants it. */
+/**
+ * The stand-in for a barcode service (`product-service` of deploy/docker-compose.e2e.yml), described as FM-BC-6 wants
+ * it.
+ */
 export const PRODUCT_SERVICE = {
   name: 'Example product service',
   address: 'http://product-service:8080/products/{barcode}',

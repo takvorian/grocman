@@ -28,9 +28,20 @@ record ExactConversion(BigDecimal amount, List<ConversionStep> steps) {
         return UnitConverter.followExactly(UnitConverter.reversed(steps), value.multiply(portion), amount);
     }
 
+    /** How often {@code portion}, an amount above 0 in the other unit, is in this amount. */
+    Quotient dividedBy(BigDecimal portion) {
+        return UnitConverter.followExactly(steps, amount, portion);
+    }
+
     /** This amount in the other unit, rounded half up to {@code scale} decimal places. */
     BigDecimal rounded(int scale) {
         return UnitConverter.followExactly(steps, amount, BigDecimal.ONE).rounded(scale);
+    }
+
+    /** Whether it is {@code other}, without any rounding. */
+    boolean isExactly(BigDecimal other) {
+        Quotient converted = UnitConverter.followExactly(steps, amount, BigDecimal.ONE);
+        return converted.dividend().compareTo(other.multiply(converted.divisor())) == 0;
     }
 
     /** The same amount given in the unit that {@code first} converts from: it takes that step before the others. */

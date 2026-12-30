@@ -40,20 +40,24 @@ test('Q-QA-5 W07.1 W07.2 FM-U-1: a new unit gets a global conversion', async ({ 
     await app.button('web.form.save', dialog).click();
     await expect(dialog).toBeHidden();
     const row = app.row(`1 ${crate.name}`, conversions);
-    await expect(row.getByRole('cell', { name: t('web.units.conversions.equals', [`${factor} ${bottle.abbreviation}`]), exact: true })).toBeVisible();
+    await expect(row.getByRole('cell', {
+      name: t('web.units.conversions.equals', [`${factor} ${bottle.abbreviation}`]), exact: true })).toBeVisible();
     await expect(row.getByRole('cell', { name: t('common.enum.ConversionScope.GLOBAL'), exact: true })).toBeVisible();
   });
 
   const api = new Api(page.request);
   const [created] = (await api.getAll<Unit>('/units')).filter(({ name }) => name === crate.name);
-  expect(created).toMatchObject({ name: crate.name, namePlural: crate.plural, abbreviation: crate.abbreviation, kind: 'PACKAGE' });
+  expect(created)
+    .toMatchObject({ name: crate.name, namePlural: crate.plural, abbreviation: crate.abbreviation, kind: 'PACKAGE' });
   // Every product converts with it, in both directions (FM-U-2).
   const product = await masterData.product(uniqueName('Juice'), bottle);
   expect(await api.get('/unit-conversions/resolve', { productId: product.id, amount: 24, from: bottle.abbreviation,
     to: crate.abbreviation })).toMatchObject({ result: 2 });
 });
 
-test('Q-QA-5 W08.1 W08.4 FM-L-1: a product gets a new cooled location and a new container type', async ({ app, masterData, page, users }) => {
+test('Q-QA-5 W08.1 W08.4 FM-L-1: a product gets a new cooled location and a new container type', async ({
+  app, masterData, page, users,
+}) => {
   await users.signedIn({ ...WRITER, language: 'de' });
   const german = app.in('de');
   const { t } = german;
@@ -68,12 +72,14 @@ test('Q-QA-5 W08.1 W08.4 FM-L-1: a product gets a new cooled location and a new 
     await german.button('web.locations.location.new').click();
     const dialog = german.dialog('web.locations.location.new');
     await german.field('web.locations.location.name', dialog).fill(fridge);
-    await german.field('web.locations.location.type', dialog).selectOption({ label: t('common.enum.LocationType.COOLING') });
+    await german.field('web.locations.location.type', dialog)
+      .selectOption({ label: t('common.enum.LocationType.COOLING') });
     await german.button('web.record.create', dialog).click();
     await expect(dialog).toBeHidden();
     const locations = page.getByRole('group', { name: t('web.locations.location.title'), exact: true });
     await german.field('web.locations.search', locations).fill(fridge);
-    await expect(german.row(fridge, locations).getByRole('cell', { name: t('common.enum.LocationType.COOLING'), exact: true })).toBeVisible();
+    await expect(german.row(fridge, locations)
+      .getByRole('cell', { name: t('common.enum.LocationType.COOLING'), exact: true })).toBeVisible();
   });
 
   await test.step('create the container type (W08.4)', async () => {
@@ -104,20 +110,26 @@ test('Q-QA-5 W08.1 W08.4 FM-L-1: a product gets a new cooled location and a new 
     await german.button('web.form.save').click();
     await expect(german.heading(jam)).toBeVisible();
     await page.reload();
-    await expect(german.field('web.products.storage.defaultLocation').getByRole('option', { selected: true })).toHaveText(fridge);
-    await expect(german.field('web.products.amounts.containerType').getByRole('option', { selected: true })).toHaveText(jar);
+    await expect(german.field('web.products.storage.defaultLocation').getByRole('option', { selected: true }))
+      .toHaveText(fridge);
+    await expect(german.field('web.products.amounts.containerType').getByRole('option', { selected: true }))
+      .toHaveText(jar);
     const { content } = await new Api(page.request).get<Page<unknown>>('/products', { q: jam });
-    expect(content).toMatchObject([{ name: jam, defaultLocation: { name: fridge }, defaultContainerType: { name: jar } }]);
+    expect(content)
+      .toMatchObject([{ name: jam, defaultLocation: { name: fridge }, defaultContainerType: { name: jar } }]);
   });
 });
 
-test('Q-QA-5 W10.1 W10.2 W10.3 FM-L-3: a store keeps an order of its own for the product groups', async ({ app, page, t, users }) => {
+test('Q-QA-5 W10.1 W10.2 W10.3 FM-L-3: a store keeps an order of its own for the product groups', async ({
+  app, page, t, users,
+}) => {
   await users.signedIn(WRITER);
   const store = uniqueName('Corner shop');
   const [fruit, dairy] = [uniqueName('Fruit'), uniqueName('Dairy')];
   const groups = page.getByRole('group', { name: t('web.stores.group.title'), exact: true });
   const order = groups.getByRole('list', { name: t('web.stores.order.storeTitle', [store]), exact: true });
-  const ofThisTest = (list: typeof order) => list.getByRole('link').filter({ hasText: new RegExp(`^(${fruit}|${dairy})$`) });
+  const ofThisTest = (list: typeof order) => list.getByRole('link')
+    .filter({ hasText: new RegExp(`^(${fruit}|${dairy})$`) });
   const chooseStore = () => app.field('web.stores.order.source').selectOption({ label: store });
 
   await test.step('create the store (W10.1)', async () => {
@@ -161,11 +173,14 @@ test('Q-QA-5 W10.1 W10.2 W10.3 FM-L-3: a store keeps an order of its own for the
   });
 });
 
-test('Q-QA-5 W09.1 W09.2 W09.3 FM-ST-1: a state change is set up for a product and copied to another', async ({ app, masterData, page, t, users }) => {
+test('Q-QA-5 W09.1 W09.2 W09.3 FM-ST-1: a state change is set up for a product and copied to another', async ({
+  app, masterData, page, t, users,
+}) => {
   await users.signedIn(WRITER);
   const piece = await masterData.unit('Piece', 'COUNT');
   const mark = uniqueMark();
-  const [egg, potato] = await Promise.all([masterData.product(`Egg ${mark}`, piece), masterData.product(`Potato ${mark}`, piece)]);
+  const [egg, potato] = await Promise.all([
+    masterData.product(`Egg ${mark}`, piece), masterData.product(`Potato ${mark}`, piece)]);
   const fridge = await masterData.location('Fridge');
   const cooked = uniqueName('cooked');
   const cook = uniqueName('Cook');
@@ -201,8 +216,10 @@ test('Q-QA-5 W09.1 W09.2 W09.3 FM-ST-1: a state change is set up for a product a
     await app.field('web.states.transition.product', dialog).selectOption({ label: egg.name });
     await app.field('web.states.transition.action', dialog).selectOption({ label: cook });
     // The state the action proposes.
-    await expect(app.field('web.states.transition.toState', dialog).getByRole('option', { selected: true })).toHaveText(cooked);
-    await app.field('web.states.transition.dueMode', dialog).selectOption({ label: t('common.enum.TransitionDueMode.REPLACE') });
+    await expect(app.field('web.states.transition.toState', dialog).getByRole('option', { selected: true }))
+      .toHaveText(cooked);
+    await app.field('web.states.transition.dueMode', dialog)
+      .selectOption({ label: t('common.enum.TransitionDueMode.REPLACE') });
     await app.field('web.states.transition.dueDays', dialog).fill(String(days));
     await app.field('web.states.transition.targetLocation', dialog).selectOption({ label: fridge.name });
     await app.field('web.states.transition.yieldFactor', dialog).fill(String(factor));
@@ -214,7 +231,8 @@ test('Q-QA-5 W09.1 W09.2 W09.3 FM-ST-1: a state change is set up for a product a
     const panel = page.getByRole('region', { name: nameFor(egg.name), exact: true });
     await app.button('web.states.transition.copy.action', panel).click();
     const dialog = app.dialog('web.states.transition.copy.title');
-    await expect(dialog.getByText(t('web.states.transition.copy.explanation', [nameFor(egg.name)]), { exact: true })).toBeVisible();
+    await expect(dialog.getByText(t('web.states.transition.copy.explanation', [nameFor(egg.name)]), { exact: true }))
+      .toBeVisible();
     await app.field('web.states.transition.copy.search', dialog).fill(mark);
     await dialog.getByRole('checkbox', { name: potato.name, exact: true }).check();
     await app.button('web.states.transition.copy.save', dialog).click();

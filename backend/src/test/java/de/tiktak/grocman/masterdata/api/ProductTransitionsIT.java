@@ -190,6 +190,25 @@ class ProductTransitionsIT {
                 "targetLocationId:REFERENCE_INACTIVE");
     }
 
+    @Test // FM-ST-1, FM-ST-4, W20.4: what is no longer in use is said, so that a dialog does not offer it
+    void inactiveReferences_areMarked() throws Exception {
+        long location = id(fixtures.location());
+        String path = TRANSITIONS + "/" + id(api.create(TRANSITIONS, with(transition(), "fromStateId", soaked,
+                "targetLocationId", location)));
+        List<String> references = List.of("action", "fromState", "toState", "targetLocation");
+        for (String reference : references) {
+            api.getAs(path, READER).andExpect(jsonPath("$." + reference + ".active").value(true));
+        }
+
+        for (String record : List.of(ACTIONS + "/" + cook, STATES + "/" + soaked, STATES + "/" + cooked,
+                LOCATIONS + "/" + location)) {
+            fixtures.deactivate(record);
+        }
+        for (String reference : references) {
+            api.getAs(path, READER).andExpect(jsonPath("$." + reference + ".active").value(false));
+        }
+    }
+
     @Test // W09.2, API-C-4: filters by product, action and state (from or to), search in the product name, sorting
     void list_filtersAndSorts() throws Exception {
         String marker = unique("Eggs");

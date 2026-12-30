@@ -259,6 +259,22 @@ describe('the menu of a listed record (W07.4, W08.3)', () => {
     expect(chosen.takeOwnChanges).toHaveBeenCalledWith([record], [{ ...record, active: false, version: 4 }]);
   });
 
+  it('W08.3, Q-UX-1: an action dropped while another runs does not end the running one', async () => {
+    let finish: () => void = () => undefined;
+    const { actions, changes, save, choose } = setUpActions(() => new Promise<void>((resolve) => {
+      finish = resolve;
+    }));
+    choose('delete');
+    await answer(true);
+    await vi.waitFor(() => expect(changes.busy.value).toBe(true));
+    choose('deactivate');
+    await settle();
+    expect(actions.running.value).toBe(true);
+    finish();
+    await vi.waitFor(() => expect(actions.running.value).toBe(false));
+    expect(save).not.toHaveBeenCalled();
+  });
+
   it('W08.3: a deletion refused as "in use" offers to deactivate the record as it is now', async () => {
     const { actions, changes, save, choose } = setUpActions(() => Promise.reject(refusal(409, 'IN_USE')));
     choose('delete');

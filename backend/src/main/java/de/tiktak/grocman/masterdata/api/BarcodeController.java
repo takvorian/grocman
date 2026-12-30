@@ -3,6 +3,7 @@ package de.tiktak.grocman.masterdata.api;
 import de.tiktak.grocman.common.error.ErrorCodes;
 import de.tiktak.grocman.common.error.NotFoundException;
 import de.tiktak.grocman.masterdata.domain.ProductBarcodeService;
+import de.tiktak.grocman.masterdata.domain.StockOfProducts;
 import de.tiktak.grocman.security.domain.Permission;
 import de.tiktak.grocman.security.domain.RequiresPermission;
 import io.swagger.v3.oas.annotations.Operation;
@@ -22,17 +23,20 @@ public class BarcodeController {
     static final String PATH = "/api/v1/barcodes";
 
     private final ProductBarcodeService barcodes;
+    private final StockOfProducts stocks;
     private final BarcodeMapper mapper;
 
-    public BarcodeController(ProductBarcodeService barcodes, BarcodeMapper mapper) {
+    public BarcodeController(ProductBarcodeService barcodes, StockOfProducts stocks, BarcodeMapper mapper) {
         this.barcodes = barcodes;
+        this.stocks = stocks;
         this.mapper = mapper;
     }
 
     @GetMapping("/{code}")
-    @RequiresPermission(Permission.MASTERDATA_READ)
+    @RequiresPermission({Permission.MASTERDATA_READ, Permission.STOCK_READ})
     @Operation(operationId = "findBarcode", summary = "The product and the content of the package with this barcode",
-            description = "404 BARCODE_NOT_FOUND when no product has it. An inactive product is found. A "
+            description = "With STOCK_READ also what is in stock of the product. 404 BARCODE_NOT_FOUND when no "
+                    + "product has it. An inactive product is found. A "
                     + "client checks the text against the rule of the parameter first and percent-encodes it (a full "
                     + "stop stays as it is). Other texts are no barcodes and may not even reach this operation: /, "
                     + "\\, ;, %, control characters, a lone full stop or an overlong text are answered by the web "
@@ -41,7 +45,8 @@ public class BarcodeController {
     public BarcodeLookupResponse find(
             @Parameter(description = "The code as scanned or typed, percent-encoded. " + BarcodeCreateRequest.CODE_RULE)
             @PathVariable String code) {
-        return barcodes.findByCode(code).map(mapper::toResponse)
+        return barcodes.findByCode(code).map(found -> mapper.toResponse(found,
+                        stocks.visibleStock(found.product().id()).orElse(null)))
                 .orElseThrow(() -> new NotFoundException(ErrorCodes.BARCODE_NOT_FOUND));
     }
 }

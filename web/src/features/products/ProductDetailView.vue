@@ -2,6 +2,7 @@
 import { computed, ref, shallowRef, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useSessionStore } from '@/app/stores/session';
+import { useStockRevision } from '@/shared/booking';
 import { isFocusLost } from '@/shared/composables/focusReturn';
 import { useRecordTitle } from '@/shared/composables/pageState';
 import { revealHeading } from '@/shared/composables/revealHeading';
@@ -13,6 +14,7 @@ import { RecordMessage, useRecordActions, useRecordChanges, useRecordPanel } fro
 import { UiBadge, UiButton, UiMessage, UiPageHeader, UiTabs, type MenuAction } from '@/shared/ui';
 import { useProductChoices, type ProductChoices } from './productChoices';
 import { useProductEntries } from './productEntries';
+import { useProductFigures } from './productFigures';
 import {
   NEW_PRODUCT, PRODUCT_LABELS, productBody, productRules, productValues, type ProductForm,
 } from './productForm';
@@ -23,6 +25,7 @@ import { deleteProduct, loadProduct, updateProduct, type Product } from './produ
 import { PRODUCT_TABS } from './productTabs';
 import ProductTags from './ProductTags.vue';
 import { ProductsRoute, ProductTabName } from './routeNames';
+import { useStockUnitChange, withStockUnitChange, type StockUnitChange } from './stockUnitChange';
 
 /**
  * W04: one product – its name, tags and state, the actions "copy" and "delete" (W04.7: one that is in use is
@@ -36,7 +39,8 @@ const router = useRouter();
 /** The order of the tags is no change. */
 const UNORDERED: ReadonlySet<string> = new Set(['keyIds']);
 /** Fixed while the page is open: input is not thrown away because a permission changed; the server refuses it. */
-const canWrite = useSessionStore().holdsAny(['MASTERDATA_WRITE']);
+const session = useSessionStore();
+const canWrite = session.holdsAny(['MASTERDATA_WRITE']);
 
 const revision = ref(0);
 /** Everything that shows the product reads it again. */
@@ -55,7 +59,15 @@ const changes = useRecordChanges({
  * other: an older answer that comes later changes nothing.
  */
 const newest = shallowRef<Product>();
+/** W04.1, W04.2, D63: the open entries in the tab "stock" and the key figures; nothing is asked for who may not see them. */
+const figures = useProductFigures(Number(route.params.id));
+function readFigures(): void {
+  if (session.holdsAny(['STOCK_READ'])) {
+    void figures.reading.load();
+  }
+}
 async function read(id: number, signal?: AbortSignal): Promise<Product> {
+  readFigures();
   const loaded = await loadProduct(id, signal);
   if (newest.value === undefined || loaded.version >= newest.value.version) {
     newest.value = loaded;
@@ -71,7 +83,7 @@ const panel = useRecordPanel<Product, ProductForm>({
 }, {
   id: 'product',
   initial: NEW_PRODUCT,
-  rules: productRules(() => choices),
+  rules: withStockUnitChange(productRules(() => choices), () => stockUnitChange),
   labels: PRODUCT_LABELS,
   unordered: [...UNORDERED],
   load: read,
@@ -94,6 +106,8 @@ const current = computed(() => (product.value !== undefined && newest.value !== 
   && newest.value.version > product.value.version ? newest.value : product.value));
 const choices: ProductChoices | undefined = canWrite ? useProductChoices(() => panel.form, () => product.value)
   : undefined;
+const stockUnitChange: StockUnitChange | undefined = choices === undefined ? undefined
+  : useStockUnitChange(panel.form, () => product.value, choices);
 useRecordTitle(() => current.value?.name);
 /** W04.1: the numbers in the tabs; saving the product can change them, as its units decide on conversions (FM-P-4). */
 const entries = useProductEntries(routed.id);
@@ -102,6 +116,12 @@ watch(() => current.value?.version, (version) => {
     void entries.load();
   }
 });
+
+/**
+ * A booking, wherever it was made: `usage` tells how many there are, and whether the product can still be deleted, and the
+ * key figures are read with the product. The form keeps its input.
+ */
+watch(useStockRevision(), () => void refresh());
 
 /** The product was changed beside the form, which keeps its input. */
 function takeOwnChange(before: Product, saved: Product): void {
@@ -152,9 +172,13 @@ const retire = computed<MenuAction | undefined>(() => {
   return offered.find(({ id }) => id === 'delete') ?? offered.find(({ id }) => id === 'deactivate');
 });
 
-const tab = computed(() => PRODUCT_TABS.find(({ name }) => name === route.query.tab) ?? PRODUCT_TABS[0]);
-const tabs = computed(() => PRODUCT_TABS.map(({ name, label, count }) => {
-  const number = product.value === undefined ? undefined : count?.(product.value, entries);
+/** Q-SEC-7: a tab the user may not read is not there, and its address shows what one without a tab does. */
+const offeredTabs = computed(() =>
+  PRODUCT_TABS.filter(({ permissions }) => permissions === undefined || session.holdsAny(permissions)));
+const tab = computed(() => offeredTabs.value.find(({ name }) => name === route.query.tab) ?? PRODUCT_TABS[0]);
+const tabs = computed(() => offeredTabs.value.map(({ name, label, count }) => {
+  const number = newest.value === undefined ? undefined
+    : count?.(newest.value, { ...entries, openEntries: figures.openEntries });
   return { value: name, label: t(label), count: number === undefined ? undefined : format.number(number) };
 }));
 
@@ -168,7 +192,7 @@ watch(tab, (now) => {
   changedTab ||= now !== openedWith;
 }, { flush: 'sync' });
 const page: ProductPage = {
-  panel, canWrite, choices, labelText, refresh,
+  panel, figures, canWrite, choices, stockUnitChange, labelText, refresh,
   entriesChanged: () => void entries.load(),
   productChanged: () => void refresh(),
   arrived(target) {

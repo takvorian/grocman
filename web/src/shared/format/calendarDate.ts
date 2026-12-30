@@ -18,15 +18,17 @@ function daysIn(year: number, month: number): number {
   return new Date(Date.UTC(year, month, 0)).getUTCDate();
 }
 
-export function isCalendarDate(value: unknown): value is string {
+/** A day there is, whatever its year. */
+export function isExistingDate(value: unknown): value is string {
   const match = typeof value === 'string' ? ISO_DATE.exec(value) : null;
   if (match === null) {
     return false;
   }
   const [year, month, day] = [Number(match[1]), Number(match[2]), Number(match[3])];
-  return month >= FIRST_MONTH && month <= LAST_MONTH && day >= 1 && day <= daysIn(year, month)
-    && (value as string) >= MIN_DATE && (value as string) <= MAX_DATE;
+  return month >= FIRST_MONTH && month <= LAST_MONTH && day >= 1 && day <= daysIn(year, month);
 }
+
+export const isCalendarDate = (value: unknown): value is string => isExistingDate(value) && value >= MIN_DATE && value <= MAX_DATE;
 
 /** A range of calendar dates; `''` leaves an end open. Valid when both ends are dates or open and `from` ≤ `to`. */
 export function isDateRange(from: unknown, to: unknown): boolean {
@@ -41,6 +43,24 @@ function zoneOffset(timeZone: string, instant: number): number {
   const part = (type: Intl.DateTimeFormatPartTypes) => Number(parts.find((entry) => entry.type === type)?.value);
   const wall = Date.UTC(part('year'), part('month') - 1, part('day'), part('hour'), part('minute'), part('second'));
   return wall - Math.floor(instant / 1000) * 1000;
+}
+
+const LOCAL_DATE_TIME = /^(\d{4}-\d{2}-\d{2})T([01]\d|2[0-3]):[0-5]\d$/;
+
+/** A date and a time of day without a zone, as a `datetime-local` input gives them: `YYYY-MM-DDTHH:MM`. */
+export function isLocalDateTime(value: unknown): value is string {
+  const match = typeof value === 'string' ? LOCAL_DATE_TIME.exec(value) : null;
+  return match !== null && isCalendarDate(match[1]);
+}
+
+/**
+ * Q-NF-5: the instant at which the clocks of a time zone show a local date and time ({@link isLocalDateTime}). A time that
+ * occurs twice (the end of summer time) is one of the two; one that is skipped is moved by the skipped hour.
+ */
+export function instantOf(timeZone: string, localDateTime: string): Date {
+  const asUtc = Date.parse(`${localDateTime}:00Z`);
+  const first = asUtc - zoneOffset(timeZone, asUtc);
+  return new Date(asUtc - zoneOffset(timeZone, first));
 }
 
 /** The first instant of a calendar date in a time zone (midnight; where midnight is skipped, the first hour after). */

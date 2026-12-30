@@ -55,7 +55,8 @@ import tools.jackson.databind.json.JsonMapper;
  * MockMvc mvc = TestUsers.mockMvc(context, TestUsers.withPermissions(...));  // default for every request
  * }</pre>
  * The request is authenticated as a synthetic user ({@link #SYNTHETIC_USER_ID}) and carries a valid CSRF cookie and
- * header; filter chain, CSRF check and method security run as usual. Audit columns get the synthetic id.
+ * header; filter chain, CSRF check and method security run as usual. Audit columns get the synthetic id. Requests that
+ * store a record with a foreign key to its user (bookings) need a user that exists: {@link #existing}.
  */
 @TestComponent
 public class TestUsers {
@@ -89,6 +90,12 @@ public class TestUsers {
     /** Authenticated as a synthetic user with exactly these permissions, with a valid CSRF token. */
     public static RequestPostProcessor withPermissions(Permission... permissions) {
         return as(new AuthenticatedUser(SYNTHETIC_USER_ID, "synthetic-user", permissionSet(permissions), false));
+    }
+
+    /** Like {@link #withPermissions}, but as a user created in the database, without signing in. */
+    public AuthenticatedUser existing(Permission... permissions) {
+        CreatedUser user = createUser(false, permissions);
+        return new AuthenticatedUser(user.id(), user.username(), permissionSet(permissions), false);
     }
 
     /** Authenticated as the given (synthetic) user, with a valid CSRF token. */

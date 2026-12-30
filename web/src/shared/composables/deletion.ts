@@ -36,6 +36,8 @@ export interface Deletion {
   readonly busy: Readonly<Ref<boolean>>;
   /** Why the last deletion did not happen, for a message on the page; `undefined` when there is none. */
   readonly message: Readonly<Ref<string | undefined>>;
+  /** The same as it is kept, for who shows it longer than this does (Q-I18N-3). */
+  readonly stored: Readonly<Ref<StoredText | undefined>>;
   dismiss(): void;
   /** Asks, deletes, then calls `done`; `true` when the thing is gone. */
   remove(request: DeletionRequest): Promise<boolean>;
@@ -121,6 +123,7 @@ export function useDeletion(): Deletion {
   return {
     busy: readonly(busy),
     message: computed(() => (message.value === undefined ? undefined : stored.text(message.value, TRY_AGAIN))),
+    stored: computed(() => message.value),
     dismiss: () => {
       message.value = undefined;
     },

@@ -1,5 +1,6 @@
 package de.tiktak.grocman.masterdata.domain;
 
+import de.tiktak.grocman.common.domain.UnitKind;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assumptions.assumeFalse;
@@ -19,6 +20,7 @@ import de.tiktak.grocman.testsupport.IntegrationTest;
 import de.tiktak.grocman.testsupport.RejectedChanges;
 import de.tiktak.grocman.testsupport.TestDatabaseInitializer;
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.ExecutionException;
@@ -100,7 +102,8 @@ class BarcodeRacesIT {
         String name = unique("Second");
 
         held.race(() -> barcodes.create(first.id(), plain(code)),
-                () -> assertConflict(() -> products.create(draft(name, gram(), null), List.of(plain(code)), false),
+                () -> assertConflict(() -> products.create(draft(name, gram(), null), List.of(plain(code)), null,
+                        false),
                         ErrorCodes.BARCODE_NOT_UNIQUE));
 
         products.create(draft(name, gram(), null), false);
@@ -257,7 +260,8 @@ class BarcodeRacesIT {
     }
 
     private ProductBarcode entity(ProductView product, BarcodeDraft draft) {
-        return new ProductBarcode(productRepository.findById(product.id()).orElseThrow(), draft, null, null);
+        return new ProductBarcode(productRepository.findById(product.id()).orElseThrow(), draft, null, null,
+                LocalDate.EPOCH);
     }
 
     private UnitConversion productConversion(ProductView product, ShippedUnit from, ShippedUnit to, boolean turned) {

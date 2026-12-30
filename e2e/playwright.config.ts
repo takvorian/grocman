@@ -33,6 +33,7 @@ export default defineConfig({
   projects: [
     { name: 'administrator', testMatch: 'administrator.setup.ts', use: BROWSER },
     { name: 'barcodeServices', testMatch: 'barcodeServices.setup.ts', dependencies: ['administrator'], use: BROWSER },
-    { name: 'chromium', dependencies: ['barcodeServices'], use: BROWSER },
+    { name: 'notifications', testMatch: 'notifications.setup.ts', dependencies: ['administrator'], use: BROWSER },
+    { name: 'chromium', dependencies: ['barcodeServices', 'notifications'], use: BROWSER },
   ],
 });

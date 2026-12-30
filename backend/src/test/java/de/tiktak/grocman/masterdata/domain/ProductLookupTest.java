@@ -18,7 +18,7 @@ import org.junit.jupiter.api.Test;
 class ProductLookupTest {
 
     private final ProductRepository repository = mock();
-    private final ProductLookup lookup = new ProductLookup(repository);
+    private final ProductLookup lookup = new ProductLookup(repository, mock());
 
     @Test // FM-QR-3: many products are read in batches, repeated ids once
     void manyProducts_areReadInBatches() {

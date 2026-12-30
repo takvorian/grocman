@@ -38,8 +38,10 @@ final class MasterDataClient {
     static final RequestPostProcessor WRITER = TestUsers.withPermissions(Permission.MASTERDATA_READ,
             Permission.MASTERDATA_WRITE);
     static final RequestPostProcessor READER = TestUsers.withPermissions(Permission.MASTERDATA_READ);
-    /** Signed in, but without any master data permission. */
-    static final RequestPostProcessor OUTSIDER = TestUsers.withPermissions(Permission.STOCK_READ);
+    /** Reads the reference lists (D63) and no other master data. */
+    static final RequestPostProcessor STOCK_READER = TestUsers.withPermissions(Permission.STOCK_READ);
+    /** Signed in, but without a permission that opens any master data. */
+    static final RequestPostProcessor OUTSIDER = TestUsers.withPermissions(Permission.STOCK_BOOK);
 
     private static final JsonMapper WITH_NULLS = JsonMapper.builder().build();
 

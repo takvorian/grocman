@@ -5,10 +5,12 @@ import { useText } from '@/shared/i18n';
 import { useFormat } from '@/shared/format';
 import { UiButton, UiDecimalField, UiMultiSelect, UiSelectField, UiTextField, type ChoiceOption } from '@/shared/ui';
 import {
-  dateRangeProblem, TEXT_FILTER_MAX_LENGTH, numberRangeProblem, type BooleanFilter, type DateRange, type FilterDefinitions, type ListFilter,
-  type MultiChoiceFilter, type NumberRange, type NumberRangeFilter,
+  dateRangeProblem, isChoosable, isOffered, numberRangeProblem, TEXT_FILTER_MAX_LENGTH, type BooleanFilter, type DateRange,
+  type FilterDefinitions, type ListFilter, type MultiChoiceFilter, type NumberRange, type NumberRangeFilter,
 } from './filters';
 import type { FieldMessage } from '@/shared/ui';
+import ListChosenRecord from './ListChosenRecord.vue';
+import ListRecordFilter from './ListRecordFilter.vue';
 import type { ListView } from './useListView';
 
 /**
@@ -27,7 +29,8 @@ const FALSE = 'false';
 const FROM = 'from';
 const TO = 'to';
 
-const entries = computed((): [string, ListFilter][] => Object.entries(props.list.options.filters ?? {}));
+const entries = computed((): [string, ListFilter][] => Object.entries(props.list.options.filters ?? {})
+  .filter(([key, filter]) => isOffered(filter) && (isChoosable(filter) || valueOf(key) !== filter.empty)));
 
 function valueOf(key: string): unknown {
   return (props.list.filters as Record<string, unknown>)[key];
@@ -111,8 +114,16 @@ function rangeErrors(key: string, end: keyof DateRange): FieldMessage[] {
       />
     </div>
     <template v-for="[key, filter] in entries" :key="key">
+      <ListChosenRecord
+        v-if="!isChoosable(filter)"
+        class="list-filters__record"
+        :label="t(filter.label)"
+        :name="t('web.list.record.unnamed', [text(valueOf(key))])"
+        :remove-id="`${idPrefix}-filter-${key}-remove`"
+        @remove="keepingFocus(() => set(key, filter.empty))"
+      />
       <UiTextField
-        v-if="filter.kind === 'text'"
+        v-else-if="filter.kind === 'text'"
         :id="`${idPrefix}-filter-${key}`"
         :label="t(filter.label)"
         :model-value="text(valueOf(key))"
@@ -140,13 +151,33 @@ function rangeErrors(key: string, end: keyof DateRange): FieldMessage[] {
         />
       </div>
       <UiMultiSelect
+        v-else-if="filter.kind === 'multiChoice' && filter.open"
+        :id="`${idPrefix}-filter-${key}`"
+        class="list-filters__open"
+        :label="t(filter.label)"
+        :options="filter.options()"
+        :incomplete="filter.complete?.() === false"
+        :model-value="chosen(key)"
+        @update:model-value="set(key, $event)"
+      />
+      <UiMultiSelect
         v-else-if="filter.kind === 'multiChoice'"
         :id="`${idPrefix}-filter-${key}`"
         class="list-filters__multi"
         :label="t(filter.label)"
         :options="filter.options()"
         :summary="multiSummary(key, filter)"
+        :incomplete="filter.complete?.() === false"
         :model-value="chosen(key)"
+        @update:model-value="set(key, $event)"
+      />
+      <ListRecordFilter
+        v-else-if="filter.kind === 'record'"
+        :id="`${idPrefix}-filter-${key}`"
+        :key="`${key}-${list.filterResets.value}`"
+        class="list-filters__record"
+        :filter="filter"
+        :model-value="text(valueOf(key))"
         @update:model-value="set(key, $event)"
       />
       <fieldset v-else-if="filter.kind === 'numberRange'" class="list-filters__range">
@@ -228,6 +259,10 @@ function rangeErrors(key: string, end: keyof DateRange): FieldMessage[] {
   width: 16rem;
 }
 
+.list-filters__record {
+  width: 14rem;
+}
+
 .list-filters__range {
   display: flex;
   width: 20rem;
@@ -257,6 +292,21 @@ function rangeErrors(key: string, end: keyof DateRange): FieldMessage[] {
   background: var(--app-surface);
   border: 1px solid var(--app-border-strong);
   border-radius: 6px;
+}
+
+/* W03.1: choices side by side, on a line of their own. */
+.list-filters__open {
+  width: 100%;
+}
+
+.list-filters__open :deep(fieldset) {
+  flex-flow: row wrap;
+  gap: var(--app-space-2) var(--app-space-4);
+}
+
+.list-filters__open :deep(legend) {
+  font-size: 0.875rem;
+  color: var(--app-text-muted);
 }
 
 .list-filters__reset {

@@ -1,6 +1,7 @@
 package de.tiktak.grocman.masterdata.domain;
 
 import de.tiktak.grocman.common.domain.BaseEntity;
+import de.tiktak.grocman.common.domain.UnitKind;
 import de.tiktak.grocman.common.text.UniqueNames;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;

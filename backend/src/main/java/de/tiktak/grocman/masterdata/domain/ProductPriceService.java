@@ -51,10 +51,11 @@ public class ProductPriceService {
     private final UnitRepository units;
     private final PriceConversions conversions;
     private final InstallationCalendar calendar;
+    private final BarcodePrices barcodePrices;
 
     ProductPriceService(ProductPriceRepository prices, ProductRepository products, ProductBarcodeRepository barcodes,
             StoreRepository stores, UnitRepository units, PriceConversions conversions,
-            InstallationCalendar calendar) {
+            InstallationCalendar calendar, BarcodePrices barcodePrices) {
         this.prices = prices;
         this.products = products;
         this.barcodes = barcodes;
@@ -62,6 +63,7 @@ public class ProductPriceService {
         this.units = units;
         this.conversions = conversions;
         this.calendar = calendar;
+        this.barcodePrices = barcodePrices;
     }
 
     /**
@@ -91,9 +93,10 @@ public class ProductPriceService {
     }
 
     /**
-     * Records the price of a purchase, a receipt or an import (FM-PR-2, FM-PR-3) in the transaction of the caller,
-     * which was started as {@code READ_COMMITTED}. A caller that records prices of several products does so in the
-     * order of their ids, or two of them can deadlock. Inactive stores and units and any date are accepted.
+     * Records the price of a receipt or an import (FM-PR-3) in the transaction of the caller; the prices of a purchase
+     * that is booked are recorded together by {@link PurchasePrices}. The transaction was started as
+     * {@code READ_COMMITTED}. A caller that records prices of several products does so in the order of their ids, or
+     * two of them can deadlock. Inactive stores and units and any date are accepted.
      *
      * <p>The draft refuses values that cannot be stored with an {@link IllegalArgumentException} ({@link PriceDraft}):
      * importers and receipts round and shorten before they build it.
@@ -137,7 +140,9 @@ public class ProductPriceService {
             changeObservation(product, price, changes);
         }
         price.setExcluded(changes.excluded().orElse(price.isExcluded()));
-        return ProductPriceView.of(save(price));
+        ProductPrice saved = save(price);
+        barcodePrices.follow(List.of(saved)); // FM-PR-4: an outlier is not the last price of its barcode either
+        return ProductPriceView.of(saved);
     }
 
     /**

@@ -29,8 +29,14 @@ spring:
       # Instants are stored as DATETIME(6) in UTC on every database.
       hibernate.jdbc.time_zone: UTC
       hibernate.type.preferred_instant_jdbc_type: TIMESTAMP
+      # Q-NF-1: writes of the same kind go to the database together, e.g. the lines of a purchase.
+      hibernate.jdbc.batch_size: 50
+      hibernate.order_inserts: true
+      hibernate.order_updates: true
   liquibase:
     change-log: classpath:db/changelog/db.changelog-master.yaml
+    # Liquibase would ask config.liquibase.com at every start whether to send usage data.
+    analytics-enabled: false
   # API-C-1: BigDecimal as plain JSON number, unknown properties rejected. Dates (YYYY-MM-DD) and instants (ISO 8601)
   # are Jackson 3 defaults.
   jackson:
@@ -41,6 +47,10 @@ spring:
   mvc:
     # Never log request parameters and headers (Authorization, cookies; Q-NF-4).
     log-request-details: false
+    formcontent:
+      filter:
+        # API-C-5: the fields of a form in the body of a PUT, PATCH or DELETE are no query parameters.
+        enabled: false
   web:
     resources:
       # No default static locations (classpath:/static, webjars): the web UI comes from GROCMAN_WEB_DIR only
@@ -123,6 +133,28 @@ grocman:
     # Q-SEC-9: key for encrypted settings, at least 32 characters, random (setting.domain.SecretCipher). Without it
     # the application does not start. If it changes, stored secrets cannot be decrypted and count as not set.
     secret-key: ${GROCMAN_SECRET_KEY:}
+  stock:
+    clean-up:
+      # FM-BK-6: answers of booking requests older than 30 days are removed this long after the start and then in this
+      # interval, so also on a server that is switched off every night.
+      first-delay: 10m
+      interval: 24h
+  notification:
+    run:
+      # FM-N-1: the stock is compared with the open notifications this long after the start and then in this interval.
+      first-delay: 1m
+      interval: 1h
+    after-booking:
+      # FM-N-1: how long after a booking the notifications about its products follow, in a thread of their own.
+      delay: 0s
+    mail:
+      # FM-N-2: how often is looked for mails that are due: the daily mail, "to chill" at once, another attempt.
+      first-delay: 2m
+      interval: 1m
+    clean-up:
+      # Resolved notifications are removed after 30 days.
+      first-delay: 15m
+      interval: 24h
   installation:
     # Q-I18N-7: language of the shipped master data (roles, units, keys) created at the first start (BCP-47 tag).
     language: ${GROCMAN_INSTALL_LANGUAGE:en}

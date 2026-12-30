@@ -1,18 +1,12 @@
 import type { Locator } from '@playwright/test';
-import { dateIn, priceIn } from '../support/formats';
+import { dateIn, daysAgo, priceIn } from '../support/formats';
 import type { NamedRecord } from '../support/masterData';
 import { expect, test } from '../support/test';
 import { uniqueName } from '../support/unique';
 
-const DAY_IN_MILLISECONDS = 86_400_000;
-const ISO_DATE_LENGTH = 10;
-
-/** `YYYY-MM-DD`; from two days on in the past in every time zone. */
-function daysAgo(days: number): string {
-  return new Date(Date.now() - days * DAY_IN_MILLISECONDS).toISOString().slice(0, ISO_DATE_LENGTH);
-}
-
-test('Q-QA-5 W04.9 FM-PR-4 FM-PR-6: prices of two stores give key figures, and an outlier no longer counts', async ({ app, masterData, page, users }) => {
+test('Q-QA-5 W04.9 FM-PR-4 FM-PR-6: prices of two stores give key figures, and an outlier no longer counts', async ({
+  app, masterData, page, users,
+}) => {
   await users.signedIn({ permissions: ['MASTERDATA_READ', 'MASTERDATA_WRITE'], language: 'de' });
   const german = app.in('de');
   const { t } = german;
@@ -39,9 +33,12 @@ test('Q-QA-5 W04.9 FM-PR-4 FM-PR-6: prices of two stores give key figures, and a
   }
 
   /** Every key figure, in the order of the page. */
-  async function expectFigures(values: { last: number; lowest: number; highest: number; mean: number; change: string; count: number }): Promise<void> {
+  async function expectFigures(values: {
+    last: number; lowest: number; highest: number; mean: number; change: string; count: number;
+  }): Promise<void> {
     await expect(figures.getByRole('term')).toHaveText([t('web.products.prices.figures.last'),
-      t('web.products.prices.figures.lowest'), t('web.products.prices.figures.highest'), t('web.products.prices.figures.mean'),
+      t('web.products.prices.figures.lowest'), t('web.products.prices.figures.highest'),
+      t('web.products.prices.figures.mean'),
       t('web.products.prices.figures.change'), t('web.products.prices.figures.count')]);
     await expect(figures.getByRole('definition')).toHaveText([priceIn('de', values.last), priceIn('de', values.lowest),
       priceIn('de', values.highest), priceIn('de', values.mean), values.change,
@@ -67,6 +64,7 @@ test('Q-QA-5 W04.9 FM-PR-4 FM-PR-6: prices of two stores give key figures, and a
     await expect(rowOf(market).getByRole('cell', { name: yes, exact: true })).toHaveCount(1);
     await expect(rowOf(shop).getByRole('cell', { name: yes, exact: true })).toHaveCount(0);
     await expectFigures({ last: 1.6, lowest: 1.6, highest: 1.6, mean: 1.6,
-      change: t('web.products.prices.figures.changeBoth', [priceIn('de', 0), t('web.products.prices.figures.percent', [0])]), count: 1 });
+      change: t('web.products.prices.figures.changeBoth',
+        [priceIn('de', 0), t('web.products.prices.figures.percent', [0])]), count: 1 });
   });
 });

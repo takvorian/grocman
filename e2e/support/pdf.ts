@@ -99,7 +99,8 @@ export async function readPdf(file: Uint8Array): Promise<PdfPage[]> {
     for (let number = 1; number <= document.numPages; number++) {
       const page = await document.getPage(number);
       const [left, bottom, right, top] = page.view as Box;
-      pages.push({ width: right - left, height: top - bottom, texts: await textsOf(page), shapes: await shapesOf(page) });
+      pages.push({
+        width: right - left, height: top - bottom, texts: await textsOf(page), shapes: await shapesOf(page) });
     }
     return pages;
   } finally {

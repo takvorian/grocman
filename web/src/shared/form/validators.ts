@@ -1,5 +1,5 @@
 import {
-  fitsApiNumber, fractionDigitsOf, integerDigitsOf, isCalendarDate, isCanonicalDecimal, MAX_DATE, MIN_DATE, NOT_A_DECIMAL,
+  fitsApiNumber, fractionDigitsOf, integerDigitsOf, isCalendarDate, isCanonicalDecimal, isLocalDateTime, MAX_DATE, MIN_DATE, NOT_A_DECIMAL,
 } from '@/shared/format';
 import { textKey, type TextKey } from '@/shared/i18n';
 import type { StoredArgument } from './storedArguments';
@@ -19,6 +19,8 @@ export interface ValidationMessage {
 export interface ValidationContext {
   /** All values of the form, for rules that compare fields. */
   values: unknown;
+  /** The field that is checked (`lines[2].unit`), for a rule of `lines[].unit` that depends on its row. */
+  path?: string;
 }
 
 /** The example in the "not a number" message: shows the decimal mark of the language. */
@@ -111,6 +113,12 @@ export function calendarDate(): Validator {
   return (value) => (value === '' || value === null || value === undefined || isCalendarDate(value)
     ? undefined : { code: 'INVALID_DATE', key: textKey('web.form.invalidDate'),
       args: [{ date: MIN_DATE }, { date: MAX_DATE }] });
+}
+
+/** The value of a `UiDateTimeField` (`YYYY-MM-DDTHH:MM`): complete, or empty; one that is typed only in part is an error. */
+export function localDateTime(): Validator {
+  return (value) => (value === '' || value === null || value === undefined || isLocalDateTime(value)
+    ? undefined : { code: 'INVALID_DATE_TIME', key: textKey('web.form.invalidDateTime') });
 }
 
 /** A whole number in a range, in a `UiDecimalField` with `fractionDigits: 0`. */

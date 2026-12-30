@@ -2,6 +2,10 @@
 import { computed, nextTick, onMounted, ref, shallowRef, useTemplateRef } from 'vue';
 import { ApiError, isApiError, type Ref as RecordRef } from '@/api';
 import { isFocusLost } from '@/shared/composables/focusReturn';
+import { isAnswerLost } from '@/shared/composables/lostAnswer';
+import { useSessionStore } from '@/app/stores/session';
+import { stockChanged } from '@/shared/booking';
+import { confirmBooking } from '@/shared/booking/confirmation';
 import { showPageNotice } from '@/shared/composables/pageNotices';
 import type { ProductCreationStart } from '@/shared/composables/productCreation';
 import { confirmDiscard, FormStatus, useForm, type Form, type LeaveRequests, type Validator } from '@/shared/form';
@@ -20,12 +24,13 @@ import {
 } from './creationForm';
 import CreationNotices from './CreationNotices.vue';
 import CreationNutrition from './CreationNutrition.vue';
-import { useCreationRequest, type Created, type Earlier } from './creationRequest';
+import { isSameRequest, useCreationRequest, type Created, type Earlier } from './creationRequest';
 import { useCreationScans } from './creationScans';
 import { EARLIER_NOTICE_ID, noticeMissing, useFollowUps, type Takeover } from './followUps';
 import { provideFieldMarks, useGivenValues } from './givenValues';
 import { useGroupDefaults } from './groupDefaults';
 import type { LookupAnswer } from './lookupApi';
+import InitialStockSection from './InitialStockSection.vue';
 import LookupResult from './LookupResult.vue';
 import { useProductDefaults } from './newProduct';
 import { useOfferedSuggestion } from './offeredSuggestion';
@@ -35,18 +40,21 @@ import ProductFields from './ProductFields.vue';
 import type { Product } from './productsApi';
 import ProductSection from './ProductSection.vue';
 import { useRecordChoice } from './recordChoice';
+import { EARLIER_STOCK_TEXTS, findTransaction, STOCK_OUTCOME_TEXTS } from './stockOfCreation';
+import StockNotice from './StockNotice.vue';
+import { useInitialStock } from './useInitialStock';
 
 /**
  * W05: a new product, starting with its barcode: search, the most important fields, the content of the package, save. All
  * steps are on one page, so that a step is skipped by going past it, and a product without a barcode is entered as before.
  * Product and barcode are created by one request, or neither; picture and origin of the data follow (`useFollowUps`).
- * `called` (W05.6): another page needs exactly one product. The initial stock (W05.4) gets its place before the messages of
- * the form.
+ * `called` (W05.6): another page needs exactly one product. The first stock (W05.4) is part of the same request.
  */
 const props = defineProps<{ called?: boolean; start?: ProductCreationStart }>();
 const emit = defineEmits<{ created: [product: RecordRef, form: LeaveRequests]; cancel: [] }>();
 const { t } = useText();
 const announcer = useAnnouncer();
+const session = useSessionStore();
 const request = useCreationRequest();
 const lookup = useBarcodeLookup((found) => suggested.prepare(found));
 const followUps = useFollowUps({ handsOver: () => props.called });
@@ -61,6 +69,11 @@ const isAsked = ref(false);
 const done = shallowRef<{ product: RecordRef; attached: string | undefined }>();
 /** Created by an attempt whose answer was lost, without what the user has entered since (W05.5). */
 const earlier = shallowRef<Earlier>();
+/** Nobody knows whose it is: whether it holds what the page shows now, or only what was entered then. */
+const uncertain = computed(() => {
+  const { isUncertain = false, sent } = earlier.value ?? {};
+  return !isUncertain || sent === undefined ? undefined : isSameRequest(sent, creationBody(form.values)) ? 'asEntered' : 'changedSince';
+});
 
 /** Set by a save that found such a product. */
 let hasFoundEarlier = false;
@@ -72,10 +85,13 @@ const unknownOwner: Validator = (value) => (lookup.answer.value?.product !== und
   && isSameBarcode(lookup.answer.value.code, String(value))
   ? { code: BARCODE_NOT_UNIQUE, key: textKey('web.lookup.taken'), args: [lookup.answer.value.product.name] } : undefined);
 
+const rules = creationRules(() => choices, unknownOwner, (...value) => unitChoice.available(...value), [
+  (field) => (...value) => stock.rules[0](field)(...value), (...value) => stock.rules[1](...value), (...value) => stock.rules[2](...value),
+]);
 const plainForm: Form<CreationForm, Product> = useForm<CreationForm, Product>({
   id: 'product',
   initial: NEW_CREATION,
-  rules: creationRules(() => choices, unknownOwner, (...value) => unitChoice.available(...value)),
+  rules,
   labels: CREATION_LABELS,
   unordered: ['keyIds'],
   save,
@@ -86,6 +102,8 @@ const suggested = useOfferedSuggestion(choices);
 const given = useGivenValues(plainForm, emptyValues);
 const { form } = given;
 const unitChoice = useRecordChoice(form, PACKAGE.unitId, choices.lists.units, () => undefined);
+const stock = useInitialStock(form, choices, { isRepeat: () => request.isRepeat(() => creationBody(form.values)),
+  isUndecided: () => request.isUndecided() });
 useContentPair(form, PACKAGE.amount, PACKAGE.unitId);
 const group = useGroupDefaults(given, choices);
 
@@ -110,6 +128,10 @@ provideFieldMarks({
 /** The names of what still is as the search found it. */
 const filled = computed(() => takenOverParts(form.values, (path) => given.originOf(path) === 'lookup')
   .map((label) => t(label)).join(', '));
+
+const changes = useRecordChanges({ refresh: () => Promise.resolve() });
+/** The product is being saved, or its barcode is being added to another one: afterwards the page may be emptied. */
+const isSaving = computed(() => form.busy.value || changes.busy.value);
 
 const codeInput = (): HTMLInputElement | null =>
   document.getElementById(form.idOf(PACKAGE.barcode)) as HTMLInputElement | null;
@@ -139,7 +161,7 @@ function announceResult({ status, code: found, product, suggestion: article }: L
 
 /** W05.1: searches for the barcode in the field; what the user has entered by then or meanwhile stays, and what was found stays found. */
 async function search(refresh = false): Promise<void> {
-  if (form.busy.value) {
+  if (isSaving.value) {
     return;
   }
   const wanted = code.value;
@@ -210,7 +232,7 @@ const scans = useCreationScans({
   root,
   codeInput,
   code: () => code.value,
-  isSaving: () => form.busy.value || changes.busy.value,
+  isSaving: () => isSaving.value,
   hasInput: () => lookup.running.value !== undefined || given.hasInput('barcode'),
   take(scanned) {
     setCode(scanned);
@@ -235,7 +257,7 @@ function startOver(): void {
 
 async function goOn(): Promise<void> {
   codeInput()?.focus(); // before the form is emptied: leaving a field checks it
-  if (earlier.value !== undefined) {
+  if (earlier.value !== undefined && earlier.value.isUncertain !== true) {
     done.value = { product: earlier.value.product, attached: undefined };
   }
   startOver();
@@ -246,6 +268,7 @@ async function goOn(): Promise<void> {
 /** W05.5: what is still entered is not in a product that an attempt before created: then nothing is saved now. */
 async function save(values: CreationForm): Promise<Product> {
   const created = await choices.saving(sendRequest(values));
+  noticeStock(created);
   if (created.isEarlier) {
     earlier.value = created;
     hasFoundEarlier = true;
@@ -260,12 +283,61 @@ async function save(values: CreationForm): Promise<Product> {
   return created.product;
 }
 
+/**
+ * FM-P-6: the stock sent with the product: pages that show stock read it again. A booking has the confirmation of every booking, with
+ * "undo" (W00.8), else the user is told what became of it, also where nobody knows; that of an earlier attempt is said with the product.
+ */
+function noticeStock({ product, stock: outcome, isEarlier }: Created): void {
+  if (outcome === undefined) {
+    return;
+  }
+  stockChanged();
+  if (isEarlier) {
+    return;
+  }
+  if (outcome.is === 'booked') {
+    void confirmStock(product.name, outcome.transactionId);
+  } else {
+    showPageNotice({ key: STOCK_OUTCOME_TEXTS[outcome.is], args: [product.name] });
+  }
+}
+
+/** W00.8: what was booked is said as the server has booked it, never as it was entered; the user goes on meanwhile. */
+async function confirmStock(product: string, transactionId: number): Promise<void> {
+  const userId = session.user?.id;
+  const transaction = session.holdsAny(['STOCK_READ', 'JOURNAL_READ']) ? await findTransaction(transactionId) : undefined;
+  if (session.user?.id === userId) { // else it is nobody's business any more
+    confirmBooking('initialStock', transaction === undefined ? { transactionId } : { transaction }, product);
+  }
+}
+
+/** W05.5: first what became of an attempt before, then whether the page shows what would be booked (D66), then the request. */
 async function sendRequest(values: CreationForm): Promise<Created> {
+  const body = creationBody(values);
   try {
-    return await request.send(creationBody(values), takeover);
+    const before = await request.settle(body, takeover);
+    if (before !== undefined) {
+      stock.proposed.hold(); // its name is taken by the product of the earlier attempt
+      return before;
+    }
+    stock.proposed.release();
+    if (!await stock.proposed.isSeen()) {
+      throw ApiError.aborted(); // the notice says it, not the form
+    }
+    stock.proposed.hold();
+    return await request.send(body, takeover);
   } catch (error) {
+    const own = await request.recognise(error, body, takeover);
+    if (own !== undefined) {
+      stock.proposed.hold();
+      return own;
+    }
+    if (!isAnswerLost(error)) {
+      stock.proposed.release(); // refused: there is no such product
+    }
     if (isApiError(error)) {
       unitChoice.refused(error);
+      stock.refused(error);
     }
     throw error;
   }
@@ -280,7 +352,7 @@ function plannedTakeover(): Takeover | undefined {
 
 /** W05.5: `stays`: "save & next". */
 async function submit(stays: boolean): Promise<void> {
-  if (form.busy.value || changes.busy.value) {
+  if (isSaving.value) {
     return;
   }
   lookup.cancel();
@@ -330,7 +402,6 @@ function leaveWith({ id, name }: RecordRef): void {
 }
 
 /** FM-P-5: the barcode belongs to a product there is already. */
-const changes = useRecordChanges({ refresh: () => Promise.resolve() });
 const attaching = ref<number>();
 async function attach(product: RecordRef): Promise<void> {
   if (given.isEdited(PACKAGE.barcode) && !await confirmDiscard()) {
@@ -362,10 +433,11 @@ function use(product: RecordRef): void {
   leaveWith(product);
 }
 
-async function showAllFields(): Promise<void> {
+/** @param first the field to go on with, which may be one shown only now */
+async function showAllFields(first: 'parentProductId' | 'active' | 'stockTracked' = 'parentProductId'): Promise<void> {
   allFields.value = true;
   await nextTick();
-  document.getElementById(form.idOf('parentProductId'))?.focus();
+  document.getElementById(form.idOf(first))?.focus();
 }
 
 /** What is typed or pasted while a save runs is not part of it. */
@@ -399,9 +471,10 @@ defineExpose({
 
 <template>
   <form ref="root" class="product-creation" novalidate @submit.prevent="submit(false)"
-    @beforeinput.capture="refuseWhileSaving">
-    <CreationNotices :done="done" :earlier="earlier?.product" :follow-ups="followUps" :scans="scans" :called="called"
-      :busy="form.busy.value"
+    @beforeinput.capture="refuseWhileSaving" @input="stock.proposed.dismissNotice()" @change="stock.proposed.dismissNotice()">
+    <CreationNotices :done="done" :earlier="earlier?.product" :uncertain="uncertain"
+      :earlier-stock="earlier?.stock === undefined ? undefined : EARLIER_STOCK_TEXTS[earlier.stock.is]"
+      :follow-ups="followUps" :scans="scans" :called="called" :busy="isSaving"
       @dismiss="done = undefined" @discard="goOn" @use="use" />
     <ReferenceFailure :list="settings" :text="t('web.products.defaultsFailed')" :next-field="form.idOf('name')" />
     <div ref="barcodeSection">
@@ -412,11 +485,11 @@ defineExpose({
               autocomplete="off" autocapitalize="off" :spellcheck="false" />
           </div>
           <div class="product-creation__search-button">
-            <UiButton :label="t('web.lookup.search')" :blocked="form.busy.value" @click="search()" />
-            <CameraScan :check="barcodeCheck" :blocked="form.busy.value" @read="scans.scannedIntoCode" />
+            <UiButton :label="t('web.lookup.search')" :blocked="isSaving" @click="search()" />
+            <CameraScan :check="barcodeCheck" :blocked="isSaving" @read="scans.scannedIntoCode" />
           </div>
         </div>
-        <LookupResult :lookup="lookup" :filled="filled" :called="called" :busy="form.busy.value || changes.busy.value" :attaching="attaching"
+        <LookupResult :lookup="lookup" :filled="filled" :called="called" :busy="isSaving" :attaching="attaching"
           @again="search(true)" @cancel="cancelSearch" @attach="attach" @use="use" />
         <RecordMessage :changes="changes" />
       </ProductSection>
@@ -427,10 +500,12 @@ defineExpose({
       </template>
     </ProductFields>
     <div v-if="!allFields">
-      <UiButton variant="secondary" :label="t('web.lookup.allFields')" @click="showAllFields" />
+      <UiButton variant="secondary" :label="t('web.lookup.allFields')" @click="showAllFields()" />
     </div>
     <PackageFields v-model:take-picture="takePicture" :form="form" :choices="choices" :unit-choice="unitChoice"
       :code="code" :suggestion="suggestion" />
+    <InitialStockSection v-if="stock.isOffered" :stock="stock" :code="code" @lead="showAllFields" />
+    <StockNotice :notice="stock.proposed.notice.value" />
     <FormStatus :form="form" />
     <p v-if="followUps.running.value && form.busy.value" class="product-creation__note" role="status">
       {{ t('web.lookup.takingOver') }}

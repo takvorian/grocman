@@ -10,6 +10,7 @@ import de.tiktak.grocman.masterdata.persistence.UnitRepository;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -17,6 +18,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -95,8 +97,29 @@ public class UnitConversionResolver {
     @Transactional(readOnly = true)
     public List<Resolution> tryResolveAll(List<ConversionQuery> queries, ConversionContext context) {
         UnitConverter converter = UnitConverter.over(candidates(context));
-        List<ConversionOutcome> outcomes = queries.stream()
-                .map(query -> converter.convert(query.amount(), query.fromUnitId(), query.toUnitId())).toList();
+        return resolutions(queries, queries.stream().map(query -> converted(query, converter)).toList());
+    }
+
+    /**
+     * Like {@link #tryResolveAll}, for amounts that each have a context of their own, e.g. the stock entries of many
+     * products: one query per scope and one for the units, however many amounts.
+     *
+     * @param contexts one per query
+     * @return one resolution per query, in the order of the queries
+     * @throws ValidationException as for {@link #tryResolveAll}
+     */
+    @Transactional(readOnly = true)
+    public List<Resolution> tryResolveEach(List<ConversionQuery> queries, List<ConversionContext> contexts) {
+        Map<ConversionContext, UnitConverter> converters = converters(contexts);
+        return resolutions(queries, IntStream.range(0, queries.size())
+                .mapToObj(index -> converted(queries.get(index), converters.get(contexts.get(index)))).toList());
+    }
+
+    private static ConversionOutcome converted(ConversionQuery query, UnitConverter converter) {
+        return converter.convert(query.amount(), query.fromUnitId(), query.toUnitId());
+    }
+
+    private List<Resolution> resolutions(List<ConversionQuery> queries, List<ConversionOutcome> outcomes) {
         Map<Long, UnitSummary> summaries = summaries(unitIds(queries), outcomes);
         requireFound(queries, summaries);
         List<Resolution> resolutions = new ArrayList<>();
@@ -159,6 +182,50 @@ public class UnitConversionResolver {
                     .map(steps -> new ExactConversion(query.amount(), steps)));
         }
         return found;
+    }
+
+    /**
+     * Adds up amounts in different units, e.g. the stock of a product and of its child products (FM-P-2): exactly, so
+     * that three thirds are one and an amount too small to be stored still counts, with one rounding of the sum. One
+     * query per scope however many sums.
+     *
+     * @param sums of units that exist
+     * @return one result per sum, in their order
+     */
+    @Transactional(readOnly = true)
+    public List<ConvertedSum> sumEach(List<ConversionSum> sums) {
+        Map<ConversionContext, UnitConverter> converters = converters(sums.stream()
+                .flatMap(ConversionSum::partsToConvert).map(ConversionSum.Part::context).toList());
+        return sums.stream().map(sum -> converted(sum, converters)).toList();
+    }
+
+    private static ConvertedSum converted(ConversionSum sum, Map<ConversionContext, UnitConverter> converters) {
+        Quotient total = Quotient.ZERO;
+        boolean complete = true;
+        for (ConversionSum.Part part : sum.parts()) {
+            Optional<List<ConversionStep>> path = sum.isToConvert(part)
+                    ? converters.get(part.context()).path(part.unitId(), sum.toUnitId()) : Optional.of(List.of());
+            if (path.isPresent()) {
+                total = total.plus(UnitConverter.followExactly(path.get(), part.amount(), BigDecimal.ONE));
+            } else {
+                complete = false;
+            }
+        }
+        return new ConvertedSum(total.rounded(UnitConverter.AMOUNT_SCALE), complete);
+    }
+
+    /**
+     * Every unit whose amounts convert into {@code unitId}, for each of these contexts: the unit itself included,
+     * active or not, in no particular order. One query per scope and one for the units, however many contexts.
+     */
+    List<List<Unit>> findEachConvertible(long unitId, List<ConversionContext> contexts) {
+        Map<ConversionContext, Set<Long>> convertible = new HashMap<>();
+        converters(contexts).forEach((context, converter) ->
+                convertible.put(context, converter.unitsConvertibleTo(unitId)));
+        List<Unit> found = units.findAllById(convertible.values().stream().flatMap(Set::stream)
+                .collect(Collectors.toSet()));
+        return contexts.stream().map(context -> found.stream()
+                .filter(unit -> convertible.get(context).contains(unit.getId())).toList()).toList();
     }
 
     /**

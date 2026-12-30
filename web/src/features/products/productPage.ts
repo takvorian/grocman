@@ -2,8 +2,10 @@ import type { LabelledProduct } from '@/shared/labels';
 import type { InlineEditing } from '@/shared/list';
 import type { RecordPanelState } from '@/shared/record';
 import type { ProductChoices } from './productChoices';
+import type { ProductFiguresReading } from './productFigures';
 import type { ProductForm } from './productForm';
 import type { Product } from './productsApi';
+import type { StockUnitChange } from './stockUnitChange';
 
 /**
  * W04.1: what the page of a product hands to every tab. The state lives in the page, so input survives a change of the
@@ -14,8 +16,12 @@ export interface ProductPage {
   readonly canWrite: boolean;
   /** What the choices of the form offer; absent for a user who may not change the product. */
   readonly choices: ProductChoices | undefined;
+  /** FM-U-6: what another stock unit does to the amounts of the form; absent like `choices`. */
+  readonly stockUnitChange: StockUnitChange | undefined;
   /** W04.8: the label text while it is edited. */
   readonly labelText: InlineEditing<LabelledProduct, LabelledProduct>;
+  /** W04.2: the key figures, which the page reads. */
+  readonly figures: ProductFiguresReading;
   /** The product is read again. */
   refresh(): Promise<void>;
   /** A tab changed its entries (conversions, barcodes, state changes): the numbers in the tabs are read again. */

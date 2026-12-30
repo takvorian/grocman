@@ -3,7 +3,9 @@ import { dateIn, numberIn } from '../support/formats';
 import { expect, test } from '../support/test';
 import { uniqueMark, uniqueName } from '../support/unique';
 
-test('Q-QA-5 W00.3: page, navigation and server message follow the language without a reload', async ({ app, masterData, page, users }) => {
+test('Q-QA-5 W00.3: page, navigation and server message follow the language without a reload', async ({
+  app, masterData, page, users,
+}) => {
   await users.signedIn({ permissions: ['MASTERDATA_READ', 'MASTERDATA_WRITE'], language: 'de' });
   const unit = await masterData.unit('Gram', 'WEIGHT');
   const taken = await masterData.product(uniqueName('Lentils'), unit);
@@ -39,7 +41,9 @@ test('Q-QA-5 W00.3: page, navigation and server message follow the language with
   expect(reloads).toBe(0);
 });
 
-test('Q-QA-5 W00.3 Q-I18N-6: amounts and dates take the format of the language', async ({ app, masterData, page, users }) => {
+test('Q-QA-5 W00.3 Q-I18N-6: amounts and dates take the format of the language', async ({
+  app, masterData, page, users,
+}) => {
   await users.signedIn({ permissions: ['MASTERDATA_READ'], language: 'de' });
   const unit = await masterData.unit('Gram', 'WEIGHT');
   const amount = 1234.5;
@@ -57,12 +61,16 @@ test('Q-QA-5 W00.3 Q-I18N-6: amounts and dates take the format of the language',
   await app.navigationLink('web.nav.products').click();
   await page.getByRole('search').getByLabel(app.t('web.products.search'), { exact: true }).fill(product.name);
   const row = page.getByRole('row').filter({ has: page.getByRole('rowheader', { name: product.name, exact: true }) });
-  await expect(row.getByRole('cell', { name: `${numberIn('en', amount)} ${unit.abbreviation}`, exact: true })).toBeVisible();
+  await expect(row.getByRole('cell', { name: `${numberIn('en', amount)} ${unit.abbreviation}`, exact: true }))
+    .toBeVisible();
   await app.chooseLanguage('de');
-  await expect(row.getByRole('cell', { name: `${numberIn('de', amount)} ${unit.abbreviation}`, exact: true })).toBeVisible();
+  await expect(row.getByRole('cell', { name: `${numberIn('de', amount)} ${unit.abbreviation}`, exact: true }))
+    .toBeVisible();
 });
 
-test('Q-QA-5 W00.3: the language chosen survives a reload and a sign-in in another browser', async ({ app, browser, page, texts, users }) => {
+test('Q-QA-5 W00.3: the language chosen survives a reload and a sign-in in another browser', async ({
+  app, browser, page, texts, users,
+}) => {
   const user = await users.signedIn({ language: 'en' });
   const german = app.in('de');
   await page.goto('/');
@@ -85,7 +93,9 @@ test('Q-QA-5 W00.3: the language chosen survives a reload and a sign-in in anoth
   await otherBrowser.close();
 });
 
-test('Q-QA-5 W01.1: sign-in page and server message follow the language, which survives a reload', async ({ app, page }) => {
+test('Q-QA-5 W01.1: sign-in page and server message follow the language, which survives a reload', async ({
+  app, page,
+}) => {
   const german = app.in('de');
   const nobody = { username: `nobody-${uniqueMark()}`, password: 'not-a-password' };
   await app.signInPage.open();

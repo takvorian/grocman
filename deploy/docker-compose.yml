@@ -30,6 +30,16 @@ services:
       GROCMAN_INSTALL_LANGUAGE: ${GROCMAN_INSTALL_LANGUAGE:-en}
       GROCMAN_FORWARD_HEADERS_STRATEGY: ${GROCMAN_FORWARD_HEADERS_STRATEGY:-none}
       GROCMAN_SECRET_KEY: ${GROCMAN_SECRET_KEY:?set GROCMAN_SECRET_KEY (key for encrypted settings, keep it with your backups)}
+      # Defaults of the mail settings; everything else about mails is set in the user interface.
+      GROCMAN_SMTP_HOST: ${GROCMAN_SMTP_HOST:-}
+      GROCMAN_SMTP_PORT: ${GROCMAN_SMTP_PORT:-}
+      GROCMAN_SMTP_SECURITY: ${GROCMAN_SMTP_SECURITY:-}
+      # Certificates trusted for the mail server besides the public ones; needs the volume below.
+      GROCMAN_SMTP_TRUSTED_CERTIFICATES_FILE: ${GROCMAN_SMTP_TRUSTED_CERTIFICATES_FILE:-}
+    # Only for a mail server with a certificate of its own: the PEM file on this machine, then
+    # GROCMAN_SMTP_TRUSTED_CERTIFICATES_FILE=/app/mail-server.pem
+    # volumes:
+    #   - /path/to/mail-server.pem:/app/mail-server.pem:ro
     # The JVM heap takes 60 % of this limit; the rest is left for metaspace, threads and buffers.
     mem_limit: ${GROCMAN_APP_MEMORY:-1g}
     # Longer than Spring's graceful shutdown (30 s).

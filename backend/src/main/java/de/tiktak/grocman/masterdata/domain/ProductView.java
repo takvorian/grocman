@@ -1,6 +1,7 @@
 package de.tiktak.grocman.masterdata.domain;
 
 import de.tiktak.grocman.key.domain.KeyTag;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -19,7 +20,7 @@ public record ProductView(long id, long version, String name, @Nullable String d
         @Nullable UnitSummary consumeUnit, @Nullable RecordRef defaultContainerType,
         @Nullable RecordRef defaultLocation, @Nullable RecordRef consumeLocation, @Nullable RecordRef defaultStore,
         ProductBehaviour behaviour, ProductAmounts amounts, ShelfLife shelfLife, @Nullable NutritionView nutrition,
-        List<KeyTag> keys, UseCounts uses) {
+        List<KeyTag> keys, UseCounts uses, Instant createdAt) {
 
     public ProductView {
         keys = List.copyOf(keys);
@@ -35,7 +36,7 @@ public record ProductView(long id, long version, String name, @Nullable String d
                 ref(product.getDefaultLocation()), ref(product.getConsumeLocation()), ref(product.getDefaultStore()),
                 product.getBehaviour(), product.getAmounts(), product.getShelfLife(), nutrition,
                 tags.values().stream().filter(tag -> product.getKeyIds().contains(tag.id())).toList(),
-                Objects.requireNonNull(uses));
+                Objects.requireNonNull(uses), product.getCreatedAt());
     }
 
     private static @Nullable RecordRef ref(@Nullable NamedRecord record) {

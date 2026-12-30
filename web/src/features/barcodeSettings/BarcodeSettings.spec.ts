@@ -10,7 +10,9 @@ import { onPage, pageHas } from '@/test/events';
 import { problemResponse, withPermissions, type FakeServer } from '@/test/fakeServer';
 import { switchLanguage } from '@/test/languageSwitch';
 import { invalid, problem } from '@/test/masterData/masterDataServer';
-import { answerDeletion, chooseAction, holdAnswers, openMenu, plain, replace, sent, type User } from '@/test/pageActions';
+import {
+  answerDeletion, chooseAction, expectReady, holdAnswers, openMenu, plain, replace, sent, type User,
+} from '@/test/pageActions';
 
 const PATH = '/settings/barcode';
 const ADMINISTRATOR: Permission[] = ['SETTINGS_ADMIN'];
@@ -244,7 +246,7 @@ describe('barcode services (W23.3)', () => {
     await answerDeletion(user, OWN.name);
     const reason = await screen.findByText('A shipped barcode service cannot be deleted. Deactivate it instead.');
     const deactivate = within(reason.closest('[role="alert"]') as HTMLElement).getByRole('button', { name: 'Deactivate' });
-    await waitFor(() => expect(deactivate).toBeEnabled());
+    await waitFor(() => expectReady(deactivate));
     await user.click(deactivate);
     await waitFor(() => expect(state.services[2]?.active).toBe(false));
   });

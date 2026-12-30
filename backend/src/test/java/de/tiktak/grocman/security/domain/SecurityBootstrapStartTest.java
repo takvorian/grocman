@@ -69,7 +69,7 @@ class SecurityBootstrapStartTest {
     private static ConfigurableApplicationContext start(String password, String language, String username) {
         // Profile test: its changelog adds the tables of the test entities. Command-line arguments override the yaml.
         return new SpringApplicationBuilder(GrocmanApplication.class).profiles("test").run("--server.port=0",
-                "--spring.datasource.url=jdbc:h2:mem:bootstrap-" + UUID.randomUUID(),
+                "--spring.datasource.url=jdbc:h2:mem:bootstrap-" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1",
                 "--spring.datasource.username=sa",
                 "--spring.datasource.password=",
                 "--grocman.admin.username=" + username,

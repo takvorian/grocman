@@ -8,6 +8,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import de.tiktak.grocman.common.domain.UnitKind;
 import de.tiktak.grocman.common.error.NotFoundException;
 import de.tiktak.grocman.masterdata.domain.ProductBarcodeService;
 import de.tiktak.grocman.masterdata.domain.ProductLookup;
@@ -22,7 +23,7 @@ import org.springframework.beans.factory.support.StaticListableBeanFactory;
 class ScanServiceTest {
 
     private static final ScannedProduct LENTILS = new ScannedProduct(12, "Lentils", true, true, null,
-            new UnitSummary(1, "Gram", "Grams", "g", 0, true), null, null);
+            new UnitSummary(1, "Gram", "Grams", "g", 0, UnitKind.WEIGHT, true), null, null);
 
     private final ProductBarcodeService barcodes = mock();
     private final ProductLookup products = mock();

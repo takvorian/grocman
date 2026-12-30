@@ -1,0 +1,88 @@
+package de.tiktak.grocman.stock.domain;
+
+import de.tiktak.grocman.common.domain.BookingType;
+import de.tiktak.grocman.common.error.FieldViolation;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * Transfers (FM-BK-11, FM-BK-12): entries or parts of them go to another location. Nothing is merged there, and
+ * container type and tare stay (FM-CT-4). Whether an entry is to be chilled follows from its location alone (FM-CH-3).
+ */
+@Service
+public class TransferService {
+
+    private final EntryBookings bookings;
+    private final EntryAmounts amounts;
+    private final PartLocations locations;
+
+    TransferService(EntryBookings bookings, EntryAmounts amounts, PartLocations locations) {
+        this.bookings = bookings;
+        this.amounts = amounts;
+        this.locations = locations;
+    }
+
+    /**
+     * Books a transfer, all lines or none.
+     *
+     * @throws de.tiktak.grocman.common.error.ValidationException 400 with every violated rule
+     * @throws de.tiktak.grocman.common.error.BusinessRuleException 422 {@code STOCK_ENTRY_CLOSED},
+     *     {@code STOCK_AMOUNT_EXCEEDED}
+     * @throws de.tiktak.grocman.common.error.ConflictException 409 {@code CONCURRENT_MODIFICATION}
+     */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public BookingView book(TransferDraft draft) {
+        return bookings.book(command(draft), planner(draft));
+    }
+
+    /** What {@link #book} would book now, without booking. */
+    @Transactional(readOnly = true)
+    public DivisionPreview preview(TransferDraft draft) {
+        return bookings.preview(command(draft), planner(draft));
+    }
+
+    private static EntryBookings.Command command(TransferDraft draft) {
+        List<EntryBookings.Named> named = new ArrayList<>();
+        for (TransferDraft.Line line : draft.lines()) {
+            named.add(new EntryBookings.Named(FieldPaths.line(named.size()), line.stockEntryId(),
+                    line.version()));
+        }
+        return new EntryBookings.Command(BookingType.TRANSFER, draft.head(), draft.useDefaults(), named);
+    }
+
+    private EntryBookings.Planner<List<EntryDivision>> planner(TransferDraft draft) {
+        return (found, rules, violations) -> plan(draft.lines(), found, rules, violations);
+    }
+
+    private List<EntryDivision> plan(List<TransferDraft.Line> lines, Map<Long, StockEntry> found,
+            PartChange.Rules rules, List<FieldViolation> violations) {
+        locations.preload(lines.stream().map(TransferDraft.Line::locationId).collect(Collectors.toSet()));
+        List<EntryAmounts.Asked> asked = new ArrayList<>();
+        List<EntryContent> contents = new ArrayList<>();
+        for (int index = 0; index < lines.size(); index++) {
+            TransferDraft.Line line = lines.get(index);
+            StockEntry entry = found.get(line.stockEntryId());
+            if (entry != null) {
+                String path = FieldPaths.line(index);
+                line.dates().checkKeepingDueDate(path, violations);
+                asked.add(new EntryAmounts.Asked(path, entry, line.amount(), line.unit()));
+                contents.add(new PartChange(path, locations.findOther(path + PartLocations.LOCATION_FIELD,
+                        line.locationId(), entry, violations), null, null, line.dates(),
+                        line.freezingConfirmed()).appliedTo(entry, rules, violations));
+            }
+        }
+        List<EntryAmounts.Taken> taken = amounts.take(asked, violations);
+        List<EntryDivision> divisions = new ArrayList<>();
+        for (int index = 0; index < taken.size(); index++) {
+            divisions.add(EntryDivision.of(asked.get(index).entry(),
+                    taken.get(index).toPart(contents.get(index))));
+        }
+        return divisions;
+    }
+
+}

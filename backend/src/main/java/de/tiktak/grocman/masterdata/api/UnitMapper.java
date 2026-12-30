@@ -1,5 +1,6 @@
 package de.tiktak.grocman.masterdata.api;
 
+import de.tiktak.grocman.common.api.UnitRef;
 import de.tiktak.grocman.masterdata.domain.UnitDraft;
 import de.tiktak.grocman.masterdata.domain.UnitSummary;
 import de.tiktak.grocman.masterdata.domain.UnitView;
@@ -15,7 +16,8 @@ public class UnitMapper {
     }
 
     public UnitRef toRef(UnitSummary unit) {
-        return new UnitRef(unit.id(), unit.name(), unit.namePlural(), unit.abbreviation(), unit.decimals());
+        return new UnitRef(unit.id(), unit.name(), unit.namePlural(), unit.abbreviation(), unit.decimals(),
+                unit.kind());
     }
 
     public UnitDraft toDraft(UnitCreateRequest request) {

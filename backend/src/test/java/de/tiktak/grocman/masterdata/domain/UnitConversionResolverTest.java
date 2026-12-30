@@ -1,5 +1,6 @@
 package de.tiktak.grocman.masterdata.domain;
 
+import de.tiktak.grocman.common.domain.UnitKind;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -24,6 +25,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -48,13 +50,14 @@ class UnitConversionResolverTest {
     private final Map<Long, Unit> known = Map.of(PACKAGE, unit(PACKAGE, "Package"), GRAM, unit(GRAM, "Gram"),
             KILOGRAM, unit(KILOGRAM, "Kilogram"), BULB, unit(BULB, "Bulb"), CLOVE, unit(CLOVE, "Clove"));
 
+    private final UnitConversion ownPackage = conversion(11, PACKAGE, GRAM, "500");
+    private final UnitConversion perKilogram = conversion(12, KILOGRAM, GRAM, "1000");
+
     UnitConversionResolverTest() {
-        UnitConversion productPackage = conversion(11, PACKAGE, GRAM, "500");
-        UnitConversion kilogram = conversion(12, KILOGRAM, GRAM, "1000");
         when(conversions.findByScopeTypeAndScopeOwnerId(ConversionScope.PRODUCT, PRODUCT))
-                .thenReturn(List.of(productPackage));
+                .thenReturn(List.of(ownPackage));
         when(conversions.findByScopeTypeAndScopeOwnerId(ConversionScope.GLOBAL, UnitConversion.GLOBAL_OWNER))
-                .thenReturn(List.of(kilogram));
+                .thenReturn(List.of(perKilogram));
         when(units.findById(anyLong())).thenAnswer(call -> Optional.ofNullable(known.get(call.<Long>getArgument(0))));
         when(units.findAllById(any())).thenAnswer(call -> {
             List<Unit> found = new ArrayList<>();
@@ -144,6 +147,54 @@ class UnitConversionResolverTest {
                         rejected -> assertThat(rejected.getCode()).isEqualTo(ErrorCodes.CONVERSION_OUT_OF_RANGE));
         assertThatThrownBy(() -> resolver.tryResolve(BigDecimal.ONE, MISSING, GRAM, ConversionContext.global()))
                 .isInstanceOf(ValidationException.class);
+    }
+
+    private static ConversionSum.Part part(String amount, long unitId, ConversionContext context) {
+        return new ConversionSum.Part(new BigDecimal(amount), unitId, context);
+    }
+
+    @Test // FM-P-2, FM-S-3: exact, rounded once at the end, each part by its own conversions, one load for all sums
+    void sumEach_addsExactlyAndRoundsOnce() {
+        ConversionContext ofProduct = ConversionContext.forProduct(PRODUCT, null);
+        when(ownPackage.getScopeOwnerId()).thenReturn(PRODUCT);
+        ConversionContext global = ConversionContext.global();
+        UnitConversion grams = conversion(13, BULB, GRAM, "3");
+        when(conversions.findByScopeTypeAndScopeOwnerIdIn(any(), any())).thenAnswer(call -> {
+            List<UnitConversion> found = new ArrayList<>(
+                    call.getArgument(0) == ConversionScope.PRODUCT ? List.of(ownPackage) : List.of(perKilogram, grams));
+            return found;
+        });
+
+        List<ConvertedSum> sums = resolver.sumEach(List.of(
+                new ConversionSum(List.of(part("1", GRAM, global), part("1", GRAM, global), part("1", GRAM, global)),
+                        BULB),
+                new ConversionSum(List.of(part("0.04", GRAM, global), part("0.04", GRAM, global)), KILOGRAM),
+                new ConversionSum(List.of(part("2", PACKAGE, ofProduct), part("0.5", KILOGRAM, global)), KILOGRAM),
+                new ConversionSum(List.of(part("7.5", CLOVE, global)), CLOVE)));
+
+        assertThat(sums).containsExactly(new ConvertedSum(new BigDecimal("1.0000"), true), // not three times 0.3333
+                new ConvertedSum(new BigDecimal("0.0001"), true), // each alone would be 0
+                new ConvertedSum(new BigDecimal("1.5000"), true),
+                new ConvertedSum(new BigDecimal("7.5000"), true)); // its own unit needs no conversion
+        verify(conversions, times(1)).findByScopeTypeAndScopeOwnerIdIn(ConversionScope.PRODUCT, Set.of(PRODUCT));
+        verify(conversions, times(1)).findByScopeTypeAndScopeOwnerIdIn(ConversionScope.GLOBAL,
+                Set.of(UnitConversion.GLOBAL_OWNER));
+        verifyNoMoreInteractions(conversions);
+    }
+
+    @Test // FM-P-2, FM-U-4: a part without a conversion is left out and said so, never taken as it is
+    void sumEach_namesAnIncompleteSum() {
+        when(conversions.findByScopeTypeAndScopeOwnerIdIn(any(), any())).thenReturn(List.of(perKilogram));
+        ConversionContext global = ConversionContext.global();
+
+        assertThat(resolver.sumEach(List.of(
+                new ConversionSum(List.of(part("500", GRAM, global), part("3", BULB, global)), KILOGRAM),
+                new ConversionSum(List.of(part("3", BULB, global)), KILOGRAM),
+                new ConversionSum(List.of(), KILOGRAM)))).containsExactly(
+                        new ConvertedSum(new BigDecimal("0.5000"), false),
+                        new ConvertedSum(new BigDecimal("0.0000"), false),
+                        new ConvertedSum(new BigDecimal("0.0000"), true));
+        assertThat(resolver.sumEach(List.of())).isEmpty();
     }
 
     private static Unit unit(long id, String name) {

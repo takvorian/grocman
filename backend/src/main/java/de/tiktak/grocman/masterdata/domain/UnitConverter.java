@@ -1,5 +1,6 @@
 package de.tiktak.grocman.masterdata.domain;
 
+import de.tiktak.grocman.common.domain.UnitKind;
 import java.math.BigDecimal;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -10,6 +11,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Predicate;
 import java.util.stream.Stream;
 
@@ -197,6 +199,11 @@ public final class UnitConverter {
         Optional<List<ConversionStep>> path = paths.computeIfAbsent(List.of(low, high),
                 pair -> shortestPath(low, high));
         return fromUnitId == low ? path : path.map(UnitConverter::reversed);
+    }
+
+    /** The units with a {@link #path} to {@code unitId}, itself among them. */
+    Set<Long> unitsConvertibleTo(long unitId) {
+        return distancesTo(unitId).keySet();
     }
 
     /** The same path in the other direction. */

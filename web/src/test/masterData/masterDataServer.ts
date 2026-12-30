@@ -12,7 +12,7 @@ export function serverText(key: string, ...args: string[]): string {
   if (text === undefined) {
     throw new Error(`no text ${key}`);
   }
-  return args.reduce((filled, arg, index) => filled.replace(`{${index}}`, arg), text);
+  return args.reduce((filled, arg, index) => filled.replaceAll(`{${index}}`, () => arg), text);
 }
 
 export function problem(status: number, code: string): Response {

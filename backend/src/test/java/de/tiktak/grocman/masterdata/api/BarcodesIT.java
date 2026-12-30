@@ -263,16 +263,28 @@ class BarcodesIT {
         String path = PRODUCTS + "/" + id(product);
         assertBoughtIn(product, can);
 
-        JsonNode inJars = api.expect(api.putJson(path, fixtures.update(product, "stockUnitId", jar), WRITER), 200);
+        assertPackageRequired(api.putJson(path, fixtures.update(product, "stockUnitId", jar), WRITER)); // FM-U-6
+        JsonNode stocked = api.expect(api.putJson(path, fixtures.update(product, "stockUnitId", jar, "purchaseUnitId",
+                can), WRITER), 200);
+        assertBoughtIn(product, can);
+        JsonNode inJars = api.expect(api.putJson(path, fixtures.update(stocked, "stockUnitId", jar), WRITER), 200);
         assertBoughtIn(product, jar);
         JsonNode inBoxes = api.expect(api.putJson(path, fixtures.update(inJars, "stockUnitId", jar, "purchaseUnitId",
                 box), WRITER), 200);
         assertBoughtIn(product, box);
         JsonNode again = api.expect(api.putJson(path, fixtures.update(inBoxes, "stockUnitId", jar), WRITER), 200);
         assertBoughtIn(product, jar);
-        api.expect(api.putJson(path, fixtures.update(again, "stockUnitId", fixtures.unit(ShippedUnit.GRAM)), WRITER),
-                200);
+        long gram = fixtures.unit(ShippedUnit.GRAM);
+        assertPackageRequired(api.putJson(path, fixtures.update(again, "stockUnitId", gram), WRITER));
+        JsonNode inGrams = api.expect(api.putJson(path, fixtures.update(again, "stockUnitId", gram, "purchaseUnitId",
+                jar), WRITER), 200);
+        assertBoughtIn(product, jar);
+        api.expect(api.putJson(path, fixtures.update(inGrams, "stockUnitId", gram), WRITER), 200);
         assertThat(conversions(product)).as("1 g is no package").isEmpty();
+    }
+
+    private void assertPackageRequired(ResultActions result) throws Exception {
+        assertThat(api.expect(result, 422).at("/errors/0/code").asString()).isEqualTo("PACKAGE_UNIT_REQUIRED");
     }
 
     @Test // FM-P-4, D40: a stock unit of kind COUNT is no package; the conversions come and go with the purchase unit

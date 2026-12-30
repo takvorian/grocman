@@ -1,7 +1,7 @@
 import { screen, within } from '@testing-library/vue';
 import { describe, expect, it, vi } from 'vitest';
 import { arrivalAt, onPage, pageBecomes } from '@/test/events';
-import { answerDeletion, chooseAction, lastQuery, plain, rowsOf, sent } from '@/test/pageActions';
+import { answerDeletion, chooseAction, expectReady, lastQuery, plain, rowsOf, sent } from '@/test/pageActions';
 import {
   button, choice, expectFocusOnPage, optionsOf, READER, renderProducts, type ProductPageOptions,
 } from '@/test/products/productPages';
@@ -87,17 +87,33 @@ describe('the list of products (W00.6, FM-P)', () => {
   it('W00.6: every sortable column sorts by its own field of the API', async () => {
     const { user, server } = await renderList({ before: (fake) => {
       fake.views.set('products.list', { version: 0, content: { columns: { kind: true, defaultStore: true,
-        stockTracked: true, parentProduct: true } } });
+        stockTracked: true, parentProduct: true, createdAt: true } } });
     } });
     const fields = { 'Product group': 'productGroup', Kind: 'kind', 'Minimum stock': 'minStockAmount',
       'Default location': 'defaultLocation', 'Default store': 'defaultStore', 'Track stock': 'stockTracked',
-      Active: 'active', Name: 'name' };
+      Active: 'active', Created: 'createdAt', Name: 'name' };
     const heads = within(table()).getAllByRole('columnheader').filter((head) => within(head).queryByRole('button'));
     expect(heads.map((head) => plain(head.textContent)).sort()).toEqual(Object.keys(fields).sort());
     for (const [head, field] of Object.entries(fields)) {
       await user.click(within(table()).getByRole('button', { name: head }));
       await vi.waitFor(() => expect(lastQuery(server, PRODUCTS_PATH).sort).toBe(`${field},asc`));
     }
+  });
+
+  it('W00.6: when a product was created is a column shown on demand, in the time zone of the installation', async () => {
+    const { user } = await renderList({ before: (fake) => {
+      fake.views.set('products.list', { version: 0, content: { columns: { createdAt: true } } });
+    }, arrange: (state) => {
+      state.createdAt = { 1: '2026-12-18T23:30:00Z' };
+    } });
+    expect(table()).toHaveTextContent(/12\/19\/2026, 12:30/);
+    await user.click(within(table()).getByRole('button', { name: 'Created' }));
+    await vi.waitFor(() => expect(names().at(-1)).toBe('Milk'));
+  });
+
+  it('W00.6: when a product was created is hidden at first', async () => {
+    await renderList();
+    expect(within(table()).queryByRole('columnheader', { name: 'Created' })).toBeNull();
   });
 
   it('W00.6: a column head sorts on the server; products without a value stand at the end', async () => {
@@ -136,7 +152,7 @@ describe('the list of products (W00.6, FM-P)', () => {
     await answerDeletion(user, 'Flour');
     const alert = (await screen.findByText('The product is in use and cannot be deleted. Deactivate it instead.'))
       .closest('[role="alert"]') as HTMLElement;
-    await vi.waitFor(() => expect(within(alert).getByRole('button', { name: 'Deactivate' })).toBeEnabled());
+    await vi.waitFor(() => expectReady(within(alert).getByRole('button', { name: 'Deactivate' })));
     await user.click(within(alert).getByRole('button', { name: 'Deactivate' }));
     await vi.waitFor(() => expect(state.products[1]?.active).toBe(false));
     await expectFocusOnPage();

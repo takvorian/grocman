@@ -7,7 +7,7 @@ import { appeared, pageHas } from '@/test/events';
 import { problemResponse, type FakeServer } from '@/test/fakeServer';
 import { switchLanguage } from '@/test/languageSwitch';
 import { holdAnswers, plain, sent } from '@/test/pageActions';
-import { button, READER, renderProducts, type ProductPageOptions } from '@/test/products/productPages';
+import { button, expectFocusOnPage, READER, renderProducts, type ProductPageOptions } from '@/test/products/productPages';
 import { completeProducts, PRODUCTS_PATH, type StoredProduct } from '@/test/products/productsServer';
 
 const STORES_PATH = '/api/v1/stores';
@@ -467,6 +467,79 @@ describe('bulk editing of products (W06, FM-P-7)', () => {
     expect(stored('Rye flour')).toMatchObject({ id: 2 });
   });
 
+  it('FM-U-6, W06.4, D68: another stock unit is announced; the server converts the stock and the amounts not entered', async () => {
+    const { enter, save, stored, state } = await renderBulk({ arrange: ({ products }) => {
+      Object.assign(products[1]!, { minStockAmount: 1500, quickConsumeAmount: 250 });
+      products[0]!.minStockAmount = undefined; // the content of a barcode converts entries, never amounts of the product
+    } });
+    expect(screen.queryByText(/^Products that get another stock unit/)).toBeNull();
+    await enter('Flour', 'Stock unit', 'Kilogram');
+    expect(screen.getByText(/^Products that get another stock unit: 1\. Saving converts what they still have in stock/)).toBeVisible();
+    await enter('Flour', 'Quick consumption', '3');
+    await enter('Milk', 'Stock unit', 'Package');
+    await save();
+    expect(stored('Flour')).toMatchObject({ stockUnitId: 2, minStockAmount: 1.5, quickConsumeAmount: 3 });
+    expect(shown('Flour', 'Minimum stock')).toBe('1.5');
+    expect(state.stock.filter(({ productId }) => productId === 1).map(({ amount }) => amount)).toEqual([2, 0.5]);
+    expect(screen.queryByText(/^Products that get another stock unit/)).toBeNull();
+  });
+
+  it('FM-U-6, W06.4, D68: what stands against another stock unit is said at its cells, also in hidden columns', async () => {
+    const { enter, save, stored, user } = await renderBulk({ arrange: ({ products, stock }) => {
+      Object.assign(products[1]!, { minStockAmount: 1500, quickConsumeAmount: 250 });
+      Object.assign(products[0]!, { stockUnitId: 4, purchaseUnitId: undefined, minStockAmount: undefined });
+      stock.forEach((entry) => Object.assign(entry, { amount: 2 }));
+      Object.assign(products[4]!, { stockEntries: 1 });
+    } });
+    await enter('Flour', 'Stock unit', 'Piece');
+    await enter('Milk', 'Stock unit', 'Millilitre');
+    await user.selectOptions(screen.getByLabelText('Column set'), 'General');
+    await save();
+    const listed = within(problems()).getAllByRole('button').map((entry) => plain(entry.textContent));
+    expect(listed).toEqual([
+      expect.stringMatching(/^Flour, Minimum stock: There is no conversion from Gram to Piece/),
+      expect.stringMatching(/^Flour, Quick consumption: There is no conversion from Gram to Piece/),
+      expect.stringMatching(/^Milk, Purchase unit: The barcodes of "Milk" say how much one Package holds\./)]);
+    expect([stored('Flour').stockUnitId, stored('Milk').stockUnitId]).toEqual([1, 4]);
+    await user.click(within(problems()).getAllByRole('button')[0] as HTMLElement);
+    await pageHas(() => (document.activeElement === cell('Flour', 'Minimum stock') ? true : undefined));
+    await user.keyboard('4{Enter}');
+    await user.selectOptions(screen.getByLabelText('Column set'), FULL_SET.en);
+    await enter('Flour', 'Quick consumption', '');
+    await enter('Milk', 'Purchase unit', 'Package');
+    await save();
+    expect(stored('Flour')).toMatchObject({ stockUnitId: 8, minStockAmount: 4 });
+    expect(stored('Flour').quickConsumeAmount).toBeUndefined();
+    expect(stored('Milk')).toMatchObject({ stockUnitId: 3, purchaseUnitId: 4 });
+  });
+
+  it('FM-U-3, W06.4, D68: another purchase unit of a product recorded in packages is refused at its cell, in the words of the server', async () => {
+    const { enter, save, stored } = await renderBulk({ arrange: ({ recordedPackages }) => {
+      recordedPackages.push({ barcodeId: 11, unitId: 4 });
+    } });
+    await enter('Milk', 'Purchase unit', 'Piece');
+    await save();
+    expect(within(problems()).getAllByRole('button').map((entry) => plain(entry.textContent))).toEqual([
+      expect.stringMatching(/^Milk, Purchase unit: Stock, bookings or prices of "Milk" are recorded in Package/)]);
+    expect(stored('Milk').purchaseUnitId).toBe(4);
+  });
+
+  it('FM-U-6, D68: stock without a way into the unit, and an amount too small to be stored, refuse it at the stock unit', async () => {
+    const { enter, save, stored } = await renderBulk({ arrange: ({ products, stock }) => {
+      Object.assign(products[1]!, { stockEntries: 1 });
+      stock.push({ id: 60, productId: 2, amount: 0.01, locationId: 1 });
+    } });
+    await enter('Milk', 'Stock unit', 'Piece');
+    await enter('Milk', 'Minimum stock', '5');
+    await enter('Flour', 'Stock unit', 'Kilogram');
+    await save();
+    expect(within(problems()).getAllByRole('button').map((entry) => plain(entry.textContent))).toEqual([
+      expect.stringMatching(/^Milk, Stock unit: "Milk" has stock or bookings in Millilitre, and there is no conversion from Millilitre to Piece/),
+      expect.stringMatching(/^Flour, Stock unit: An amount of "Flour" or its price would be too small or too large/)]);
+    expect(stored('Flour').stockUnitId).toBe(1);
+    await expectFocusOnPage();
+  });
+
   it('W06.4: someone else changed a product: the input stays on top, their other values are shown, saving again overwrites', async () => {
     const { enter, save, stored, state, user } = await renderBulk();
     await enter('Milk', 'Tare (g)', '5');
@@ -677,7 +750,7 @@ describe('bulk editing of products (W06, FM-P-7)', () => {
     expect(stored('Milk').tareWeight).toBe(40);
   });
 
-  it('W06.4: the same after their value was taken; a value that is theirs again as it was needs no question', async () => {
+  it('W06.4: the same after their value was taken; a value that is theirs again as it was is asked about, too (D43 f)', async () => {
     const { enter, save, stored, state, user } = await renderBulk({ arrange: ({ products }) => {
       products[0]!.tareWeight = 10;
     } });
@@ -699,8 +772,40 @@ describe('bulk editing of products (W06, FM-P-7)', () => {
     await save();
     await answerQuestion(user, 'Overwrite and save'); // about the 50; the server refuses
     await save();
+    expect(await question()).toHaveTextContent('saved in the meantime: 1');
+    expect(stored('Milk').tareWeight).toBe(40);
+    await answerQuestion(user, 'Overwrite and save');
     expect(stored('Milk').tareWeight).toBe(45);
   });
+
+  it.each([{ reaction: 'overwrites it', own: 20 }, { reaction: 'goes on editing', own: 25 }])(
+    'W06.4, D43 f, D48: a value set back to what it was at first is never replaced without the question (the user $reaction)',
+    async ({ own }) => {
+      const { enter, save, stored, state, user, patches } = await renderBulk({ arrange: ({ products }) => {
+        products[0]!.tareWeight = 10;
+      } });
+      await enter('Milk', 'Tare (g)', '20');
+      saveTheirs(state, 30);
+      await save(); // refused: the 30 is read
+      await save();
+      expect(await question()).toHaveTextContent('saved in the meantime: 1');
+      if (own === 25) {
+        await answerQuestion(user, 'Keep editing');
+        await enter('Milk', 'Tare (g)', '25');
+        await save();
+      }
+      saveTheirs(state, 10); // while the question about the 30 is open
+      await answerQuestion(user, 'Overwrite and save');
+      expect(stored('Milk').tareWeight).toBe(10);
+      expect(problems()).toHaveTextContent('Milk, Tare (g): Someone else has changed this value to: 10');
+      const sentBefore = patches().length;
+      await save();
+      expect(await question()).toHaveTextContent('saved in the meantime: 1');
+      expect(patches()).toHaveLength(sentBefore);
+      expect(stored('Milk').tareWeight).toBe(10);
+      await answerQuestion(user, 'Overwrite and save');
+      expect(stored('Milk').tareWeight).toBe(own);
+    });
 
   const holding = async (held: ReturnType<typeof holdAnswers>, user: { click: (element: Element) => Promise<void>; keyboard: (keys: string) => Promise<void> }) => {
     await user.click(cell('Milk', 'Tare (g)'));

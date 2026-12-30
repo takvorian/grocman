@@ -4,7 +4,6 @@ import de.tiktak.grocman.common.domain.UniqueViolations;
 import de.tiktak.grocman.common.error.ConflictException;
 import de.tiktak.grocman.common.error.ErrorCodes;
 import de.tiktak.grocman.common.error.FieldViolation;
-import de.tiktak.grocman.common.error.ValidationException;
 import de.tiktak.grocman.common.text.UniqueNames;
 import de.tiktak.grocman.masterdata.persistence.ProductRepository;
 import java.util.ArrayList;
@@ -38,13 +37,15 @@ class ProductBatch {
     private final ProductRules rules;
     private final ProductReferenceFinder references;
     private final ProductBarcodes barcodes;
+    private final StockUnitChanges stockUnits;
 
     ProductBatch(ProductRepository products, ProductRules rules, ProductReferenceFinder references,
-            ProductBarcodes barcodes) {
+            ProductBarcodes barcodes, StockUnitChanges stockUnits) {
         this.products = products;
         this.rules = rules;
         this.references = references;
         this.barcodes = barcodes;
+        this.stockUnits = stockUnits;
     }
 
     /**
@@ -53,8 +54,18 @@ class ProductBatch {
      * @param index position in the request, by which violations name the row
      * @param current the product being changed, {@code null} for a new one
      * @param newParent the index of the row that creates the parent; the draft then names none
+     * @param named the amounts the request names for this product
      */
-    record Row(int index, @Nullable Product current, ProductDraft draft, @Nullable Integer newParent) {
+    record Row(int index, @Nullable Product current, ProductDraft draft, @Nullable Integer newParent,
+            NamedAmounts named) {
+
+        Row withDraft(ProductDraft newDraft) {
+            return new Row(index, current, newDraft, newParent, named);
+        }
+
+        ProductRules.Subject subject() {
+            return new ProductRules.Subject(draft, current);
+        }
 
         private String nameKey() {
             return UniqueNames.comparisonKey(draft.name());
@@ -69,8 +80,8 @@ class ProductBatch {
         }
     }
 
-    /** A row whose rules were checked, with the records it names. */
-    record Checked(Row row, ProductReferences references) {
+    /** A row whose rules were checked, with the records it names and what stores its stock (FM-U-6). */
+    record Checked(Row row, ProductReferences references, Runnable stock) {
     }
 
     /** What is wrong with one field of one row. */
@@ -84,21 +95,24 @@ class ProductBatch {
     }
 
     /**
-     * Checks every row; the result can be saved only when nothing was added to {@code violations}.
+     * Checks every row; the result can be saved only when nothing was added to {@code violations}. Its rows have the
+     * amounts that follow another stock unit converted (FM-U-6).
      *
-     * @param rows each product at most once
+     * @param requested each product at most once
      */
-    List<Checked> check(List<Row> rows, List<RowViolation> violations) {
+    List<Checked> check(List<Row> requested, List<RowViolation> violations) {
+        List<Row> rows = stockUnits.withConvertedAmounts(requested, violations);
         checkNames(rows, violations);
         ProductHierarchy hierarchy = new FinalHierarchy(rows);
         Map<Integer, Row> byIndex = rows.stream().collect(Collectors.toMap(Row::index, Function.identity()));
         List<ProductDraft> drafts = rows.stream().map(Row::draft).toList();
         references.preload(drafts);
-        ProductReferenceFinder.Shared shared = references.shared(drafts);
+        ProductRules.Shared shared = rules.shared(rows.stream().map(Row::subject).toList());
         List<Checked> checked = new ArrayList<>();
         for (Row row : rows) {
             List<FieldViolation> found = new ArrayList<>();
-            checked.add(new Checked(row, rules.check(row.draft(), row.current(), hierarchy, shared, found)));
+            checked.add(new Checked(row, rules.check(row.draft(), row.current(), hierarchy, shared, found),
+                    shared.stockOf(row.current())));
             if (row.newParent() != null) {
                 checkNewParent(row, byIndex.get(row.newParent()), hierarchy, found);
             }
@@ -108,7 +122,8 @@ class ProductBatch {
     }
 
     /**
-     * Saves the rows and brings the conversions of the barcodes in line (FM-P-4).
+     * Saves the rows, their stock in a new stock unit (FM-U-6), and brings the conversions of the barcodes in line
+     * (FM-P-4).
      *
      * @return the products in the order of the rows
      * @throws ConflictException 409 {@code CONCURRENT_MODIFICATION} when a name was taken or a record deleted since
@@ -122,12 +137,13 @@ class ProductBatch {
 
     /**
      * The answer to a batch that is not saved: 409 when nothing but conflicts was found (a version that is not the
-     * current one, a name that is taken), else 400; every violation is named in both.
+     * current one, a name that is taken), else that of
+     * {@link ProductRules#refusal}; every violation is named in all of them.
      */
     static RuntimeException refusal(List<FieldViolation> violations) {
         Set<String> codes = violations.stream().map(FieldViolation::code).collect(Collectors.toSet());
         if (!CONFLICTS.containsAll(codes)) {
-            return new ValidationException(violations);
+            return ProductRules.refusal(violations);
         }
         return ConflictException.onFields(codes.contains(ErrorCodes.CONCURRENT_MODIFICATION)
                 ? ErrorCodes.CONCURRENT_MODIFICATION : ErrorCodes.NAME_NOT_UNIQUE, violations);
@@ -182,6 +198,7 @@ class ProductBatch {
                 .forEach(row -> saved.put(row.row().index(),
                         store(row, row.references().withParent(saved.get(row.row().newParent())))));
         products.flush();
+        rows.forEach(row -> row.stock().run());
         List<Product> inOrder = rows.stream().map(row -> saved.get(row.row().index())).toList();
         barcodes.productsChanged(inOrder);
         return inOrder;

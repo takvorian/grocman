@@ -1,3 +1,4 @@
+import { knownArrangement, type Arrangements } from './arrangement';
 import type { ListColumn } from './columns';
 import { isEmptyFilterValue, restoreFilterValue, type FilterDefinitions } from './filters';
 
@@ -14,7 +15,7 @@ export interface ColumnSet {
 }
 
 /**
- * Q-UX-2: what a list remembers per user (`/me/views/{viewKey}`): sort, page size, column choice and filters. The page
+ * Q-UX-2: what a list remembers per user (`/me/views/{viewKey}`): sort, page size, column choice, filters and arrangement. The page
  * number and the search text are not remembered: the data behind a page number changes, and a search is a momentary
  * lookup that would hide entries on the next visit without the user noticing.
  */
@@ -27,6 +28,8 @@ export interface RememberedView {
   filters: Record<string, unknown>;
   /** W06.1: the named choices of columns of a list that offers them. */
   columnSets?: readonly ColumnSet[];
+  /** W03.2: how the list is arranged, unless as by default. */
+  arrangement?: string;
 }
 
 /** What a stored state is checked against when it is read back. */
@@ -34,6 +37,7 @@ export interface ViewDefinition<Row> {
   columns: readonly ListColumn<Row>[];
   filters: FilterDefinitions;
   pageSizes: readonly number[];
+  arrangements?: Arrangements;
 }
 
 const SORT = /^([A-Za-z0-9_.]+),(asc|desc)$/;
@@ -60,6 +64,9 @@ export function encodeView(view: RememberedView): Record<string, unknown> {
   if (view.columnSets !== undefined && view.columnSets.length > 0) {
     content.columnSets = view.columnSets;
   }
+  if (view.arrangement !== undefined) {
+    content.arrangement = view.arrangement;
+  }
   return content;
 }
 
@@ -85,6 +92,11 @@ function decodeColumns<Row>(stored: unknown, columns: readonly ListColumn<Row>[]
     .filter((column) => typeof stored[column.key] === 'boolean'
       && stored[column.key] === (column.hiddenByDefault === true))
     .map((column) => [column.key, stored[column.key] as boolean]));
+}
+
+/** The filters of a stored state as they are, not judged yet. */
+export function storedFilters(content: unknown): Record<string, unknown> {
+  return isRecord(content) && isRecord(content.filters) ? content.filters : {};
 }
 
 function decodeFilters(stored: unknown, filters: FilterDefinitions): Record<string, unknown> {
@@ -119,6 +131,7 @@ function decodeColumnSets<Row>(stored: unknown, columns: readonly ListColumn<Row
 export function decodeView<Row>(content: unknown, definition: ViewDefinition<Row>): RememberedView {
   const stored = isRecord(content) ? content : {};
   const columnSets = decodeColumnSets(stored.columnSets, definition.columns);
+  const arrangement = knownArrangement(definition.arrangements, stored.arrangement);
   const size = typeof stored.size === 'number' && definition.pageSizes.includes(stored.size) ? stored.size : undefined;
   return {
     sort: decodeSort(stored.sort, definition.columns),
@@ -126,5 +139,6 @@ export function decodeView<Row>(content: unknown, definition: ViewDefinition<Row
     columns: decodeColumns(stored.columns, definition.columns),
     filters: decodeFilters(stored.filters, definition.filters),
     ...(columnSets.length > 0 ? { columnSets } : {}),
+    ...(arrangement === undefined ? {} : { arrangement }),
   };
 }

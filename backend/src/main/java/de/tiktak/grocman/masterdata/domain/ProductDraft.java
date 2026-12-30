@@ -22,4 +22,14 @@ public record ProductDraft(String name, @Nullable String description, ProductKin
         return new ProductDraft(name, description, kind, labelText, active, newLinks, behaviour, amounts, shelfLife,
                 nutrition, keyIds);
     }
+
+    ProductDraft withShelfLife(ShelfLife newShelfLife) {
+        return new ProductDraft(name, description, kind, labelText, active, links, behaviour, amounts, newShelfLife,
+                nutrition, keyIds);
+    }
+
+    ProductDraft withAmounts(ProductAmounts newAmounts) {
+        return new ProductDraft(name, description, kind, labelText, active, links, behaviour, newAmounts, shelfLife,
+                nutrition, keyIds);
+    }
 }

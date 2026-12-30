@@ -8,7 +8,9 @@ const UNAUTHORIZED = 401;
 const FORBIDDEN = 403;
 const ME = '/api/v1/me';
 
-test('Q-QA-5 W01.3: the first sign-in forces a new password, which then replaces the old one', async ({ app, page, t, users }) => {
+test('Q-QA-5 W01.3: the first sign-in forces a new password, which then replaces the old one', async ({
+  app, page, t, users,
+}) => {
   const user = await users.createNew();
   const chosen = { ...user, password: `chosen-${uniqueMark()}` };
   await app.signInPage.open();
@@ -29,9 +31,12 @@ test('Q-QA-5 W01.3: the first sign-in forces a new password, which then replaces
   await app.expectStartPage(user);
 });
 
-test('Q-QA-5 W01.2: a wrong password and an unknown user get the same message and no session', async ({ app, page, t, users }) => {
+test('Q-QA-5 W01.2: a wrong password and an unknown user get the same message and no session', async ({
+  app, page, t, users,
+}) => {
   const user = await users.create();
-  const wrong = [{ ...user, password: 'not-the-password' }, { username: `nobody-${uniqueMark()}`, password: user.password }];
+  const wrong = [
+    { ...user, password: 'not-the-password' }, { username: `nobody-${uniqueMark()}`, password: user.password }];
   for (const credentials of wrong) {
     await app.signInPage.open();
     await app.signInPage.signIn(credentials);
@@ -44,12 +49,15 @@ test('Q-QA-5 W01.2: a wrong password and an unknown user get the same message an
   await expect(app.signInPage.submit).toBeVisible();
 });
 
-test('Q-QA-5 W00.1: signing out ends the session in the browser and on the server', async ({ app, page, playwright, users }) => {
+test('Q-QA-5 W00.1: signing out ends the session in the browser and on the server', async ({
+  app, page, playwright, users,
+}) => {
   const user = await users.create();
   await app.signInPage.open();
   await app.signInPage.signIn(user);
   await app.expectStartPage(user);
-  const copy = await playwright.request.newContext({ baseURL: BASE_URL, storageState: await page.context().storageState() });
+  const copy = await playwright.request.newContext({
+    baseURL: BASE_URL, storageState: await page.context().storageState() });
   expect((await copy.get(ME)).status()).toBe(OK);
 
   await app.signOut(user);
@@ -60,7 +68,9 @@ test('Q-QA-5 W00.1: signing out ends the session in the browser and on the serve
   await expect(app.signInPage.submit).toBeVisible();
 });
 
-test('Q-QA-5 W00.2: a page without permission is not offered and shows "no access"', async ({ app, page, t, users }) => {
+test('Q-QA-5 W00.2: a page without permission is not offered and shows "no access"', async ({
+  app, page, t, users,
+}) => {
   await users.signedIn({ permissions: ['MASTERDATA_READ'] });
   await page.goto('/');
   await expect(app.navigationLink('web.nav.products')).toBeVisible();

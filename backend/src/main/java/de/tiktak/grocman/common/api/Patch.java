@@ -6,6 +6,7 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.annotation.JsonDeserialize;
+import tools.jackson.databind.annotation.JsonSerialize;
 
 /**
  * One property of a partial update ({@code PATCH}, API-C-3). The JSON body distinguishes three cases:
@@ -23,6 +24,7 @@ import tools.jackson.databind.annotation.JsonDeserialize;
  * @param <T> the value type
  */
 @JsonDeserialize(using = PatchDeserializer.class)
+@JsonSerialize(using = PatchSerializer.class)
 public final class Patch<T> {
 
     private static final Patch<?> ABSENT = new Patch<>(false, null);
