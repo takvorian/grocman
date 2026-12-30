@@ -22,8 +22,8 @@ export interface ScannerOptions<S> {
 }
 
 /**
- * What a key turned out to be: the Enter of a scan; one that shortly follows a character on the same element, perhaps
- * of a scan that stalled; one that does not count (`isBlocked`); or none of these.
+ * What a key turned out to be: the Enter of a scan; one that shortly follows characters on the same element of which two came
+ * faster than anyone types, perhaps of a scan that stalled; one that does not count (`isBlocked`); or none of these.
  */
 export type ScannerKey = 'scanned' | 'following' | 'blocked' | undefined;
 
@@ -87,7 +87,8 @@ export function scannerInput<S>({ before, scanned, isBlocked, dropped }: Scanner
   /** What came of a scan that does not count. */
   let ignored = '';
   let lastKey = Number.NEGATIVE_INFINITY;
-  let lastCharacter: { time: number; target: EventTarget | null } | undefined;
+  /** `isFast`: it, or one shortly before it, came as fast after another one as only a scanner sends them. */
+  let lastCharacter: { time: number; target: EventTarget | null; isFast: boolean } | undefined;
   let wasBlocked = false;
   /** Nothing but Enter came since the Enter of a scan (some scanners send two). */
   let isScanOver = false;
@@ -115,8 +116,10 @@ export function scannerInput<S>({ before, scanned, isBlocked, dropped }: Scanner
       return 'blocked';
     }
     ignored = '';
-    const kind = lastCharacter?.target === target && time - lastCharacter.time <= QUIET_BEFORE_MS ? 'following' : undefined;
-    if (key === 'Enter') {
+    const previous = lastCharacter?.target === target && time - lastCharacter.time <= QUIET_BEFORE_MS ? lastCharacter : undefined;
+    const kind = previous?.isFast === true ? 'following' : undefined;
+    const shortcut = (event.ctrlKey || event.altKey || event.metaKey) && !event.getModifierState('AltGraph');
+    if (key === 'Enter' && !shortcut) {
       if (running === undefined || running.code.length < MIN_LENGTH) {
         return kind;
       }
@@ -124,12 +127,12 @@ export function scannerInput<S>({ before, scanned, isBlocked, dropped }: Scanner
       scanned(running.code, running.before);
       return 'scanned';
     }
-    const shortcut = (event.ctrlKey || event.altKey || event.metaKey) && !event.getModifierState('AltGraph');
     if (key.length !== 1 || event.repeat || shortcut) {
+      lastCharacter = undefined; // no scanner sends it: what came before is no part of a code
       return undefined;
     }
-    if (key !== ' ' || kind === 'following') { // no code begins with a space: a person presses it, perhaps several times
-      lastCharacter = { time, target };
+    if (key !== ' ' || previous !== undefined) { // no code begins with a space: a person presses it, perhaps several times
+      lastCharacter = { time, target, isFast: previous !== undefined && (previous.isFast || time - previous.time <= MAX_GAP_MS) };
     }
     if (running !== undefined) {
       burst = { ...running, code: running.code + key };

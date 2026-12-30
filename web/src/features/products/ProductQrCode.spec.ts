@@ -7,6 +7,7 @@ import { renderQrCode } from '@/test/labels/productLabels';
 import { switchLanguage } from '@/test/languageSwitch';
 import { problem } from '@/test/masterData/masterDataServer';
 import { expectReady, holdAnswers, replace } from '@/test/pageActions';
+import { simulateKeys } from '@/test/products/scannerKeys';
 import { button, expectFocusOnPage, READER, text } from '@/test/products/productPages';
 import { PRODUCTS_PATH } from '@/test/products/productsServer';
 
@@ -17,6 +18,7 @@ const UNSAVED = /a label always shows the text that is saved/;
 const part = () => within(screen.getByRole('region', { name: 'QR code' }));
 const words = () => part().getByText(/^On a label of the format/);
 const wordsAre = (expected: RegExp) => pageBecomes(() => expect(words()).toHaveTextContent(expected));
+const keys = simulateKeys();
 const change = async (user: QrCodePage['user'], value: string) => {
   await user.click(await onPage(() => screen.queryByRole('button', { name: EDIT })));
   await replace(user, text(FIELD), value);
@@ -67,8 +69,9 @@ describe('the QR code of a product (W04.8)', () => {
     async () => {
       const { user, server, stored } = await renderQrCode(1, 'Milk');
       const { version } = stored();
+      keys.likePerson();
       await change(user, 'Fresh milk');
-      await user.keyboard('{Enter}'); // a scanner sends it: nothing is saved
+      await user.keyboard('{Enter}'); // a scanner that stalled sends it: nothing is saved
       expect(server.requestsTo('PATCH', PRODUCTS_PATH)).toHaveLength(0);
       await user.keyboard('{Control>}{Enter}{/Control}');
       await vi.waitFor(() => expect(button(EDIT)).toHaveFocus());

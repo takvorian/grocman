@@ -63,7 +63,7 @@ describe('what a scan leaves behind (W04.4)', () => {
 describe('a hand scanner (W04.4, FM-P-4)', () => {
   it('W04.4: fast characters and Enter are a scan, with the state before the first of them', () => {
     const { send, scanned, wait } = listen();
-    expect(send([...'40000001', 'Enter'])).toEqual([undefined, ...Array<string>(7).fill('following'), 'scanned']);
+    expect(send([...'40000001', 'Enter'])).toEqual([undefined, undefined, ...Array<string>(6).fill('following'), 'scanned']);
     expect(scanned).toHaveBeenCalledExactlyOnceWith('40000001', 0);
     wait(1000);
     send(['Shift', 'M', 'I', 'L', 'K', '-', '2', 'Enter']);
@@ -171,7 +171,32 @@ describe('a hand scanner (W04.4, FM-P-4)', () => {
     const { send } = listen();
     const button = document.createElement('button');
     expect(send([' ', ' ', 'ArrowUp', ' ', 'Enter'], 100, {}, button)).toEqual(Array(5).fill(undefined));
-    expect(send(['a', ' '], 100, {}, button)).toEqual([undefined, 'following']);
+    expect(send([' ', 'o', ' '], 5, {}, button)).toEqual(Array(3).fill(undefined));
+  });
+
+  it('W04.4, Q-UX-1: a letter that finds an entry is no scan: the space or Enter after it counts, however soon', () => {
+    const { send, wait } = listen();
+    const list = document.createElement('div');
+    expect(send(['o', 'Enter'], 5, {}, list)).toEqual([undefined, undefined]);
+    wait(1000);
+    expect(send(['o', 'r', 'g', ' '], 100, {}, list)).toEqual(Array(4).fill(undefined));
+    wait(1000);
+    send(['o', 'r'], 5, {}, list);
+    expect(send(['Enter'], 400, {}, list)).toEqual(['following']); // two as fast as a scanner sends them
+  });
+
+  it('W04.4, Q-UX-1: Escape, an arrow or a shortcut ends what may be a code', () => {
+    const { send } = listen();
+    const cell = document.createElement('div');
+    expect(send(['9', 'Escape', '7', 'Enter'], 5, {}, cell)).toEqual(Array(4).fill(undefined));
+    expect(send(['9', '8', 'Escape', 'Enter'], 5, {}, cell).at(-1)).toBeUndefined();
+  });
+
+  it('W04.4, W05.1: Enter with Ctrl is a shortcut, never the end of a scan', () => {
+    const { send, scanned } = listen();
+    send([...'40000001'], 5);
+    expect(send(['Enter'], 5, { ctrlKey: true })).toEqual([undefined]);
+    expect(scanned).not.toHaveBeenCalled();
   });
 
   it('W04.4, W00.7: no key counts while blocked, nor the rest of a scan that began then', () => {
