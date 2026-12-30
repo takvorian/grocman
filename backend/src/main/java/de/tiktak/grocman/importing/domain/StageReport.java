@@ -17,6 +17,9 @@ final class StageReport {
     private static final Set<String> RECOGNISED = Set.of(ImportMessageCode.RECOGNISED.name(),
             ImportMessageCode.RECOGNISED_OTHER_UNIT.name());
 
+    /** What is true of a record also when nothing about it was changed. */
+    private static final Set<String> STAYS_TRUE = Set.of(ImportMessageCode.PRODUCT_OF_GONE_ROW.name());
+
     private final Map<ImportEntity, EntityCounts> counts = new ConcurrentHashMap<>();
     private final List<ImportNotice> notices = new ArrayList<>();
     private final List<ImportNotice> previewOnly = new ArrayList<>();
@@ -72,6 +75,12 @@ final class StageReport {
     /** About something only a run can tell: a preview says so. */
     void sayInPreview(SourceRef record, ImportMessageCode code, ImportArgument... arguments) {
         previewOnly.add(ImportNotice.of(record, null, code, arguments));
+    }
+
+    /** Takes back what was said would change about a record: it stays as it is. */
+    void nothingChanged(SourceRef record) {
+        notices.removeIf(notice -> notice.entity() == record.entity()
+                && record.externalId().equals(notice.externalId()) && !STAYS_TRUE.contains(notice.code()));
     }
 
     /** About the answer to a question. */

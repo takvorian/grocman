@@ -56,7 +56,7 @@ final class UnitAdapter implements NamedRecordAdapter<UnitDraft> {
         String plural = plural(record, context.report());
         return new UnitDraft(record.name(), plural == null ? current.namePlural() : plural, current.abbreviation(),
                 current.kind(), current.decimals(),
-                record.description() == null ? current.description() : record.description(),
+                record.descriptionOr(current.description()),
                 record.activeOr(current.active()));
     }
 

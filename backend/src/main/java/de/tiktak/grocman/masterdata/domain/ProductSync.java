@@ -102,8 +102,11 @@ public class ProductSync {
      * @param refusals the rules it breaks; empty when it was saved
      * @param parentRefused it was saved without the parent it was to have, because that one was refused or the rules do
      *     not allow it as a parent
+     * @param keptParentId the parent it keeps then, if any
+     * @param changed whether anything about the product is different now
      */
-    public record Result(@Nullable Long id, List<FieldViolation> refusals, boolean parentRefused) {
+    public record Result(@Nullable Long id, List<FieldViolation> refusals, boolean parentRefused,
+            @Nullable Long keptParentId, boolean changed) {
     }
 
     /**
@@ -213,9 +216,12 @@ public class ProductSync {
                     refuse(index, refusedBefore.get(id));
                 }
             }
-            saveConversions(this::openProduct);
             Map<Long, Product> locked = lock();
-            saveChecked(allowed(locked));
+            loadKeys(locked); // after the next flush Hibernate would read them product by product
+            Map<Long, Long> versions = locked.values().stream()
+                    .collect(Collectors.toMap(Product::getId, Product::getVersion));
+            saveConversions(this::openProduct);
+            saveChecked(allowed(locked), versions);
             saveConversions(conversion -> conversion.newProduct() == null ? null
                     : results[conversion.newProduct()].id());
             return new Saved(List.of(results), Collections.unmodifiableList(Arrays.asList(conversionIds)));
@@ -276,6 +282,11 @@ public class ProductSync {
                     .collect(Collectors.toMap(Product::getId, Function.identity()));
         }
 
+        private void loadKeys(Map<Long, Product> locked) {
+            entries.stream().map(Entry::id).filter(Objects::nonNull).map(locked::get).filter(Objects::nonNull)
+                    .forEach(Product::toDraft);
+        }
+
         private List<ProductBatch.Row> rows(Map<Long, Product> locked) {
             return IntStream.range(0, open.length).filter(index -> open[index] != null).mapToObj(index -> {
                 Entry entry = open[index];
@@ -286,7 +297,7 @@ public class ProductSync {
         }
 
         private void refuse(int index, List<FieldViolation> violations) {
-            results[index] = new Result(entries.get(index).id(), violations, false);
+            results[index] = new Result(entries.get(index).id(), violations, false, null, false);
             open[index] = null;
         }
 
@@ -322,12 +333,17 @@ public class ProductSync {
             return above != null && current != null && above.equals(current.getParentProduct()) ? above.getId() : null;
         }
 
-        private void saveChecked(List<ProductBatch.Checked> checked) {
+        /** @param versions of the products before anything was changed */
+        private void saveChecked(List<ProductBatch.Checked> checked, Map<Long, Long> versions) {
             List<Product> saved = checked.isEmpty() ? List.of() : batch.save(checked);
             for (int position = 0; position < saved.size(); position++) {
                 int index = checked.get(position).row().index();
-                results[index] = new Result(saved.get(position).getId(), List.of(), entries.get(index).hasParent()
-                        && !Objects.requireNonNull(open[index], "saved").hasParent());
+                Product product = saved.get(position);
+                Entry entry = Objects.requireNonNull(open[index], "saved");
+                boolean parentRefused = !entry.equals(entries.get(index));
+                results[index] = new Result(product.getId(), List.of(), parentRefused,
+                        parentRefused ? entry.draft().links().parentProductId() : null,
+                        !Objects.equals(versions.get(product.getId()), product.getVersion()));
             }
         }
     }

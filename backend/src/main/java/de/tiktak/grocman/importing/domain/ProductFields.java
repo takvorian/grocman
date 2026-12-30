@@ -54,22 +54,27 @@ final class ProductFields {
     private static final String CALORIES = "calories";
 
     /** The columns that are read as numbers. */
-    static final List<String> NUMBERS = Stream.concat(Stream.of(GrocyRecord.ACTIVE, ProductPlan.STOCK_UNIT,
-            ProductParents.PARENT, DUE_DAYS, AFTER_OPEN, AFTER_FREEZING, AFTER_THAWING, DUE_TYPE, GROUP, PURCHASE_UNIT,
-            CONSUME_UNIT, LOCATION, CONSUME_LOCATION, STORE, NOT_CHECKED, NOT_FREEZABLE, OPENED_IS_MISSING,
-            MOVE_ON_OPEN, MIN_STOCK, QUICK_CONSUME, HAS_TARE, TARE, CALORIES),
+    private static final List<String> NUMBERS = Stream.concat(Stream.of(GrocyRecord.ACTIVE, DUE_DAYS, AFTER_OPEN,
+            AFTER_FREEZING, AFTER_THAWING, DUE_TYPE, NOT_CHECKED, NOT_FREEZABLE, OPENED_IS_MISSING, MOVE_ON_OPEN,
+            MIN_STOCK, QUICK_CONSUME, HAS_TARE, TARE, CALORIES),
             Arrays.stream(DroppedField.values()).map(DroppedField::column)).toList();
+    /** The columns that name a row of another table. */
+    private static final List<String> REFERENCES = List.of(ProductPlan.STOCK_UNIT, ProductParents.PARENT, GROUP,
+            PURCHASE_UNIT, CONSUME_UNIT, LOCATION, CONSUME_LOCATION, STORE);
 
     private final ImportedBasics basics;
     private final StageReport report;
     private final ProductDraft newProduct;
+    private final TareWeights tares;
     private final boolean energyInKilojoules;
 
     /** @param newProduct what a new product gets when nothing is said */
-    ProductFields(ImportedBasics basics, StageReport report, ProductDraft newProduct, boolean energyInKilojoules) {
+    ProductFields(ImportedBasics basics, StageReport report, ProductDraft newProduct, TareWeights tares,
+            boolean energyInKilojoules) {
         this.basics = basics;
         this.report = report;
         this.newProduct = newProduct;
+        this.tares = tares;
         this.energyInKilojoules = energyInKilojoules;
     }
 
@@ -80,10 +85,11 @@ final class ProductFields {
      */
     ProductDraft draft(ProductTarget target, long stockUnitId, ProductParents.@Nullable Parent parent) {
         GrocyRecord record = target.record();
+        record.sayUnreadable(NUMBERS, REFERENCES, report);
         ProductDraft base = target.current() == null ? newProduct : target.current();
-        return new ProductDraft(target.name(), record.description(), base.kind(), base.labelText(),
+        return new ProductDraft(target.name(), record.descriptionOr(base.description()), base.kind(), base.labelText(),
                 target.isActive(), links(target, base.links(), stockUnitId, parent),
-                behaviour(record.row(), base.behaviour()), amounts(target, base, stockUnitId),
+                behaviour(record.row(), base.behaviour()), amounts(target, base, stockUnitId, parent),
                 shelfLife(target, base.shelfLife()), nutrition(target, base, stockUnitId), base.keyIds());
     }
 
@@ -110,7 +116,7 @@ final class ProductFields {
     private @Nullable Long reference(ProductTarget target, NamedRecordPlan<?> records, String column,
             ProductField field, @Nullable Long present) {
         GrocyRow row = target.record().row();
-        if (row.isUnreadable(column)) {
+        if (row.isUnreadableReference(column)) {
             return present;
         }
         long number = row.reference(column).orElse(0);
@@ -152,7 +158,8 @@ final class ProductFields {
      * An amount in the stock unit that cannot be taken over is only kept with that unit: in another one it would mean
      * something else.
      */
-    private ProductAmounts amounts(ProductTarget target, ProductDraft base, long stockUnitId) {
+    private ProductAmounts amounts(ProductTarget target, ProductDraft base, long stockUnitId,
+            ProductParents.@Nullable Parent parent) {
         GrocyRow row = target.record().row();
         ProductAmounts present = base.amounts();
         boolean sameUnit = Objects.equals(base.links().stockUnitId(), stockUnitId);
@@ -165,20 +172,28 @@ final class ProductFields {
         return new ProductAmounts(
                 amount(target, ProductField.QUICK_CONSUME_AMOUNT, QUICK_CONSUME,
                         sameUnit ? present.quickConsumeAmount() : null),
-                minimum, tare(target, present.tareWeight()));
+                minimum, tare(target, present.tareWeight(), stockUnitId, parent == null ? null : parent.id()));
     }
 
-    private @Nullable BigDecimal tare(ProductTarget target, @Nullable BigDecimal present) {
+    private @Nullable BigDecimal tare(ProductTarget target, @Nullable BigDecimal present, long stockUnitId,
+            @Nullable Long parentId) {
         GrocyRow row = target.record().row();
-        BigDecimal sent = row.number(TARE);
         if (row.isUnreadable(HAS_TARE)) {
             return present;
         }
         if (!row.flag(HAS_TARE, false)) {
             return null;
         }
-        return row.isUnreadable(TARE) || sent != null && !isStorable(target, ProductField.TARE, sent) ? present
-                : rounded(target, ProductField.TARE, sent);
+        BigDecimal sent = row.number(TARE);
+        if (sent == null) {
+            return row.isUnreadable(TARE) ? present : null;
+        }
+        if (sent.signum() < 0) {
+            sayNotUsable(target, ProductField.TARE, sent);
+            return present;
+        }
+        return tares.isStockUnit(stockUnitId) && atScale(sent).signum() > 0 && fits(sent)
+                ? rounded(target, ProductField.TARE, sent) : tares.inGrams(sent, target, stockUnitId, parentId);
     }
 
     /**
@@ -206,18 +221,19 @@ final class ProductFields {
 
     /** Whether the amount, 0 or above, fits; else the report says that it does not. */
     private boolean isStorable(ProductTarget target, ProductField field, BigDecimal sent) {
-        BigDecimal rounded = atScale(sent);
-        if (rounded.signum() < 0 || rounded.precision() - rounded.scale() > AMOUNT_INTEGER_DIGITS) {
+        if (atScale(sent).signum() < 0 || !fits(sent)) {
             sayNotUsable(target, field, sent);
             return false;
         }
         return true;
     }
 
-    private @Nullable BigDecimal rounded(ProductTarget target, ProductField field, @Nullable BigDecimal sent) {
-        if (sent == null) {
-            return null;
-        }
+    private static boolean fits(BigDecimal sent) {
+        BigDecimal rounded = atScale(sent);
+        return rounded.precision() - rounded.scale() <= AMOUNT_INTEGER_DIGITS;
+    }
+
+    private BigDecimal rounded(ProductTarget target, ProductField field, BigDecimal sent) {
         BigDecimal rounded = atScale(sent);
         if (rounded.subtract(sent).abs().compareTo(FLOATING_POINT_NOISE) > 0) {
             report.say(target.ref(), ImportMessageCode.AMOUNT_ROUNDED, field.label(), ImportArgument.number(sent),
@@ -268,13 +284,20 @@ final class ProductFields {
         return number != null && number.compareTo(other) == 0;
     }
 
-    /** 0 says in Grocy that nothing is proposed. */
+    /**
+     * 0 says in Grocy that nothing is proposed, -1 that the stock never expires from then on: GrocMan cannot say that
+     * for these days alone, and any day would be wrong.
+     */
     private @Nullable Integer days(ProductTarget target, ProductField field, String column,
             @Nullable Integer present) {
         GrocyRow row = target.record().row();
         BigDecimal sent = row.number(column);
         if (sent == null || sent.signum() == 0) {
             return row.isUnreadable(column) ? present : null;
+        }
+        if (sent.compareTo(NEVER) == 0) {
+            report.say(target.ref(), ImportMessageCode.DAYS_NEVER_NOT_POSSIBLE, field.label());
+            return null;
         }
         if (sent.signum() < 0 || sent.stripTrailingZeros().scale() > 0
                 || sent.compareTo(BigDecimal.valueOf(ShelfLife.MAX_DAYS)) > 0) {

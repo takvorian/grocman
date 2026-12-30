@@ -40,7 +40,9 @@ final class ProductPlan {
         this.context = context;
         this.basics = context.handover().basics();
         this.known = mappings.of(ImportSource.GROCY, ENTITY);
-        this.assignment = new ProductAssignment(table, products.findAll(), known, context.behaviour());
+        this.assignment = new ProductAssignment(table, products.findAll(), known, context);
+        targets().stream().filter(ProductTarget::follows).filter(target -> !hasUsableStockUnit(target))
+                .forEach(ProductTarget::leaveOut);
     }
 
     List<ProductTarget> targets() {
@@ -61,13 +63,12 @@ final class ProductPlan {
         return Objects.requireNonNull(drafts.get(target), "it follows Grocy");
     }
 
-    void plan(GrocyRecord.Table table, boolean energyInKilojoules) {
-        targets().stream().filter(ProductTarget::follows).filter(target -> !hasUsableStockUnit(target))
-                .forEach(ProductTarget::leaveOut);
+    void plan(GrocyRecord.Table table, boolean energyInKilojoules, TareWeights tares) {
         List<ProductTarget> following = targets().stream().filter(ProductTarget::follows).toList();
         new ProductNumbering(assignment.unchangedProducts(), context.report()).giveNames(following);
         ProductParents parents = new ProductParents(assignment, context.report());
-        ProductFields fields = new ProductFields(basics, context.report(), products.newProduct(), energyInKilojoules);
+        ProductFields fields = new ProductFields(basics, context.report(), products.newProduct(), tares,
+                energyInKilojoules);
         for (ProductTarget target : following) {
             ProductDraft draft = fields.draft(target, stockUnit(target).id(), parents.parentOf(target));
             drafts.put(target, draft);
@@ -96,7 +97,7 @@ final class ProductPlan {
         RecordTarget<?> unit = stockUnitOf(target);
         if (unit == null) {
             context.report().say(target.ref(), ImportMessageCode.STOCK_UNIT_MISSING,
-                    ImportArgument.number(target.record().row().reference(STOCK_UNIT).orElse(0)));
+                    ImportArgument.text(stockUnitAsSent(target)));
             return false;
         }
         ProductDraft current = target.current();
@@ -108,6 +109,13 @@ final class ProductPlan {
         return true;
     }
 
+    /** The number of the unit, 0 for none, or whatever Grocy has in its place. */
+    private static String stockUnitAsSent(ProductTarget target) {
+        GrocyRecord record = target.record();
+        return record.row().isUnreadableReference(STOCK_UNIT) ? record.asSent(STOCK_UNIT)
+                : Long.toString(record.row().reference(STOCK_UNIT).orElse(0));
+    }
+
     /** The stock import has to convert where the units differ. */
     private void sayRecognised(ProductTarget target) {
         ProductDraft current = Objects.requireNonNull(target.current(), "recognised ones are stored");
@@ -117,10 +125,9 @@ final class ProductPlan {
             context.report().say(target.ref(), ImportMessageCode.RECOGNISED, ImportArgument.text(current.name()));
             return;
         }
-        long number = target.record().row().reference(STOCK_UNIT).orElse(0);
         context.report().say(target.ref(), ImportMessageCode.RECOGNISED_OTHER_UNIT,
                 ImportArgument.text(current.name()), ImportArgument.text(basics.units().nameOf(present)),
-                ImportArgument.text(unit == null ? Long.toString(number) : unit.name()));
+                ImportArgument.text(unit == null ? stockUnitAsSent(target) : unit.name()));
     }
 
     /** FM-U-6: whether stock and amounts can follow is found out when the product is saved. */
@@ -218,9 +225,10 @@ final class ProductPlan {
 
     private Outcome saved(ProductTarget target, boolean created) {
         ProductSync.Result result = Objects.requireNonNull(results.get(target), "saved with all others");
-        if (result.parentRefused()) {
-            context.report().say(target.ref(), ImportMessageCode.PARENT_MISSING,
-                    ImportArgument.number(target.record().row().reference(ProductParents.PARENT).orElse(0)));
+        if (!result.refusals().isEmpty()) {
+            context.report().nothingChanged(target.ref());
+        } else if (result.parentRefused()) {
+            sayParentRefused(target, result.keptParentId());
         }
         result.refusals().forEach(refusal -> sayRefused(target, refusal));
         Long id = result.id();
@@ -231,8 +239,32 @@ final class ProductPlan {
             target.created(id);
         }
         note(target, id, created);
-        return !result.refusals().isEmpty() ? Outcome.SKIPPED
-                : target.stored() == null ? Outcome.CREATED : Outcome.UPDATED;
+        return !result.refusals().isEmpty() ? Outcome.SKIPPED : target.stored() == null ? Outcome.CREATED
+                : result.changed() ? Outcome.UPDATED : Outcome.UNCHANGED;
+    }
+
+    private void sayParentRefused(ProductTarget target, @Nullable Long keptParentId) {
+        if (keptParentId == null) {
+            context.report().say(target.ref(), ImportMessageCode.PARENT_MISSING,
+                    ImportArgument.number(target.record().row().reference(ProductParents.PARENT).orElse(0)));
+            return;
+        }
+        long planned = Objects.requireNonNull(draft(target).links().parentProductId(), "it was refused");
+        ProductTarget ofGrocy = withId(planned);
+        context.report().say(target.ref(), ImportMessageCode.PARENT_KEPT,
+                ImportArgument.text(ofGrocy != null ? ofGrocy.record().name() : storedName(planned)),
+                ImportArgument.text(nameAfterwards(keptParentId)));
+    }
+
+    private String storedName(long id) {
+        return Objects.requireNonNull(assignment.stored().get(id), "a product of GrocMan").draft().name();
+    }
+
+    /** What a product of GrocMan is called now that everything is saved. */
+    private String nameAfterwards(long id) {
+        ProductTarget target = withId(id);
+        ProductSync.Result result = target == null ? null : results.get(target);
+        return result != null && result.refusals().isEmpty() ? target.name() : storedName(id);
     }
 
     /**

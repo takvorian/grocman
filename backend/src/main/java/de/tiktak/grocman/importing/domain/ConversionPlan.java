@@ -359,6 +359,7 @@ final class ConversionPlan {
         changes.add(new PlannedChange(owner.entity(), outcome, () -> {
             Long id = save.get();
             if (id == null) {
+                context.report().nothingChanged(chosen.ref());
                 return Outcome.SKIPPED;
             }
             context.origins().note(known.of(chosen.ref()), ImportSource.GROCY, chosen.ref(), id, created);

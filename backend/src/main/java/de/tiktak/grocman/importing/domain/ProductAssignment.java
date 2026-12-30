@@ -17,8 +17,8 @@ import org.jspecify.annotations.Nullable;
 /**
  * FM-IMP-1: which product of GrocMan each product of Grocy is. First the one it became before, then one of the same
  * name, else a new one. Unlike units or stores two products never share one: each has a stock of its own. The product
- * of a row Grocy still has is therefore not free, also while that row cannot be taken over. The product of a row that is
- * gone is: it stays the import's, and a new row of its name is its counterpart now ({@link KnownOrigins}).
+ * of a row Grocy still has is therefore not free, also while that row cannot be taken over. The product of a row that
+ * is gone is: it stays the import's, and a new row of its name is its counterpart now ({@link KnownOrigins}).
  */
 final class ProductAssignment {
 
@@ -29,7 +29,8 @@ final class ProductAssignment {
     private final Map<Long, StoredProduct> ofLeftOutRows = new HashMap<>();
 
     ProductAssignment(GrocyRecord.Table table, Collection<StoredProduct> products, KnownOrigins known,
-            ImportBehaviour behaviour) {
+            StageContext context) {
+        ImportBehaviour behaviour = context.behaviour();
         stored = products.stream().collect(Collectors.toMap(StoredProduct::id, Function.identity()));
         Map<String, StoredProduct> byName = products.stream().collect(Collectors.toMap(
                 product -> UniqueNames.comparisonKey(product.draft().name()), Function.identity()));
@@ -54,7 +55,21 @@ final class ProductAssignment {
         }
         for (GrocyRecord record : others) {
             StoredProduct sameName = byName.get(record.key());
-            assign(record, sameName != null && taken.add(sameName.id()) ? sameName : null, known, behaviour);
+            boolean free = sameName != null && taken.add(sameName.id());
+            assign(record, free ? sameName : null, known, behaviour);
+            if (free) {
+                sayRowGone(record, sameName, known, context.report());
+            }
+        }
+    }
+
+    /** Once: from now on the product is known as that of the new row. */
+    private static void sayRowGone(GrocyRecord record, StoredProduct product, KnownOrigins known,
+            StageReport report) {
+        String gone = known.latestOf(product.id());
+        if (gone != null) {
+            report.say(record.ref(), ImportMessageCode.PRODUCT_OF_GONE_ROW, ImportArgument.text(gone),
+                    ImportArgument.text(record.ref().externalId()));
         }
     }
 

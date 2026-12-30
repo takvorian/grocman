@@ -77,6 +77,18 @@ record GrocyRow(long id, JsonNode properties, SecretMask mask) {
                 && !(value.isString() && value.stringValue().isBlank());
     }
 
+    /** The same for the number of another row, which is no fraction and not below 0; 0 is none. */
+    boolean isUnreadableReference(String property) {
+        BigDecimal number = number(property);
+        return number == null ? isUnreadable(property) : number.signum() != 0 && reference(property).isEmpty();
+    }
+
+    /** Whether the row says something here that is no text: a list, for example. */
+    boolean isUnreadableText(String property) {
+        JsonNode value = properties.path(property);
+        return !value.isMissingNode() && !value.isValueNode();
+    }
+
     /** The number of another row; Grocy does not check that it exists. */
     OptionalLong reference(String property) {
         return positive(properties.path(property));

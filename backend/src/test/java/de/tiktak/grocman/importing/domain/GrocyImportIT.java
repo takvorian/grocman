@@ -449,7 +449,7 @@ class GrocyImportIT extends ImportTestBase {
         assertThat(location("Kühlschrank")).satisfies(location -> {
             assertThat(location.id()).isEqualTo(fridge.id());
             assertThat(location.type()).isEqualTo(LocationType.COOLING);
-            assertThat(location.description()).isEqualTo("mine"); // Grocy has none, so it replaces none
+            assertThat(location.description()).isNull(); // Grocy has none
         });
         assertThat(location("Keller").type()).isEqualTo(LocationType.FREEZER);
         assertThat(unit("Kasten")).satisfies(unit -> {

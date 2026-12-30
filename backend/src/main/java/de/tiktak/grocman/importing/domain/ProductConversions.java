@@ -1,18 +1,25 @@
 package de.tiktak.grocman.importing.domain;
 
+import de.tiktak.grocman.masterdata.domain.CandidateConversion;
 import de.tiktak.grocman.masterdata.domain.ConversionDraft;
 import de.tiktak.grocman.masterdata.domain.ConversionFilter;
+import de.tiktak.grocman.masterdata.domain.ConversionOutcome;
+import de.tiktak.grocman.masterdata.domain.ConversionQuery;
 import de.tiktak.grocman.masterdata.domain.ConversionScope;
 import de.tiktak.grocman.masterdata.domain.ConversionView;
 import de.tiktak.grocman.masterdata.domain.ProductLinks;
+import de.tiktak.grocman.masterdata.domain.ResolutionLevel;
+import de.tiktak.grocman.masterdata.domain.UnitConversionResolver;
 import de.tiktak.grocman.masterdata.domain.UnitConversionService;
+import de.tiktak.grocman.masterdata.domain.UnitDraft;
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -33,6 +40,8 @@ final class ProductConversions {
     /** Of every product, by its number in GrocMan. */
     private final Map<Long, List<ConversionView>> stored;
     private final Map<ProductTarget, ConversionPlan> plans = new HashMap<>();
+    /** Whether a unit has a size of its own, by its number in GrocMan. */
+    private final Map<Long, Boolean> measures = new HashMap<>();
     private final List<PlannedChange> changes = new ArrayList<>();
     private final List<PlannedConversion> toSave = new ArrayList<>();
 
@@ -62,7 +71,6 @@ final class ProductConversions {
     void plan(Map<Long, List<GrocyConversion>> rows) {
         rows.forEach(this::planProduct);
         sayGone(rows);
-        products.targets().stream().filter(ProductTarget::follows).forEach(this::sayWithoutWay);
     }
 
     private void planProduct(long grocyId, List<GrocyConversion> rows) {
@@ -119,9 +127,13 @@ final class ProductConversions {
         }
     }
 
-    // --- FM-U-3: from the purchase unit to the stock unit -----------------------------------------------------------
+    // --- FM-U-3: what counts after the import -----------------------------------------------------------------------
 
-    /** Grocy 4.7.1 copies products without some of their conversions. */
+    /** Grocy 4.7.1 copies products without some of their conversions. To be asked once the products are planned. */
+    void sayWithoutWay() {
+        products.targets().stream().filter(ProductTarget::follows).forEach(this::sayWithoutWay);
+    }
+
     private void sayWithoutWay(ProductTarget target) {
         ProductLinks links = products.draft(target).links();
         Long purchase = links.purchaseUnitId();
@@ -129,14 +141,39 @@ final class ProductConversions {
         if (purchase == null || purchase == stock) {
             return;
         }
-        List<ConversionPlan.Conversion> all = Stream.of(conversionsOf(target.id(), target),
-                conversionsOfParent(links.parentProductId()), basics.conversions().after()).flatMap(List::stream)
-                .toList();
-        if (!isConnected(purchase, stock, all)) {
+        if (converted(new ConversionQuery(BigDecimal.ONE, purchase, stock), target, links.parentProductId())
+                instanceof ConversionOutcome.NoPath) {
             context.report().say(target.ref(), ImportMessageCode.NO_WAY_FROM_PURCHASE_UNIT,
                     ImportArgument.text(basics.units().nameOf(purchase)),
                     ImportArgument.text(basics.units().nameOf(stock)));
         }
+    }
+
+    /**
+     * An amount of a product that follows Grocy, converted with what counts for it after the import: its own
+     * conversions, those of its parent and the global ones (FM-U-3). After {@link #plan}.
+     */
+    ConversionOutcome converted(ConversionQuery query, ProductTarget target, @Nullable Long parentId) {
+        return UnitConversionResolver.resolvePlanned(query, Stream.of(
+                candidates(conversionsOf(target.id(), target), ResolutionLevel.PRODUCT),
+                candidates(conversionsOfParent(parentId), ResolutionLevel.PARENT_PRODUCT),
+                candidates(basics.conversions().after(), ResolutionLevel.GLOBAL)).flatMap(Function.identity())
+                .toList());
+    }
+
+    /** Their ids do not matter: a level has one conversion for a pair of units at most. */
+    private Stream<CandidateConversion> candidates(List<ConversionPlan.Conversion> conversions,
+            ResolutionLevel level) {
+        return conversions.stream().map(conversion -> new CandidateConversion(0, conversion.from(), conversion.to(),
+                conversion.factor(), level, isMeasure(conversion.from()) && isMeasure(conversion.to())));
+    }
+
+    /** A unit whose kind is still asked counts as none, like the kind that is proposed. */
+    private boolean isMeasure(long unitId) {
+        return measures.computeIfAbsent(unitId, id -> {
+            UnitDraft unit = basics.units().draftOf(id);
+            return unit != null && unit.kind().isMeasure();
+        });
     }
 
     private List<ConversionPlan.Conversion> conversionsOfParent(@Nullable Long parentId) {
@@ -146,21 +183,5 @@ final class ProductConversions {
     private List<ConversionPlan.Conversion> conversionsOf(long productId, @Nullable ProductTarget target) {
         ConversionPlan plan = target == null ? null : plans.get(target);
         return plan == null ? storedOf(productId).stream().map(ConversionPlan.Conversion::of).toList() : plan.after();
-    }
-
-    private static boolean isConnected(long from, long to, List<ConversionPlan.Conversion> conversions) {
-        Set<Long> reached = new HashSet<>(Set.of(from));
-        boolean further = true;
-        while (further) {
-            further = false;
-            for (ConversionPlan.Conversion conversion : conversions) {
-                if (reached.contains(conversion.from()) != reached.contains(conversion.to())) {
-                    reached.add(conversion.from());
-                    reached.add(conversion.to());
-                    further = true;
-                }
-            }
-        }
-        return reached.contains(to);
     }
 }

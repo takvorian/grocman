@@ -2,7 +2,10 @@ package de.tiktak.grocman.importing.domain;
 
 import de.tiktak.grocman.common.error.FieldViolation;
 import de.tiktak.grocman.masterdata.domain.ProductSync;
+import de.tiktak.grocman.masterdata.domain.ShippedUnit;
 import de.tiktak.grocman.masterdata.domain.UnitConversionService;
+import de.tiktak.grocman.masterdata.domain.UnitService;
+import de.tiktak.grocman.masterdata.domain.UnitView;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -21,11 +24,14 @@ class ProductsStage implements ImportStage {
 
     private final ProductSync products;
     private final UnitConversionService conversions;
+    private final UnitService units;
     private final ImportMappings mappings;
 
-    ProductsStage(ProductSync products, UnitConversionService conversions, ImportMappings mappings) {
+    ProductsStage(ProductSync products, UnitConversionService conversions, UnitService units,
+            ImportMappings mappings) {
         this.products = products;
         this.conversions = conversions;
+        this.units = units;
         this.mappings = mappings;
     }
 
@@ -53,9 +59,11 @@ class ProductsStage implements ImportStage {
         Map<Long, List<FieldViolation>> refused = new HashMap<>(); // found out by an attempt that was taken back
         return context -> {
             ProductPlan plan = new ProductPlan(products, mappings, context, table);
-            plan.plan(table, energyInKilojoules);
             ProductConversions planned = new ProductConversions(conversions, mappings, context, plan);
             planned.plan(rows);
+            plan.plan(table, energyInKilojoules, new TareWeights(planned, units.findShipped(ShippedUnit.GRAM)
+                    .map(UnitView::id).orElse(null), context));
+            planned.sayWithoutWay();
             Runnable save = once(() -> {
                 products.lock(plan.versionsToLock(planned.toSave()));
                 try {

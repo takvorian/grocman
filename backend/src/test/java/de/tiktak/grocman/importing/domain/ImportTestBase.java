@@ -108,7 +108,7 @@ abstract class ImportTestBase {
     TestUsers users;
     @Autowired
     FakeGrocy grocy;
-    @Autowired
+    @MockitoSpyBean
     UnitService units;
     @Autowired
     UnitConversionService conversions;

@@ -104,7 +104,7 @@ final class ProductParents {
      */
     private @Nullable Above above(ProductTarget target) {
         GrocyRow row = target.record().row();
-        if (row.isUnreadable(PARENT)) {
+        if (row.isUnreadableReference(PARENT)) {
             Long present = presentParent(target);
             return present == null ? null : withId(present);
         }

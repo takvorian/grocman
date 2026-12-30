@@ -38,7 +38,7 @@ class LocationAdapter implements NamedRecordAdapter<LocationDraft> {
                 : isFreezer(record) ? LocationType.FREEZER
                 : current.type() == LocationType.FREEZER ? LocationType.NORMAL : current.type();
         return new LocationDraft(record.name(),
-                record.description() == null ? current.description() : record.description(), type,
+                record.descriptionOr(current.description()), type,
                 record.activeOr(current.active()));
     }
 

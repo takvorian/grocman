@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doReturn;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 
 import de.tiktak.grocman.common.error.ConflictException;
@@ -24,7 +25,9 @@ import de.tiktak.grocman.masterdata.domain.ProductKind;
 import de.tiktak.grocman.masterdata.domain.ProductLinks;
 import de.tiktak.grocman.masterdata.domain.ProductSync;
 import de.tiktak.grocman.masterdata.domain.ShelfLife;
+import de.tiktak.grocman.masterdata.domain.ShippedUnit;
 import de.tiktak.grocman.masterdata.domain.StoredProduct;
+import de.tiktak.grocman.masterdata.domain.UnitService;
 import de.tiktak.grocman.security.domain.Permission;
 import de.tiktak.grocman.stock.api.StockClient;
 import de.tiktak.grocman.stock.persistence.IdempotencyRecordRepository;
@@ -36,6 +39,7 @@ import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.UnaryOperator;
 import org.junit.jupiter.api.Test;
@@ -214,8 +218,7 @@ class GrocyImportProductsIT extends ImportTestBase {
         assertThat(said(first, "REFERENCE_MISSING")).singleElement().asString()
                 .isEqualTo("24: Product group stays empty: No. 10 no longer exists in Grocy or was left out.");
         assertThat(said(first, "NEVER_EXPIRES_NOT_POSSIBLE")).singleElement().asString().startsWith("36: ");
-        assertThat(said(first, "VALUE_NOT_USABLE")).singleElement().asString()
-                .isEqualTo("14: Due days after freezing is not taken over: GrocMan cannot store -1.");
+        assertThat(said(first, "DAYS_NEVER_NOT_POSSIBLE")).singleElement().asString().startsWith("14: ");
         assertThat(said(first, "OPENED_COUNTS_AS_MISSING")).singleElement().asString().endsWith(": 33.");
         assertThat(said(first, "FIELD_DROPPED")).hasSize(9);
         assertThat(mappings.count()).isEqualTo(14 + 3 + 6 + 5 + 9 + 34 + 10);
@@ -545,7 +548,7 @@ class GrocyImportProductsIT extends ImportTestBase {
         run = update();
         assertThat(everyProduct()).isEqualTo(before);
         assertThat(said(run, "VALUE_NOT_READABLE")).hasSize(columns.size()).contains("2: \"min_stock_amount\" is "
-                + "not taken over: Grocy has \"abc\" there, which is no number GrocMan can read.");
+                + "not taken over: Grocy has \"abc\" there, which GrocMan cannot read.");
         assertThat(preview(ImportBehaviour.UPDATE).path("hints").toString()).contains("VALUE_NOT_READABLE");
 
         grocy.row(PRODUCTS, 2).put("enable_tare_weight_handling", 1); // the tare itself is not readable
@@ -599,6 +602,53 @@ class GrocyImportProductsIT extends ImportTestBase {
         assertThat(location("L").type()).isEqualTo(LocationType.FREEZER);
     }
 
+    @Test // FM-IMP-3: an inactive unit whose switch cannot be read stays inactive
+    void unreadableSwitch_ofAUnit() throws Exception {
+        basicUnits();
+        grocy.row(UNITS, PACK).put("active", 0);
+        grocy.add(UNITS, 5, "{\"name\":\"Tube\",\"name_plural\":\"Tuben\",\"active\":0}");
+        imported(ImportBehaviour.UPDATE, proposals());
+        assertThat(unit("Tube").active()).isFalse();
+        grocy.row(UNITS, 5).put("active", "no");
+
+        assertThat(said(update(), "VALUE_NOT_READABLE")).hasSize(1);
+
+        assertThat(unit("Tube").active()).isFalse();
+    }
+
+    private List<String> descriptions() {
+        List<String> descriptions = new ArrayList<>();
+        descriptions.add(unit("Tube").description());
+        descriptions.add(location("L").description());
+        descriptions.add(allGroups().getFirst().description());
+        descriptions.add(allStores().getFirst().description());
+        return descriptions;
+    }
+
+    @Test // FM-IMP-3: a description emptied in Grocy becomes empty in basic master data too, an unreadable one stays
+    void emptiedDescriptions_ofBasicMasterData() throws Exception {
+        basicUnits();
+        Map<String, Long> rows = Map.of(UNITS, 5L, LOCATIONS, 1L, GROUPS, 1L, STORES, 1L);
+        for (Map.Entry<String, Long> row : rows.entrySet()) {
+            grocy.add(row.getKey(), row.getValue(), "{\"name\":\"" + (row.getValue() == 5 ? "Tube" : "L")
+                    + "\",\"name_plural\":\"Tuben\",\"active\":1,\"is_freezer\":1,\"description\":\"text\"}");
+        }
+        imported(ImportBehaviour.UPDATE, proposals());
+        assertThat(descriptions()).containsOnly("text").hasSize(4);
+        rows.forEach((table, id) -> grocy.row(table, id).putArray("description").add(1));
+
+        JsonNode run = update();
+
+        assertThat(descriptions()).containsOnly("text");
+        assertThat(said(run, "VALUE_NOT_READABLE")).hasSize(4);
+        rows.forEach((table, id) -> grocy.row(table, id).put("description", " "));
+        imported(ImportBehaviour.SKIP, Map.of());
+        assertThat(descriptions()).containsOnly("text");
+        update();
+        assertThat(descriptions()).containsOnlyNulls().hasSize(4);
+        requireSecondImportChangesNothing();
+    }
+
     // --- Fields (FM-IMP-3) ------------------------------------------------------------------------------------------
 
     @Test // FM-IMP-3: records that are gone or inactive cost the reference, not the product
@@ -623,6 +673,53 @@ class GrocyImportProductsIT extends ImportTestBase {
         assertThat(allStores().getFirst().active()).isFalse();
         assertThat(product("A").draft().links().defaultStoreId()).isNotNull();
         requireSecondImportChangesNothing();
+    }
+
+    @Test // FM-IMP-3: -1 or 2.5 is the number of no row: that is not nothing, so what GrocMan has stays
+    void references_thatAreNoNumberOfARow() throws Exception {
+        basicUnits();
+        grocy.add(LOCATIONS, 1, "{\"name\":\"Shed\",\"active\":1,\"is_freezer\":0}");
+        grocy.add(GROUPS, 1, "{\"name\":\"Food\",\"active\":1}");
+        grocy.product(1, "top", GRAM);
+        grocy.product(2, "A", GRAM).put("location_id", 1).put("product_group_id", 1).put(PARENT, 1);
+        update();
+        List<Object> before = everyProduct();
+        grocy.row(PRODUCTS, 2).put("location_id", -1).put("product_group_id", 2.5).put(PARENT, -1);
+        grocy.product(3, "B", GRAM).put("qu_id_stock", -1);
+
+        JsonNode run = update();
+
+        assertThat(everyProduct()).isEqualTo(before);
+        assertThat(said(run, "VALUE_NOT_READABLE")).containsExactlyInAnyOrder(
+                "2: \"parent_product_id\" is not taken over: Grocy has \"-1\" there, which GrocMan cannot read.",
+                "2: \"product_group_id\" is not taken over: Grocy has \"2.5\" there, which GrocMan cannot read.",
+                "2: \"location_id\" is not taken over: Grocy has \"-1\" there, which GrocMan cannot read.");
+        assertThat(said(run, "STOCK_UNIT_MISSING")).singleElement().asString().startsWith("3: ").contains("No. -1 ");
+        grocy.row(PRODUCTS, 2).put("location_id", 0).put("product_group_id", 0).put(PARENT, 0); // 0 is none
+        assertThat(codes(update())).doesNotContain("VALUE_NOT_READABLE");
+        assertThat(product("A").draft().links()).isEqualTo(new ProductLinks(null, null, unit("Gramm").id(),
+                unit("Gramm").id(), unit("Gramm").id(), null, null, null, null));
+    }
+
+    @Test // FM-IMP-1, FM-IMP-5: nothing is said about changes that do not happen
+    void unreadableValues_areSaidOnlyOfProductsThatFollow() throws Exception {
+        basicUnits();
+        create("Mine", "Gramm");
+        grocy.product(1, "Mine", GRAM);
+        grocy.product(2, "A", GRAM);
+        update();
+        for (long id = 1; id <= 2; id++) {
+            grocy.row(PRODUCTS, id).put("min_stock_amount", "?").put("qu_id_purchase", PIECE);
+        }
+        JsonNode skipped = imported(ImportBehaviour.SKIP, Map.of());
+        assertThat(codes(skipped)).doesNotContain("VALUE_NOT_READABLE", "NO_WAY_FROM_PURCHASE_UNIT");
+
+        JsonNode run = update();
+
+        assertThat(said(run, "VALUE_NOT_READABLE")).singleElement().asString().startsWith("2: ");
+        assertThat(said(run, "NO_WAY_FROM_PURCHASE_UNIT")).singleElement().asString().startsWith("2: ");
+        grocy.row(PRODUCTS, 2).put("qu_id_stock", 99); // left out
+        assertThat(codes(update())).doesNotContain("VALUE_NOT_READABLE", "NO_WAY_FROM_PURCHASE_UNIT");
     }
 
     @Test // FM-P-1, FM-IMP-3: no product without its stock unit
@@ -677,8 +774,10 @@ class GrocyImportProductsIT extends ImportTestBase {
         requireDays(4, false, 36_500, null, 2, null);
         requireDays(5, false, 3, 1, 2, 4);
         assertThat(said(run, "NEVER_EXPIRES_NOT_POSSIBLE")).singleElement().asString().startsWith("2: ");
+        assertThat(said(run, "DAYS_NEVER_NOT_POSSIBLE")).containsExactly("3: Due days after freezing stays empty: in "
+                + "Grocy the product never expires from then on (-1), which GrocMan knows only for a product as a "
+                + "whole.");
         assertThat(said(run, "VALUE_NOT_USABLE")).containsExactly(
-                "3: Due days after freezing is not taken over: GrocMan cannot store -1.",
                 "4: Due days after opening is not taken over: GrocMan cannot store 36501.",
                 "4: Due days after thawing is not taken over: GrocMan cannot store -7.");
         change("P1", draft -> new ProductDraft(draft.name(), null, draft.kind(), null, true, draft.links(),
@@ -689,6 +788,111 @@ class GrocyImportProductsIT extends ImportTestBase {
         assertThat(product("P1").draft().shelfLife()).isEqualTo(new ShelfLife(DueType.BEST_BEFORE, false, null,
                 null, null, null, ChillMode.DAYS_BEFORE_DUE, 3));
         requireSecondImportChangesNothing();
+    }
+
+    @Test // FM-IMP-3: -1 is understood and empties the field; what means nothing leaves what GrocMan has
+    void days_thatWereOthersBefore() throws Exception {
+        basicUnits();
+        for (long id = 1; id <= 5; id++) {
+            days(id, 3, 1, 2, 4);
+        }
+        update();
+        for (String column : List.of("", "_after_open", "_after_freezing", "_after_thawing")) {
+            grocy.row(PRODUCTS, 1).put("default_best_before_days" + column, -1);
+            grocy.row(PRODUCTS, 2).put("default_best_before_days" + column, 0);
+            grocy.row(PRODUCTS, 3).put("default_best_before_days" + column, -2);
+            grocy.row(PRODUCTS, 4).put("default_best_before_days" + column, 2.5);
+        }
+        grocy.row(PRODUCTS, 5).put("default_best_before_days_after_open", -1)
+                .put("default_best_before_days_after_freezing", -1).put("default_best_before_days_after_thawing", -1);
+
+        JsonNode run = update();
+
+        requireDays(1, true, null, null, null, null);
+        requireDays(2, false, null, null, null, null);
+        requireDays(3, false, 3, 1, 2, 4);
+        requireDays(4, false, 3, 1, 2, 4);
+        requireDays(5, false, 3, null, null, null);
+        assertThat(said(run, "DAYS_NEVER_NOT_POSSIBLE")).hasSize(3).allMatch(text -> text.startsWith("5: "));
+        assertThat(said(run, "VALUE_NOT_USABLE")).hasSize(8);
+        requireSecondImportChangesNothing();
+    }
+
+    private void tare(long id, long unit, String tare) {
+        grocy.product(id, "P" + id, unit).put("enable_tare_weight_handling", 1)
+                .put("tare_weight", new BigDecimal(tare));
+    }
+
+    private List<String> tares() {
+        return storedProducts().stream().map(product -> product.draft().name() + " "
+                + (product.draft().amounts().tareWeight() == null ? "-" : product.draft().amounts().tareWeight()
+                        .stripTrailingZeros().toPlainString())).toList();
+    }
+
+    @Test // FM-CT-2, FM-U-3: Grocy has the tare in the stock unit, GrocMan in grams
+    void tare_isConvertedToGrams() throws Exception {
+        basicUnits();
+        tare(1, GRAM, "450");
+        tare(2, KILO, "0.45");
+        tare(3, PACK, "0.5");
+        tare(4, PIECE, "2");
+        tare(5, KILO, "0.45");
+        grocy.row(PRODUCTS, 5).put("enable_tare_weight_handling", 0);
+        tare(6, PACK, "2"); // by the conversion of its parent
+        grocy.row(PRODUCTS, 6).put(PARENT, 3);
+        tare(7, KILO, "100000000");
+        tare(8, GRAM, "0.00001");
+        tare(9, PIECE, "0");
+        productConversion(11, 3, PACK, GRAM, "250");
+
+        JsonNode run = update();
+
+        assertThat(tares()).containsExactlyInAnyOrder("P1 450", "P2 450", "P3 125", "P4 -", "P5 -", "P6 500", "P7 -",
+                "P8 -", "P9 0");
+        assertThat(said(run, "TARE_WITHOUT_WAY")).containsExactly("4: The tare weight stays empty: GrocMan keeps it "
+                + "in grams, and no conversion leads there from the stock unit. In Grocy it is 2 Stück.");
+        assertThat(said(run, "TARE_OUT_OF_RANGE")).containsExactly("7: The tare weight stays empty: in grams, "
+                + "100000000 Kilogramm is too much or too little for GrocMan.", "8: The tare weight stays empty: in "
+                + "grams, 0.00001 Gramm is too much or too little for GrocMan.");
+        requireSecondImportChangesNothing();
+
+        grocy.row(CONVERSIONS, 11).put("factor", 200);
+        productConversion(12, 4, PIECE, GRAM, "30");
+        grocy.row(PRODUCTS, 1).put("qu_id_stock", KILO);
+        grocy.row(PRODUCTS, 2).put("qu_id_stock", PIECE);
+        run = update();
+        assertThat(tares()).containsExactlyInAnyOrder("P1 450000", "P2 -", "P3 100", "P4 60", "P5 -", "P6 400",
+                "P7 -", "P8 -", "P9 0");
+        assertThat(said(run, "TARE_WITHOUT_WAY")).singleElement().asString().startsWith("2: ");
+        requireSecondImportChangesNothing();
+    }
+
+    @Test // FM-CT-2, D32: the conversion of the product counts more than the global one, also in another measure
+    void tare_byTheMoreSpecificConversion() throws Exception {
+        basicUnits();
+        conversion(11, PACK, GRAM, "500");
+        tare(1, PACK, "2");
+        productConversion(12, 1, PACK, KILO, "0.3");
+        tare(2, PACK, "2");
+
+        update();
+
+        assertThat(tares()).containsExactlyInAnyOrder("P1 600", "P2 1000");
+        requireSecondImportChangesNothing();
+    }
+
+    @Test // FM-CT-2: without the gram there is nothing to convert to
+    void tare_withoutGram() throws Exception {
+        basicUnits();
+        doReturn(Optional.empty()).when(AopTestUtils.<UnitService>getTargetObject(units))
+                .findShipped(ShippedUnit.GRAM);
+        tare(1, KILO, "0.45");
+
+        JsonNode run = update();
+
+        assertThat(tares()).containsExactly("P1 -");
+        assertThat(said(run, "TARE_WITHOUT_GRAM")).containsExactly("1: The tare weight stays empty: GrocMan keeps it "
+                + "in grams, but the unit gram was deleted. In Grocy it is 0.45 Kilogramm.");
     }
 
     private void amounts(long id, String minimum, String quick, int tareSwitch, String tare) {
@@ -1031,12 +1235,21 @@ class GrocyImportProductsIT extends ImportTestBase {
         grocy.remove(PRODUCTS, 1);
         grocy.product(2, "Milk", GRAM).put("min_stock_amount", 77);
 
-        assertThat(counts(update(), ImportEntity.PRODUCT)).isEqualTo("1 0 1 0 0 0");
+        JsonNode run = update();
+
+        assertThat(counts(run, ImportEntity.PRODUCT)).isEqualTo("1 0 1 0 0 0");
+        assertThat(said(run, "PRODUCT_OF_GONE_ROW")).containsExactly("2: This product of GrocMan was No. 1 in Grocy, "
+                + "which no longer exists there. It is No. 2 from now on, because the name is the same.");
 
         assertThat(product("Milk").id()).isEqualTo(id);
         requireAmount(product("Milk").draft().amounts().minStockAmount(), "77");
         assertThat(names()).containsExactly("Milk");
         requireSecondImportChangesNothing();
+        assertThat(codes(update())).doesNotContain("PRODUCT_OF_GONE_ROW"); // said once
+        grocy.remove(PRODUCTS, 2);
+        grocy.product(3, "Milk", GRAM).put("min_stock_amount", 77);
+        assertThat(said(update(), "PRODUCT_OF_GONE_ROW")).singleElement().asString().startsWith("3: ")
+                .contains("No. 2 in Grocy"); // the last one
     }
 
     @Test // FM-P-2, FM-IMP-3: a parent whose row is left out stays the parent; only Grocy takes it away
@@ -1174,7 +1387,9 @@ class GrocyImportProductsIT extends ImportTestBase {
                 grocy.row(CONVERSIONS, 10 + id).put("factor", 120);
             }
             grocy.row(PRODUCTS, 1).put("qu_id_stock", PACK).put("name", "renamed"); // no way from g
-            productConversion(21, 1, PIECE, KILO, "3");
+            grocy.row(PRODUCTS, 1).put("calories", "?").put("min_stock_amount", 0.33335)
+                    .put("qu_id_purchase", PIECE);
+            productConversion(21, 1, PIECE, KILO, "0.33333333333");
             grocy.row(PRODUCTS, 2).put("qu_id_stock", PACK); // the way comes with this import
             productConversion(22, 2, PACK, GRAM, "250");
             grocy.row(PRODUCTS, 3).put("min_stock_amount", 4);
@@ -1188,7 +1403,10 @@ class GrocyImportProductsIT extends ImportTestBase {
                     .containsExactly("renamed[\"Gramm\",\"Packung\"]", "P2[\"Gramm\",\"Packung\"]");
             JsonNode run = update();
 
-            assertThat(codes(run)).contains("PRODUCT_REFUSED").doesNotContain("STOCK_UNIT_CHANGE_NOT_CHECKED");
+            assertThat(codes(run)).contains("PRODUCT_REFUSED").doesNotContain("STOCK_UNIT_CHANGE_NOT_CHECKED",
+                    "VALUE_NOT_READABLE", "AMOUNT_ROUNDED", "NO_WAY_FROM_PURCHASE_UNIT", "CONVERSION_ROUNDED");
+            assertThat(codesOf(preview.path("hints"))).contains("VALUE_NOT_READABLE", "AMOUNT_ROUNDED",
+                    "NO_WAY_FROM_PURCHASE_UNIT", "CONVERSION_ROUNDED");
             assertThat(counts(run, ImportEntity.PRODUCT)).isEqualTo("5 1 2 1 1 0");
             assertThat(counts(run, ImportEntity.PRODUCT_CONVERSION)).isEqualTo("7 2 3 0 2 0");
             assertThat(product("P1")).isEqualTo(refused);
@@ -1257,12 +1475,20 @@ class GrocyImportProductsIT extends ImportTestBase {
             assertThat(said(run, "PRODUCT_REFUSED")).singleElement().asString().startsWith("2: ");
             assertThat(said(run, "PARENT_MISSING")).extracting(text -> text.substring(0, 2))
                     .containsExactly("4:", "5:");
-            assertThat(counts(run, ImportEntity.PRODUCT)).isEqualTo("5 1 2 1 1 0");
+            assertThat(said(run, "PARENT_KEPT")).containsExactly(
+                    "3: The parent product stays \"Q\": in Grocy it is \"Par\", which GrocMan could not change.");
+            assertThat(counts(run, ImportEntity.PRODUCT)).isEqualTo("5 1 1 2 1 0");
             assertThat(parentOf("New child")).isNull();
             assertThat(parentOf("Other")).isNull();
             requireAmount(product("Other").draft().amounts().minStockAmount(), "6");
             assertThat(parentOf("Par")).isEqualTo("Q");
             assertThat(parentOf("Old child")).isEqualTo("Q");
+            List<Object> before = everyProduct();
+            run = update(); // nothing changes any more, but the messages stay true
+            assertThat(counts(run, ImportEntity.PRODUCT)).isEqualTo("5 0 0 4 1 0");
+            assertThat(said(run, "PARENT_MISSING")).hasSize(2);
+            assertThat(said(run, "PARENT_KEPT")).hasSize(1);
+            assertThat(everyProduct()).isEqualTo(before);
         } finally {
             deleteStock();
         }
@@ -1497,5 +1723,45 @@ class GrocyImportProductsIT extends ImportTestBase {
         assertThat(fifty - five).as(all).isLessThanOrEqualTo(15);
         assertThat(fiveHundred - five).as(all).isLessThanOrEqualTo(90);
         assertThat(changed - five).as(all).isLessThanOrEqualTo(90);
+    }
+
+    private long statementsOfChanges(int from, int number, int value) {
+        for (int id = from; id < from + number; id++) {
+            grocy.row(PRODUCTS, id).put("min_stock_amount", value);
+            grocy.row(CONVERSIONS, id).put("factor", value);
+        }
+        return statementsOfRun(ImportBehaviour.UPDATE, Map.of());
+    }
+
+    @Test // Q-NF-1, FM-P-7: nor for a product that changes together with its conversion, also beside a refused one
+    void changedProductsWithChangedConversions_needNoStatementsOfTheirOwn() throws Exception {
+        basicUnits();
+        grocy.add(LOCATIONS, 1, "{\"name\":\"L\",\"active\":1,\"is_freezer\":0}");
+        update();
+        List<Long> changed = new ArrayList<>();
+        for (int number : new int[] {5, 50, 500}) {
+            statementsWithConversions(number * 1000, number);
+            changed.add(statementsOfChanges(number * 1000, number, 5));
+            assertThat(productConversions()).filteredOn(view -> view.version() == 1)
+                    .hasSizeGreaterThanOrEqualTo(number);
+        }
+        int first = 500_000;
+        grocy.row(PRODUCTS, first).put("location_id", 1);
+        update();
+        try {
+            buy("P" + first);
+            grocy.row(PRODUCTS, first).put("qu_id_stock", PIECE); // no way from g
+            long besideRefused = statementsOfChanges(first, 500, 6);
+            assertThat(storedProducts()).filteredOn(product -> product.draft().amounts().minStockAmount()
+                    .compareTo(new BigDecimal("6")) == 0).hasSize(499);
+            String all = changed + ", beside a refused one " + besideRefused;
+            LoggerFactory.getLogger(getClass()).info("Statements, product and conversion changed: {}", all);
+
+            assertThat(changed.get(1) - changed.get(0)).as(all).isLessThanOrEqualTo(15);
+            assertThat(changed.get(2) - changed.get(0)).as(all).isLessThanOrEqualTo(60);
+            assertThat(besideRefused).as(all).isLessThanOrEqualTo(2 * changed.get(2)); // the stage is done twice
+        } finally {
+            deleteStock();
+        }
     }
 }

@@ -32,7 +32,7 @@ class ProductGroupAdapter implements NamedRecordAdapter<ProductGroupDraft> {
     @Override
     public ProductGroupDraft merged(ProductGroupDraft current, GrocyRecord record, StageContext context) {
         return new ProductGroupDraft(record.name(),
-                record.description() == null ? current.description() : record.description(),
+                record.descriptionOr(current.description()),
                 record.activeOr(current.active()));
     }
 

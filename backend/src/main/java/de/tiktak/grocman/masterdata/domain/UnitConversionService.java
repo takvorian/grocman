@@ -154,7 +154,6 @@ public class UnitConversionService {
                 pairs.remove(PairOfProduct.of(conversion));
                 conversion.change(pair.from(), pair.to(), next.draft().factor(), next.draft().note());
             }
-            pairs.put(key, next.id());
             changed.add(conversion);
         }
         saveAndFlush(changed.stream().filter(conversion -> conversion.getId() != null).toList());

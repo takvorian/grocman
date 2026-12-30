@@ -9,8 +9,11 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -27,6 +30,7 @@ record GrocyRecord(SourceRef ref, String name, String key, @Nullable String desc
     static final String ACTIVE = "active";
     static final String FREEZER = "is_freezer";
     private static final String NAME = "name";
+    private static final String DESCRIPTION = "description";
     private static final List<String> NUMBERS = List.of(ACTIVE, FREEZER);
 
     /**
@@ -47,9 +51,9 @@ record GrocyRecord(SourceRef ref, String name, String key, @Nullable String desc
      *
      * @param maxLength longest description GrocMan stores
      * @param toText makes plain text of the description Grocy has
-     * @param numbers the columns that are read as numbers
+     * @param sayUnreadable says what cannot be read of a record that is taken over
      */
-    private record Form(int maxLength, UnaryOperator<String> toText, List<String> numbers) {
+    private record Form(int maxLength, UnaryOperator<String> toText, Consumer<GrocyRecord> sayUnreadable) {
     }
 
     /**
@@ -57,13 +61,17 @@ record GrocyRecord(SourceRef ref, String name, String key, @Nullable String desc
      * treated as if it had been deleted.
      */
     static Table read(ImportEntity entity, List<GrocyRow> rows, StageReport report) {
-        return read(entity, rows, new Form(DESCRIPTION_MAX_LENGTH, UnaryOperator.identity(), NUMBERS), report);
+        return read(entity, rows, new Form(DESCRIPTION_MAX_LENGTH, UnaryOperator.identity(),
+                record -> record.sayUnreadable(NUMBERS, List.of(), report)), report);
     }
 
-    /** The products: Grocy keeps their descriptions as HTML. */
+    /**
+     * The products: Grocy keeps their descriptions as HTML. What cannot be read is said by {@link ProductFields}, for
+     * those that follow Grocy.
+     */
     static Table readProducts(List<GrocyRow> rows, StageReport report) {
         return read(ImportEntity.PRODUCT, rows, new Form(PRODUCT_DESCRIPTION_MAX_LENGTH, HtmlText::plain,
-                ProductFields.NUMBERS), report);
+                record -> { }), report);
     }
 
     private static Table read(ImportEntity entity, List<GrocyRow> rows, Form form, StageReport report) {
@@ -72,7 +80,7 @@ record GrocyRecord(SourceRef ref, String name, String key, @Nullable String desc
         for (GrocyRow row : rows) {
             String name = UniqueNames.displayName(orEmpty(row.text(NAME)));
             SourceRef ref = SourceRef.of(entity, row.id(), name);
-            String description = form.toText().apply(orEmpty(row.text("description")));
+            String description = form.toText().apply(orEmpty(row.text(DESCRIPTION)));
             if (row.holdsKey() || row.holdsKey(description)) {
                 report.say(ref, ImportMessageCode.KEY_IN_TEXT);
             } else if (name.length() > NamedRecord.NAME_MAX_LENGTH) {
@@ -80,9 +88,10 @@ record GrocyRecord(SourceRef ref, String name, String key, @Nullable String desc
             } else if (!isUsableName(name)) {
                 report.say(ref, ImportMessageCode.NAME_NOT_USABLE);
             } else {
-                records.add(new GrocyRecord(ref, name, UniqueNames.comparisonKey(name),
-                        storable(description, ref, form.maxLength(), report), row.flag(ACTIVE, true), row));
-                sayUnreadable(row, ref, form.numbers(), report);
+                GrocyRecord record = new GrocyRecord(ref, name, UniqueNames.comparisonKey(name),
+                        storable(description, ref, form.maxLength(), report), row.flag(ACTIVE, true), row);
+                records.add(record);
+                form.sayUnreadable().accept(record);
                 continue;
             }
             report.count(entity, Outcome.SKIPPED);
@@ -90,10 +99,25 @@ record GrocyRecord(SourceRef ref, String name, String key, @Nullable String desc
         return new Table(records, rows);
     }
 
-    private static void sayUnreadable(GrocyRow row, SourceRef ref, List<String> numbers, StageReport report) {
-        numbers.stream().filter(row::isUnreadable).forEach(column -> report.say(ref,
-                ImportMessageCode.VALUE_NOT_READABLE, ImportArgument.text(column),
-                ImportArgument.text(Objects.requireNonNullElse(row.text(column), "?"))));
+    /**
+     * @param numbers the columns that are read as numbers
+     * @param references those that name another row
+     */
+    void sayUnreadable(List<String> numbers, List<String> references, StageReport report) {
+        Stream.of(Stream.of(DESCRIPTION).filter(row::isUnreadableText), numbers.stream().filter(row::isUnreadable),
+                references.stream().filter(row::isUnreadableReference)).flatMap(Function.identity())
+                .forEach(column -> report.say(ref, ImportMessageCode.VALUE_NOT_READABLE, ImportArgument.text(column),
+                        ImportArgument.text(asSent(column))));
+    }
+
+    /** What the row has there, for a message. */
+    String asSent(String column) {
+        return Objects.requireNonNullElse(row.text(column), "?");
+    }
+
+    /** @param present the description GrocMan has: that counts when Grocy says nothing readable; empty is readable */
+    @Nullable String descriptionOr(@Nullable String present) {
+        return row.isUnreadableText(DESCRIPTION) ? present : description;
     }
 
     /** @param present whether the record GrocMan has is active: that counts when Grocy says nothing readable */

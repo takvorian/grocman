@@ -34,7 +34,7 @@ class StoreAdapter implements NamedRecordAdapter<StoreDraft> {
     @Override
     public StoreDraft merged(StoreDraft current, GrocyRecord record, StageContext context) {
         return new StoreDraft(record.name(),
-                record.description() == null ? current.description() : record.description(), current.color(),
+                record.descriptionOr(current.description()), current.color(),
                 current.receiptText(), record.activeOr(current.active()));
     }
 

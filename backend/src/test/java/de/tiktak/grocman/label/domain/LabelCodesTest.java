@@ -42,8 +42,8 @@ class LabelCodesTest {
     }
 
     @ParameterizedTest // FM-QR-8 is not built: labels of other records, and texts that are no complete code
-    @ValueSource(strings = {"grocman:s:1", "grocman:l:1", "grocman:p:7:abc", "grcy:s:1:abc", "grcy:p::abc", "grocman:p:",
-        "grocman:p:-1", "grocman:p:x", "grocman:p:99999999999999999999", "4001234567890", ""})
+    @ValueSource(strings = {"grocman:s:1", "grocman:l:1", "grocman:p:7:abc", "grcy:s:1:abc", "grcy:p::abc",
+        "grocman:p:", "grocman:p:-1", "grocman:p:x", "grocman:p:99999999999999999999", "4001234567890", ""})
     void otherCodes_nameNoProduct(String code) {
         assertThat(LabelCodes.parse(code)).isEmpty();
     }

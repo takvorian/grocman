@@ -1,6 +1,7 @@
 package de.tiktak.grocman.importing.domain;
 
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -31,6 +32,12 @@ final class KnownOrigins {
      */
     boolean isCreatedByImport(long internalId) {
         return created.contains(internalId);
+    }
+
+    /** The number in the source a record of GrocMan was last imported from; {@code null} when it never was. */
+    @Nullable String latestOf(long internalId) {
+        return byExternalId.values().stream().filter(mapping -> mapping.getInternalId() == internalId)
+                .max(Comparator.comparing(ImportMapping::getId)).map(ImportMapping::getExternalId).orElse(null);
     }
 
     /** Records of GrocMan that still exist but that none of the source's records is any more. */

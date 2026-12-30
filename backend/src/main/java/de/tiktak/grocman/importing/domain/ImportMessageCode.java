@@ -28,6 +28,8 @@ enum ImportMessageCode {
      * that one is called there now.
      */
     SHARED_WITH_RENAMED(ImportMessageLevel.WARNING),
+    /** {0} number of the row in the source the product was imported from and that is gone, {1} that of the new one. */
+    PRODUCT_OF_GONE_ROW(ImportMessageLevel.WARNING),
     /** The source repeated the key in a text of this record. */
     KEY_IN_TEXT(ImportMessageLevel.WARNING),
     /** {0} longest name. */
@@ -73,6 +75,8 @@ enum ImportMessageCode {
     REFERENCE_INACTIVE(ImportMessageLevel.WARNING),
     /** {0} number of the parent in the source. */
     PARENT_MISSING(ImportMessageLevel.WARNING),
+    /** {0} the parent it was to have, {1} the one it keeps: GrocMan refused a change of the first one. */
+    PARENT_KEPT(ImportMessageLevel.WARNING),
     /** {0} the parent in the source, {1} the topmost one above it, which is taken. */
     PARENT_FLATTENED(ImportMessageLevel.WARNING),
     PARENT_CIRCLE(ImportMessageLevel.WARNING),
@@ -80,8 +84,16 @@ enum ImportMessageCode {
     PARENT_HAS_CHILDREN(ImportMessageLevel.WARNING),
     /** {0} label of the {@link ProductField}, {1} what the source has; what GrocMan has stays. */
     VALUE_NOT_USABLE(ImportMessageLevel.WARNING),
-    /** {0} column of the source, {1} what it has there, which is no number; what GrocMan has stays. */
+    /** {0} column of the source, {1} what it has there, which it cannot mean; what GrocMan has stays. */
     VALUE_NOT_READABLE(ImportMessageLevel.WARNING),
+    /** {0} label of the {@link ProductField}: never expires, which GrocMan knows only for the product as a whole. */
+    DAYS_NEVER_NOT_POSSIBLE(ImportMessageLevel.WARNING),
+    /** {0} the tare in the source, {1} the stock unit it is in there. */
+    TARE_WITHOUT_WAY(ImportMessageLevel.WARNING),
+    /** Too large or too small for GrocMan: {0} and {1} as for {@link #TARE_WITHOUT_WAY}. */
+    TARE_OUT_OF_RANGE(ImportMessageLevel.WARNING),
+    /** The user deleted the gram: {0} and {1} as for {@link #TARE_WITHOUT_WAY}. */
+    TARE_WITHOUT_GRAM(ImportMessageLevel.WARNING),
     /** {0} label of the {@link ProductField}, {1} what the source has, {2} what is taken. */
     AMOUNT_ROUNDED(ImportMessageLevel.WARNING),
     NEVER_EXPIRES_NOT_POSSIBLE(ImportMessageLevel.WARNING),
