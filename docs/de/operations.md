@@ -614,8 +614,7 @@ Grocy folgen.
 - Der Inhalt eines Barcodes wird übernommen, wie ihn Grocy hat, etwa „500 g“ oder „12 Dosen“. Nur wenn er dem widerspricht,
   was das Produkt selbst über seine Packung sagt (der Barcode der einzelnen Flasche eines Produkts, das im Kasten gekauft
   wird), kommt der Barcode ohne Inhalt; das Protokoll nennt ihn, damit du prüfen kannst, auf welcher Packung er ist.
-- Der letzte Preis eines Barcodes wird nicht übernommen: Grocy sagt nicht, ob er für eine Einheit oder für den ganzen Einkauf
-  gilt.
+- Preise werden nicht importiert. Der letzte Preis eines Barcodes ergibt sich aus den in GrocMan gebuchten Einkäufen.
 - Ein Produkt, das GrocMan schon vorher hatte, bekommt vom Import keine Barcodes.
 
 **Produktbilder:** Die Produkte müssen im selben Lauf oder früher importiert worden sein. GrocMan liest die Bilder einzeln,

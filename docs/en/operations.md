@@ -584,7 +584,7 @@ follow.
 - The content of a barcode is taken over as Grocy has it, such as "500 g" or "12 cans". Only if it contradicts what the
   product itself says about its package (the barcode of the single bottle of a product bought by the crate) does the barcode
   come without content; the log names it, so that you can check which package it is on.
-- The last price of a barcode is not taken over: Grocy does not say whether it is for one unit or for the whole purchase.
+- Prices are not imported. The last price of a barcode comes from the purchases booked in GrocMan.
 - A product GrocMan already had before gets no barcodes from the import.
 
 **Product pictures:** the products have to be imported in the same run or earlier. GrocMan reads the pictures one by one,
