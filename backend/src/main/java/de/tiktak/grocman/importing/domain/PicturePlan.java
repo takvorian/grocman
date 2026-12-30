@@ -103,8 +103,9 @@ final class PicturePlan {
         if (target == null || !target.isThere()) {
             return null;
         }
-        return new Owner(target.stored() != null ? Objects.requireNonNull(stored.get(target.id()), "read in one transaction")
-                : new ProductPicture(target.id(), 0, target.name(), null), target.isOfImport());
+        ProductPicture picture = target.stored() == null ? new ProductPicture(target.id(), 0, target.name(), null)
+                : Objects.requireNonNull(stored.get(target.id()), "read in one transaction");
+        return new Owner(picture, target.isOfImport());
     }
 
     // --- Pictures ---------------------------------------------------------------------------------------------------
@@ -132,6 +133,7 @@ final class PicturePlan {
         }
         PictureTransfer.Picture picture = new PictureTransfer.Picture(ref, fileName, product.id(), attached,
                 mapping == null ? null : mapping.getId());
+        transfer.expect();
         Outcome outcome = attached == null ? Outcome.CREATED : Outcome.UPDATED;
         return new PlannedChange(ENTITY, outcome,
                 () -> transfer.isDone(picture, report) ? outcome : Outcome.SKIPPED);

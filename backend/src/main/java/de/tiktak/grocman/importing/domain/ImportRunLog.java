@@ -19,6 +19,7 @@ import java.util.Set;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -108,32 +109,42 @@ public class ImportRunLog {
     }
 
     /**
-     * The run notes where records came from; called before it does, inside the transaction of the stage. The records
-     * known are then those of its address, unless some of another one are known already: that only a completed run
-     * settles ({@link ImportRun#finish}).
+     * The run notes where records came from; called inside the transaction of the stage before it does, or after the
+     * first record of a stage that saves each in a transaction of its own (others are known then already). The records
+     * known are then those of its address, unless some of another one are known already: then they belong to no single
+     * address until a completed run settles it ({@link ImportRun#finish}).
      */
     @Transactional
     void originsNoted(long runId) {
         ImportRun run = find(runId);
         if (addressHint(Objects.requireNonNull(run.getSourceAddress(), "noted at its begin")).isEmpty()) {
             run.setOriginsCurrent();
+        } else {
+            run.setOriginsMixed();
         }
     }
 
     /**
      * FM-IMP-1: known records are found again by their numbers, which mean something else in another Grocy. Whether it
      * is another one nobody can tell from the address alone, so this refuses nothing, and a run of the master data
-     * completed at the new address settles it.
+     * completed at the new address settles it. After records of two addresses were saved it holds at every address.
      */
     @Transactional(readOnly = true)
     Optional<ImportNotice> addressHint(String address) {
         if (!mappings.existsBySource(ImportSource.GROCY)) {
             return Optional.empty();
         }
-        return runs.findFirstBySourceAndOriginsCurrentTrueOrderByStartedAtDescIdDesc(ImportSource.GROCY)
-                .map(ImportRun::getSourceAddress).filter(before -> !before.equals(address))
-                .map(before -> ImportNotice.of(ImportMessageCode.SOURCE_ADDRESS_CHANGED,
-                        ImportArgument.text(address), ImportArgument.text(before)));
+        return runs.findWithOrigins(ImportSource.GROCY, Limit.of(1)).stream().findFirst()
+                .flatMap(run -> addressHint(run, address));
+    }
+
+    private static Optional<ImportNotice> addressHint(ImportRun last, String address) {
+        String before = Objects.requireNonNull(last.getSourceAddress(), "noted at its begin");
+        if (last.isOriginsMixed()) {
+            return Optional.of(ImportNotice.of(ImportMessageCode.SOURCE_ADDRESSES_MIXED, ImportArgument.text(before)));
+        }
+        return before.equals(address) ? Optional.empty() : Optional.of(ImportNotice.of(
+                ImportMessageCode.SOURCE_ADDRESS_CHANGED, ImportArgument.text(address), ImportArgument.text(before)));
     }
 
     /** Ends a run by what became of its stages; those not begun after a failure are not run any more. */

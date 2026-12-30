@@ -16,6 +16,7 @@ import de.tiktak.grocman.masterdata.domain.PreparedPicture;
 import de.tiktak.grocman.masterdata.domain.ProductLinks;
 import de.tiktak.grocman.masterdata.domain.ProductSync;
 import de.tiktak.grocman.masterdata.domain.ProductView;
+import de.tiktak.grocman.masterdata.domain.StoreView;
 import de.tiktak.grocman.masterdata.domain.StoredProduct;
 import de.tiktak.grocman.masterdata.domain.TestImages;
 import java.nio.charset.StandardCharsets;
@@ -418,7 +419,7 @@ class GrocyImportPicturesIT extends ImportTestBase {
         assertThat(withPicture()).containsExactly("B");
     }
 
-    @Test // FM-IMP-1, D84 q: only a completed run of the master data says that the numbers are those of this address
+    @Test // FM-IMP-1, D84 r: only a completed run of the master data says that the numbers are those of this address
     void anotherAddress_isSettledByTheMasterDataOnly() throws Exception {
         products(1);
         update();
@@ -434,16 +435,19 @@ class GrocyImportPicturesIT extends ImportTestBase {
 
         assertThat(counts(pictures, ENTITY)).isEqualTo("1 0 1 0 0 0");
         assertThat(codes(pictures)).containsExactly(warning);
-        assertThat(codes(update())).as("still").containsExactly(warning);
+        assertThat(codes(update())).as("still").containsExactly("SOURCE_ADDRESSES_MIXED");
+        connectTo(FakeGrocy.ADDRESS);
+        assertThat(previewed()).as("a picture by the numbers of the other one").containsExactly(MIXED);
+        connectTo(other);
         scope = BOTH;
-        assertThat(codesOf(preview(ImportBehaviour.UPDATE).path("hints"))).contains(warning);
-        assertThat(codes(update())).as("the run that settles it").contains(warning);
-        assertThat(codes(update())).doesNotContain(warning);
+        assertThat(previewed()).containsExactly(MIXED);
+        assertThat(logged(update())).as("the run that settles it").containsExactly(MIXED);
+        assertThat(logged(update())).isEmpty();
         scope = List.of(ImportScope.PICTURES);
         assertThat(codes(update())).isEmpty();
     }
 
-    @Test // FM-IMP-1, D84 q: records of a new address saved by a run that failed later do not end the warning
+    @Test // FM-IMP-1, D84 r: records of a new address saved by a run that failed later do not end the warning
     void anotherAddress_isNotSettledByAFailedRun() throws Exception {
         products(1);
         update();
@@ -458,10 +462,10 @@ class GrocyImportPicturesIT extends ImportTestBase {
 
         assertThat(allStores()).as("saved by its first stage").hasSize(1);
         grocy.answers("/api/objects/" + BARCODES, 200, "[]");
-        assertThat(codesOf(preview(ImportBehaviour.UPDATE).path("hints"))).contains("SOURCE_ADDRESS_CHANGED");
+        assertThat(codesOf(preview(ImportBehaviour.UPDATE).path("hints"))).contains("SOURCE_ADDRESSES_MIXED");
     }
 
-    @Test // FM-IMP-1, D84 q: records known only from a run that failed later came from its address all the same
+    @Test // FM-IMP-1, D84 r: records known only from a run that failed later came from its address all the same
     void anotherAddress_afterAFirstRunThatFailed() throws Exception {
         basicUnits();
         grocy.fails("/api/objects/" + BARCODES, LookupFailure.TIMEOUT);
@@ -474,6 +478,163 @@ class GrocyImportPicturesIT extends ImportTestBase {
         grocy.movesTo(other);
 
         assertThat(codesOf(preview(ImportBehaviour.UPDATE).path("hints"))).contains("SOURCE_ADDRESS_CHANGED");
+    }
+
+    // --- Records of two addresses (FM-IMP-1, D84 r) ------------------------------------------------------------------
+
+    private static final String OTHER = "http://other.example.org";
+    private static final String CHANGED = "SOURCE_ADDRESS_CHANGED";
+    private static final String MIXED = "SOURCE_ADDRESSES_MIXED";
+
+    private void connectTo(String address) throws Exception {
+        grocy.movesTo(address);
+        connect(address, FakeGrocy.KEY);
+    }
+
+    /** Its first stage saves a store, its last one fails. */
+    private JsonNode failedRunWithNewStore(long id) throws Exception {
+        grocy.add(STORES, id, "{\"name\":\"S" + id + "\",\"active\":1}");
+        grocy.fails("/api/objects/" + BARCODES, LookupFailure.TIMEOUT);
+        scope = List.of(ImportScope.MASTER_DATA);
+        JsonNode run = update();
+        assertThat(run.path("status").asString()).isEqualTo("FAILED");
+        assertThat(allStores()).extracting(StoreView::name).contains("S" + id);
+        grocy.answersAgain("/api/objects/" + BARCODES);
+        return run;
+    }
+
+    /** What the preview and, with {@code run}, the log of a run say about the address. */
+    private static List<String> aboutAddress(JsonNode notices) {
+        return codesOf(notices).stream().filter(List.of(CHANGED, MIXED)::contains).toList();
+    }
+
+    private List<String> previewed() throws Exception {
+        return aboutAddress(preview(ImportBehaviour.UPDATE).path("hints"));
+    }
+
+    private List<String> logged(JsonNode run) throws Exception {
+        return aboutAddress(log(run.path("id").asLong(), "en"));
+    }
+
+    @Test // FM-IMP-1, D84 r: back at the old address, the records of the other one are still there
+    void recordsOfTwoAddresses_areAWarningEverywhere() throws Exception {
+        products(1);
+        scope = List.of(ImportScope.MASTER_DATA);
+        update();
+        connectTo(OTHER);
+        assertThat(logged(failedRunWithNewStore(1))).containsExactly(CHANGED);
+
+        assertThat(previewed()).as("there").containsExactly(MIXED);
+        connectTo(FakeGrocy.ADDRESS);
+        assertThat(previewed()).as("and here").containsExactly(MIXED);
+        scope = List.of(ImportScope.PICTURES);
+        assertThat(said(update(), MIXED)).as("does not settle it").containsExactly("-: The records known so far come "
+                + "from more than one address: an import from " + OTHER + " saved some, and no import of "
+                + "the master data has been completed since. If it was not the same Grocy at every address, do not "
+                + "start the import: records would be mixed up by their numbers.");
+        assertThat(logged(failedRunWithNewStore(2))).as("neither").containsExactly(MIXED);
+        assertThat(previewed()).containsExactly(MIXED);
+        assertThat(logged(update())).as("the run that settles it").containsExactly(MIXED);
+        assertThat(previewed()).isEmpty();
+        assertThat(logged(update())).isEmpty();
+        connectTo(OTHER);
+        assertThat(previewed()).containsExactly(CHANGED);
+    }
+
+    @Test // FM-IMP-1, D84 r: completed there, the records are those of the other address
+    void completedRunElsewhere_makesTheOldAddressTheOtherOne() throws Exception {
+        products(1);
+        scope = List.of(ImportScope.MASTER_DATA);
+        update();
+        connectTo(OTHER);
+        grocy.add(STORES, 1, "{\"name\":\"S1\",\"active\":1}");
+        assertThat(logged(update())).containsExactly(CHANGED);
+        assertThat(previewed()).isEmpty();
+
+        connectTo(FakeGrocy.ADDRESS);
+
+        assertThat(previewed()).containsExactly(CHANGED);
+        assertThat(logged(update())).containsExactly(CHANGED);
+    }
+
+    @Test // FM-IMP-1, D84 r: a failed run at the known address adds nothing of another one
+    void failedRunAtTheKnownAddress_isNoWarning() throws Exception {
+        products(1);
+        scope = List.of(ImportScope.MASTER_DATA);
+        update();
+
+        assertThat(logged(failedRunWithNewStore(1))).isEmpty();
+
+        assertThat(previewed()).isEmpty();
+        connectTo(OTHER);
+        assertThat(previewed()).containsExactly(CHANGED);
+    }
+
+    @Test // FM-IMP-1, D84 r: a completed run that found nothing leaves no records another address could add to
+    void firstRecordsAfterAnEmptyRun_areThoseOfTheirAddress() throws Exception {
+        onlyTables();
+        scope = List.of(ImportScope.MASTER_DATA);
+        update();
+        assertThat(mappings.count()).isZero();
+        connectTo(OTHER);
+
+        assertThat(logged(failedRunWithNewStore(1))).isEmpty();
+
+        assertThat(previewed()).isEmpty();
+        connectTo(FakeGrocy.ADDRESS);
+        assertThat(previewed()).containsExactly(CHANGED);
+    }
+
+    // --- Pictures without an answer (FM-IMP-2, D85 i) ----------------------------------------------------------------
+
+    private void withoutAnswer(int first, int last) {
+        IntStream.rangeClosed(first, last).forEach(id ->
+                grocy.fails(FakeGrocy.pictureOf("p" + id + ".png"), LookupFailure.TIMEOUT));
+    }
+
+    @Test // FM-IMP-2, D85 i: each costs the whole time limit, so after ten of them no more are fetched in this run
+    void tenPicturesWithoutAnswer_endTheFetching() throws Exception {
+        products(13);
+        withoutAnswer(1, 4);
+        withoutAnswer(6, 11);
+
+        JsonNode run = update();
+
+        assertThat(run.path("status").asString()).isEqualTo("COMPLETED_WITH_WARNINGS");
+        assertThat(counts(run, ENTITY)).isEqualTo("13 1 0 0 12 0");
+        assertThat(pictureRequests()).isEqualTo(11);
+        assertThat(said(run, "PICTURE_NOT_READ")).hasSize(PictureTransfer.MAX_TIMEOUTS);
+        assertThat(said(run, "PICTURES_NOT_FETCHED")).containsExactly("-: For 10 pictures no complete answer came in "
+                + "time, so the other pictures were not fetched any more: 2. The next import tries them again.");
+        IntStream.rangeClosed(1, 11).forEach(id -> grocy.answersAgain(FakeGrocy.pictureOf("p" + id + ".png")));
+        assertThat(counts(update(), ENTITY)).isEqualTo("13 12 0 1 0 0");
+    }
+
+    @Test // FM-IMP-2, D85 i: one less, and answers about files and lost connections, do not end it
+    void ninePicturesWithoutAnswer_doNotEndTheFetching() throws Exception {
+        products(14);
+        withoutAnswer(1, 9);
+        grocy.answers(FakeGrocy.pictureOf("p10.png"), 404, "{}");
+        grocy.fails(FakeGrocy.pictureOf("p11.png"), LookupFailure.TOO_LARGE);
+        grocy.answers(FakeGrocy.pictureOf("p12.png"), 500, "{}");
+        grocy.hasPicture("p13.png", new byte[] {1, 2, 3});
+
+        JsonNode run = update();
+
+        assertThat(counts(run, ENTITY)).isEqualTo("14 1 0 0 13 0");
+        assertThat(withPicture()).containsExactly("N");
+        assertThat(codes(run)).doesNotContain("PICTURES_NOT_FETCHED");
+    }
+
+    @Test // FM-IMP-2, D85 i: nothing is left that was not fetched
+    void tenPicturesWithoutAnswer_andNoOther() throws Exception {
+        products(10);
+        withoutAnswer(1, 10);
+
+        JsonNode run = update();
+
+        assertThat(run.path("status").asString()).isEqualTo("COMPLETED_WITH_WARNINGS");
+        assertThat(codes(run)).doesNotContain("PICTURES_NOT_FETCHED");
     }
 
     @Test // FM-IMP-2: failures that do not follow each other are failures of single pictures

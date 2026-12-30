@@ -31,6 +31,9 @@ final class BarcodePlan {
     private static final ImportEntity ENTITY = ImportEntity.BARCODE;
     private static final String PRODUCT = "product_id";
     private static final String UNIT = "qu_id";
+    private static final String AMOUNT = "amount";
+    private static final String STORE = "shopping_location_id";
+    private static final String NOTE = "note";
 
     private final BarcodeSync barcodes;
     private final ProductSync productSync;
@@ -167,13 +170,27 @@ final class BarcodePlan {
     private BarcodeDraft draft(BarcodeTarget target) {
         BarcodeDraft present = target.stored() == null ? null : target.stored().draft();
         Content content = content(target, Content.of(present));
-        Long store = references.find(target.ref(), BarcodeField.STORE.label(), basics.stores(),
-                target.row().reference("shopping_location_id").orElse(0), present == null ? null : present.storeId());
-        return new BarcodeDraft(target.code(), content.amount(), content.unitId(), store, null, note(target));
+        return new BarcodeDraft(target.code(), content.amount(), content.unitId(),
+                store(target, present == null ? null : present.storeId()), null,
+                note(target, present == null ? null : present.note()));
     }
 
-    private @Nullable String note(BarcodeTarget target) {
-        String sent = target.row().text("note");
+    private @Nullable Long store(BarcodeTarget target, @Nullable Long present) {
+        GrocyRow row = target.row();
+        if (row.isUnreadableReference(STORE)) {
+            report.sayNotReadable(target.ref(), row, STORE);
+            return present;
+        }
+        return references.find(target.ref(), BarcodeField.STORE.label(), basics.stores(),
+                row.reference(STORE).orElse(0), present);
+    }
+
+    private @Nullable String note(BarcodeTarget target, @Nullable String present) {
+        if (target.row().isUnreadableText(NOTE)) {
+            report.sayNotReadable(target.ref(), target.row(), NOTE);
+            return present;
+        }
+        String sent = target.row().text(NOTE);
         if (sent == null) {
             return null;
         }
@@ -192,20 +209,28 @@ final class BarcodePlan {
 
     /**
      * FM-P-4, D40: the content is taken as the source says it, unless it would become a conversion of the barcode that
-     * contradicts what the product itself says about its package: the bottle of a product bought by the crate. Where the
-     * source states no content that can be taken over, the present one stays, whoever entered it.
+     * contradicts what the product itself says about its package: the bottle of a product bought by the crate. Where
+     * the source states no content that can be taken over, the present one stays, whoever entered it.
      */
     private Content content(BarcodeTarget target, Content present) {
-        BigDecimal sent = target.row().number("amount");
+        GrocyRow row = target.row();
+        BigDecimal sent = row.number(AMOUNT);
         if (sent == null) {
-            return notStated(present, () -> { });
+            return notStated(present, () -> {
+                if (row.isUnreadable(AMOUNT)) {
+                    report.sayNotReadable(target.ref(), row, AMOUNT);
+                }
+            });
+        }
+        if (row.isUnreadableReference(UNIT)) {
+            return notStated(present, () -> report.sayNotReadable(target.ref(), row, UNIT));
         }
         StorableAmount amount = StorableAmount.of(sent);
         if (amount == null || amount.isZero()) {
             return notStated(present, () -> report.say(target.ref(), ImportMessageCode.VALUE_NOT_USABLE,
                     BarcodeField.CONTENT.label(), ImportArgument.number(sent)));
         }
-        long grocyUnit = target.row().reference(UNIT)
+        long grocyUnit = row.reference(UNIT)
                 .orElseGet(() -> target.product().record().row().reference("qu_id_stock").orElse(0));
         RecordTarget<?> unit = basics.units().target(grocyUnit);
         if (unit == null || !unit.isActive() && !Objects.equals(present.unitId(), unit.id())) {
@@ -292,6 +317,9 @@ final class BarcodePlan {
             saveAll();
         }
         BarcodeSync.Result result = Objects.requireNonNull(results.get(target), "saved with all others");
+        if (!result.refusals().isEmpty()) {
+            report.nothingChanged(target.ref());
+        }
         result.refusals().forEach(refusal -> report.say(target.ref(), ImportMessageCode.BARCODE_REFUSED,
                 BarcodeField.of(refusal.field()).label(), ImportArgument.rule(refusal)));
         if (result.id() != null) {

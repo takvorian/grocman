@@ -12,9 +12,12 @@ import de.tiktak.grocman.masterdata.domain.ConversionFilter;
 import de.tiktak.grocman.masterdata.domain.ConversionScope;
 import de.tiktak.grocman.masterdata.domain.ConversionView;
 import de.tiktak.grocman.masterdata.domain.ProductLinks;
+import de.tiktak.grocman.masterdata.domain.ProductSync;
 import de.tiktak.grocman.masterdata.domain.StoreDraft;
 import de.tiktak.grocman.masterdata.domain.StoredBarcode;
 import de.tiktak.grocman.masterdata.domain.StoredProduct;
+import de.tiktak.grocman.masterdata.domain.UnitDraft;
+import de.tiktak.grocman.masterdata.domain.UnitView;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
@@ -25,6 +28,7 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.test.util.AopTestUtils;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ObjectNode;
@@ -479,8 +483,8 @@ class GrocyImportBarcodesIT extends ImportTestBase {
     }
 
     private static String kept(int number) {
-        return "BARCODE_CONTENTS_KEPT: Barcodes whose content in GrocMan stays as it is, because Grocy names none for "
-                + "them or one GrocMan cannot take over: " + number + ".";
+        return "BARCODE_CONTENTS_KEPT: Barcodes that keep the content they have in GrocMan, because the import takes "
+                + "over none from Grocy for them: " + number + ".";
     }
 
     /** Case 3c with the warning that sends the user to the barcode, case 1, case 4 and a unit that is not there. */
@@ -554,6 +558,181 @@ class GrocyImportBarcodesIT extends ImportTestBase {
         assertThat(saidOfBarcodes(update())).isEmpty();
         assertThat(texts()).containsExactly("A: x1 = 500 Gramm");
         assertThat(conversionTexts()).containsExactly("1 Packung = 500 Gramm");
+    }
+
+    private void deactivate(String name) {
+        UnitView view = unit(name);
+        units.update(view.id(), view.version(), new UnitDraft(view.name(), view.namePlural(), view.abbreviation(),
+                view.kind(), view.decimals(), view.description(), false));
+    }
+
+    @Test // FM-IMP-3, FM-U-1: a content in a unit nobody may choose any more is none that can be taken over
+    void contentInAnInactiveUnit_doesNotReplaceTheEnteredOne() throws Exception {
+        basicUnits();
+        grocy.product(1, "A", GRAM).put("qu_id_purchase", PACK);
+        barcode(21, 1, "x1", "2", KILO);
+        update();
+        enter("x1", "250", "Gramm");
+        deactivate("Kilogramm");
+        List<Object> before = everything();
+
+        JsonNode run = update();
+
+        assertThat(counts(run, ENTITY)).isEqualTo("1 0 0 1 0 0");
+        assertThat(saidOfBarcodes(run)).containsExactly(kept(1));
+        assertThat(everything()).isEqualTo(before);
+    }
+
+    @Test // FM-IMP-3, FM-U-1: the inactive unit a barcode has already may stay, so there is nothing to say
+    void contentAlreadyInTheInactiveUnit_stays() throws Exception {
+        basicUnits();
+        grocy.product(1, "A", GRAM).put("qu_id_purchase", PACK);
+        barcode(21, 1, "x1", "2", KILO);
+        update();
+        deactivate("Kilogramm");
+        List<Object> before = everything();
+
+        JsonNode run = update();
+
+        assertThat(counts(run, ENTITY)).isEqualTo("1 0 0 1 0 0");
+        assertThat(saidOfBarcodes(run)).isEmpty();
+        assertThat(everything()).isEqualTo(before);
+        assertThat(conversionTexts()).containsExactly("1 Packung = 2 Kilogramm");
+    }
+
+    @Test // FM-IMP-3: something unreadable is not the same as nothing: it empties nothing, and it is said
+    void unreadableValues_leaveWhatIsThere() throws Exception {
+        basicUnits();
+        grocy.add(STORES, 1, "{\"name\":\"S\",\"active\":1}");
+        grocy.product(1, "A", GRAM);
+        barcode(21, 1, "x1", "250", GRAM).put("shopping_location_id", 1).put("note", "n");
+        update();
+        List<Object> before = everything();
+        grocy.row(BARCODES, 21).put("amount", "many").put("shopping_location_id", "there").putArray("note");
+        barcode(22, 1, "x2", null, GRAM).put("amount", "many");
+        barcode(23, 1, "x3", "5", null).put("qu_id", "bag");
+
+        JsonNode run = update();
+
+        assertThat(counts(run, ENTITY)).isEqualTo("3 2 0 1 0 0");
+        assertThat(everything()).containsAll(List.of(before.getFirst()));
+        assertThat(barcode("x1").draft()).satisfies(draft -> {
+            assertThat(draft.note()).isEqualTo("n");
+            assertThat(draft.storeId()).isEqualTo(allStores().getFirst().id());
+        });
+        assertThat(texts()).as("5 of an unknown unit are not 5 g")
+                .containsExactly("A: x1 = 250 Gramm", "A: x2", "A: x3");
+        assertThat(said(run, "VALUE_NOT_READABLE")).containsExactly(
+                "21: \"shopping_location_id\" is not taken over: Grocy has \"there\" there, which GrocMan cannot read.",
+                "21: \"note\" is not taken over: Grocy has \"?\" there, which GrocMan cannot read.",
+                "22: \"amount\" is not taken over: Grocy has \"many\" there, which GrocMan cannot read.",
+                "23: \"qu_id\" is not taken over: Grocy has \"bag\" there, which GrocMan cannot read.");
+        assertThat(saidOfBarcodes(run)).contains(kept(1));
+    }
+
+    // --- Products that are refused or left out in the same run (FM-IMP-1, FM-IMP-3) ----------------------------------
+
+    /** By hand, after the import has read the products and before it saves them. */
+    private void createdMeanwhile(String name) {
+        ProductSync target = AopTestUtils.getUltimateTargetObject(productSync);
+        doAnswer(call -> {
+            CompletableFuture.runAsync(() -> create(name, "Gramm")).join();
+            return call.callRealMethod();
+        }).doCallRealMethod().when(target).save(any(), any(), any());
+    }
+
+    @ParameterizedTest // FM-IMP-3: a new product that does not come has no barcodes; said once for all of them
+    @ValueSource(booleans = {true, false})
+    void barcodesOfANewProductThatDoesNotCome(boolean refused) throws Exception {
+        basicUnits();
+        grocy.product(1, "taken", refused ? GRAM : 77);
+        grocy.product(2, "other", GRAM);
+        barcode(21, 1, "x1", "250", GRAM);
+        barcode(22, 1, "x2", null, null);
+        barcode(23, 2, "x3", null, null);
+        if (refused) {
+            createdMeanwhile("TAKEN");
+        }
+
+        JsonNode run = update();
+
+        assertThat(codes(run)).contains(refused ? "PRODUCT_REFUSED" : "STOCK_UNIT_MISSING");
+        assertThat(counts(run, ENTITY)).isEqualTo("3 1 0 0 2 0");
+        assertThat(texts()).containsExactly("other: x3");
+        assertThat(saidOfBarcodes(run)).containsExactly("BARCODES_WITHOUT_PRODUCT: Left out: product No. 1 no longer "
+                + "exists in Grocy or was not taken over. Barcodes: 2.");
+        assertThat(mappings.findBySourceAndEntity(ImportSource.GROCY, ENTITY)).hasSize(1);
+    }
+
+    /** The conversion makes the products stage start again without the refused product. */
+    @Test // FM-IMP-3, FM-P-4: the barcodes follow, judged by the product as it stays and not as it was planned
+    void barcodesOfAProductThatStaysAsItIs() throws Exception {
+        basicUnits();
+        grocy.product(1, "A", GRAM).put("qu_id_purchase", PACK);
+        productConversion(11, 1, PACK, GRAM, "500");
+        barcode(21, 1, "x1", "500", GRAM);
+        update();
+        StoredProduct before = product("A");
+        grocy.row(PRODUCTS, 1).put("name", "taken");
+        grocy.row(CONVERSIONS, 11).put("factor", 250);
+        grocy.row(BARCODES, 21).put("amount", 250);
+        barcode(22, 1, "x2", "500", GRAM);
+        barcode(23, 1, "x3", "250", GRAM);
+        createdMeanwhile("TAKEN");
+
+        JsonNode run = update();
+
+        assertThat(said(run, "PRODUCT_REFUSED")).hasSize(1);
+        assertThat(product("A").draft()).isEqualTo(before.draft());
+        assertThat(counts(run, ENTITY)).isEqualTo("3 2 0 1 0 0");
+        assertThat(texts()).containsExactly("A: x1 = 500 Gramm", "A: x2 = 500 Gramm", "A: x3");
+        assertThat(said(run, "BARCODE_CONTENT_DIFFERS")).singleElement().asString().startsWith("23: ")
+                .contains("(Packung) is 500 Gramm");
+        assertThat(saidOfBarcodes(run)).hasSize(2).contains(kept(1));
+    }
+
+    @Test // FM-IMP-1: the same for a product that is left out because its stock unit is gone
+    void barcodesOfAnImportedProductThatIsLeftOut() throws Exception {
+        basicUnits();
+        grocy.product(1, "A", GRAM);
+        barcode(21, 1, "x1", "500", GRAM);
+        update();
+        grocy.row(PRODUCTS, 1).put("qu_id_stock", 77);
+        grocy.row(BARCODES, 21).put("amount", 250);
+
+        JsonNode run = update();
+
+        assertThat(codes(run)).contains("STOCK_UNIT_MISSING");
+        assertThat(texts()).containsExactly("A: x1 = 250 Gramm");
+        assertThat(saidOfBarcodes(run)).isEmpty();
+    }
+
+    @Test // FM-IMP-2: done again after it was rolled back, the stage saves, counts, says and notes everything once
+    void repeatedStage_leavesNothingOfTheAttemptBefore() throws Exception {
+        basicUnits();
+        grocy.product(1, "A", GRAM).put("qu_id_purchase", PACK);
+        barcode(21, 1, "x1", "400", GRAM);
+        update();
+        grocy.row(BARCODES, 21).putNull("amount").put("note", "changed");
+        barcode(22, 1, "x2", "1.23456", GRAM);
+        barcode(23, 1, "x3", null, null).put("last_price", 2);
+        BarcodeSync target = AopTestUtils.getUltimateTargetObject(barcodeSync);
+        doAnswer(call -> {
+            call.callRealMethod();
+            throw new StageRepetition(new IllegalStateException("taken back"));
+        }).doCallRealMethod().when(target).save(any());
+
+        JsonNode run = update();
+
+        assertThat(run.path("status").asString()).isEqualTo("COMPLETED_WITH_WARNINGS");
+        assertThat(counts(run, ENTITY)).isEqualTo("3 2 1 0 0 0");
+        assertThat(texts()).containsExactly("A: x1 = 400 Gramm", "A: x2 = 1.2346 Gramm", "A: x3");
+        assertThat(codesOf(log(run.path("id").asLong(), "en")).stream()
+                .filter(code -> code.startsWith("BARCODE") || code.equals("AMOUNT_ROUNDED")))
+                .containsExactlyInAnyOrder("AMOUNT_ROUNDED", "BARCODE_PRICES_LEFT_OUT", "BARCODE_CONTENTS_KEPT");
+        assertThat(saidOfBarcodes(run)).contains(kept(1));
+        assertThat(mappings.findBySourceAndEntity(ImportSource.GROCY, ENTITY)).hasSize(3);
+        requireSecondImportChangesNothing();
     }
 
     // --- Store and note ---------------------------------------------------------------------------------------------
@@ -653,8 +832,8 @@ class GrocyImportBarcodesIT extends ImportTestBase {
     void refusedBarcode_isAMessage() throws Exception {
         basicUnits();
         grocy.product(1, "A", GRAM);
-        barcode(11, 1, "a1", null, null);
-        barcode(12, 1, "a2", null, null);
+        barcode(11, 1, "a1", "1.23456", GRAM).put("shopping_location_id", 88).put("note", "n".repeat(5000));
+        barcode(12, 1, "a2", "1.23456", GRAM);
         BarcodeSync target = AopTestUtils.getUltimateTargetObject(barcodeSync);
         doAnswer(call -> {
             List<BarcodeSync.Entry> entries = call.getArgument(0);
@@ -668,7 +847,10 @@ class GrocyImportBarcodesIT extends ImportTestBase {
 
         assertThat(run.path("status").asString()).isEqualTo("COMPLETED_WITH_WARNINGS");
         assertThat(counts(run, ENTITY)).isEqualTo("2 1 0 0 1 0");
-        assertThat(texts()).containsExactly("A: a2");
+        assertThat(texts()).containsExactly("A: a2 = 1.2346 Gramm");
+        assertThat(said(run, "AMOUNT_ROUNDED")).as("nothing of the refused one was taken over").singleElement()
+                .asString().startsWith("12: ");
+        assertThat(codes(run)).doesNotContain("NOTE_SHORTENED", "REFERENCE_MISSING");
         assertThat(said(run, "BARCODE_REFUSED")).singleElement().asString().startsWith("11: Not taken over. Store: ");
         assertThat(mappings.findBySourceAndEntity(ImportSource.GROCY, ENTITY)).hasSize(1);
     }

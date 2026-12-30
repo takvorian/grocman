@@ -592,7 +592,8 @@ products and their barcodes, and, as a choice of its own, the product pictures. 
 **Product pictures:** the products have to be imported in the same run or earlier. GrocMan reads the pictures one by one,
 scales them down and leaves out those it cannot use; the log says why. A picture you have set or removed in GrocMan is never
 replaced. Importing again reads only what is new, and GrocMan recognises that by the file name in Grocy: a picture that was
-replaced in Grocy under the same file name is not noticed.
+replaced in Grocy under the same file name is not noticed. If ten pictures of a run get no complete answer in time, the
+import fetches no more of them; the log says how many are missing, and the next import tries them again.
 
 **Importing again** creates nothing twice, because GrocMan remembers which record came from where. New
 records are added in every case; for those an earlier import created you choose:
@@ -606,5 +607,7 @@ and that you have deleted in GrocMan is created again by the next import. Your a
 What is gone in Grocy stays in GrocMan.
 
 **Warning about another address:** GrocMan recognises imported records by their numbers in Grocy. If the address differs from
-that of the last completed import of the master data, the preview and the log warn. If it is the same Grocy at a new address, go on. If it is another Grocy, do
-not start the import: its numbers mean other records, and both would be mixed up.
+that of the last completed import of the master data, the preview and the log warn. Once an import from another
+address has saved records, they warn at every address until an import of the master data is completed. If it is the same
+Grocy at a new address, go on. If it is another Grocy, do not start the import: its numbers mean other records, and
+both would be mixed up.

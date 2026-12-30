@@ -622,7 +622,9 @@ Grocy (Journal, Preishistorie) wird nicht importiert: Beide beginnen in GrocMan 
 **Produktbilder:** Die Produkte müssen im selben Lauf oder früher importiert worden sein. GrocMan liest die Bilder einzeln,
 verkleinert sie und lässt aus, was es nicht verwenden kann; das Protokoll sagt, warum. Ein Bild, das du in GrocMan gesetzt oder
 entfernt hast, wird nie ersetzt. Ein weiterer Import liest nur, was neu ist, und das erkennt GrocMan am Dateinamen in
-Grocy: Ein Bild, das in Grocy unter demselben Dateinamen ersetzt wurde, bemerkt es nicht.
+Grocy: Ein Bild, das in Grocy unter demselben Dateinamen ersetzt wurde, bemerkt es nicht. Kommt bei zehn Bildern eines Laufs keine vollständige Antwort
+innerhalb der Zeit, holt der Import keine weiteren; das Protokoll sagt, wie viele fehlen, und der nächste Import versucht es
+wieder.
 
 **Erneut importieren** legt nichts doppelt an, denn GrocMan merkt sich, welcher Datensatz woher kam. Neue Datensätze
 kommen in jedem Fall hinzu; für die, die ein früherer Import angelegt hat, wählst du:
@@ -636,5 +638,6 @@ Import angelegt hat und den du in GrocMan gelöscht hast, wird vom nächsten Imp
 gemerkt und wieder vorgeschlagen. Was es in Grocy nicht mehr gibt, bleibt in GrocMan.
 
 **Warnung vor einer anderen Adresse:** GrocMan erkennt importierte Datensätze an ihren Nummern in Grocy. Weicht die Adresse
-von der des letzten abgeschlossenen Imports der Stammdaten ab, warnen Vorschau und Protokoll. Ist es dasselbe Grocy unter einer neuen Adresse, mach weiter. Ist es ein
-anderes Grocy, starte den Import nicht: Seine Nummern meinen andere Datensätze, und beide würden vermischt.
+von der des letzten abgeschlossenen Imports der Stammdaten ab, warnen Vorschau und Protokoll. Hat ein Import von einer
+anderen Adresse Datensätze gespeichert, warnen sie an jeder Adresse, bis ein Import der Stammdaten abgeschlossen ist.
+Ist es dasselbe Grocy unter einer neuen Adresse, mach weiter. Ist es ein anderes Grocy, starte den Import nicht: Seine Nummern meinen andere Datensätze, und beide würden vermischt.

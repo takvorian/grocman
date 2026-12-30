@@ -1660,8 +1660,9 @@ class GrocyImportProductsIT extends ImportTestBase {
         long few = statementsOfRun(ImportBehaviour.UPDATE, Map.of());
         long fewAgain = statementsOfRun(ImportBehaviour.UPDATE, Map.of());
         LoggerFactory.getLogger(getClass()).info("Statements of a run that changes nothing: {}", fewAgain);
-        // 66, and a few more when a block of ids is used up; counting the uses of the gram would take 7 more
-        assertThat(fewAgain).as("nothing changed").isLessThanOrEqualTo(69);
+        // 78, those of the barcodes stage included, and a few more when a block of ids is used up; counting the uses of
+        // the gram would take 7 more
+        assertThat(fewAgain).as("nothing changed").isLessThanOrEqualTo(81);
         grocy.clear(PRODUCTS);
         products(2000, MANY);
 

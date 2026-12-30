@@ -122,6 +122,10 @@ public class FakeGrocy implements WebRequests {
         failures.put(path, reason);
     }
 
+    void answersAgain(String path) {
+        failures.remove(path);
+    }
+
     /** Called with the path of every request before it is answered. */
     void beforeAnswer(Consumer<String> action) {
         before = action;

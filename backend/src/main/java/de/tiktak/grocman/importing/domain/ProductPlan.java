@@ -121,9 +121,9 @@ final class ProductPlan {
 
     /** The number of the unit, 0 for none, or whatever Grocy has in its place. */
     private static String stockUnitAsSent(ProductTarget target) {
-        GrocyRecord record = target.record();
-        return record.row().isUnreadableReference(STOCK_UNIT) ? record.asSent(STOCK_UNIT)
-                : Long.toString(record.row().reference(STOCK_UNIT).orElse(0));
+        GrocyRow row = target.record().row();
+        return row.isUnreadableReference(STOCK_UNIT) ? row.asSent(STOCK_UNIT)
+                : Long.toString(row.reference(STOCK_UNIT).orElse(0));
     }
 
     /** The stock import has to convert where the units differ. */

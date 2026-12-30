@@ -75,6 +75,12 @@ final class StageReport {
         notices.add(ImportNotice.of(record, null, code, arguments));
     }
 
+    /** Something in a row that cannot be read ({@link GrocyRow#isUnreadable}) is not taken over. */
+    void sayNotReadable(SourceRef record, GrocyRow row, String column) {
+        say(record, ImportMessageCode.VALUE_NOT_READABLE, ImportArgument.text(column),
+                ImportArgument.text(row.asSent(column)));
+    }
+
     /** About something only a run can tell: a preview says so. */
     void sayInPreview(SourceRef record, ImportMessageCode code, ImportArgument... arguments) {
         previewOnly.add(ImportNotice.of(record, null, code, arguments));

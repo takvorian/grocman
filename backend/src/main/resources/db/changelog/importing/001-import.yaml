@@ -3,8 +3,9 @@
 # - import_mapping.internal_id has no foreign key, on purpose: it holds ids of many tables. A mapping whose record was
 #   deleted is found out when it is used. record_created tells a record an import created from one that was there
 #   before and was only recognised: an import never changes the latter (FM-IMP-1).
-# - import_run.origins_current: the external ids of the mappings are numbers of its source_address, because the run has
-#   written some or was completed.
+# - import_run.origins_current: the external ids of the mappings are numbers of its source_address.
+# - import_run.origins_mixed: the run has written mappings while others were known from another address, and no
+#   completed run of the master data has settled it. The latest run with one of both marks counts.
 # - import_mapping.external_name, owner_id: only for pictures. The file name in the source tells whether the picture is
 #   still the same one, the product whether it was attached to the one that is there now. No foreign key either.
 # - uk_import_run_running_key: one run at a time. running_key is set exactly while a run is running; NULLs are never
@@ -502,3 +503,17 @@ databaseChangeLog:
               - column:
                   name: owner_id
                   type: BIGINT
+  - changeSet:
+      id: importing-001-8
+      author: grocman
+      comment: Records known from more than one address (FM-IMP-1)
+      changes:
+        - addColumn:
+            tableName: import_run
+            columns:
+              - column:
+                  name: origins_mixed
+                  type: BOOLEAN
+                  defaultValueBoolean: false
+                  constraints:
+                    nullable: false

@@ -7,6 +7,8 @@ enum ImportMessageCode {
     GROCY_VERSION_NEWER(ImportMessageLevel.INFO),
     /** {0} address it was read from now, {1} the one the records known so far came from. */
     SOURCE_ADDRESS_CHANGED(ImportMessageLevel.WARNING),
+    /** Whatever the address is now: {0} the one of the last run that saved some among those of another. */
+    SOURCE_ADDRESSES_MIXED(ImportMessageLevel.WARNING),
     GROCY_CHANGED_WHILE_READING(ImportMessageLevel.WARNING),
     /** {0} name of the record it becomes one with, {1} its number in the source. */
     MERGED_BY_NAME(ImportMessageLevel.INFO),
@@ -152,6 +154,8 @@ enum ImportMessageCode {
     PICTURE_NOT_READ(ImportMessageLevel.WARNING),
     /** The source answered with something else: {0} the HTTP status. */
     PICTURE_NOT_DELIVERED(ImportMessageLevel.WARNING),
+    /** {0} number of pictures without an answer in time, {1} number of those not asked for after them. */
+    PICTURES_NOT_FETCHED(ImportMessageLevel.WARNING),
     /** {0} largest size in MiB. */
     PICTURE_TOO_LARGE(ImportMessageLevel.WARNING),
     /** {0} the rule. */

@@ -29,6 +29,8 @@ final class PictureTransfer {
 
     /** Failures in a row after which Grocy is asked whether it is still there. */
     static final int MAX_FAILURES_IN_A_ROW = 5;
+    /** Pictures of a run without an answer in time after which no more are fetched: each costs the whole limit. */
+    static final int MAX_TIMEOUTS = 10;
     static final Duration PAUSE = Duration.ofSeconds(2);
     private static final Set<Integer> NO_SUCH_FILE = Set.of(HttpStatus.NOT_FOUND.value(),
             HttpStatus.BAD_REQUEST.value());
@@ -37,6 +39,9 @@ final class PictureTransfer {
     private final GrocyClient grocy;
     private final Services services;
     private int failuresInARow;
+    private int timeouts;
+    /** Pictures planned that were not asked for yet. */
+    private int waiting;
 
     /** @param transaction for one picture each */
     record Services(ProductPictureService pictures, ProductService products, ProductSync productSync,
@@ -59,6 +64,11 @@ final class PictureTransfer {
         this.services = services;
     }
 
+    /** Announces a picture to be fetched, before the first one is. */
+    void expect() {
+        waiting++;
+    }
+
     /**
      * Fetches and attaches a picture.
      *
@@ -66,6 +76,10 @@ final class PictureTransfer {
      * @throws GrocyFailure when Grocy does not answer any more
      */
     boolean isDone(Picture picture, StageReport report) {
+        if (timeouts >= MAX_TIMEOUTS) {
+            return false;
+        }
+        waiting--;
         byte[] content = fetched(picture, report);
         PreparedPicture prepared = content == null ? null : prepared(picture, content, report);
         return prepared != null && isAttached(picture, prepared, report);
@@ -87,6 +101,7 @@ final class PictureTransfer {
                 grocy.systemInfo(); // fails when it is Grocy and not these pictures
                 failuresInARow = 0;
             }
+            countTimeout(failure, report);
             return null;
         }
         failuresInARow = 0;
@@ -95,6 +110,17 @@ final class PictureTransfer {
             return null;
         }
         return content;
+    }
+
+    private void countTimeout(GrocyFailure failure, StageReport report) {
+        if (failure.status() != GrocyConnectionStatus.TIMEOUT) {
+            return;
+        }
+        timeouts++;
+        if (timeouts == MAX_TIMEOUTS && waiting > 0) {
+            report.say(ImportEntity.PICTURE, ImportMessageCode.PICTURES_NOT_FETCHED, ImportArgument.number(timeouts),
+                    ImportArgument.number(waiting));
+        }
     }
 
     /** Whether Grocy has answered, about this file. */

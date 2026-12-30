@@ -186,12 +186,18 @@ public class ImportRunner implements AutoCloseable {
     private boolean isCarriedOutOneByOne(long runId, ImportStageKey stage, List<PlannedChange> changes,
             StageReport report) {
         boolean completed = false;
+        boolean noted = false;
         try {
             for (PlannedChange change : changes) {
                 if (closing) {
                     break;
                 }
-                report.count(change.entity(), change.action().get());
+                Outcome outcome = change.action().get();
+                report.count(change.entity(), outcome);
+                if (!noted && (outcome == Outcome.CREATED || outcome == Outcome.UPDATED)) {
+                    log.originsNoted(runId);
+                    noted = true;
+                }
             }
             completed = !closing;
         } catch (GrocyFailure failure) {
