@@ -1,12 +1,12 @@
 <script setup lang="ts">
-import { computed, nextTick, onScopeDispose, shallowRef } from 'vue';
+import { computed, nextTick, onScopeDispose, shallowRef, useTemplateRef } from 'vue';
 import { isApiError, type BarcodeCreateRequest } from '@/api';
-import { contentOf, putBack, scannerInput, wouldPress, type InputContent } from '@/shared/composables/scannerInput';
+import { contentOf, putBack, type InputContent, type ScannerKey } from '@/shared/composables/scannerInput';
 import { decimal, maxLength, required } from '@/shared/form';
 import { fromApiNumber, installationCurrency, toApiNumber } from '@/shared/format';
 import { useText } from '@/shared/i18n';
 import { RecordDialog, ReferenceFailure, useRecordDialog, useReferenceList } from '@/shared/record';
-import { CameraScan } from '@/shared/scan';
+import { CameraScan, placeAround, usePlaceScanner } from '@/shared/scan';
 import { UiDecimalField, UiMessage, UiSelectField, UiTextArea, UiTextField } from '@/shared/ui';
 import { loadAllUnits } from '@/shared/units';
 import { barcodeCheck, barcodeOf, isBarcode, validBarcode } from './barcodeCodes';
@@ -23,7 +23,7 @@ import { ProductsRoute, ProductTabName } from './routeNames';
  * W04.4, FM-P-4: a barcode of a product, new or changed. A hand scanner types the code and sends Enter, wherever the focus
  * is: Enter in a field therefore never saves, only the button does. In the field of the code it looks the code up, which
  * stays selected, so that the next scan replaces it; a scan into another field goes to the code, and that field gets back
- * what it had. A scan is taken as a whole or not at all (`scannerInput`), and while a save runs no key changes a field.
+ * what it had. A scan is taken as a whole or not at all (`usePlaceScanner`), and while a save runs no key changes a field.
  * One instance per opening (`useRecordEditing`).
  */
 const props = defineProps<{ product: Product; barcode?: Barcode | undefined }>();
@@ -165,7 +165,9 @@ function takeScan(scan: string): void {
   void codeEntered();
 }
 
-const noticeScan = scannerInput<InputContent | undefined>({
+const content = useTemplateRef<HTMLElement>('content');
+usePlaceScanner<InputContent | undefined>({
+  place: () => placeAround(content.value),
   isBlocked: () => form.busy.value,
   before: (target) => (target === codeInput() ? undefined : contentOf(target)),
   scanned(scan, before) {
@@ -174,6 +176,7 @@ const noticeScan = scannerInput<InputContent | undefined>({
     }
     takeScan(scan);
   },
+  keyInPlace,
 });
 
 /** Whether a key that does not count would change a field or press a button. */
@@ -181,15 +184,12 @@ const wouldAct = ({ key, ctrlKey, metaKey, target }: KeyboardEvent): boolean => 
   || (key.length === 1 && !ctrlKey && !metaKey)
   || (target instanceof HTMLSelectElement && !KEYS_TO_LEAVE.includes(key));
 
-function keyPressed(event: KeyboardEvent): void {
-  const kind = noticeScan(event);
+function keyInPlace(event: KeyboardEvent, kind: ScannerKey): void {
   const { key, target } = event;
   if (kind === 'blocked') {
     if (wouldAct(event)) {
       event.preventDefault();
     }
-  } else if (wouldPress(kind, event)) {
-    event.preventDefault(); // or the button that has the focus would be pressed
   } else if (key === 'Enter' && target instanceof HTMLInputElement) {
     event.preventDefault();
     if (target === codeInput()) {
@@ -207,8 +207,8 @@ const contentHint = computed(() => (props.product.purchaseUnit === undefined ? t
 </script>
 
 <template>
-  <RecordDialog :dialog="dialog" :title="title" @key="keyPressed">
-    <div class="barcode-dialog__code">
+  <RecordDialog :dialog="dialog" :title="title">
+    <div ref="content" class="barcode-dialog__code">
       <div class="barcode-dialog__field">
         <UiTextField v-bind="codeField" :label="t('web.products.barcodes.code')" autocomplete="off"
           autocapitalize="off" :spellcheck="false" :hint="t('web.products.barcodes.codeHint')" required />

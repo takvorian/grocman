@@ -3,4 +3,4 @@ export { anyCode } from './anyCode';
 export { default as CameraScan } from './CameraScan.vue';
 export type { CodeCheck } from './useCameraScan';
 export { default as ScanGuard } from './ScanGuard.vue';
-export { takesKeys } from './scanPlace';
+export { placeAround, usePlaceScanner } from './scanPlace';

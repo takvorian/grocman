@@ -79,8 +79,8 @@ export function putBack({ element, text }: InputContent): void {
 /**
  * W04.4, FM-P-4: tells a hand scanner from typing: it sends the characters faster than anyone types, then Enter. Give
  * it every `keydown`; at the Enter of a scan it calls `scanned` with the code and the state before the scan. It takes
- * the whole scan or nothing: one that stalled is not recognised, and what arrived stays where it was typed. Used by the
- * dialog of a barcode, the print list of the labels (W27.1) and their dialogs, which take no scan (`ScanGuard`).
+ * the whole scan or nothing: one that stalled is not recognised, and what arrived stays where it was typed. Pages and dialogs
+ * use it through `usePlaceScanner` (`@/shared/scan`), which knows what belongs to them.
  */
 export function scannerInput<S>({ before, scanned, isBlocked, dropped }: ScannerOptions<S>): (event: KeyboardEvent) => ScannerKey {
   let burst: { code: string; target: EventTarget | null; before: S } | undefined;

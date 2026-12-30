@@ -1,14 +1,14 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue';
+import { computed, ref, shallowRef } from 'vue';
 import { isApiError, type ProductResponse } from '@/api';
 import { keepingFocus } from '@/shared/composables/focusReturn';
 import { isAnswerLost } from '@/shared/composables/lostAnswer';
-import { contentOf, putBack, scannerInput, wouldPress, type InputContent } from '@/shared/composables/scannerInput';
+import { contentOf, putBack, type InputContent } from '@/shared/composables/scannerInput';
 import { TRY_AGAIN, useStoredMessages, type StoredText } from '@/shared/form';
 import { useFormat } from '@/shared/format';
 import { textKey, useText } from '@/shared/i18n';
 import { reasonOf } from '@/shared/labels';
-import { anyCode, CameraScan, takesKeys } from '@/shared/scan';
+import { anyCode, CameraScan, usePlaceScanner } from '@/shared/scan';
 import { UiButton, UiMessage, UiTextField } from '@/shared/ui';
 import { findScanned } from './labelsApi';
 import type { PrintList } from './printList';
@@ -16,8 +16,8 @@ import { SEARCH_SIZE, searchProducts } from './productsToAdd';
 
 /**
  * W27.1, FM-QR-2: puts products on the print list: the field takes a name, a barcode or the code of a label. A code adds
- * its product at once; a name shows the products found. A hand scanner may be used wherever the focus is on the page,
- * also many times in quick succession: a field it types into gets back what it had (`scannerInput`).
+ * its product at once; a name shows the products found. A hand scanner may be used wherever the focus is,
+ * also many times in quick succession: a field it types into gets back what it had (`usePlaceScanner`).
  */
 const props = defineProps<{ list: PrintList;
   /** The page a scan is taken on: not in a dialog above it. */
@@ -147,7 +147,8 @@ function closeResults(): void {
 /** A whole scan, of a hand scanner or the camera. */
 const takeScan = (code: string): void => void addByCode(code, false);
 
-const noticeScan = scannerInput<InputContent | undefined>({
+usePlaceScanner<InputContent | undefined>({
+  place: () => props.page,
   isBlocked: () => false,
   before: contentOf,
   scanned(code, before) {
@@ -157,16 +158,6 @@ const noticeScan = scannerInput<InputContent | undefined>({
     takeScan(code);
   },
 });
-
-/** Before the field or button with the focus gets the key: the keys of a scan must not press or save anything. */
-function keyPressed(event: KeyboardEvent): void {
-  if (takesKeys(props.page, event.target) && wouldPress(noticeScan(event), event)) {
-    event.preventDefault();
-    event.stopPropagation();
-  }
-}
-onMounted(() => document.addEventListener('keydown', keyPressed, true));
-onBeforeUnmount(() => document.removeEventListener('keydown', keyPressed, true));
 </script>
 
 <template>

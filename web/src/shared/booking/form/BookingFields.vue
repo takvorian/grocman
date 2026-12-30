@@ -1,10 +1,10 @@
 <script setup lang="ts" generic="V extends BookingHeadValues">
 import { computed, nextTick, onBeforeUnmount, onMounted, shallowRef, useTemplateRef, watch } from 'vue';
 import { showPageNotice } from '@/shared/composables/pageNotices';
-import { contentOf, putBack, scannerInput, wouldPress, type InputContent } from '@/shared/composables/scannerInput';
+import { contentOf, putBack, type InputContent } from '@/shared/composables/scannerInput';
 import { FormActions, FormStatus, TRY_AGAIN, useStoredMessages, type StoredText } from '@/shared/form';
 import { textKey, useText, type TextKey } from '@/shared/i18n';
-import { takesKeys } from '@/shared/scan';
+import { placeAround, usePlaceScanner } from '@/shared/scan';
 import { UiMessage } from '@/shared/ui';
 import type { BookingForm, BookingNotice } from './bookingForm';
 import type { BookingHeadValues } from './bookingHead';
@@ -66,7 +66,8 @@ function noticeRead(): void {
 /** Keys that lead out of a field or the dialog; every other one can change what a select has chosen. */
 const KEYS_TO_LEAVE: readonly string[] = ['Tab', 'Escape'];
 
-const noticeScan = scannerInput<{ content: InputContent | undefined; hadInput: boolean }>({
+usePlaceScanner<{ content: InputContent | undefined; hadInput: boolean }>({
+  place: () => placeAround(root.value),
   isBlocked: () => props.booking.form.busy.value,
   dropped(code) {
     dropped = code;
@@ -87,6 +88,14 @@ const noticeScan = scannerInput<{ content: InputContent | undefined; hadInput: b
     notice.value = reason === undefined ? undefined : { key: reason, args: [code] };
     if (reason === undefined) {
       emit('scan', code);
+    }
+  },
+  keyInPlace(event, kind) {
+    if (kind === 'blocked' && wouldAct(event)) {
+      event.preventDefault();
+      event.stopPropagation();
+    } else if (kind !== 'blocked' && event.key === 'Enter' && event.target instanceof HTMLInputElement) {
+      event.preventDefault(); // or the browser would send the form; the field itself still hears it
     }
   },
 });
@@ -113,22 +122,6 @@ defineExpose({
 /** Whether a key pressed while a booking is sent would change a field or press a button. */
 const wouldAct = ({ key, ctrlKey, metaKey, target }: KeyboardEvent): boolean => key === 'Enter'
   || (key.length === 1 && !ctrlKey && !metaKey) || (target instanceof HTMLSelectElement && !KEYS_TO_LEAVE.includes(key));
-
-function keyPressed(event: KeyboardEvent): void {
-  const place = root.value?.closest<HTMLElement>('[role="dialog"], main') ?? null;
-  if (!takesKeys(place, event.target)) {
-    return;
-  }
-  const kind = noticeScan(event);
-  if (kind === 'blocked' ? wouldAct(event) : wouldPress(kind, event)) {
-    event.preventDefault();
-    event.stopPropagation();
-  } else if (event.key === 'Enter' && event.target instanceof HTMLInputElement) {
-    event.preventDefault(); // or the browser would send the form; the field itself still hears it
-  }
-}
-onMounted(() => document.addEventListener('keydown', keyPressed, true));
-onBeforeUnmount(() => document.removeEventListener('keydown', keyPressed, true));
 
 type Control = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
 const isChecked = (control: Control): boolean | undefined => (control instanceof HTMLInputElement ? control.checked : undefined);

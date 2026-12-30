@@ -1,7 +1,8 @@
-import { computed, nextTick, onBeforeUnmount, onMounted, onScopeDispose, readonly, shallowRef, type ComputedRef, type ShallowRef } from 'vue';
+import { computed, nextTick, onScopeDispose, readonly, shallowRef, type ComputedRef, type ShallowRef } from 'vue';
 import { openConfirmation } from '@/shared/composables/confirmation';
-import { contentOf, putBack, scannerInput, wouldPress, type InputContent } from '@/shared/composables/scannerInput';
+import { contentOf, putBack, type InputContent } from '@/shared/composables/scannerInput';
 import { trackUnsavedChanges, type ValidationMessage } from '@/shared/form';
+import { placeAround, usePlaceScanner } from '@/shared/scan';
 import { barcodeCheck, barcodeOf, isSameBarcode } from './barcodeCodes';
 
 /** Keys that lead out of a select; every other one can change what it has chosen. */
@@ -79,21 +80,14 @@ export function useCreationScans(options: CreationScansOptions): CreationScans {
       waiting.value = [...waiting.value, code];
     }
   }
-  const noticeScan = scannerInput<InputContent | undefined>({ isBlocked: () => false, before: contentOf, scanned });
 
   /** What is typed while a save runs is not part of it (`beforeinput` does the same for the other fields). */
   function changesChoiceWhileSaving({ key, target }: KeyboardEvent): boolean {
     return options.isSaving() && target instanceof HTMLSelectElement && !KEYS_TO_LEAVE.includes(key);
   }
 
-  function keyPressed(event: KeyboardEvent): void {
-    const kind = noticeScan(event);
+  function keyInPlace(event: KeyboardEvent): void {
     const { key, target } = event;
-    if (wouldPress(kind, event)) {
-      event.preventDefault(); // or the button that has the focus would be pressed
-      event.stopPropagation();
-      return;
-    }
     if (!(target instanceof Node && options.root.value?.contains(target) === true)) {
       return;
     }
@@ -109,8 +103,8 @@ export function useCreationScans(options: CreationScansOptions): CreationScans {
       }
     }
   }
-  onMounted(() => document.addEventListener('keydown', keyPressed, true));
-  onBeforeUnmount(() => document.removeEventListener('keydown', keyPressed, true));
+  usePlaceScanner<InputContent | undefined>({
+    place: () => placeAround(options.root.value), belowQuestions: true, isBlocked: () => false, before: contentOf, scanned, keyInPlace });
 
   function forget(): void {
     waiting.value = waiting.value.slice(1);

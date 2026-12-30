@@ -1,14 +1,15 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/vue';
 import { describe, expect, it } from 'vitest';
+import { openBooking } from '@/shared/booking';
 import { settle } from '@/test/app';
-import { arrivalAt, pageHas } from '@/test/events';
+import { arrivalAt, onPage, pageHas } from '@/test/events';
 import { problem } from '@/test/masterData/masterDataServer';
 import { expectBusyWithFocus, holdAnswers, plain, replace, sent } from '@/test/pageActions';
 import {
   code, created, focused, handScanner, lookupsOf, MILK, name, open, openWithChocolate, pageShows, searchFor, valued,
 } from '@/test/products/creationPage';
 import { chocolate, CHOCOLATE, JUICE, LOOKUP_PATH, UNKNOWN } from '@/test/products/lookupServer';
-import { button, check, choice, section, text } from '@/test/products/productPages';
+import { button, check, choice, section, text, WRITER } from '@/test/products/productPages';
 import { PRODUCTS_PATH } from '@/test/products/productsServer';
 
 const scan = handScanner();
@@ -514,6 +515,27 @@ describe('a hand scanner in every step (W05.1, W05.5)', () => {
     await user.click(button('Save'));
     await arrived;
     await pageShows(`Scanned, but not entered: ${JUICE}`);
+  });
+
+  it('W05.1, Q-UX-1: a scan with the focus on the navigation is searched for and follows no link', async () => {
+    const { user, server, router } = await open();
+    const link = within(screen.getByRole('navigation', { name: 'Navigation' })).getByRole('link', { name: 'Units' });
+    link.focus();
+    await scan(user, CHOCOLATE);
+    await valued(name, 'Milk chocolate');
+    expect(lookupsOf(server, CHOCOLATE)).toHaveLength(1);
+    expect(router.currentRoute.value.path).toBe('/products/new');
+  });
+
+  it('W05.1, W00.5: a scan in a booking dialog above the page is none of the page', async () => {
+    const { user, server } = await open({ permissions: [...WRITER, 'STOCK_READ', 'STOCK_BOOK'] });
+    void openBooking({ kind: 'consumption' });
+    await onPage(() => screen.queryByRole('dialog', { name: 'Consume' }));
+    await settle();
+    await scan(user, CHOCOLATE);
+    await settle();
+    expect(lookupsOf(server, CHOCOLATE)).toHaveLength(0);
+    expect(code()).toHaveValue('');
   });
 
   it('W00.7: a scan while a question is open answers nothing', async () => {

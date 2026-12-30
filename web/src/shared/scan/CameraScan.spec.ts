@@ -1,6 +1,6 @@
 import { render, screen, within } from '@testing-library/vue';
 import userEvent from '@testing-library/user-event';
-import { nextTick } from 'vue';
+import { h, nextTick } from 'vue';
 import { describe, expect, it, vi } from 'vitest';
 import { appI18n, textKey } from '@/shared/i18n';
 import { installUiKit, LAYER, UiDialog } from '@/shared/ui';
@@ -172,6 +172,19 @@ describe('reading a code with the camera (W04.4, FM-QR-2)', () => {
     await settle();
     expect(read.mock.calls).toEqual([[MILK]]);
     await expectClosed(user, camera);
+  });
+
+  it('W04.4, Q-UX-1: so does one with the focus on a notice beside the dialog, which is not pressed', async () => {
+    const { user, read } = await open();
+    await live();
+    const pressed = vi.fn();
+    render({ render: () => h('button', { onClick: pressed }, 'Undo') });
+    screen.getByRole('button', { name: 'Undo' }).focus();
+    keys.likeScanner();
+    await user.keyboard(`${MILK}{Enter}`);
+    await settle();
+    expect(pressed).not.toHaveBeenCalled();
+    expect(read.mock.calls).toEqual([[MILK]]);
   });
 });
 

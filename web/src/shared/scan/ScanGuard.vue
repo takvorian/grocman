@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, shallowRef, useTemplateRef } from 'vue';
-import { contentOf, putBack, scannerInput, wouldPress, type InputContent } from '@/shared/composables/scannerInput';
+import { shallowRef, useTemplateRef } from 'vue';
+import { contentOf, putBack, type InputContent } from '@/shared/composables/scannerInput';
 import { useText, type TextKey } from '@/shared/i18n';
 import { UiMessage } from '@/shared/ui';
-import { takesKeys } from './scanPlace';
+import { placeAround, usePlaceScanner } from './scanPlace';
 
 /**
  * W04.4, W27.1, W27.5: for a dialog or a page that takes no scan, while a hand scanner may be used on the page beside it.
@@ -19,7 +19,8 @@ const { t } = useText();
 const root = useTemplateRef<HTMLElement>('root');
 
 const ignored = shallowRef<string>();
-const noticeScan = scannerInput<InputContent | undefined>({
+usePlaceScanner<InputContent | undefined>({
+  place: () => placeAround(root.value),
   isBlocked: () => false,
   before: contentOf,
   scanned(code, before) {
@@ -28,23 +29,12 @@ const noticeScan = scannerInput<InputContent | undefined>({
     }
     ignored.value = code;
   },
+  keyInPlace(event) {
+    if (event.key === 'Enter' && event.target instanceof HTMLInputElement && event.target.form !== null) {
+      event.preventDefault(); // or the browser would send the form
+    }
+  },
 });
-
-function keyPressed(event: KeyboardEvent): void {
-  const { key, target } = event;
-  const place = root.value?.closest<HTMLElement>('[role="dialog"], main') ?? null;
-  if (!takesKeys(place, target)) {
-    return;
-  }
-  if (wouldPress(noticeScan(event), event)) {
-    event.preventDefault();
-    event.stopPropagation();
-  } else if (key === 'Enter' && target instanceof HTMLInputElement && target.form !== null) {
-    event.preventDefault(); // or the browser would send the form
-  }
-}
-onMounted(() => document.addEventListener('keydown', keyPressed, true));
-onBeforeUnmount(() => document.removeEventListener('keydown', keyPressed, true));
 </script>
 
 <template>

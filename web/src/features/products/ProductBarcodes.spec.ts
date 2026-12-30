@@ -1,5 +1,7 @@
 import { screen, within } from '@testing-library/vue';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { showPageNotice } from '@/shared/composables/pageNotices';
+import { textKey } from '@/shared/i18n';
 import { settle } from '@/test/app';
 import type { FakeServer } from '@/test/fakeServer';
 import { appeared, attributeSet, onPage, pageBecomes, pageHas, titleShown } from '@/test/events';
@@ -159,6 +161,23 @@ describe('the barcodes of a product (W04.4, FM-P-4)', () => {
     await settle();
     expect(code).toHaveValue('40000002');
     expect(dialog.getByRole('textbox', { name: 'Amount' })).toHaveValue('1000');
+    expect(changesSent(server)).toHaveLength(0);
+  });
+
+  it.each<[string, () => void]>([
+    ['nothing', () => (document.activeElement as HTMLElement).blur()],
+    ['the button of a notice beside the dialog', () => within(document.querySelector<HTMLElement>('.notice-area') as HTMLElement).getByRole('button').focus()],
+  ])('W04.4, Q-UX-1: a scan with the focus on %s goes to the code and presses nothing', async (_place, leave) => {
+    keysEvery(SCANNER);
+    const { user, server } = await open(2, 'Flour');
+    const { code } = await openNew(user, 'Flour');
+    showPageNotice({ key: textKey('web.labels.add.lost'), args: [] }, 'information');
+    const notice = await screen.findByText(/^The server did not answer/);
+    leave();
+    await user.keyboard('4000000000020{Enter}');
+    await pageBecomes(() => expect(code).toHaveValue('4000000000020'));
+    expect(code).toHaveFocus();
+    expect(notice).toBeInTheDocument();
     expect(changesSent(server)).toHaveLength(0);
   });
 
