@@ -4,7 +4,7 @@ import { newIdempotencyKey } from '@/shared/booking/idempotency';
 import { FakeServer } from '@/test/fakeServer';
 import { household, installLabelsServer } from '@/test/labels/labelsServer';
 import { completeProducts } from '@/test/products/productsServer';
-import { MILLILITRE, stockHousehold } from '@/test/stock/stockServer';
+import { MILLILITRE, PIECE, stockHousehold } from '@/test/stock/stockServer';
 import { bookingHousehold, installBookingServer, PACK, reversalOf, type BookingState } from './bookingServer';
 import { installStockInServer, OPENINGS, PURCHASES } from './stockInServer';
 
@@ -100,6 +100,17 @@ describe('the test server of purchases (FM-BK-7)', () => {
     expect(await offered(14, 500, '3')).toMatchObject({ date: '2026-12-14' });
     state.details[1] = { ...state.details[1], purchaseUnit: MILLILITRE };
     expect(await offered(14, 1000, '3')).toMatchObject({ date: '2026-12-14' });
+  });
+
+  it('FM-P-4, D40, D62: without a purchase unit a stock unit that is a package is the unit of the package, any other is not', async () => {
+    state.barcodes.push({ id: 15, productId: 2, code: 'BARE' });
+    state.prices.push({ productId: 2, barcodeId: 15, date: '2026-11-01', perUnit: 2 });
+    const offered = async (amount: number, unit: string) => (await line({ productId: 2, productBarcodeId: 15, amount, unit }))?.priceProposal;
+    state.details[2] = { ...state.details[2], stockUnit: PACK, purchaseUnit: undefined };
+    expect(await offered(3, '4')).toEqual({ price: 6 });
+    expect(await offered(1.5, '4')).toMatchObject({ date: '2026-12-01' });
+    state.details[2] = { ...state.details[2], stockUnit: PIECE };
+    expect(await offered(3, '5')).toMatchObject({ date: '2026-12-01' });
   });
 
   it('FM-U-5: an amount that does not convert is said after everything else, and not of a line whose unit is refused', async () => {

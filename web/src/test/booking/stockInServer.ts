@@ -128,10 +128,11 @@ export function converted(amount: number, unit: UnitRef, product: Product, field
   return inStock;
 }
 
-/** BarcodePrices.Content: what one package is in the stock unit; without a content one purchase unit, unless that is a measure. */
+/** BarcodePrices.Content: what one package is in the stock unit; without a content one of the unit of the package: BarcodeConversions.packageUnit. */
 function packageSize(product: Product, { content, inPurchaseUnit }: Barcode): number | undefined {
-  const { purchaseUnit } = product;
-  const own = inPurchaseUnit ?? (purchaseUnit !== undefined && ['COUNT', 'PACKAGE'].includes(purchaseUnit.kind) ? { amount: 1, unit: purchaseUnit } : undefined);
+  const { purchaseUnit, stockUnit } = product;
+  const isPackage = purchaseUnit === undefined ? stockUnit.kind === 'PACKAGE' : ['COUNT', 'PACKAGE'].includes(purchaseUnit.kind);
+  const own = inPurchaseUnit ?? (isPackage ? { amount: 1, unit: purchaseUnit ?? stockUnit } : undefined);
   const factor = own === undefined ? undefined : factorIn(product, own.unit);
   return content ?? (own === undefined || factor === undefined ? undefined : own.amount * factor);
 }
