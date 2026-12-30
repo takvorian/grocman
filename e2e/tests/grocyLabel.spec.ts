@@ -1,3 +1,4 @@
+import type { Page } from '@playwright/test';
 import { BookingPage } from '../support/booking';
 import { IMPORTS_WAIT_MILLISECONDS, withImportsAlone } from '../support/exclusive';
 import { Household } from '../support/grocy';
@@ -10,6 +11,19 @@ const [LENTILS, SYRUP] = [35, 36];
 const NEVER_IN_GROCY = 999_999;
 /** What Grocy prints behind the number on the label of a single stock entry. */
 const STOCK_ENTRY = '5f0a8f0b8a1c2';
+
+/**
+ * A hand scanner: the page takes keys for a scan only if none comes more than 50 ms after the one before. Keys sent
+ * one by one take longer now and then on a busy machine, so the browser gets all of them at once, where the focus is.
+ */
+async function scan(page: Page, code: string): Promise<void> {
+  await page.evaluate((keys) => {
+    for (const key of keys) {
+      (document.activeElement ?? document.body)
+        .dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+    }
+  }, Array.from(code).concat('Enter'));
+}
 
 test.describe.configure({ timeout: OWN_TIME_MILLISECONDS + IMPORTS_WAIT_MILLISECONDS });
 
@@ -35,18 +49,15 @@ test('Q-QA-5 FM-QR-7 FM-QR-2 W19.4 W27.1: labels printed by Grocy still lead to 
     await expect(page.getByRole('main').getByText(lentils, { exact: true })).toBeVisible();
   });
 
-  await test.step('typed on the page of the labels, with and without the stock entry behind it (W27.1)', async () => {
+  await test.step('typed and scanned on the page of the labels, also with a stock entry behind (W27.1)', async () => {
     await page.goto('/');
     await app.navigationLink('web.nav.labels').click();
-    const add = async (code: string): Promise<void> => {
-      await app.field('web.labels.add.search').fill(code);
-      await app.button('web.labels.add.submit').click();
-    };
-    await add(`grcy:p:${LENTILS}`);
+    await app.field('web.labels.add.search').fill(`grcy:p:${LENTILS}`);
+    await app.button('web.labels.add.submit').click();
     await expect(page.getByText(t('web.labels.add.added', [lentils, 1]))).toBeVisible();
-    await add(`grcy:p:${SYRUP}:${STOCK_ENTRY}`);
+    await scan(page, `grcy:p:${SYRUP}:${STOCK_ENTRY}`);
     await expect(page.getByText(t('web.labels.add.added', [syrup, 1]))).toBeVisible();
-    await add(unknown);
+    await scan(page, unknown);
     await expect(page.getByText(refusal)).toBeVisible();
   });
 });

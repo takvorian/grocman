@@ -83,12 +83,13 @@ Tests hat eine eigene Adresse, das Fixture `mailRecipients` trägt die Benutzer 
 sie an seinem Ende heraus, immer nur ein Test zur selben Zeit, und ein Test betrachtet nur Mails an seine Benutzer, die
 sein Lebensmittel nennen. Alle anderen Tests geben ihrem Bestand ein weit entferntes Fälligkeitsdatum oder keines, damit
 er nie als bald ablaufend gemeldet wird. Lebensmittel mit einem Mindestbestand (`bulkEditing`, `languageSwitch`) meldet
-wie sechs Lebensmittel des aufgezeichneten Grocy (`grocyImport`) der Abgleich eine Minute nach dem Start und dann jede Stunde als darunter, und das bleibt offen: Mails an einen Test
-entstehen daraus keine, aber sie zählen an der Glocke mit und belegen Plätze in den Listen (die Startseite zeigt zuerst
-die 6 neuesten, die Glocke die 8 neuesten). `Notifications` öffnet deshalb die ganze Liste der Startseite und erwartet
-von der Glocke nur, was sicher ist: mindestens die eigenen als ungelesen, und weniger, sobald ihr geöffnetes Fenster sie
-gezeigt hat. Wer Bestand fällig werden lässt, tut es in `withNotificationsAlone` (`e2e/support/exclusive.ts`), von der
-ersten Buchung, bis alle eigenen Benachrichtigungen erledigt sind: Sonst verdrängen die anderer Tests sie an der Glocke.
+wie sechs Lebensmittel des aufgezeichneten Grocy (`grocyImport`) der Abgleich eine Minute nach dem Start und dann jede
+Stunde als darunter, und das bleibt offen: Mails an einen Test entstehen daraus keine, aber sie zählen an der Glocke
+mit und belegen Plätze in den Listen (die Startseite zeigt zuerst die 6 neuesten, die Glocke die 8 neuesten).
+`Notifications` öffnet deshalb die ganze Liste der Startseite und erwartet von der Glocke nur, was sicher ist:
+mindestens die eigenen als ungelesen, und weniger, sobald ihr geöffnetes Fenster sie gezeigt hat. Wer Bestand fällig
+werden lässt, tut es in `withNotificationsAlone` (`e2e/support/exclusive.ts`), von der ersten Buchung, bis alle eigenen
+Benachrichtigungen erledigt sind: Sonst verdrängen die anderer Tests sie an der Glocke.
 
 ## Einen Fehler untersuchen
 

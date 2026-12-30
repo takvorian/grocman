@@ -76,15 +76,16 @@ every minute (`GROCMAN_NOTIFICATION_MAIL_INTERVAL`); nothing else differs from a
 
 Notifications are about the stock of all tests, and who gets mails is one list for the whole installation. Tests that
 run at the same time, or before on a kept stack, stay apart like this: every user of a test has an address of its own,
-the fixture `mailRecipients` adds the users of a test to the list and takes them out at its end, one test at a time, and
-a test looks only at mails to its own users that name its own product. All other tests give stock a due date far away or
-none, so that it is never reported as expiring. Products with a minimum stock (`bulkEditing`, `languageSwitch`) are
-reported as below it, like six products of the recorded Grocy (`grocyImport`), by the comparison one minute after the start and then every hour, and stay open: they cause no mail
-to a test, but they count at the bell and take places in the lists (the start page shows the 6 newest first, the bell
-the 8 newest). `Notifications` therefore opens the whole list of the start page and expects of the bell only what is
-certain: at least the own ones unread, fewer once the panel has shown them. Whoever lets stock become due does it in
-`withNotificationsAlone` (`e2e/support/exclusive.ts`), from the first booking until all of its own notifications are
-settled: those of other tests would otherwise push them out of the bell.
+the fixture `mailRecipients` adds the users of a test to the list and takes them out at its end, one test at a time,
+and a test looks only at mails to its own users that name its own product. All other tests give stock a due date far
+away or none, so that it is never reported as expiring. Products with a minimum stock (`bulkEditing`, `languageSwitch`)
+are reported as below it, like six products of the recorded Grocy (`grocyImport`), by the comparison one minute after
+the start and then every hour, and stay open: they cause no mail to a test, but they count at the bell and take places
+in the lists (the start page shows the 6 newest first, the bell the 8 newest). `Notifications` therefore opens the
+whole list of the start page and expects of the bell only what is certain: at least the own ones unread, fewer once the
+panel has shown them. Whoever lets stock become due does it in `withNotificationsAlone` (`e2e/support/exclusive.ts`),
+from the first booking until all of its own notifications are settled: those of other tests would otherwise push them
+out of the bell.
 
 ## Debugging a failure
 
