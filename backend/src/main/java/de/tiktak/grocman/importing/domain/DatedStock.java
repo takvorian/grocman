@@ -10,12 +10,16 @@ import java.util.Set;
  */
 record DatedStock(Set<Long> inGrocy, Set<Long> inGrocMan) {
 
+    boolean isDatedInGrocy(ProductTarget target) {
+        return inGrocy.contains(target.record().row().id());
+    }
+
     /**
      * Whether a product can be one that never expires. One that is already follows Grocy alone: stock with a due date
      * that GrocMan has beside it is the user's.
      */
     boolean allowsNever(ProductTarget target, boolean already) {
-        return !inGrocy.contains(target.record().row().id())
+        return !isDatedInGrocy(target)
                 && (already || target.stored() == null || !inGrocMan.contains(target.stored().id()));
     }
 }

@@ -15,8 +15,12 @@ interface ImportStage {
     /** Everything the stage counts. */
     List<ImportEntity> entities();
 
-    /** Reads all the stage needs; never inside a transaction. */
-    StageData read(GrocyClient grocy, StageReport report);
+    /**
+     * Reads all the stage needs; never inside a transaction.
+     *
+     * @param handover for the tables that more than one stage judges by ({@link StageHandover#rows})
+     */
+    StageData read(GrocyClient grocy, StageReport report, StageHandover handover);
 
     /** What a stage has read. */
     interface StageData {

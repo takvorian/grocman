@@ -46,9 +46,9 @@ class StockStage implements ImportStage {
     }
 
     @Override
-    public StageData read(GrocyClient grocy, StageReport report) {
-        List<GrocyStockRow> rows = GrocyStockRow.read(grocy.rows("stock"));
-        List<GrocyRow> products = grocy.rows("products");
+    public StageData read(GrocyClient grocy, StageReport report, StageHandover handover) {
+        List<GrocyStockRow> rows = GrocyStockRow.read(handover.rows(grocy, "stock"));
+        List<GrocyRow> products = handover.rows(grocy, "products");
         report.read(ImportEntity.STOCK_ENTRY, rows.size());
         return context -> {
             KnownOrigins known = mappings.of(ImportSource.GROCY, ImportEntity.STOCK_ENTRY);

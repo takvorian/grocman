@@ -8,7 +8,7 @@ import org.jspecify.annotations.Nullable;
  *
  * @param amount in the stock unit of the product, rounded once; {@code null} when nothing is imported
  * @param pricePerUnit of one stock unit ({@link EntryPrice})
- * @param priceRefused the other system has a price that cannot be stored
+ * @param priceRefused the other system has a price that cannot be stored: an entry that is there keeps its own
  * @param changedInSource of an entry that is kept: the other system has another amount than at the last import
  */
 public record StockDecision(Kind kind, SourceStock source, @Nullable BigDecimal amount,
@@ -21,6 +21,8 @@ public record StockDecision(Kind kind, SourceStock source, @Nullable BigDecimal 
         UNCHANGED,
         /** Something was booked on the entry in GrocMan: it stays as it is (D84). */
         BOOKED_ON,
+        /** As {@link #BOOKED_ON}, and the other system has just as much. */
+        BOOKED_ON_EQUAL,
         /** Entries that are there already are not to be changed. */
         LEFT_ALONE,
         /** No conversion leads from the unit of the other system to the stock unit (FM-U-4). */

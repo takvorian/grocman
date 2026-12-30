@@ -172,8 +172,9 @@ final class ProductFields {
             return new ShelfLife(dueType, true, null, null, null, null, base.chillMode(), base.chillDays());
         }
         if (never) {
-            report.say(target.ref(), daysAllowIt ? ImportMessageCode.NEVER_EXPIRES_BUT_DATED
-                    : ImportMessageCode.NEVER_EXPIRES_NOT_POSSIBLE);
+            report.say(target.ref(), !daysAllowIt ? ImportMessageCode.NEVER_EXPIRES_NOT_POSSIBLE
+                    : dated.isDatedInGrocy(target) ? ImportMessageCode.NEVER_EXPIRES_BUT_DATED
+                    : ImportMessageCode.NEVER_EXPIRES_BUT_DATED_HERE);
         }
         return new ShelfLife(dueType, false, never ? null : days(target, ProductField.DUE_DAYS, DUE_DAYS),
                 days(target, ProductField.DAYS_AFTER_OPEN, DUE_DAYS + "_after_open"),

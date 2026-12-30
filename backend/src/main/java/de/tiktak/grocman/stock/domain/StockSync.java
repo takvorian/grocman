@@ -139,6 +139,16 @@ public class StockSync {
         Asked enlarged() {
             return new Asked(source, amount.movePointRight(EntryContent.AMOUNT_SCALE), unitId);
         }
+
+        Asked inPresentUnit() {
+            return source.entry() == null ? this : new Asked(source, amount, source.entry().unit().id());
+        }
+
+        /** {@code null} where it does not convert. */
+        @Nullable BigDecimal amount(@Nullable Resolution converted) {
+            return source.unitId() == unitId ? stored(amount)
+                    : converted instanceof Resolution.Resolved resolved ? resolved.result().result() : null;
+        }
     }
 
     /**
@@ -155,14 +165,40 @@ public class StockSync {
                 .filter(index -> converted.get(index) instanceof Resolution.OutOfRange).boxed().toList();
         List<@Nullable Resolution> enlarged = convert(outOfRange.stream().map(index -> asked.get(index).enlarged())
                 .toList());
+        List<@Nullable Resolution> present = isAnyRestated(stock)
+                ? convert(asked.stream().map(Asked::inPresentUnit).toList()) : converted;
         List<StockDecision> decisions = new ArrayList<>();
         for (int index = 0; index < stock.size(); index++) {
             int position = outOfRange.indexOf(index);
-            boolean tooSmall = position >= 0 && enlarged.get(position) instanceof Resolution.Resolved;
+            KnownStock entry = stock.get(index).entry();
+            boolean tooSmall = position >= 0 && (entry == null || follow && !entry.bookedOn())
+                    && enlarged.get(position) instanceof Resolution.Resolved;
             decisions.add(tooSmall ? StockDecision.without(StockDecision.Kind.TOO_SMALL, stock.get(index), false)
+                    : entry != null && entry.bookedOn() ? kept(entry, asked.get(index).amount(converted.get(index)),
+                            asked.get(index).inPresentUnit().amount(present.get(index)), stock.get(index))
                     : decide(asked.get(index), converted.get(index), follow));
         }
         return decisions;
+    }
+
+    /** Whether an entry has another stock unit than when its amount was last imported (FM-U-6). */
+    private static boolean isAnyRestated(List<SourceStock> stock) {
+        return stock.stream().map(SourceStock::entry).anyMatch(entry -> entry != null && entry.lastSynced() != null
+                && entry.lastSynced().unitId() != entry.unit().id());
+    }
+
+    /**
+     * @param comparable what the other system has in the unit of the last import; {@code null}: it does not convert, so
+     *     nobody can say whether it has changed
+     * @param present the same in the stock unit of now
+     */
+    private static StockDecision kept(KnownStock entry, @Nullable BigDecimal comparable, @Nullable BigDecimal present,
+            SourceStock source) {
+        if (present != null && present.compareTo(entry.amount()) == 0) {
+            return StockDecision.without(StockDecision.Kind.BOOKED_ON_EQUAL, source, false);
+        }
+        return StockDecision.without(StockDecision.Kind.BOOKED_ON, source, comparable != null
+                && entry.lastSynced() != null && comparable.compareTo(entry.lastSynced().amount()) != 0);
     }
 
     /** For an entry that is kept, the unit its amount was last imported in; it is only compared. */
@@ -200,12 +236,7 @@ public class StockSync {
     private static StockDecision decide(Asked asked, @Nullable Resolution converted, boolean follow) {
         SourceStock source = asked.source();
         KnownStock entry = source.entry();
-        BigDecimal amount = source.unitId() == asked.unitId() ? stored(source.amount())
-                : converted instanceof Resolution.Resolved resolved ? resolved.result().result() : null;
-        if (entry != null && entry.bookedOn()) {
-            return StockDecision.without(StockDecision.Kind.BOOKED_ON, source, amount == null
-                    || entry.lastSynced() == null || amount.compareTo(entry.lastSynced().amount()) != 0);
-        }
+        BigDecimal amount = asked.amount(converted);
         if (entry != null && !follow) {
             return StockDecision.without(StockDecision.Kind.LEFT_ALONE, source, false);
         }
@@ -232,10 +263,14 @@ public class StockSync {
 
     /** A new entry with this amount; in another unit it is worth the same (FM-U-6). */
     private static StockDecision priced(SourceStock source, BigDecimal amount) {
+        BigDecimal present = source.entry() == null ? null : source.entry().pricePerUnit();
+        if (source.pricePerUnitUnreadable()) {
+            return new StockDecision(StockDecision.Kind.CREATE, source, amount, present, false, false);
+        }
         BigDecimal price = source.unitId() == source.stockUnitId() ? EntryPrice.stored(source.pricePerUnit())
                 : EntryPrice.ofResult(source.pricePerUnit(), source.amount(), amount);
         boolean refused = !EntryPrice.isStorable(price);
-        return new StockDecision(StockDecision.Kind.CREATE, source, amount, refused ? null : price, refused, false);
+        return new StockDecision(StockDecision.Kind.CREATE, source, amount, refused ? present : price, refused, false);
     }
 
     /** Container type, tare and note are the user's once the entry is there (D84). */

@@ -1,12 +1,14 @@
 package de.tiktak.grocman.importing.domain;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.List;
 
 /**
  * An argument of a message or question, resolved when it is shown: the log is read in the language of the reader.
  *
- * @param text a plain text, a number as {@link BigDecimal#toPlainString()} writes it, or a text key
+ * @param text a plain text, a number as {@link BigDecimal#toPlainString()} writes it, a day as {@code YYYY-MM-DD}, or
+ *     a text key
  * @param arguments what the text of the key contains itself
  */
 public record ImportArgument(Kind kind, String text, List<ImportArgument> arguments) {
@@ -21,7 +23,7 @@ public record ImportArgument(Kind kind, String text, List<ImportArgument> argume
     }
 
     /** How {@link ImportArgument#text} is shown. */
-    public enum Kind { TEXT, NUMBER, KEY }
+    public enum Kind { TEXT, NUMBER, KEY, DATE }
 
     private static final String ENUM_PREFIX = "common.enum.";
 
@@ -36,6 +38,11 @@ public record ImportArgument(Kind kind, String text, List<ImportArgument> argume
 
     public static ImportArgument number(long number) {
         return number(BigDecimal.valueOf(number));
+    }
+
+    /** Stored as {@code YYYY-MM-DD}. */
+    public static ImportArgument date(LocalDate date) {
+        return new ImportArgument(Kind.DATE, date.toString());
     }
 
     public static ImportArgument key(String key) {

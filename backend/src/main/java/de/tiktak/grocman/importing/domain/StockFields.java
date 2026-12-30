@@ -1,7 +1,7 @@
 package de.tiktak.grocman.importing.domain;
 
 import de.tiktak.grocman.common.text.UniqueNames;
-import de.tiktak.grocman.importing.domain.StockReferences.StockedProduct;
+import de.tiktak.grocman.stock.domain.KnownStock;
 import de.tiktak.grocman.stock.domain.StockEntry;
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -24,53 +24,105 @@ final class StockFields {
     }
 
     /** D35: a product that never expires has no due date. */
-    @Nullable LocalDate dueDate(GrocyStockRow row, StockedProduct product, SourceRef ref) {
-        LocalDate date = date(row, StockDate.DUE_DATE, ref);
-        if (date != null && product.neverExpires()) {
-            report.say(ref, ImportMessageCode.STOCK_DUE_DATE_DROPPED, ImportArgument.text(date.toString()));
+    @Nullable LocalDate dueDate(StockPlan.Item item) {
+        LocalDate date = date(item, StockDate.DUE_DATE);
+        if (date != null && item.product().neverExpires() && item.row().isUsable(StockDate.DUE_DATE)) {
+            report.say(item.ref(), ImportMessageCode.STOCK_DUE_DATE_DROPPED, ImportArgument.date(date));
             return null;
         }
         return date;
     }
 
-    @Nullable LocalDate date(GrocyStockRow row, StockDate property, SourceRef ref) {
-        if (!row.isUsable(property)) {
-            report.say(ref, ImportMessageCode.STOCK_DATE_NOT_USABLE, property.label(),
-                    ImportArgument.text(row.sent(property)));
+    /** What cannot be read changes nothing: an entry that is there keeps its day, a new one has none. */
+    @Nullable LocalDate date(StockPlan.Item item, StockDate property) {
+        if (item.row().isUsable(property)) {
+            return item.row().date(property);
         }
-        return row.date(property);
+        sayNotUsable(item, property.label(), property.column());
+        KnownStock entry = item.entry();
+        return entry == null ? null : switch (property) {
+            case DUE_DATE -> entry.dueDate();
+            case PURCHASED_ON -> entry.purchasedOn();
+            case OPENED_ON -> entry.openedOn();
+        };
+    }
+
+    /** {@code false} for a new entry of which it cannot be read. */
+    boolean opened(StockPlan.Item item) {
+        Boolean opened = item.row().opened();
+        if (opened != null) {
+            return opened;
+        }
+        if (item.entry() == null) {
+            report.say(item.ref(), ImportMessageCode.STOCK_OPENED_NOT_READABLE,
+                    ImportArgument.text(item.row().sent(GrocyStockRow.OPEN)));
+            return false;
+        }
+        sayNotUsable(item, label("OPENED"), GrocyStockRow.OPEN);
+        return item.entry().opened();
+    }
+
+    /** The day alone says nothing: Grocy keeps it when an opening is undone. */
+    @Nullable LocalDate openedOn(StockPlan.Item item, boolean opened) {
+        if (item.row().opened() == null) {
+            return item.entry() == null ? null : item.entry().openedOn();
+        }
+        return opened ? date(item, StockDate.OPENED_ON) : null;
+    }
+
+    /** Whether Grocy has a price or says that there is none. */
+    boolean isPriceUsable(GrocyStockRow row) {
+        BigDecimal price = row.row().number(GrocyStockRow.PRICE);
+        return price == null ? row.isNone(GrocyStockRow.PRICE) : price.signum() >= 0;
     }
 
     /** Of one unit of Grocy; 0 says that nobody knows it. */
-    @Nullable BigDecimal price(GrocyStockRow row, SourceRef ref) {
-        BigDecimal price = row.row().number("price");
-        if (price == null) {
+    @Nullable BigDecimal price(StockPlan.Item item) {
+        BigDecimal price = item.row().row().number(GrocyStockRow.PRICE);
+        if (!isPriceUsable(item.row())) {
+            sayPriceNotUsable(item);
             return null;
         }
-        if (price.signum() == 0) {
+        if (price != null && price.signum() == 0) {
             withoutPrice++;
-            return null;
-        }
-        if (price.signum() < 0) {
-            sayPriceNotUsable(row, ref);
             return null;
         }
         return price;
     }
 
-    void sayPriceNotUsable(GrocyStockRow row, SourceRef ref) {
-        BigDecimal price = row.row().number("price");
-        report.say(ref, ImportMessageCode.STOCK_PRICE_NOT_USABLE,
-                ImportArgument.number(price == null ? BigDecimal.ZERO : price));
+    void sayPriceNotUsable(StockPlan.Item item) {
+        sayNotUsable(item, label("PRICE"), GrocyStockRow.PRICE);
     }
 
-    @Nullable Long store(GrocyStockRow row) {
-        long number = row.row().reference("shopping_location_id").orElse(0);
+    @Nullable Long store(StockPlan.Item item) {
+        if (!item.row().isReferenceReadable(GrocyStockRow.STORE)) {
+            sayNotUsable(item, label("STORE"), GrocyStockRow.STORE);
+            return item.entry() == null ? null : item.entry().storeId();
+        }
+        long number = item.row().row().reference(GrocyStockRow.STORE).orElse(0);
         Long store = references.storeIds().get(number);
         if (number != 0 && store == null) {
             withoutStore++;
         }
         return store;
+    }
+
+    /** For an entry of which Grocy does not say where it is. */
+    void sayLocationKept(StockPlan.Item item) {
+        if (!item.row().isReferenceReadable(GrocyStockRow.LOCATION)) {
+            sayNotUsable(item, label("LOCATION"), GrocyStockRow.LOCATION);
+        }
+    }
+
+    private static ImportArgument label(String value) {
+        return ImportArgument.key("server.import.stockValue." + value);
+    }
+
+    private void sayNotUsable(StockPlan.Item item, ImportArgument label, String column) {
+        BigDecimal number = item.row().row().number(column);
+        report.say(item.ref(), item.entry() == null ? ImportMessageCode.STOCK_VALUE_NOT_USABLE
+                : ImportMessageCode.STOCK_VALUE_KEPT, label,
+                number == null ? ImportArgument.text(item.row().sent(column)) : ImportArgument.number(number));
     }
 
     /** @param say whether it is taken over: later the note is the user's */

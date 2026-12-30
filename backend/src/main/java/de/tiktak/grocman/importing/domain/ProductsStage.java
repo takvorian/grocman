@@ -46,18 +46,19 @@ class ProductsStage implements ImportStage {
     }
 
     @Override
-    public StageData read(GrocyClient grocy, StageReport report) {
+    public StageData read(GrocyClient grocy, StageReport report, StageHandover handover) {
         boolean energyInKilojoules = grocy.measuresEnergyInKilojoules();
-        GrocyRecord.Table table = GrocyRecord.readProducts(grocy.rows("products"), report);
+        GrocyRecord.Table table = GrocyRecord.readProducts(handover.rows(grocy, "products"), report);
         Map<Long, List<GrocyConversion>> rows = GrocyConversion
                 .readOfProducts(grocy.rows("quantity_unit_conversions"));
-        Set<Long> dated = GrocyStockRow.productsWithDueDate(grocy.rows("stock"));
+        Set<Long> dated = GrocyStockRow.productsWithDueDate(handover.rows(grocy, "stock"));
         return context -> {
             ProductPlan plan = new ProductPlan(products, mappings, context, table.records());
             plan.plan(table, energyInKilojoules, new DatedStock(dated, stock.findProductsWithDueDate()));
             context.handover().leave(plan);
             ProductConversions planned = new ProductConversions(conversions, mappings, context, plan);
             planned.plan(rows);
+            context.handover().leave(planned);
             Runnable lock = once(() -> products.lock(plan.versionsToLock(planned.changedProducts())));
             List<PlannedChange> changes = new ArrayList<>(planned.ofStoredProducts());
             changes.addAll(plan.changes());

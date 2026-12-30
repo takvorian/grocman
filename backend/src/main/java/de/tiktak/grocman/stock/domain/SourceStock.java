@@ -15,11 +15,12 @@ import org.jspecify.annotations.Nullable;
  * @param locationId {@code null} only in a preview that still has to ask for it
  * @param dueDate {@code null}: never expires (D35)
  * @param pricePerUnit of one {@code unitId}; {@code null}: not known
+ * @param pricePerUnitUnreadable the other system has a price nobody can use: an entry that is there keeps its own
  * @param note only for a new entry
  * @param externalRef its number in the other system
  */
 public record SourceStock(@Nullable KnownStock entry, long productId, BigDecimal amount, long unitId, long stockUnitId,
         @Nullable Long locationId, @Nullable LocalDate dueDate, boolean opened, @Nullable LocalDate openedOn,
-        @Nullable LocalDate purchasedOn, @Nullable BigDecimal pricePerUnit, @Nullable Long storeId,
-        @Nullable String note, String externalRef) {
+        @Nullable LocalDate purchasedOn, @Nullable BigDecimal pricePerUnit, boolean pricePerUnitUnreadable,
+        @Nullable Long storeId, @Nullable String note, String externalRef) {
 }

@@ -44,7 +44,7 @@ public class ImportPreviewService {
             StageHandover handover = new StageHandover();
             for (ImportStage stage : stages.of(request.scopes())) {
                 StageReport report = new StageReport(stage.entities());
-                ImportStage.StageData data = reader.read(stage, grocy.client(), report);
+                ImportStage.StageData data = reader.read(stage, grocy.client(), report, handover);
                 readOnly.executeWithoutResult(transaction -> data
                         .plan(new StageContext(true, request.behaviour(),
                                 ImportAnswers.ofPreview(answers.of(ImportSource.GROCY)), report,

@@ -19,10 +19,12 @@ final class StockPlaces {
 
     private final StageContext context;
     private final StockReferences references;
+    private final StockFields fields;
 
-    StockPlaces(StageContext context, StockReferences references) {
+    StockPlaces(StageContext context, StockReferences references, StockFields fields) {
         this.context = context;
         this.references = references;
+        this.fields = fields;
     }
 
     /**
@@ -33,6 +35,11 @@ final class StockPlaces {
         Map<StockPlan.Item, @Nullable Long> places = new LinkedHashMap<>();
         List<StockPlan.Item> without = new ArrayList<>();
         for (StockPlan.Item item : items) {
+            if (item.entry() != null && item.row().location() == 0) { // Grocy does not say that it was moved
+                fields.sayLocationKept(item);
+                places.put(item, item.entry().locationId());
+                continue;
+            }
             Place place = placeOf(item);
             if (place == null) {
                 without.add(item);
@@ -57,7 +64,10 @@ final class StockPlaces {
             return place;
         }
         Place other = references.defaultLocation(item.product());
-        if (other != null) {
+        if (other != null && number == 0) {
+            context.report().say(item.ref(), ImportMessageCode.STOCK_LOCATION_DEFAULT,
+                    ImportArgument.text(other.name()));
+        } else if (other != null) {
             context.report().say(item.ref(), ImportMessageCode.STOCK_LOCATION_REPLACED, ImportArgument.number(number),
                     ImportArgument.text(other.name()));
         }

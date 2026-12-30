@@ -6,6 +6,7 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 
@@ -24,8 +25,9 @@ import org.jspecify.annotations.Nullable;
  *
  * @param taken what is imported
  * @param contradictions one for every location where something else is imported than Grocy has
+ * @param unsure rows of stock of which nobody knows how much of it there is, because of a value that cannot be read
  */
-record StockSetOff(List<Taken> taken, List<Contradiction> contradictions) {
+record StockSetOff(List<Taken> taken, List<Contradiction> contradictions, List<GrocyStockRow> unsure) {
 
     private static final Comparator<Taken> BY_ID = Comparator.comparingLong(part -> part.row().id());
 
@@ -47,21 +49,38 @@ record StockSetOff(List<Taken> taken, List<Contradiction> contradictions) {
     private record Group(long product, String stockId) {
     }
 
-    static StockSetOff of(List<GrocyStockRow> rows) {
+    /** @param unsureStock the {@code stock_id} of rows that are missing here, because their product cannot be read */
+    static StockSetOff of(List<GrocyStockRow> rows, Set<String> unsureStock) {
         List<Taken> taken = new ArrayList<>();
         List<Contradiction> contradictions = new ArrayList<>();
+        List<GrocyStockRow> unsure = new ArrayList<>();
         rows.stream().sorted(Comparator.comparingLong(GrocyStockRow::id))
                 .collect(Collectors.groupingBy(row -> new Group(row.product(), row.stockId()), LinkedHashMap::new,
                         Collectors.toList()))
                 .values().forEach(group -> {
-                    if (firstBelowZero(group) == null) {
+                    if (unsureStock.contains(group.getFirst().stockId()) || isUnsure(group)) {
+                        unsure.addAll(group);
+                    } else if (firstBelowZero(group) == null) {
                         group.forEach(row -> taken.add(new Taken(row, row.amount())));
                     } else {
                         settle(group, taken, contradictions);
                     }
                 });
         taken.sort(BY_ID);
-        return new StockSetOff(taken, contradictions);
+        return new StockSetOff(taken, contradictions, unsure);
+    }
+
+    /**
+     * Without the amount of one row nobody knows what is left of the others; below 0 it also has to be known what else
+     * is the same stock, and which of it is at the same location.
+     */
+    private static boolean isUnsure(List<GrocyStockRow> group) {
+        if (group.stream().anyMatch(row -> row.amount() == null)) {
+            return true;
+        }
+        return firstBelowZero(group) != null && (!group.getFirst().hasStockId()
+                || group.stream().anyMatch(row -> row.location() == 0)
+                        && group.stream().anyMatch(row -> row.location() != 0));
     }
 
     private static @Nullable GrocyStockRow firstBelowZero(List<GrocyStockRow> rows) {

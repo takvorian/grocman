@@ -6,6 +6,7 @@ import de.tiktak.grocman.barcode.domain.SecretMask;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
@@ -27,11 +28,11 @@ class StockSetOffTest {
 
     /** {@code id:amount} of what is imported, then {@code location:present/missing/imported} of what is said. */
     private static List<String> settled(GrocyStockRow... rows) {
-        StockSetOff settled = StockSetOff.of(List.of(rows));
-        return Stream.concat(settled.taken().stream().map(taken -> taken.row().id() + ":" + plain(taken.amount())),
+        StockSetOff settled = StockSetOff.of(List.of(rows), Set.of("lost"));
+        return Stream.of(settled.taken().stream().map(taken -> taken.row().id() + ":" + plain(taken.amount())),
                 settled.contradictions().stream().map(found -> "at " + found.row().location() + ": "
-                        + plain(found.present()) + "/" + plain(found.missing()) + "/" + plain(found.imported())))
-                .toList();
+                        + plain(found.present()) + "/" + plain(found.missing()) + "/" + plain(found.imported())),
+                settled.unsure().stream().map(row -> row.id() + " unsure")).flatMap(texts -> texts).toList();
     }
 
     private static String plain(BigDecimal number) {
@@ -76,10 +77,24 @@ class StockSetOffTest {
                 .containsExactly("4:2", "at 5: 3/0/0", "at 4: 0/-3/0", "at 4: 0/-1/0");
     }
 
-    @Test // FM-IMP-3: rows without stock_id have nothing to do with each other
+    @Test // FM-IMP-3: rows without stock_id are by themselves, and what is below 0 belongs to nobody knows what
     void withoutStockId_everyRowIsByItself() {
-        assertThat(settled(row(1, "", 3, CELLAR), row(2, "", -1, CELLAR)))
-                .containsExactly("1:3", "at 5: 0/-1/0");
+        assertThat(settled(row(1, "", 3, CELLAR), row(2, "", -1, CELLAR))).containsExactly("1:3", "2 unsure");
+    }
+
+    @Test // FM-IMP-3: nobody knows what is left of a stock_id of which a row cannot be read
+    void unreadableRow_makesItsStockIdUnsure() {
+        GrocyStockRow unreadable = new GrocyStockRow(2, 1, "a", null, CELLAR, row(2, "a", 1, CELLAR).row());
+
+        assertThat(settled(row(1, "a", 3, CELLAR), unreadable, row(3, "b", 4, CELLAR), row(4, "lost", 5, CELLAR)))
+                .containsExactly("3:4", "1 unsure", "2 unsure", "4 unsure");
+    }
+
+    @Test // FM-IMP-3: without its location nobody knows from where a row below 0 has to be taken
+    void locationThatIsMissing_isUnsureOnlyBesideOthers() {
+        assertThat(settled(row(1, "a", 3, CELLAR), row(2, "a", -1, 0))).containsExactly("1 unsure", "2 unsure");
+        assertThat(settled(row(1, "a", 3, 0), row(2, "a", -1, 0))).containsExactly("2:2", "at 0: 3/-1/2");
+        assertThat(settled(row(1, "a", 3, CELLAR), row(2, "a", 1, 0))).containsExactly("1:3", "2:1");
     }
 
     @Test // FM-IMP-3: 0.30000000000000004 is 0.3; what is more than the noise of calculating stays

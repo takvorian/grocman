@@ -3,6 +3,7 @@ package de.tiktak.grocman.importing.domain;
 import de.tiktak.grocman.masterdata.domain.ConversionFilter;
 import de.tiktak.grocman.masterdata.domain.ConversionScope;
 import de.tiktak.grocman.masterdata.domain.ConversionView;
+import de.tiktak.grocman.masterdata.domain.ProductDraft;
 import de.tiktak.grocman.masterdata.domain.ProductLinks;
 import de.tiktak.grocman.masterdata.domain.UnitConversionService;
 import java.util.ArrayList;
@@ -136,14 +137,23 @@ final class ProductConversions {
         if (purchase == null || purchase == stock) {
             return;
         }
-        List<ConversionPlan.Conversion> all = Stream.of(conversionsOf(target.id(), target),
-                conversionsOfParent(links.parentProductId()), basics.conversions().after()).flatMap(List::stream)
-                .toList();
-        if (!isConnected(purchase, stock, all)) {
+        if (!hasWay(target, links, purchase, stock)) {
             context.report().say(target.ref(), ImportMessageCode.NO_WAY_FROM_PURCHASE_UNIT,
                     ImportArgument.text(basics.units().nameOf(purchase)),
                     ImportArgument.text(basics.units().nameOf(stock)));
         }
+    }
+
+    /** Whether conversions lead from one unit to another for a product, those this import only plans included. */
+    boolean hasWay(ProductTarget target, long from, long to) {
+        ProductDraft draft = target.follows() ? products.draft(target) : target.current();
+        return draft != null && hasWay(target, draft.links(), from, to);
+    }
+
+    private boolean hasWay(ProductTarget target, ProductLinks links, long from, long to) {
+        return isConnected(from, to, Stream.of(conversionsOf(target.id(), target),
+                conversionsOfParent(links.parentProductId()), basics.conversions().after()).flatMap(List::stream)
+                .toList());
     }
 
     private List<ConversionPlan.Conversion> conversionsOfParent(@Nullable Long parentId) {
