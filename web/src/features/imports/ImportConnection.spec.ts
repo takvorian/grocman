@@ -35,7 +35,7 @@ describe('import, step 1: the connection (W26.1, W26.2)', () => {
 
   it.each<[ConnectionStatus, RegExp]>([
     ['NO_ADDRESS', /^No address is saved/], ['NO_KEY', /^No API key is saved/], ['KEY_UNUSABLE', /Copy it from Grocy again/],
-    ['ADDRESS_REFUSED', /"localhost" and other addresses of the computer.*Enter the address Grocy has in your home network/],
+    ['ADDRESS_REFUSED', /"localhost" and other loopback addresses.*A name or address in your home network works, and so does a public one/],
     ['UNREACHABLE', /^No connection to this address/], ['TIMEOUT', /^No complete answer in time/],
     ['REDIRECTED', /enter the address you end up at/], ['ACCESS_REFUSED', /^Access was refused/],
     ['NOT_GROCY', /but not Grocy/], ['HTTP_ERROR', /^The server answered with an error/], ['TOO_LARGE', /larger than GrocMan reads/],
@@ -104,7 +104,7 @@ describe('import, step 1: the connection (W26.1, W26.2)', () => {
     expect(screen.getByRole('radio', { name: 'Update' })).toBeChecked();
     expect(screen.getByRole('radio', { name: 'Leave as they are' }))
       .toHaveAccessibleDescription(/only new records are added/);
-    expect(screen.getByText(/a record that GrocMan already had is only recognised, by its name or a unit also by its abbreviation, and never changed/)).toBeInTheDocument();
+    expect(screen.getByText(/a record that GrocMan already had is only recognised by its name, and never changed\. For a unit the name in Grocy is compared with the names and the abbreviations in GrocMan\./)).toBeInTheDocument();
     await user.click(scope);
     expect(screen.getByText('Choose at least one entry.')).toBeInTheDocument();
     expect(step('2. Preview')).toHaveTextContent('Choose in step 1 what is imported.');

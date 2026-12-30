@@ -85,11 +85,14 @@ export function useImportPreview(options: PreviewOptions) {
     }, () => (refusal.value === undefined ? undefined : options.messageId));
   }
 
+  const outdated = computed(() => shown.value !== undefined && readAt.value !== revision.value);
   return {
     shown: readonly(shown) as Readonly<typeof shown>,
     refusal: readonly(refusal) as Readonly<typeof refusal>,
     busy: readonly(busy),
-    outdated: computed(() => shown.value !== undefined && readAt.value !== revision.value),
+    outdated,
+    /** One is shown, and nothing has changed since it was asked for. */
+    isCurrent: computed(() => shown.value !== undefined && !outdated.value),
     /** Its texts are in another language than the page (Q-I18N-3). */
     foreign: computed(() => shown.value !== undefined && shown.value.language !== locale.value),
     read,

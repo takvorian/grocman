@@ -74,6 +74,26 @@ describe('the import of the test server (FM-IMP)', () => {
     const page = await (await send('GET', `${messagesPath(1)}?entity=UNIT&level=ERROR&size=2`)).json() as PageResponseImportMessageResponse;
     expect([page.totalElements, page.content.map(({ questionKey }) => questionKey)])
       .toEqual([4, ['UNIT:2:UNIT_KIND', 'UNIT:2:UNIT_ABBREVIATION']]);
+    expect(page.content.map(({ arguments: args, text }) => [args, text])[1]).toEqual(
+      [['Abbreviation'], 'A question is not answered: Abbreviation. Make a new preview and answer it.']);
+  });
+
+  it('W26.3: an answer that a completed stage used is the proposal of the next preview; one of a failed import is not', async () => {
+    const { state, send } = start();
+    const answers = [{ key: 'UNIT:2:UNIT_KIND', answer: 'COUNT' }, { key: 'UNIT:2:UNIT_ABBREVIATION', answer: ' gl ' },
+      ...answersTo(['UNIT:2:UNIT_DECIMALS', 'UNIT:3:UNIT_ABBREVIATION', 'UNIT_CONVERSION:9:CONVERSION_OF_ONE', 'UNIT:99:UNIT_KIND'])];
+    const asked = async () => (await (await send('POST', PREVIEW_PATH, BODY)).json() as ImportPreviewResponse).questions
+      .filter(({ externalId }) => externalId === '2' || externalId === '9')
+      .map(({ proposal, required, answeredBefore }) => [proposal, required, answeredBefore]);
+    const before = await asked();
+    for (const status of ['FAILED', 'COMPLETED'] as const) {
+      state.steps = [endAs(status)];
+      const { id } = await (await send('POST', RUN_PATH, { ...BODY, answers })).json() as ImportRunResponse;
+      await send('GET', runPath(id));
+      expect(await asked()).toEqual(status === 'FAILED' ? before
+        : [['COUNT', false, true], ['gl', false, true], ['x', false, true], ['LEAVE_OUT', true, false]]);
+    }
+    expect(state.remembered.has('UNIT:99:UNIT_KIND')).toBe(false);
   });
 
   it('FM-IMP-5: the runs without their stages, the newest first; an unknown one is 404', async () => {

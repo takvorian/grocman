@@ -19,6 +19,8 @@ const props = defineProps<{
   hints: readonly string[];
   /** What the last import said about the answer that is in the field. */
   messages: readonly FieldMessage[];
+  /** The language of the server's texts, where it is not that of the page. */
+  textLanguage: string | undefined;
 }>();
 const { t } = useText();
 const format = useFormat();
@@ -47,25 +49,36 @@ const origin = computed(() => {
   return props.question.answeredBefore ? t('web.import.question.before', [proposed.value]) : undefined;
 });
 
-const hint = computed(() => [origin.value, range.value, ...(isProposed.value ? props.hints : [])]
-  .filter((text) => text !== undefined).join(' ') || undefined);
+/** The page's own hint and that of the server, each in its language. */
+const ownHint = computed(() => [origin.value, range.value].filter((text) => text !== undefined).join(' '));
+const serverHint = computed(() => (isProposed.value ? props.hints.join(' ') : ''));
+const hint = computed(() => [ownHint.value, serverHint.value].filter((text) => text !== '').join(' ') || undefined);
 
 const field = computed(() => ({
   ...(props.binding as FieldBinding<string>),
   label: props.question.text,
+  labelLang: props.textLanguage,
   required: props.question.required,
   errors: [...props.binding.errors, ...props.messages],
   class: { [PREFILLED_FIELD_CLASS]: isProposed.value },
   ...(hint.value === undefined ? {} : { hint: hint.value }),
 }));
-const options = computed(() => props.question.choices.map(({ choice, label }) => ({ value: choice, label })));
+const options = computed(() => props.question.choices.map(({ choice, label }) => ({ value: choice, label,
+  ...(props.textLanguage === undefined ? {} : { lang: props.textLanguage }) })));
+/** Without a proposal the field starts empty; an optional question may stay so. */
+const placeholder = computed(() => (props.question.proposal !== undefined ? {}
+  : { placeholder: props.question.required ? t('web.import.question.choose') : t('web.import.question.none') }));
 </script>
 
 <template>
-  <UiSelectField v-if="question.form === 'CHOICE'" v-bind="{ ...field,
-    ...(question.proposal === undefined ? { placeholder: t('web.import.question.choose') } : {}) }"
-    :options="options" />
+  <UiSelectField v-if="question.form === 'CHOICE'" v-bind="{ ...field, ...placeholder }" :options="options">
+    <template #hint>{{ ownHint }} <span :lang="textLanguage">{{ serverHint }}</span></template>
+  </UiSelectField>
   <UiDecimalField v-else-if="question.form === 'WHOLE_NUMBER'" v-bind="field" :fraction-digits="0"
-    :min="question.minimum ?? 0" />
-  <UiTextField v-else v-bind="field" autocomplete="off" />
+    :min="question.minimum ?? 0">
+    <template #hint>{{ ownHint }} <span :lang="textLanguage">{{ serverHint }}</span></template>
+  </UiDecimalField>
+  <UiTextField v-else v-bind="field" autocomplete="off">
+    <template #hint>{{ ownHint }} <span :lang="textLanguage">{{ serverHint }}</span></template>
+  </UiTextField>
 </template>

@@ -9,7 +9,10 @@ import { answerText, installSettingsServer, type SettingsServer, type ValueCheck
 /**
  * Test support only: the import from Grocy as the backend answers it (ImportController, ImportPreviewService, ImportRunner,
  * ImportRunService): the check, the preview with its questions, a run that goes on over several readings, the log. The texts
- * are in the language of the request. Simpler on purpose: one stage, and what a run does is a list of steps of the test.
+ * are in the language of the request, and answers that a completed stage has used are remembered. Simpler on purpose: a run
+ * has one stage unless a step of the test gives it more, and what it does (counts, log) are the steps of the test, but for a
+ * missing answer; whether an answer fits (its form, an abbreviation that is taken) is not checked, and a remembered answer
+ * is used as long as the question has the same key and, for a choice, still offers it.
  */
 export const CONNECTION_PATH = '/api/v1/imports/grocy/connection';
 export const PREVIEW_PATH = '/api/v1/imports/grocy/preview';
@@ -25,6 +28,8 @@ type Entity = ImportCountsResponse['entity'];
 /** What a message or a hint says: its text comes from the shipped ones. */
 export interface Said extends Pick<ImportHintResponse, 'level' | 'code' | 'entity' | 'externalId' | 'recordName' | 'questionKey'> {
   arguments?: string[];
+  /** Arguments that are texts of their own, by key: they are in the language of the request. */
+  labels?: readonly string[];
 }
 interface Asked extends Omit<ImportQuestionResponse, 'key' | 'text' | 'choices'> {
   arguments?: string[];
@@ -46,6 +51,8 @@ export interface ImportState {
   steps: ((run: Run) => Run)[];
   /** What the run writes when it ends. */
   log: Said[];
+  /** The answers of earlier imports, by question. */
+  remembered: Map<string, string>;
 }
 
 export const counts = (entity: Entity, read: number, more: Partial<ImportCountsResponse> = {}): ImportCountsResponse =>
@@ -88,7 +95,7 @@ export function grocyHousehold(): ImportState {
       { entity: 'LOCATION', externalId: '5', recordName: 'Cellar', code: 'LOCATION_TYPE', form: 'CHOICE',
         choices: ['NORMAL', 'COOLING'], enumName: 'LocationType', proposal: 'NORMAL', required: false, answeredBefore: false },
     ],
-    runs: [], messages: new Map(), steps: [], log: [],
+    runs: [], messages: new Map(), steps: [], log: [], remembered: new Map(),
   };
 }
 
@@ -108,7 +115,7 @@ export const underWay = (id: number, created: number, more: Partial<Run> = {}): 
 export const progressTo = (created: number) => (current: Run): Run => ({ ...underWay(current.id, created), startedAt: current.startedAt,
   ...(current.startedBy === undefined ? {} : { startedBy: current.startedBy }), behaviour: current.behaviour });
 export const endAs = (status: Exclude<Run['status'], 'RUNNING'>, more: Partial<Run> = {}) => (current: Run): Run => ({ ...current,
-  status, finishedAt: '2026-12-18T11:35:00Z', stages: current.stages.map((stage) => ({ ...stage,
+  status, finishedAt: new Date().toISOString(), stages: current.stages.map((stage) => ({ ...stage,
     status: status === 'FAILED' ? 'FAILED' : status === 'INTERRUPTED' ? 'INTERRUPTED' : 'COMPLETED',
     counts: [status === 'FAILED' ? counts('UNIT', 11, { failed: 11 }) : counts('UNIT', 11, { created: 11 })] })), ...more });
 
@@ -117,7 +124,8 @@ const filled = (text: string, args: readonly string[] = []): string =>
 
 const keyOf = ({ entity, externalId, code }: Asked): string => `${entity}:${externalId}:${code}`;
 
-function noticeOf(request: Request, { arguments: args = [], ...said }: Said): ImportHintResponse {
+function noticeOf(request: Request, { arguments: own = [], labels = [], ...said }: Said): ImportHintResponse {
+  const args = [...own, ...labels.map((key) => answerText(request, key))];
   return { ...said, arguments: args, text: filled(answerText(request, `server.import.message.${said.code}`), args) };
 }
 
@@ -161,6 +169,17 @@ export function installImportServer(server: FakeServer, state: ImportState = gro
   const settingsServer = installSettingsServer(server, settings, { check: checkAddress });
   const saved = (key: string) => server.settings.find((setting) => setting.key === key);
 
+  /** By the run: the answers to questions of now, remembered once its stage is completed. */
+  const used = new Map<number, [string, string][]>();
+
+  /** `ImportAnswers.ask`: an answer from earlier counts as the proposal until another one is given. */
+  function withRemembered(asked: Asked): Asked {
+    const answer = state.remembered.get(keyOf(asked));
+    return answer === undefined || (asked.form === 'CHOICE' && asked.choices?.includes(answer) !== true) ? asked
+      : { ...asked, proposal: answer, required: false, answeredBefore: true };
+  }
+  const questions = (): Asked[] => state.questions.map(withRemembered);
+
   /** What keeps Grocy from being read, in the order of `GrocyAccess`. */
   function connection(): GrocyConnectionResponse {
     if (!saved('import.grocyAddress')?.value) {
@@ -184,18 +203,22 @@ export function installImportServer(server: FakeServer, state: ImportState = gro
     const hints = state.hints.map((hint) => noticeOf(request, hint));
     return { sourceVersion: VERSION, sourceAddress: String(saved('import.grocyAddress')?.value),
       stages: [{ stage: 'BASIC_MASTER_DATA', counts: state.counts }], hints: hints.slice(0, MAX_HINTS),
-      omittedHints: Math.max(0, hints.length - MAX_HINTS), questions: state.questions.map((asked) => questionOf(request, asked)) };
+      omittedHints: Math.max(0, hints.length - MAX_HINTS), questions: questions().map((asked) => questionOf(request, asked)) };
   }
 
   /** The stage saves nothing without an answer to every required question (`ImportAnswers`). */
   function start(body: ImportRunRequest): Run {
     const id = Math.max(0, ...state.runs.map((other) => other.id)) + 1;
-    const missing = state.questions.filter((asked) => asked.required && !body.answers?.some(({ key }) => key === keyOf(asked)));
+    const asked = new Set(state.questions.map(keyOf));
+    used.set(id, (body.answers ?? []).filter(({ key }) => asked.has(key)).map(({ key, answer }) => [key, answer.trim()]));
+    const missing = questions().filter((question) => question.required
+      && !body.answers?.some(({ key }) => key === keyOf(question)));
     const started: Run = { ...underWay(id, 0, { startedBy: { id: 1, name: 'Alex Example' }, behaviour: body.behaviour }),
-      startedAt: '2026-12-18T11:30:00Z' };
+      startedAt: new Date().toISOString() };
     if (missing.length > 0) {
-      state.log = missing.map((asked) => ({ level: 'ERROR', code: 'ANSWER_MISSING', entity: asked.entity, externalId: asked.externalId,
-        recordName: asked.recordName, questionKey: keyOf(asked), arguments: [asked.code] }));
+      state.log = missing.map((question) => ({ level: 'ERROR', code: 'ANSWER_MISSING', entity: question.entity,
+        externalId: question.externalId, recordName: question.recordName, questionKey: keyOf(question),
+        labels: [`server.import.questionLabel.${question.code}`] }));
       state.steps = [endAs('FAILED', { errors: missing.length })];
     }
     state.runs.push(started);
@@ -211,6 +234,9 @@ export function installImportServer(server: FakeServer, state: ImportState = gro
     }
     const next = state.steps.shift()?.(current) ?? current;
     state.runs[index] = next;
+    if (next.stages.some(({ status }) => status === 'COMPLETED')) {
+      used.get(id)?.forEach(([key, answer]) => state.remembered.set(key, answer));
+    }
     if (next.status !== 'RUNNING') {
       state.messages.set(id, state.log.map((said, place) => ({ ...said, id: id * 1000 + place })));
     }

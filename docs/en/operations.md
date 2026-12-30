@@ -545,17 +545,19 @@ What you need:
   change the address, enter the key again.
 - **An address the GrocMan server reaches,** such as `https://grocy.example.org` or the address and port of Grocy in your
   home network, with the path Grocy lies under, if any. Redirects are not followed; enter the final address.
-- **Never `localhost` or another loopback address,** also when both run on the same machine: inside the container that is
-  the container itself. "GrocMan does not connect to this address" (`ADDRESS_REFUSED`) means exactly this: the address
-  leads to the machine or container GrocMan runs in, or to one of the addresses that are never asked, such as
-  link-local ones. Enter the address the machine has in the home network.
+- **Not `localhost`,** also when both run on the same machine: inside the container that is the container itself. "GrocMan
+  never connects to this address" (`ADDRESS_REFUSED`) names what is refused: `localhost` and other loopback addresses,
+  link-local addresses, and the addresses at which cloud hosts hand out credentials. A name or address in the home
+  network works, also for a Grocy on the same machine (the address the machine has in the home network), and so does a
+  public address.
 
 Before the first import:
 
 1. **Make a backup of GrocMan** (see [Backup](#backup)). An import cannot be undone; the way back is the backup.
-2. **Compare the units.** GrocMan recognises a unit it already has by the same name or the same abbreviation. If "Gram" is
-   called "Gramm" in Grocy and has no common abbreviation, it becomes a second unit. Rename it in GrocMan or in Grocy
-   first. Locations, stores and product groups are recognised by their names.
+2. **Compare the units.** Units in Grocy have no abbreviation: GrocMan compares the name a unit has in Grocy with the
+   names and the abbreviations of its own units. "Gram" or "g" in Grocy is recognised as the unit "Gram" with the
+   abbreviation "g"; "Gramm" is not and becomes a second unit. Rename it in GrocMan or in Grocy first. Locations, stores and
+   product groups are recognised by their names.
 
 The import goes in four steps:
 
@@ -571,10 +573,16 @@ The import goes in four steps:
 **What is imported:** at present the basic master data, that is units with their conversions, locations, stores and product
 groups. Products, stock and the other data of Grocy will follow.
 
-**Importing again** creates nothing twice, because GrocMan remembers which record came from where. With "Update" the records
-an import created take the values Grocy has now, with "Leave as they are" they stay as they are in GrocMan; new ones are
-added in both cases. Records GrocMan already had before are only linked and never changed. Your answers are remembered
-and proposed again. What is gone in Grocy stays in GrocMan.
+**Importing again** creates nothing twice, because GrocMan remembers which record came from where. New
+records are added in every case; for those an earlier import created you choose:
+
+- **"Update"** overwrites what Grocy knows about them, such as names and descriptions, with the values Grocy has now, also
+  where you have edited them in GrocMan.
+- **"Leave as they are"** changes nothing about them.
+
+Records GrocMan already had before are only linked and never changed, whichever you choose. A record that an import created
+and that you have deleted in GrocMan is created again by the next import. Your answers are remembered and proposed again.
+What is gone in Grocy stays in GrocMan.
 
 **Warning about another address:** GrocMan recognises imported records by their numbers in Grocy. If the address differs from
 that of the last import, the preview warns. If it is the same Grocy at a new address, go on. If it is another Grocy, do

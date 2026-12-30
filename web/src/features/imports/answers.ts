@@ -5,7 +5,7 @@ import {
 } from '@/shared/form';
 import type { TextKey } from '@/shared/i18n';
 
-interface AnswerForm {
+export interface AnswerForm {
   answers: { key: string; answer: string }[];
 }
 
@@ -13,7 +13,7 @@ export interface AnswerOptions<R> {
   /** Asked once all answers are usable: whether the user really wants to start. */
   ready: () => Promise<boolean>;
   start: (answers: ImportAnswerRequest[]) => Promise<R>;
-  failureText: (error: ApiError) => TextKey | undefined;
+  failureText: (error: ApiError) => TextKey | null | undefined;
 }
 
 /** The answers of one record of the source stand together (W26.3). */
@@ -31,8 +31,6 @@ export interface AskedEntity {
 
 export const pathOf = (index: number): string => `answers[${index}].answer`;
 const PATH = /^answers\[(\d+)\]/;
-/** The server names the question of an answer it refuses; the page has only the field of the answer. */
-const KEY_FIELD = /\.key$/;
 
 const rulesOf = (question: ImportQuestionResponse): Validator[] => [
   ...(question.required ? [required()] : []),
@@ -45,9 +43,19 @@ function problemOf(question: ImportQuestionResponse, answer: unknown): Validatio
   return rulesOf(question).map((rule) => rule(answer, { values: undefined })).find((message) => message !== undefined);
 }
 
-/** Whether the question still takes this answer: a choice can be gone. */
+/** Whether the question takes this answer: a choice can be gone. */
 const takes = ({ form, choices }: ImportQuestionResponse, answer: string): boolean =>
   form !== 'CHOICE' || choices.some(({ choice }) => choice === answer);
+
+/** A proposal that is not among the choices is none: the field could not show it, so the user would send it unseen. */
+function withUsableProposal(question: ImportQuestionResponse): ImportQuestionResponse {
+  if (question.proposal === undefined || takes(question, question.proposal)) {
+    return question;
+  }
+  const unanswered = { ...question, answeredBefore: false };
+  delete unanswered.proposal;
+  return unanswered;
+}
 
 /**
  * W26.3: the questions of a preview as a form. Every field starts with the proposal; what the user has answered is their
@@ -76,8 +84,19 @@ export function useAnswers<R>(options: AnswerOptions<R>) {
       return options.start(sending);
     },
     failureText: options.failureText,
-    fieldOf: (field) => field.replace(KEY_FIELD, '.answer'),
+    fieldOf,
   });
+
+  /**
+   * The field of a refused answer: the server counts the answers that were sent, which leave out the empty ones, and names
+   * their question (`answers[2].key`); the page has only the field of the answer.
+   */
+  function fieldOf(field: string): string {
+    const place = PATH.exec(field)?.[1];
+    const key = place === undefined ? undefined : [...sent.value.keys()][Number(place)];
+    const index = asked.value.findIndex((question) => question.key === key);
+    return index < 0 ? field : pathOf(index);
+  }
 
   const answerOf = (index: number): string => form.values.answers[index]?.answer ?? '';
 
@@ -126,7 +145,7 @@ export function useAnswers<R>(options: AnswerOptions<R>) {
     /** The questions of a new preview, with the answers given so far. */
     take(questions: readonly ImportQuestionResponse[]): void {
       remember();
-      show(questions);
+      show(questions.map(withUsableProposal));
     },
     /** The import sent with them saved nothing of them: they are unsaved input again. */
     restore: () => show(asked.value),

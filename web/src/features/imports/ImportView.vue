@@ -1,18 +1,15 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, shallowRef, useTemplateRef, watch } from 'vue';
-import { api, call, isApiError, requestTimeout, type ImportAnswerRequest, type ImportRunResponse } from '@/api';
+import { type ImportRunResponse } from '@/api';
 import { usePreferencesStore } from '@/app/stores/preferences';
-import { confirm } from '@/shared/composables/confirmation';
-import { isAnswerLost, readAgainAfterLostAnswer } from '@/shared/composables/lostAnswer';
 import { useReading } from '@/shared/composables/useReading';
 import { TRY_AGAIN, useStoredMessages } from '@/shared/form';
 import { useFormat } from '@/shared/format';
-import { enumKey, textKey, useText, type TextKey } from '@/shared/i18n';
+import { enumKey, useText } from '@/shared/i18n';
 import { IMPORT_SCOPES } from '@/shared/i18n/dynamicKeys';
 import { ReferenceFailure } from '@/shared/record';
 import { SettingEntriesForm, useSettingEntries } from '@/shared/settings';
 import { UiButton, UiMessage, UiPageHeader } from '@/shared/ui';
-import { useAnswers } from './answers';
 import type { ImportBehaviour, ImportScope } from './choices';
 import ConnectionCheck from './ConnectionCheck.vue';
 import CountsTable from './CountsTable.vue';
@@ -20,15 +17,17 @@ import { latestRun, useFollowedRun } from './followedRun';
 import ImportChoices from './ImportChoices.vue';
 import { useImportPreview } from './importPreview';
 import ImportQuestions from './ImportQuestions.vue';
+import { useImportStart } from './importStart';
 import ImportStep from './ImportStep.vue';
+import LostStart from './LostStart.vue';
 import PreviewHints from './PreviewHints.vue';
 import { useQuestionMessages } from './questionMessages';
 import { ImportRoute } from './routeNames';
 import RunProgress from './RunProgress.vue';
 import RunReport from './RunReport.vue';
-import { sumOf } from './runTexts';
 import { SETTING_TEXTS } from './settingTexts';
 import StartImport from './StartImport.vue';
+import StartNote from './StartNote.vue';
 import StepOverview from './StepOverview.vue';
 import { headingIdOf, stepStates, STEPS } from './steps';
 
@@ -42,10 +41,6 @@ const API_KEY = 'import.grocyApiKey';
 const [CONNECTION, PREVIEW, IMPORT, LOG] = STEPS;
 const IMPORT_HEADING_ID = headingIdOf(IMPORT);
 const PREVIEW_MESSAGE_ID = 'import-preview-refusal';
-/** Another run is going on: only one does at a time. */
-const IMPORT_RUNNING = 'IMPORT_RUNNING';
-/** The server answers as soon as the run is noted down. */
-const START_TIMEOUT_MS = 60_000;
 
 const { t } = useText();
 const format = useFormat();
@@ -75,13 +70,8 @@ const logStep = useTemplateRef<InstanceType<typeof ImportStep>>('logStep');
 
 const followed = useFollowedRun(ended);
 const questionMessages = useQuestionMessages();
-/** The run this page has started, and one that may be: the answer to its start was lost. */
-const ownRunId = ref<number>();
-const isStartLost = ref(false);
 /** The newest run known when the page last looked. */
 const lastRun = shallowRef<ImportRunResponse>();
-/** Why the page shows a run instead of having started one. */
-const startNote = ref<TextKey>();
 
 const preview = useImportPreview({
   request: () => ({ scope: [...scope.value], behaviour: behaviour.value }),
@@ -90,61 +80,24 @@ const preview = useImportPreview({
   arrived: ({ answer }) => {
     answers.take(answer.questions);
     questionMessages.follow(undefined);
+    starting.forgetNote();
   },
 });
-const isPreviewCurrent = computed(() => preview.shown.value !== undefined && !preview.outdated.value);
 const textLanguage = computed(() => (preview.foreign.value ? preview.shown.value?.language : undefined));
 
-const answers = useAnswers<ImportRunResponse>({
-  ready: () => {
-    const { created, updated } = sumOf(preview.shown.value?.answer.stages.flatMap(({ counts }) => counts) ?? []);
-    return confirm({
-      title: textKey('web.import.start.title'), message: textKey('web.import.start.question'),
-      args: [{ number: created }, { number: updated }, { key: enumKey('ImportBehaviour', behaviour.value) }],
-      confirm: textKey('web.import.start.button'), cancel: textKey('web.import.start.cancel'),
-    });
-  },
-  start: send,
-  failureText: (error) => (isAnswerLost(error) ? textKey('web.import.start.lost') : undefined),
+const starting = useImportStart({ preview, followed, lastRun, isSaving: () => settings.busy.value, focusOnRun });
+const { answers } = starting;
+const note = computed(() => (starting.note.value === undefined ? undefined : t(starting.note.value)));
+/** Another administrator can change the saved address between preview and start; only the run says what was read. */
+const otherAddress = computed(() => {
+  const addresses = starting.otherAddress.value;
+  return addresses === undefined ? undefined : t('web.import.start.otherAddress', [addresses.read, addresses.previewed]);
 });
 
-/** A 409 and a lost answer are followed by a look at the newest run (`start`). */
-const failedStart = shallowRef<unknown>();
-async function send(given: ImportAnswerRequest[]): Promise<ImportRunResponse> {
-  failedStart.value = undefined;
-  const { request } = preview.shown.value ?? { request: { scope: [...scope.value], behaviour: behaviour.value } };
-  try {
-    return await call(api.runGrocyImport({ body: { ...request, answers: given }, headers: requestTimeout(START_TIMEOUT_MS) }));
-  } catch (error) {
-    failedStart.value = error;
-    throw error;
-  }
-}
-
-async function start(): Promise<void> {
-  startNote.value = undefined;
-  failedStart.value = undefined;
-  const run = await answers.form.submit();
-  if (run !== undefined) {
-    ownRunId.value = run.id;
-    isStartLost.value = false;
-    followed.show(run);
-    await focusOnRun();
-  } else if (isApiError(failedStart.value, IMPORT_RUNNING)) {
-    await lookForRun(false);
-  } else if (isAnswerLost(failedStart.value)) {
-    readAgainAfterLostAnswer(failedStart.value, () => lookForRun(true));
-  }
-}
-
-/** Shows the newest run if it goes on or was not there before. */
-async function lookForRun(isLost: boolean): Promise<void> {
-  const newest = await latestRun();
-  if (newest !== undefined && (newest.status === 'RUNNING' || newest.id !== lastRun.value?.id)) {
-    startNote.value = isLost ? textKey('web.import.start.found') : textKey('web.import.start.other');
-    isStartLost.value = isLost;
-    followed.show(newest);
-    await focusOnRun();
+/** An import that starts has the answers of the preview shown: none is read over them. */
+function readPreview(): void {
+  if (!answers.form.busy.value) {
+    void preview.read();
   }
 }
 
@@ -155,20 +108,21 @@ async function focusOnRun(): Promise<void> {
 
 /** What the page knew before a run is no longer true after it. */
 function ended(run: ImportRunResponse): void {
-  const isOwn = run.id === ownRunId.value;
+  starting.runEnded(run);
+  const origin = starting.originOf(run.id);
   const hasSaved = run.stages.some(({ status }) => status === 'COMPLETED');
-  if (isOwn && (run.status === 'COMPLETED' || run.status === 'COMPLETED_WITH_WARNINGS')) {
+  if (origin === 'own' && (run.status === 'COMPLETED' || run.status === 'COMPLETED_WITH_WARNINGS')) {
     preview.clear();
     answers.clear();
     return;
   }
-  if (isOwn) {
+  if (origin === 'own') {
     answers.restore();
   }
-  if (isOwn || isStartLost.value) {
+  if (origin !== 'other') {
     questionMessages.follow(run.id);
   }
-  if (!isOwn || hasSaved) {
+  if (origin !== 'own' || hasSaved) {
     preview.outdate();
   }
 }
@@ -189,7 +143,7 @@ onMounted(() => Promise.all([settings.load(), opening.load()]));
 const hasEnded = computed(() => followed.run.value !== undefined && !followed.isRunning.value);
 const states = computed(() => stepStates({
   isConfigured: isConfigured.value, isRefused: isConnected.value === false, hasScope: scope.value.length > 0,
-  hasPreview: isPreviewCurrent.value, isRunning: followed.isRunning.value, hasEnded: hasEnded.value,
+  hasPreview: preview.isCurrent.value, isRunning: followed.isRunning.value, hasEnded: hasEnded.value,
 }));
 
 const missingForConnection = computed(() => (settings.entries.value.length > 0 && !isConfigured.value
@@ -203,7 +157,7 @@ const missingForPreview = computed(() => {
     : scope.value.length === 0 ? t('web.import.missing.scope') : undefined;
 });
 const missingForImport = computed(() => {
-  if (followed.isRunning.value || isPreviewCurrent.value) {
+  if (followed.isRunning.value || preview.isCurrent.value) {
     return undefined;
   }
   return preview.shown.value === undefined ? t('web.import.missing.preview') : t('web.import.missing.currentPreview');
@@ -232,10 +186,10 @@ const missingForLog = computed(() => (hasEnded.value ? undefined : t('web.import
         <template v-if="canPreview">
           <p class="import-page__note">{{ t('web.import.preview.note') }}</p>
           <div>
-            <UiButton :variant="isPreviewCurrent ? 'secondary' : 'primary'" :busy="preview.busy.value"
+            <UiButton :variant="preview.isCurrent.value ? 'secondary' : 'primary'" :busy="preview.busy.value"
               :blocked="answers.form.busy.value"
               :label="preview.shown.value === undefined ? t('web.import.preview.read') : t('web.import.preview.readAgain')"
-              @click="preview.read()" />
+              @click="readPreview" />
           </div>
         </template>
         <p v-if="preview.busy.value" class="import-page__note" role="status">{{ t('web.import.preview.reading') }}</p>
@@ -268,19 +222,24 @@ const missingForLog = computed(() => (hasEnded.value ? undefined : t('web.import
     </ImportStep>
 
     <ImportStep ref="importStep" :step="IMPORT" :state="states.import" :missing="missingForImport">
-      <UiMessage v-if="startNote !== undefined" tone="info" politeness="polite"
-        :dismiss-label="t('web.settings.dismiss')" @dismiss="startNote = undefined">
-        {{ t(startNote) }}
+      <StartNote v-if="!hasEnded || !starting.isAboutRun.value" :text="note" @dismiss="starting.forgetNote()" />
+      <UiMessage v-if="followed.isRunning.value && otherAddress !== undefined" politeness="polite">
+        {{ otherAddress }}
       </UiMessage>
       <ReferenceFailure :list="opening" :text="t('web.import.progress.unknown')" :next-field="IMPORT_HEADING_ID" />
       <RunProgress v-if="followed.run.value !== undefined && followed.isRunning.value" :run="followed.run.value"
         :outdated="followed.outdated.value" />
-      <StartImport v-else-if="preview.shown.value !== undefined && isPreviewCurrent" :preview="preview.shown.value"
-        :answers="answers" :blocked="preview.busy.value" @start="start" />
+      <LostStart v-else-if="starting.isUndecided.value" :busy="starting.isLooking.value"
+        @look="starting.lookAgain()" />
+      <StartImport v-else-if="preview.shown.value !== undefined && preview.isCurrent.value"
+        :preview="preview.shown.value" :answers="answers" :blocked="starting.isBlocked.value"
+        @start="starting.start()" />
     </ImportStep>
 
     <ImportStep ref="logStep" :step="LOG" :state="states.log" :missing="missingForLog">
       <template v-if="followed.run.value !== undefined && hasEnded">
+        <StartNote v-if="starting.isAboutRun.value" :text="note" @dismiss="starting.forgetNote()" />
+        <UiMessage v-if="otherAddress !== undefined" politeness="polite">{{ otherAddress }}</UiMessage>
         <RunReport :run="followed.run.value" />
         <RouterLink :to="{ name: ImportRoute.RUN, params: { id: followed.run.value.id } }">
           {{ t('web.import.log.own') }}

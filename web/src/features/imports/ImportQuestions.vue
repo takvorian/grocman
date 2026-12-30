@@ -18,6 +18,7 @@ const props = defineProps<{
   hints: readonly ImportHintResponse[];
   /** What the last import from this page said about its answers. */
   messages: QuestionMessages;
+  /** The language of the server's texts, where it is not that of the page. */
   textLanguage: string | undefined;
 }>();
 const { t } = useText();
@@ -61,12 +62,12 @@ function openIn({ records }: AskedEntity): number {
       </p>
       <fieldset v-for="record in group.records" :key="record.key" class="import-questions__record">
         <legend>{{ record.name || record.key }}</legend>
-        <div class="import-questions__fields" :lang="textLanguage">
+        <div class="import-questions__fields">
           <template v-for="index in record.indexes" :key="answers.asked.value[index]?.key">
             <QuestionField v-if="answers.asked.value[index] !== undefined" :question="answers.asked.value[index]"
               :binding="answers.form.bind<unknown>(pathOf(index))"
               :is-answered="answers.form.holdsInput(pathOf(index))" :hints="hintsOf(answers.asked.value[index].key)"
-              :messages="messagesOf(answers.asked.value[index].key, index)" />
+              :messages="messagesOf(answers.asked.value[index].key, index)" :text-language="textLanguage" />
           </template>
         </div>
       </fieldset>

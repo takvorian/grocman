@@ -9,6 +9,7 @@ import { problemResponse } from '@/test/fakeServer';
 import { switchLanguage } from '@/test/languageSwitch';
 import { holdAnswers, replace, rowsOf, sent } from '@/test/pageActions';
 
+const decimals = (name: string): HTMLElement => within(record(name)).getByRole('textbox', { name: /How many decimal places/ });
 const kind = (name: string): HTMLElement => within(record(name)).getByRole('combobox', { name: /What kind of unit/ });
 
 describe('import, step 2: the preview (W26.3)', () => {
@@ -155,13 +156,66 @@ describe('import, step 2: the preview (W26.3)', () => {
     await readPreview(user);
     await answerGlass(user);
     await switchLanguage(server, user, 'Deutsch');
-    await shown(/^Fragen und Hinweise stehen noch in der Sprache/);
+    await shown(/^Rückfragen und Hinweise stehen noch in der Sprache/);
     expect(server.requestsTo('POST', PREVIEW_PATH)).toHaveLength(1);
-    expect(abbreviation('Glass').closest('[lang]')).toHaveAttribute('lang', 'en');
+    // Only what the server wrote is marked; the page's own hints and errors beside it are in the present language
+    const label = (field: HTMLElement) => (field as HTMLInputElement).labels?.[0];
+    expect([abbreviation('Glass'), kind('Glass'), decimals('Glass')].map((field) => label(field)?.getAttribute('lang')))
+      .toEqual(['en', 'en', 'en']);
+    expect(abbreviation('Glass').closest('[lang]')).toHaveAttribute('lang', 'de');
+    expect(within(kind('Glass')).getByRole('option', { name: 'Package' })).toHaveAttribute('lang', 'en');
+    const conversion = within(record('Can → Piece')).getByRole('combobox');
+    const hint = document.getElementById(conversion.getAttribute('aria-describedby') ?? '') as HTMLElement;
+    expect(within(hint).getByText(/^Left out: a conversion/)).toHaveAttribute('lang', 'en');
+    expect(within(hint).getByText(/^Vorschlag\./).closest('[lang]')).toHaveAttribute('lang', 'de');
+    await user.clear(abbreviation('Glass'));
+    await user.tab();
+    const error = await onPage(() => within(record('Glass')).queryByRole('alert'));
+    expect(error.closest('[lang]')).toHaveAttribute('lang', 'de');
+    await answerGlass(user);
     await user.click(button('Vorschau neu einlesen'));
     const field = await onPage(() => within(record('Glass')).queryByRole('textbox', { name: /Abkürzung/ }));
     expect(field).toHaveValue('gl');
-    expect(screen.queryByText(/^Fragen und Hinweise stehen noch/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/^Rückfragen und Hinweise stehen noch/)).not.toBeInTheDocument();
+  });
+
+  it('W26.3: a proposal that is not among the choices is none: a required question must be answered, for an optional one nothing is sent',
+    async () => {
+      const choice = { entity: 'UNIT' as const, code: 'UNIT_KIND', form: 'CHOICE' as const, choices: ['WEIGHT', 'COUNT'], enumName: 'UnitKind',
+        proposal: 'PACKAGE' };
+      const { server, user } = await openImports('/settings/import', { state: { questions: [
+        { ...choice, externalId: '7', recordName: 'Jar', required: true, answeredBefore: false },
+        { ...choice, externalId: '8', recordName: 'Net', required: false, answeredBefore: true }] } });
+      await readPreview(user);
+      expect(kind('Jar')).toHaveDisplayValue('Please choose');
+      expect(kind('Jar')).not.toHaveAccessibleDescription();
+      expect(kind('Net')).toHaveDisplayValue('No answer');
+      expect(kind('Net')).not.toHaveAccessibleDescription();
+      expect(step('2. Preview')).toHaveTextContent('Answers still needed: 1');
+      await user.click(button('Start import'));
+      await waitFor(() => expect(kind('Jar')).toHaveFocus());
+      expect(server.requestsTo('POST', RUN_PATH)).toEqual([]);
+      await user.selectOptions(kind('Jar'), 'COUNT');
+      await startImport(user);
+      await onPage(() => screen.queryByText(/^An import has been running since/));
+      expect(await sent(server.requestsTo('POST', RUN_PATH)[0])).toMatchObject({ answers: [{ key: 'UNIT:7:UNIT_KIND', answer: 'COUNT' }] });
+    });
+
+  it.each([
+    ['GROCY_NOT_CONFIGURED', 'NO_KEY', /^Save the address and the API key of Grocy first\.$/],
+    ['GROCY_VERSION_NOT_SUPPORTED', 'VERSION_NOT_SUPPORTED', /4\.0\.0/],
+  ] as const)('W26.3: a preview refused with %s says the reason of the server and takes the focus', async (_code, status, text) => {
+    const { imports, server, user } = await openImports();
+    if (status === 'NO_KEY') { // taken away by another administrator since the page was opened
+      await onPage(() => screen.queryByRole('button', { name: 'Read preview' }));
+      server.settings = server.settings.map((setting) => (setting.secret ? { ...setting, stored: false } : setting));
+    } else {
+      imports.connection = { status, newerThanTested: false };
+    }
+    await user.click(await onPage(() => screen.queryByRole('button', { name: 'Read preview' })));
+    const refusal = await shown(text);
+    await waitFor(() => expect(document.activeElement).toContainElement(refusal));
+    expect(screen.queryByText(/^Read from/)).not.toBeInTheDocument();
   });
 
   it('W26.3: an optional answer that is emptied means the proposal, and is not sent', async () => {

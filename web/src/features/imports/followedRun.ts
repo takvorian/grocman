@@ -1,5 +1,6 @@
 import { computed, onScopeDispose, shallowRef, watch } from 'vue';
 import { api, call, type ImportRunResponse } from '@/api';
+import { isFocusLost, rememberFocus } from '@/shared/composables/focusReturn';
 import { PROGRESS_REFRESH_MS, startRegularRefresh } from '@/shared/composables/regularRefresh';
 import { useReading } from '@/shared/composables/useReading';
 
@@ -31,10 +32,13 @@ export function useFollowedRun(ended: (run: ImportRunResponse) => void = () => u
 
   function show(next: ImportRunResponse | undefined): void {
     const before = run.value;
+    // What shows a run under way and one that has ended is replaced as a whole: a focus in it must not fall to the page (Q-UX-1).
+    const restoreFocus = next?.status === before?.status || isFocusLost() ? undefined : rememberFocus();
     run.value = next;
     if (next !== undefined && next.status !== 'RUNNING' && !(before?.id === next.id && before.status === next.status)) {
       ended(next);
     }
+    void restoreFocus?.();
   }
 
   return {

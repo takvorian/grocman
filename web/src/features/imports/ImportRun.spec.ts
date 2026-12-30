@@ -1,16 +1,18 @@
 import { screen, waitFor, within } from '@testing-library/vue';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PROGRESS_REFRESH_MS } from '@/shared/composables/regularRefresh';
-import { onPage, pageBecomes, routeIs } from '@/test/events';
+import { onPage, pageBecomes, removed, routeIs } from '@/test/events';
 import { problemResponse } from '@/test/fakeServer';
 import {
   abbreviation, answerGlass, button, nextReading, openImports, overview, readPreview, shown, startImport, step,
   useProgressClock,
 } from '@/test/imports/importPages';
-import { endAs, progressTo, run, RUN_PATH, runPath, RUNS_PATH, underWay } from '@/test/imports/importServer';
+import { counts, endAs, progressTo, run, RUN_PATH, runPath, RUNS_PATH, underWay } from '@/test/imports/importServer';
 import { switchLanguage } from '@/test/languageSwitch';
 import { holdAnswers, rowsOf, sent } from '@/test/pageActions';
 
+/** The contract names one stage so far; the page shows whichever the server names. */
+const SECOND_STAGE = 'PRODUCTS' as 'BASIC_MASTER_DATA';
 const running = (): Promise<HTMLElement> => shown(/^An import has been running since/);
 const bar = (): HTMLElement => screen.getByRole('progressbar', { name: 'Progress' });
 const messages = (): HTMLElement => screen.getByRole('table', { name: 'Messages' });
@@ -69,8 +71,10 @@ describe('import, steps 3 and 4: the run and its log (W26.4)', () => {
       const readings = server.requestsTo('GET', runPath(1)).length;
       await vi.advanceTimersByTimeAsync(3 * PROGRESS_REFRESH_MS);
       expect(server.requestsTo('GET', runPath(1))).toHaveLength(readings);
+      imports.remembered.set('UNIT:2:UNIT_ABBREVIATION', 'gls'); // told by another administrator since
       await readPreview(user);
-      expect(abbreviation('Glass')).toHaveValue('');
+      expect(abbreviation('Glass')).toHaveValue('gls');
+      expect(abbreviation('Glass')).toHaveAccessibleDescription('Your answer from an earlier import.');
     });
 
   it('W26.4: a reading that fails keeps what is shown and says so until one succeeds; a hidden tab reads nothing', async () => {
@@ -120,6 +124,7 @@ describe('import, steps 3 and 4: the run and its log (W26.4)', () => {
     await shown(/^This preview is out of date/);
     expect(abbreviation('Glass')).toHaveValue('gl');
     expect(screen.queryByRole('button', { name: 'Start import' })).not.toBeInTheDocument();
+    expect(screen.queryByText(/^Your import was not started/)).not.toBeInTheDocument(); // it is over with that import
   });
 
   it('W26.4: 422 and 400 are said where they belong, and nothing is lost', async () => {
@@ -138,22 +143,20 @@ describe('import, steps 3 and 4: the run and its log (W26.4)', () => {
     expect(abbreviation('Glass')).toHaveValue('gl');
   });
 
-  it('W26.4: a start without an answer: the page looks for the run and shows it; without one it can be started again', async () => {
-    const { server, imports, user } = await openImports();
-    await readPreview(user);
-    await answerGlass(user);
-    server.on('POST', RUN_PATH, () => problemResponse(504, 'GATEWAY_TIMEOUT', ''));
-    await startImport(user);
-    await shown(/^The server did not answer\. If an import has started, it is shown here/);
-    expect(button('Start import')).toBeInTheDocument();
-    server.on('POST', RUN_PATH, () => {
-      imports.runs.push(underWay(1, 0));
-      return problemResponse(504, 'GATEWAY_TIMEOUT', '');
+  it('W26.4: the server counts the answers that were sent: a refused one is shown at its question when an empty one comes before it',
+    async () => {
+      const text = { entity: 'UNIT' as const, code: 'UNIT_ABBREVIATION', form: 'TEXT' as const, maxLength: 20, answeredBefore: false };
+      const { server, user } = await openImports('/settings/import', { state: { questions: [
+        { ...text, externalId: '7', recordName: 'Tin', required: false }, { ...text, externalId: '2', recordName: 'Glass', required: true }] } });
+      await readPreview(user);
+      await answerGlass(user);
+      server.on('POST', RUN_PATH, () => problemResponse(400, 'VALIDATION_FAILED', 'Invalid input.', { errors: [
+        { field: 'answers[0].answer', code: 'INVALID', message: 'This is not usable.' }] }));
+      await startImport(user);
+      await waitFor(() => expect(abbreviation('Glass')).toHaveAccessibleDescription(/This is not usable\./));
+      expect(abbreviation('Tin')).not.toHaveAccessibleDescription();
+      expect(await sent(server.requestsTo('POST', RUN_PATH)[0])).toMatchObject({ answers: [{ key: 'UNIT:2:UNIT_ABBREVIATION', answer: 'gl' }] });
     });
-    await startImport(user);
-    await shown(/^The server did not answer the start\. This is the newest import it knows/);
-    await running();
-  });
 
   it('W26.4: a failed import saves nothing: the answers are back, what the log says about one stands at its question too', async () => {
     const { imports, user } = await openImports();
@@ -175,6 +178,71 @@ describe('import, steps 3 and 4: the run and its log (W26.4)', () => {
     await startImport(user);
     await running();
     expect(imports.runs).toHaveLength(2);
+  });
+
+  it('W26.4: after a failed import the answers are unsaved input again: leaving asks, and the next preview keeps them', async () => {
+    const { imports, router, user } = await openImports();
+    await readPreview(user);
+    await answerGlass(user);
+    await startImport(user);
+    await running();
+    imports.steps.push(endAs('FAILED', { errors: 1 }));
+    await nextReading();
+    await shown(/^The import failed\./);
+    await user.click(screen.getByRole('link', { name: 'All import logs' }));
+    const question = await onPage(() => screen.queryByRole('alertdialog', { name: 'Discard changes?' }));
+    await user.click(within(question).getByRole('button', { name: 'Keep editing' }));
+    expect(router.currentRoute.value.name).toBe('settingsImport');
+    await removed(question);
+    await user.click(button('Read preview again'));
+    await waitFor(() => expect(imports.runs[0]?.status).toBe('FAILED'));
+    await shown(/^Read from/);
+    expect(abbreviation('Glass')).toHaveValue('gl');
+    expect(abbreviation('Glass')).not.toHaveAccessibleDescription(/earlier import/);
+  });
+
+  it('W26.4: an own import that failed after a completed stage makes the preview outdated; one that saved nothing does not', async () => {
+    const { imports, user } = await openImports();
+    await readPreview(user);
+    await answerGlass(user);
+    await startImport(user);
+    await running();
+    imports.steps.push(endAs('FAILED', { errors: 1 }));
+    await nextReading();
+    await shown(/^The import failed\./);
+    expect(screen.queryByText(/^This preview is out of date/)).not.toBeInTheDocument();
+    await startImport(user);
+    await running();
+    imports.steps.push(endAs('FAILED', { errors: 1, stages: [
+      { stage: 'BASIC_MASTER_DATA', status: 'COMPLETED', counts: [counts('UNIT', 6, { created: 6 })] },
+      { stage: SECOND_STAGE, status: 'FAILED', counts: [counts('STORE', 2, { failed: 2 })] }] }));
+    await nextReading();
+    await shown(/^This preview is out of date/);
+    expect(screen.queryByRole('button', { name: 'Start import' })).not.toBeInTheDocument();
+    expect(abbreviation('Glass')).toHaveValue('gl');
+  });
+
+  it('Q-UX-1: a focus in the counts of the running import stays on the page when it ends, in its step and on the page of the log', async () => {
+    const region = () => onPage(() => screen.queryByRole('region', { name: /what the import did$/ }));
+    const state = { runs: [underWay(5, 3)] };
+    const page = await openImports('/settings/import', { state });
+    (await region()).focus();
+    page.imports.steps.push(progressTo(6));
+    await nextReading();
+    await waitFor(() => expect(bar()).toHaveAttribute('value', '6'));
+    expect(await region()).toHaveFocus();
+    page.imports.steps.push(endAs('COMPLETED'));
+    await nextReading();
+    await shown(/^The import has ended\./);
+    await waitFor(() => expect(step('3. Import')).toHaveFocus());
+    page.imports.runs.push(underWay(6, 3));
+    await page.router.push('/settings/system/imports/6');
+    await shown(/^An import has been running since/);
+    (await region()).focus();
+    page.imports.steps.push(endAs('COMPLETED'));
+    await nextReading();
+    await shown(/^The import has ended\./);
+    await waitFor(() => expect(screen.getByRole('heading', { level: 1 })).toHaveFocus());
   });
 
   it('W26.4: leaving waits for the answer to the start; the run goes on, and coming back shows it', async () => {
