@@ -4,3 +4,4 @@ export { default as CameraScan } from './CameraScan.vue';
 export type { CodeCheck } from './useCameraScan';
 export { default as ScanGuard } from './ScanGuard.vue';
 export { placeAround, usePlaceScanner } from './scanPlace';
+export { sayNotUsed, useSaidAboveDrawer } from './scanNotice';

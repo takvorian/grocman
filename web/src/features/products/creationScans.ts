@@ -2,7 +2,8 @@ import { computed, nextTick, onScopeDispose, readonly, shallowRef, type Computed
 import { openConfirmation } from '@/shared/composables/confirmation';
 import { contentOf, putBack, type InputContent } from '@/shared/composables/scannerInput';
 import { trackUnsavedChanges, type ValidationMessage } from '@/shared/form';
-import { placeAround, usePlaceScanner } from '@/shared/scan';
+import { textKey } from '@/shared/i18n';
+import { placeAround, usePlaceScanner, useSaidAboveDrawer } from '@/shared/scan';
 import { barcodeCheck, barcodeOf, isSameBarcode } from './barcodeCodes';
 
 /** Keys that lead out of a select; every other one can change what it has chosen. */
@@ -58,6 +59,10 @@ export interface CreationScans {
 export function useCreationScans(options: CreationScansOptions): CreationScans {
   const waiting = shallowRef<readonly string[]>([]);
   const refused = shallowRef<RefusedScan>();
+  useSaidAboveDrawer(() => options.root.value, () => (refused.value === undefined ? undefined
+    : { key: textKey('web.lookup.refused'), args: [refused.value.code, { key: refused.value.reason.key, args: refused.value.reason.args }] }));
+  useSaidAboveDrawer(() => options.root.value, () => (waiting.value.length === 0 ? undefined
+    : { key: textKey('web.lookup.waiting.ready'), args: [waiting.value.join(', ')] }));
   const question = openConfirmation();
   const isReplaceable = computed(() => options.code() === '' || !options.hasInput());
   onScopeDispose(trackUnsavedChanges(() => waiting.value.length > 0));

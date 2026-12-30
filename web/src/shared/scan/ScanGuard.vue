@@ -3,6 +3,7 @@ import { shallowRef, useTemplateRef } from 'vue';
 import { contentOf, putBack, type InputContent } from '@/shared/composables/scannerInput';
 import { useText, type TextKey } from '@/shared/i18n';
 import { UiMessage } from '@/shared/ui';
+import { useSaidAboveDrawer } from './scanNotice';
 import { placeAround, usePlaceScanner } from './scanPlace';
 
 /**
@@ -19,6 +20,7 @@ const { t } = useText();
 const root = useTemplateRef<HTMLElement>('root');
 
 const ignored = shallowRef<string>();
+useSaidAboveDrawer(() => root.value, () => (ignored.value === undefined ? undefined : { key: props.text, args: [ignored.value] }));
 usePlaceScanner<InputContent | undefined>({
   place: () => placeAround(root.value),
   isBlocked: () => false,

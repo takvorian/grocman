@@ -128,7 +128,9 @@ export function scannerInput<S>({ before, scanned, isBlocked, dropped }: Scanner
     if (key.length !== 1 || event.repeat || shortcut) {
       return undefined;
     }
-    lastCharacter = { time, target };
+    if (key !== ' ' || kind === 'following') { // no code begins with a space: a person presses it, perhaps several times
+      lastCharacter = { time, target };
+    }
     if (running !== undefined) {
       burst = { ...running, code: running.code + key };
     } else if (mayBegin) {

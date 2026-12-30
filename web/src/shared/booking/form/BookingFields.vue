@@ -2,9 +2,9 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, shallowRef, useTemplateRef, watch } from 'vue';
 import { showPageNotice } from '@/shared/composables/pageNotices';
 import { contentOf, putBack, type InputContent } from '@/shared/composables/scannerInput';
-import { FormActions, FormStatus, TRY_AGAIN, useStoredMessages, type StoredText } from '@/shared/form';
+import { FormActions, FormStatus, pageMessageOf, TRY_AGAIN, useStoredMessages, type StoredText } from '@/shared/form';
 import { textKey, useText, type TextKey } from '@/shared/i18n';
-import { placeAround, usePlaceScanner } from '@/shared/scan';
+import { placeAround, usePlaceScanner, useSaidAboveDrawer } from '@/shared/scan';
 import { UiMessage } from '@/shared/ui';
 import type { BookingForm, BookingNotice } from './bookingForm';
 import type { BookingHeadValues } from './bookingHead';
@@ -46,6 +46,7 @@ const root = useTemplateRef<HTMLElement>('root');
 const messages = useStoredMessages();
 /** What is said about the last scan. */
 const notice = shallowRef<StoredText>();
+useSaidAboveDrawer(() => root.value, () => notice.value && pageMessageOf(notice.value));
 /** The code scanned while the last booking was sent, until the user goes on: the end of that booking does not take the message away. */
 let dropped: string | undefined;
 // it was about the booking that is done or given up by now

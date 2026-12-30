@@ -167,6 +167,13 @@ describe('a hand scanner (W04.4, FM-P-4)', () => {
     expect(send(['Tab', 'Enter'], 10, {}, new EventTarget())).toEqual([undefined, undefined]);
   });
 
+  it('W04.4, Q-UX-1: a space pressed by hand belongs to no code: the space or Enter after it counts, however soon', () => {
+    const { send } = listen();
+    const button = document.createElement('button');
+    expect(send([' ', ' ', 'ArrowUp', ' ', 'Enter'], 100, {}, button)).toEqual(Array(5).fill(undefined));
+    expect(send(['a', ' '], 100, {}, button)).toEqual([undefined, 'following']);
+  });
+
   it('W04.4, W00.7: no key counts while blocked, nor the rest of a scan that began then', () => {
     const { send, scanned, block, wait } = listen();
     block(true);

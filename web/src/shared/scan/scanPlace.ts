@@ -1,6 +1,7 @@
 import { onBeforeUnmount, onMounted } from 'vue';
-import { scannerInput, wouldPress, type ScannerKey, type ScannerOptions } from '@/shared/composables/scannerInput';
+import { contentOf, putBack, scannerInput, wouldPress, type InputContent, type ScannerKey, type ScannerOptions } from '@/shared/composables/scannerInput';
 import { isCovered } from '@/shared/ui';
+import { sayNotUsed } from './scanNotice';
 
 export interface PlaceScannerOptions<S> extends ScannerOptions<S> {
   /** The page or dialog that takes the scans, or only says that it does not use them. */
@@ -14,6 +15,20 @@ export interface PlaceScannerOptions<S> extends ScannerOptions<S> {
 /** The dialog an element stands in, else the page with the tabs above it. */
 export const placeAround = (element: HTMLElement | null): HTMLElement | null =>
   element?.closest<HTMLElement>('[role="dialog"], main') ?? null;
+
+/** The places there are, each with whether the keys go to it now. */
+const places = new Set<() => boolean>();
+
+/** Hears every key before the field or button with the focus gets it. */
+function useKeys(keyPressed: (event: KeyboardEvent) => void): void {
+  onMounted(() => document.addEventListener('keydown', keyPressed, true));
+  onBeforeUnmount(() => document.removeEventListener('keydown', keyPressed, true));
+}
+
+function pressNothing(event: KeyboardEvent): void {
+  event.preventDefault();
+  event.stopPropagation();
+}
 
 /**
  * W04.4, W27.1, Q-UX-1: the scans of a hand scanner that belong to a page or a dialog. They do wherever the focus is: in the
@@ -37,22 +52,64 @@ export function usePlaceScanner<S>({ place, keyInPlace, belowQuestions = false, 
     ...(dropped === undefined ? {} : { dropped }),
   });
 
-  function keyPressed(event: KeyboardEvent): void {
-    const { target } = event;
+  const takenHere = (): HTMLElement | undefined => {
     const element = place();
-    if (element === null || isCovered(element, belowQuestions)) {
+    return element === null || isCovered(element, belowQuestions) ? undefined : element;
+  };
+  const isTaken = (): boolean => takenHere() !== undefined;
+  onMounted(() => places.add(isTaken));
+  onBeforeUnmount(() => places.delete(isTaken));
+
+  useKeys((event) => {
+    const { target } = event;
+    const element = takenHere();
+    if (element === undefined) {
       return;
     }
     isBeside = target !== document.body && !(target instanceof Node && element.contains(target));
     const kind = noticeScan(event);
     if (wouldPress(kind, event)) {
-      event.preventDefault();
-      event.stopPropagation();
+      pressNothing(event);
     } else if (!isBeside) {
       keyInPlace?.(event, kind);
     }
-  }
-  // before the field or button with the focus gets the key
-  onMounted(() => document.addEventListener('keydown', keyPressed, true));
-  onBeforeUnmount(() => document.removeEventListener('keydown', keyPressed, true));
+  });
+}
+
+/**
+ * Fields the keys of a scan go into as they do for a person, Enter included: a search, which finds a barcode, a field that asks for
+ * a code (`data-takes-scans`), and a password, which a program may type as fast as a scanner and which is never repeated in a message.
+ */
+const FIELDS_OF_THEIR_OWN = 'input[type="search"], input[type="password"], [data-takes-scans]';
+
+/**
+ * W04.4, W00.7, W00.8, Q-UX-1: the frame of the application, for every key that no place takes (`usePlaceScanner`): on a page
+ * without one, on the pages before sign-in, and in a question or a dialog above a place. A scan presses nothing there either, a field
+ * it was typed into gets back what it had, and the notice area says once that it was not used. It hears every key, so that a
+ * scan is known as one also when its place went or was covered meanwhile.
+ */
+export function useFrameScanGuard(): void {
+  const isTaken = (): boolean => [...places].some((takes) => takes());
+  const noticeScan = scannerInput<InputContent | undefined>({
+    isBlocked: () => false,
+    before: contentOf,
+    scanned(code, before) {
+      if (isTaken()) {
+        return;
+      }
+      if (before !== undefined) {
+        putBack(before);
+      }
+      sayNotUsed(code);
+    },
+  });
+
+  useKeys((event) => {
+    if (event.target instanceof Element && event.target.matches(FIELDS_OF_THEIR_OWN)) {
+      return;
+    }
+    if (wouldPress(noticeScan(event), event) && !isTaken()) {
+      pressNothing(event);
+    }
+  });
 }

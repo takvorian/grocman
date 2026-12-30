@@ -9,10 +9,11 @@ import { settle } from '@/test/app';
 import { reversalOf } from '@/test/booking/bookingServer';
 import { confirmation, findProduct, openedDialog, renderBooking, renderStockForBooking, said } from '@/test/booking/bookingPages';
 import { holdBookings, type HeldRequests } from '@/test/booking/heldBookings';
-import { PURCHASES } from '@/test/booking/stockInServer';
+import { installStockInServer, PURCHASES } from '@/test/booking/stockInServer';
 import { onPage, pageBecomes, routeIs } from '@/test/events';
 import { listRows, renderLabels, renderPrint, scan } from '@/test/labels/labelPages';
 import { SCAN_PATH } from '@/test/labels/labelsServer';
+import { panel, renderNotified } from '@/test/notifications/notificationPages';
 import { openMenu } from '@/test/pageActions';
 import { simulateKeys } from '@/test/products/scannerKeys';
 import { placeAround, usePlaceScanner } from './scanPlace';
@@ -120,11 +121,19 @@ describe('a scan with the focus in the frame of the application (W27.1, W04.4, Q
   });
 
   it('W27.1, W00.5: with the list of the bell open the page takes the scan, and nothing in the list is pressed', async () => {
-    const { user, router } = await openPurchase();
+    const { user, router } = await renderNotified({ path: '/bookings/purchase', arrange: ({ booking }, server) => installStockInServer(server, booking) });
     await user.click(await onPage(() => screen.queryByRole('button', { name: /^Notifications/ })));
-    await pageBecomes(() => expect(document.querySelector('#notifications-panel')).toHaveFocus());
+    const list = await panel();
+    await pageBecomes(() => expect(list).toHaveFocus());
+    const [first] = await onPage(() => {
+      const links = within(list).queryAllByRole('link');
+      return links.length === 0 ? null : links;
+    });
+    expect(first).not.toHaveAttribute('href', '/bookings/purchase');
+    focus(first as HTMLElement);
     await scan(user, MILK);
     await onPage(() => screen.queryByText('Milk', { selector: 'strong' }));
+    await settle();
     expect(router.currentRoute.value.path).toBe('/bookings/purchase');
   });
 
@@ -134,10 +143,23 @@ describe('a scan with the focus in the frame of the application (W27.1, W04.4, Q
     const drawer = await onPage(() => screen.queryByRole('dialog', { name: 'Navigation' }));
     focus(within(drawer).getByRole('link', { name: 'Products' }));
     await scan(user, MILK);
-    await onPage(() => screen.queryByText('Added: Milk. Labels: 1.'));
+    await onPage(() => within(screen.getByRole('main', { hidden: true })).queryByText('Added: Milk. Labels: 1.'));
     await settle();
     expect(router.currentRoute.value.path).toBe('/labels');
     expect(drawer).toBeInTheDocument();
+  });
+
+  it('W27.1, Q-UX-1: with the menu of a row open the page takes the scan, and nothing in the menu is chosen', async () => {
+    const { user, server } = await renderPrint({ listed: { 2: 1 } });
+    const menu = await openMenu(user, within(screen.getByRole('table', { name: 'Print list' })).getAllByRole('button')
+      .find((button) => button.getAttribute('aria-haspopup') === 'menu') as HTMLElement);
+    await user.keyboard('{Home}');
+    await scan(user, MILK);
+    await onPage(() => screen.queryByText('Added: Milk. Labels: 1.'));
+    await settle();
+    expect(menu).toBeInTheDocument();
+    expect(listRows().map(([name]) => name)).toEqual(['Flour', 'Milk']);
+    expect(server.requests.filter(({ method }) => method === 'DELETE')).toHaveLength(0);
   });
 
   it('W27.1, W04.4: a modal dialog above the page takes the scan, not the page below', async () => {
@@ -177,20 +199,30 @@ describe('a scan with the focus in the frame of the application (W27.1, W04.4, Q
     await routeIs(router, (route) => expect(route.path).toBe('/units'));
   });
 
-  /** A purchase that is being sent, with the focus on another navigation entry. */
-  async function whileSending() {
+  /** A purchase that can be booked, with the focus on another navigation entry; `press` books it without taking the focus. */
+  async function filledIn() {
     let held: HeldRequests | undefined;
-    const { user, router } = await renderBooking('/bookings/purchase', { arrange: (_state, server) => {
+    const { user, router, server } = await renderBooking('/bookings/purchase', { arrange: (_state, server) => {
       held = holdBookings(server, PURCHASES, 'booking');
     } });
     held?.arm();
     await findProduct(user, 'Milk');
     await user.type(await onPage(() => screen.queryByRole('textbox', { name: 'Amount' })), '2');
     await pageBecomes(() => expect(screen.getByRole('combobox', { name: 'Location' })).not.toHaveValue(''));
-    await user.click(screen.getByRole('button', { name: 'Book purchase' }));
-    await pageBecomes(() => expect(held?.waiting).toHaveLength(1));
+    await settle();
     focus(link('Consumption'));
-    return { user, router, answer: () => held?.waiting[0]?.() };
+    const press = async (): Promise<void> => {
+      screen.getByRole('button', { name: 'Book purchase' }).click();
+      await pageBecomes(() => expect(held?.waiting).toHaveLength(1));
+    };
+    return { user, router, server, press, answer: () => held?.waiting[0]?.() };
+  }
+
+  async function whileSending() {
+    const page = await filledIn();
+    await page.press();
+    focus(link('Consumption'));
+    return page;
   }
 
   it('FM-BK-6, W04.4: a scan in the frame while a booking is sent is said to be unused and does not leave the page', async () => {
@@ -202,6 +234,35 @@ describe('a scan with the focus in the frame of the application (W27.1, W04.4, Q
     await confirmation('Purchased: 2 pack Milk');
     await settle();
     expect(router.currentRoute.value.path).toBe('/bookings/purchase'); // leaving would have waited for the answer
+  });
+
+  it('FM-BK-6, W04.4: a scan in the frame that begins while a booking is sent and ends after its answer is not taken as a new one', async () => {
+    const { user, server, answer } = await whileSending();
+    const lookedUp = server.requestsTo('GET', SCAN_PATH).length;
+    keys.likeScanner();
+    await user.keyboard(MILK.slice(0, 7));
+    answer();
+    await confirmation('Purchased: 2 pack Milk');
+    await settle();
+    expect(link('Consumption')).toHaveFocus();
+    await user.keyboard(`${MILK.slice(7)}{Enter}`);
+    await said(`The scanned code ${MILK} was not used because a booking was just being sent.`);
+    await settle();
+    expect(server.requestsTo('GET', SCAN_PATH)).toHaveLength(lookedUp);
+  });
+
+  it('FM-BK-6, W04.4: nor is one that begins before the press and ends while the booking is sent', async () => {
+    const { user, server, press, answer } = await filledIn();
+    const lookedUp = server.requestsTo('GET', SCAN_PATH).length;
+    keys.likeScanner();
+    await user.keyboard(MILK.slice(0, 7));
+    await press();
+    expect(link('Consumption')).toHaveFocus();
+    await user.keyboard(`${MILK.slice(7)}{Enter}`);
+    await said(`The scanned code ${MILK} was not used because a booking was just being sent.`);
+    answer();
+    await confirmation('Purchased: 2 pack Milk');
+    expect(server.requestsTo('GET', SCAN_PATH)).toHaveLength(lookedUp);
   });
 
   it('FM-BK-6, W00.2: Enter pressed by a person on a link while a booking is sent leaves once that is answered', async () => {

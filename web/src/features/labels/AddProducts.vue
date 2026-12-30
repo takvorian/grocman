@@ -4,11 +4,11 @@ import { isApiError, type ProductResponse } from '@/api';
 import { keepingFocus } from '@/shared/composables/focusReturn';
 import { isAnswerLost } from '@/shared/composables/lostAnswer';
 import { contentOf, putBack, type InputContent } from '@/shared/composables/scannerInput';
-import { TRY_AGAIN, useStoredMessages, type StoredText } from '@/shared/form';
+import { pageMessageOf, TRY_AGAIN, useStoredMessages, type StoredText } from '@/shared/form';
 import { useFormat } from '@/shared/format';
 import { textKey, useText } from '@/shared/i18n';
 import { reasonOf } from '@/shared/labels';
-import { anyCode, CameraScan, usePlaceScanner } from '@/shared/scan';
+import { anyCode, CameraScan, usePlaceScanner, useSaidAboveDrawer } from '@/shared/scan';
 import { UiButton, UiMessage, UiTextField } from '@/shared/ui';
 import { findScanned } from './labelsApi';
 import type { PrintList } from './printList';
@@ -46,6 +46,16 @@ const SHOWN_FAILURES = 5;
 /** The newest first. They stay until they are closed or the code is added, or a quick next scan would hide them. */
 const failures = shallowRef<readonly Failure[]>([]);
 const shownFailures = computed(() => failures.value.slice(0, SHOWN_FAILURES));
+useSaidAboveDrawer(() => props.page, () => added.value && pageMessageOf(added.value));
+useSaidAboveDrawer(() => props.page, () => {
+  const [last] = failures.value;
+  if (last === undefined) {
+    return undefined;
+  }
+  const { code, reason } = last;
+  return { key: textKey('web.labels.add.failed'), args: [code, 'key' in reason ? { key: reason.key, args: reason.args } : reason.text],
+    ...(reason.language === undefined ? {} : { server: { language: reason.language, foreign: TRY_AGAIN } }) };
+});
 const furtherFailures = computed(() => failures.value.length - shownFailures.value.length);
 
 function forget(code: string): void {

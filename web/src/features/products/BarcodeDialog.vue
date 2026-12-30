@@ -6,7 +6,7 @@ import { decimal, maxLength, required } from '@/shared/form';
 import { fromApiNumber, installationCurrency, toApiNumber } from '@/shared/format';
 import { useText } from '@/shared/i18n';
 import { RecordDialog, ReferenceFailure, useRecordDialog, useReferenceList } from '@/shared/record';
-import { CameraScan, placeAround, usePlaceScanner } from '@/shared/scan';
+import { CameraScan, placeAround, sayNotUsed, usePlaceScanner } from '@/shared/scan';
 import { UiDecimalField, UiMessage, UiSelectField, UiTextArea, UiTextField } from '@/shared/ui';
 import { loadAllUnits } from '@/shared/units';
 import { barcodeCheck, barcodeOf, isBarcode, validBarcode } from './barcodeCodes';
@@ -169,6 +169,7 @@ const content = useTemplateRef<HTMLElement>('content');
 usePlaceScanner<InputContent | undefined>({
   place: () => placeAround(content.value),
   isBlocked: () => form.busy.value,
+  dropped: sayNotUsed, // beside the dialog, which closes with the save
   before: (target) => (target === codeInput() ? undefined : contentOf(target)),
   scanned(scan, before) {
     if (before !== undefined) {

@@ -82,7 +82,7 @@ async function start(): Promise<void> {
         <UiTextField :id="FIELD_ID" :model-value="barcode" class="service-test__barcode"
           :label="t('web.barcodeSettings.test.barcode')" :hint="t('web.barcodeSettings.test.barcodeHint')"
           :errors="messages.fieldMessages(fieldErrors, TRY_AGAIN)" autocomplete="off" autocapitalize="off"
-          :spellcheck="false" required @update:model-value="typed" />
+          :spellcheck="false" required data-takes-scans @update:model-value="typed" />
         <UiButton type="submit" :label="t('web.barcodeSettings.test.start')" :busy="busy" />
       </form>
       <div v-if="failure !== undefined" :id="MESSAGE_ID" tabindex="-1">

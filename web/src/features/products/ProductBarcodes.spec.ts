@@ -4,7 +4,7 @@ import { showPageNotice } from '@/shared/composables/pageNotices';
 import { textKey } from '@/shared/i18n';
 import { settle } from '@/test/app';
 import type { FakeServer } from '@/test/fakeServer';
-import { appeared, attributeSet, onPage, pageBecomes, pageHas, titleShown } from '@/test/events';
+import { appeared, attributeSet, onPage, pageBecomes, pageHas, removed, titleShown } from '@/test/events';
 import { answerDeletion, chooseAction, holdAnswers, plain, replace, rowsOf, sent, type User } from '@/test/pageActions';
 import {
   button, choice, expectFocusOnPage, listPart, READER, renderProduct, type ProductPageOptions,
@@ -365,6 +365,21 @@ describe('the barcodes of a product (W04.4, FM-P-4)', () => {
       await user.keyboard('ok');
       expect(contents()).toEqual([...FILLED.slice(0, NOTE_FIELD), 'ok']);
     });
+
+  it('W04.4: a scan made while the barcode is saved is said to be unused, also once the dialog has closed', async () => {
+    const answers = holdAnswers('POST', barcodesOf(2));
+    const { user, server, element, field, save } = await openFilled({ arrange: (_state, before) => answers.before(before) });
+    await save();
+    field('Note').focus();
+    pause(PAUSE);
+    keysEvery(SCANNER);
+    await user.keyboard('40000009{Enter}');
+    const notice = await onPage(() => screen.queryByText('The scanned code “40000009” was not used: nothing is scanned here at the moment.'));
+    answers.open();
+    await removed(element);
+    expect(notice).toBeInTheDocument();
+    expect(changesSent(server)).toHaveLength(1);
+  });
 
   it('W04.4: Enter typed by hand saves from no field, the button does', async () => {
     keysEvery(PERSON);
