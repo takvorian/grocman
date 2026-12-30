@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { h, nextTick } from 'vue';
 import { describe, expect, it, vi } from 'vitest';
 import { appI18n, textKey } from '@/shared/i18n';
-import { installUiKit, LAYER, UiDialog } from '@/shared/ui';
+import { installUiKit, LAYER, OUTSIDE_MODALS, UiDialog } from '@/shared/ui';
 import { settle } from '@/test/app';
 import { removed } from '@/test/events';
 import { plain, type User } from '@/test/pageActions';
@@ -178,8 +178,10 @@ describe('reading a code with the camera (W04.4, FM-QR-2)', () => {
     const { user, read } = await open();
     await live();
     const pressed = vi.fn();
-    render({ render: () => h('button', { onClick: pressed }, 'Undo') });
-    screen.getByRole('button', { name: 'Undo' }).focus();
+    render({ render: () => h('div', { [OUTSIDE_MODALS]: '' }, [h('button', { onClick: pressed }, 'Undo')]) });
+    const undo = screen.getByRole('button', { name: 'Undo' });
+    undo.focus();
+    expect(undo).toHaveFocus(); // the dialog leaves it there
     keys.likeScanner();
     await user.keyboard(`${MILK}{Enter}`);
     await settle();
