@@ -46,7 +46,7 @@ public class ImportPreviewService {
                 StageReport report = new StageReport(stage.entities());
                 ImportStage.StageData data = reader.read(stage, grocy.client(), report);
                 readOnly.executeWithoutResult(transaction -> data
-                        .plan(new StageContext(request.behaviour(),
+                        .plan(new StageContext(true, request.behaviour(),
                                 ImportAnswers.ofPreview(answers.of(ImportSource.GROCY)), report,
                                 handover))
                         .forEach(change -> report.count(change.entity(), change.outcome())));

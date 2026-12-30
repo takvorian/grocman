@@ -119,7 +119,7 @@ function rowsOf(state: JournalState): JournalRowResponse[] {
     const reversal = state.transactions.find((other) => other.id === head.reversedByTransactionId);
     return rows.map((booking): JournalRowResponse => ({ ...head, id: booking.id, transactionId: id, transactionRows: rows.length, booking,
       ...(reversal === undefined ? {} : { reversedAt: reversal.occurredAt }),
-      reversible: head.type !== 'REVERSAL' && reversal === undefined && blocking(state, transaction).length === 0 }));
+      reversible: !isImported(head.source) && head.type !== 'REVERSAL' && reversal === undefined && blocking(state, transaction).length === 0 }));
   });
 }
 
@@ -247,6 +247,9 @@ function pageOf(rows: readonly JournalRowResponse[], params: URLSearchParams): R
     totalElements: rows.length });
 }
 
+/** FM-IMP-3: what an import booked is corrected, never reversed. */
+const isImported = (source: JournalRowResponse['source']): boolean => source === 'IMPORT' || source === 'IMPORT_STOCK';
+
 /** ReversalService: existence, key, then what cannot be reversed; the last says which later bookings are in the way. */
 function reverse(state: JournalState, id: number, body: { keyId?: number; note?: string }): Response {
   const undone = state.transactions.find((transaction) => transaction.id === id);
@@ -257,6 +260,9 @@ function reverse(state: JournalState, id: number, body: { keyId?: number; note?:
   if (key === undefined && (body.keyId !== undefined || state.reversal.required)) {
     return invalid({ field: 'keyId', code: body.keyId === undefined ? 'REQUIRED'
       : state.inactiveKeys.includes(body.keyId) ? 'REFERENCE_INACTIVE' : 'UNKNOWN_ID' });
+  }
+  if (isImported(undone.source)) {
+    return problem(422, 'REVERSAL_IMPORTED');
   }
   if (undone.type === 'REVERSAL') {
     return problem(422, 'REVERSAL_NOT_REVERSIBLE');

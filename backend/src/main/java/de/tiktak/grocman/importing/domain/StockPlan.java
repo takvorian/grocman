@@ -1,0 +1,382 @@
+package de.tiktak.grocman.importing.domain;
+
+import de.tiktak.grocman.importing.domain.StockReferences.Place;
+import de.tiktak.grocman.importing.domain.StockReferences.StockedProduct;
+import de.tiktak.grocman.stock.domain.KnownStock;
+import de.tiktak.grocman.stock.domain.SourceStock;
+import de.tiktak.grocman.stock.domain.StockDecision;
+import de.tiktak.grocman.stock.domain.StockSync;
+import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.stream.Collectors;
+import org.jspecify.annotations.Nullable;
+
+/**
+ * Decides what becomes of the stock of Grocy (FM-IMP-1, FM-IMP-3, D84) and has it booked together. A row is the entry
+ * it became before; an entry on which something was booked in GrocMan since stays as it is, all others follow Grocy.
+ */
+final class StockPlan {
+
+    private static final ImportEntity ENTITY = ImportEntity.STOCK_ENTRY;
+    private final StockSync stock;
+    private final KnownOrigins known;
+    private final StageContext context;
+    private final StageReport report;
+    private final StockReferences references;
+    private final StockFields fields;
+    private final String currency;
+    private final boolean follow;
+    /** Every entry an import has created, by id. */
+    private final Map<Long, KnownStock> entries;
+    /** Those Grocy still has, or has in a way that cannot be taken over: they are not gone. */
+    private final Set<Long> kept = new HashSet<>();
+    private final List<PlannedChange> changes = new ArrayList<>();
+    /** What is booked together: entries that are created or changed ... */
+    private final List<StockDecision> changing = new ArrayList<>();
+    /** ... and those Grocy no longer has. */
+    private final List<KnownStock> gone = new ArrayList<>();
+    private @Nullable List<Long> booked;
+
+    StockPlan(StockSync stock, KnownOrigins known, StageContext context, StockReferences references, String currency) {
+        this.stock = stock;
+        this.known = known;
+        this.context = context;
+        this.report = context.report();
+        this.references = references;
+        this.fields = new StockFields(report, references);
+        this.currency = currency;
+        this.follow = context.behaviour() == ImportBehaviour.UPDATE;
+        this.entries = stock.find(known.internalIds().values());
+    }
+
+    /**
+     * A row that is imported.
+     *
+     * @param amount in the unit of Grocy, after setting off what is below 0
+     * @param entry the one it is
+     */
+    record Item(GrocyStockRow row, BigDecimal amount, StockedProduct product, @Nullable KnownStock entry) {
+
+        SourceRef ref() {
+            return SourceRef.of(ENTITY, row.id(), product.name());
+        }
+    }
+
+    List<PlannedChange> plan(List<GrocyStockRow> rows) {
+        StockSetOff settled = StockSetOff.of(withProduct(rows));
+        settled.contradictions().forEach(this::sayContradiction);
+        skip(rows.size() - changes.size() - settled.taken().size());
+        List<Item> items = settled.taken().stream().map(this::item).toList();
+        List<Item> withoutUnit = items.stream().filter(item -> item.product().unitId() == null).toList();
+        withoutUnit.forEach(item -> leaveOut(item.row()));
+        decide(sources(items.stream().filter(item -> item.product().unitId() != null).toList()), withoutUnit);
+        findGone();
+        saySums();
+        return changes;
+    }
+
+    // --- Rows that are left out -------------------------------------------------------------------------------------
+
+    private void skip(int rows) {
+        for (int row = 0; row < rows; row++) {
+            changes.add(PlannedChange.skipped(ENTITY));
+        }
+    }
+
+    /** The row stays out, but Grocy has it: an entry it became before is not closed. */
+    private void leaveOut(GrocyStockRow row) {
+        Long entry = known.idOf(row.id());
+        if (entry != null) {
+            kept.add(entry);
+        }
+        skip(1);
+    }
+
+    private List<GrocyStockRow> withProduct(List<GrocyStockRow> rows) {
+        Map<Long, List<GrocyStockRow>> without = new LinkedHashMap<>();
+        List<GrocyStockRow> usable = new ArrayList<>();
+        for (GrocyStockRow row : rows) {
+            StockedProduct product = references.products().get(row.product());
+            if (product != null && product.tracked()) {
+                usable.add(row);
+            } else {
+                leaveOut(row);
+                without.computeIfAbsent(row.product(), _ -> new ArrayList<>()).add(row);
+            }
+        }
+        if (references.products().isEmpty() && !rows.isEmpty()) {
+            report.say(ENTITY, ImportMessageCode.STOCK_WITHOUT_PRODUCTS, ImportArgument.number(rows.size()));
+        } else {
+            without.forEach((product, left) -> report.say(productRef(product),
+                    references.products().containsKey(product) ? ImportMessageCode.STOCK_PRODUCT_NOT_TRACKED
+                            : ImportMessageCode.STOCK_PRODUCT_NOT_IMPORTED, ImportArgument.number(left.size())));
+        }
+        return usable;
+    }
+
+    private SourceRef productRef(long number) {
+        return SourceRef.of(ImportEntity.PRODUCT, number, references.nameOf(number));
+    }
+
+    private void sayContradiction(StockSetOff.Contradiction found) {
+        StockedProduct product = references.products().get(found.row().product());
+        Place place = references.location(found.row().location());
+        report.say(SourceRef.of(ENTITY, found.row().id(), product.name()), ImportMessageCode.STOCK_NEGATIVE,
+                ImportArgument.text(place == null ? Long.toString(found.row().location()) : place.name()),
+                ImportArgument.number(found.present()), ImportArgument.number(found.missing()),
+                ImportArgument.text(product.unit()), ImportArgument.number(found.imported()));
+    }
+
+    /** Once for every product. */
+    private void sayWithoutWay(List<Item> left) {
+        left.stream().collect(Collectors.groupingBy(item -> item.row().product(), LinkedHashMap::new,
+                Collectors.toList())).forEach((product, items) -> {
+                    StockedProduct first = items.getFirst().product();
+                    report.say(productRef(product), ImportMessageCode.STOCK_NOT_CONVERTIBLE,
+                            ImportArgument.text(first.unit()), ImportArgument.text(first.stockUnit()),
+                            ImportArgument.number(items.size()));
+                });
+    }
+
+    // --- Which entry is which ---------------------------------------------------------------------------------------
+
+    private Item item(StockSetOff.Taken taken) {
+        StockedProduct product = references.products().get(taken.row().product());
+        Long id = known.idOf(taken.row().id());
+        KnownStock entry = id == null ? null : entries.get(id);
+        return new Item(taken.row(), taken.amount(), product, entry != null && isOf(entry, product) ? entry : null);
+    }
+
+    /**
+     * A number that names another product now is another thing, and one that is there again after it was gone gets a
+     * new entry: a used-up one is never opened again by an import.
+     */
+    private boolean isOf(KnownStock entry, StockedProduct product) {
+        return entry.bookedOn() ? entry.productId() == product.id() || !follow
+                : !entry.closed() && (entry.productId() == product.id() || !follow);
+    }
+
+    /** Whether Grocy decides about its values. */
+    private boolean follows(Item item) {
+        return item.entry() == null || follow && !item.entry().bookedOn();
+    }
+
+    // --- What Grocy says --------------------------------------------------------------------------------------------
+
+    private Map<Item, SourceStock> sources(List<Item> items) {
+        Map<Item, @Nullable Long> places = new StockPlaces(context, references)
+                .of(items.stream().filter(this::follows).toList());
+        Map<Item, SourceStock> sources = new LinkedHashMap<>();
+        for (Item item : items) {
+            if (!follows(item)) {
+                sources.put(item, untold(item));
+            } else if (places.containsKey(item)) {
+                sources.put(item, told(item, places.get(item)));
+            } else {
+                leaveOut(item.row());
+            }
+        }
+        return sources;
+    }
+
+    /** Of an entry that stays as it is only the amount is compared. */
+    private static SourceStock untold(Item item) {
+        return new SourceStock(item.entry(), item.product().id(), item.amount(), unit(item),
+                item.product().stockUnitId(), null, null, false, null, null, null, null, null,
+                Long.toString(item.row().id()));
+    }
+
+    private SourceStock told(Item item, @Nullable Long location) {
+        GrocyStockRow row = item.row();
+        SourceRef ref = item.ref();
+        boolean opened = row.isOpened(); // the day alone says nothing: Grocy keeps it when an opening is undone
+        return new SourceStock(item.entry(), item.product().id(), item.amount(), unit(item),
+                item.product().stockUnitId(), location, fields.dueDate(row, item.product(), ref), opened,
+                opened ? fields.date(row, StockDate.OPENED_ON, ref) : null,
+                fields.date(row, StockDate.PURCHASED_ON, ref), fields.price(row, ref), fields.store(row),
+                fields.note(row, ref, item.entry() == null), Long.toString(row.id()));
+    }
+
+    private static long unit(Item item) {
+        return Objects.requireNonNull(item.product().unitId(), "checked before");
+    }
+
+    // --- What becomes of it -----------------------------------------------------------------------------------------
+
+    private void decide(Map<Item, SourceStock> sources, List<Item> withoutUnit) {
+        List<Item> items = List.copyOf(sources.keySet());
+        List<StockDecision> decisions = stock.decide(List.copyOf(sources.values()), follow);
+        List<Item> withoutWay = new ArrayList<>(withoutUnit);
+        int tooSmall = 0;
+        for (int index = 0; index < items.size(); index++) {
+            Item item = items.get(index);
+            StockDecision decision = decisions.get(index);
+            if (item.entry() != null && decision.kind() != StockDecision.Kind.TOO_SMALL) {
+                kept.add(item.entry().id());
+            }
+            switch (decision.kind()) {
+                case CREATE, CHANGE -> {
+                    changes.add(booking(item));
+                    changing.add(decision);
+                }
+                case UNCHANGED -> changes.add(PlannedChange.none(ENTITY, Outcome.UNCHANGED));
+                case BOOKED_ON -> {
+                    sayKept(item, decision);
+                    skip(1);
+                }
+                case LEFT_ALONE -> skip(1);
+                case NOT_CONVERTIBLE -> {
+                    withoutWay.add(item);
+                    leaveOut(item.row());
+                }
+                case AMOUNT_NOT_STORABLE -> {
+                    report.say(item.ref(), ImportMessageCode.STOCK_AMOUNT_NOT_USABLE,
+                            ImportArgument.number(item.amount()), ImportArgument.text(item.product().unit()));
+                    leaveOut(item.row());
+                }
+                case TOO_SMALL -> {
+                    tooSmall++;
+                    skip(1);
+                }
+            }
+            sayTaken(item, decision);
+        }
+        sayWithoutWay(withoutWay);
+        sayCount(ImportMessageCode.STOCK_AMOUNT_TOO_SMALL, tooSmall);
+        sayCounts(items, decisions);
+    }
+
+    private void sayKept(Item item, StockDecision decision) {
+        KnownStock entry = Objects.requireNonNull(item.entry(), "an entry that is kept");
+        report.say(item.ref(), decision.changedInSource() ? ImportMessageCode.STOCK_KEPT_CHANGED
+                : ImportMessageCode.STOCK_KEPT, ImportArgument.number(entry.amount()),
+                ImportArgument.text(entry.unit().name()), ImportArgument.number(item.amount()),
+                ImportArgument.text(item.product().unit()));
+    }
+
+    private void sayTaken(Item item, StockDecision decision) {
+        BigDecimal amount = decision.amount();
+        if (amount == null) {
+            return;
+        }
+        if (decision.priceRefused()) {
+            fields.sayPriceNotUsable(item.row(), item.ref());
+        }
+        if (unit(item) == item.product().stockUnitId() && amount.compareTo(item.amount()) != 0) {
+            report.say(item.ref(), ImportMessageCode.STOCK_AMOUNT_ROUNDED, ImportArgument.number(item.amount()),
+                    ImportArgument.number(amount));
+        }
+    }
+
+    private void sayCounts(List<Item> items, List<StockDecision> decisions) {
+        int notFreezable = 0;
+        int otherNote = 0;
+        for (int index = 0; index < items.size(); index++) {
+            Item item = items.get(index);
+            SourceStock source = decisions.get(index).source();
+            Place place = source.locationId() == null ? null : references.locations().get(source.locationId());
+            if (decisions.get(index).amount() != null && place != null && place.freezer()
+                    && !item.product().freezable()) {
+                notFreezable++;
+            }
+            if (follows(item) && item.entry() != null && !Objects.equals(source.note(), item.entry().note())) {
+                otherNote++;
+            }
+        }
+        sayCount(ImportMessageCode.STOCK_NOT_FREEZABLE, notFreezable);
+        sayCount(ImportMessageCode.STOCK_NOTE_DIFFERS, otherNote);
+        sayCount(ImportMessageCode.STOCK_PRICE_ZERO, fields.withoutPrice());
+        sayCount(ImportMessageCode.STOCK_STORE_MISSING, fields.withoutStore());
+    }
+
+    private void sayCount(ImportMessageCode code, int number) {
+        if (number > 0) {
+            report.say(ENTITY, code, ImportArgument.number(number));
+        }
+    }
+
+    // --- What Grocy no longer has -----------------------------------------------------------------------------------
+
+    private void findGone() {
+        if (!follow) {
+            return;
+        }
+        Set<Long> renewed = changing(StockDecision.Kind.CREATE).stream()
+                .map(decision -> decision.source().productId()).collect(Collectors.toSet());
+        known.internalIds().entrySet().stream().sorted(Map.Entry.comparingByValue()).forEach(mapped -> {
+            KnownStock entry = entries.get(mapped.getValue());
+            if (entry == null || kept.contains(mapped.getValue())) {
+                return;
+            }
+            if (entry.bookedOn()) {
+                sayGone(mapped.getKey(), entry, renewed.contains(entry.productId()));
+            } else if (!entry.closed()) {
+                gone.add(entry);
+                changes.add(PlannedChange.of(ENTITY, Outcome.UPDATED, this::book));
+            }
+        });
+    }
+
+    private List<StockDecision> changing(StockDecision.Kind kind) {
+        return changing.stream().filter(decision -> decision.kind() == kind).toList();
+    }
+
+    /** One that is used up in GrocMan as well is only worth a word when new stock could be the same. */
+    private void sayGone(String number, KnownStock entry, boolean renewed) {
+        if (!renewed && entry.closed()) {
+            return;
+        }
+        report.say(new SourceRef(ENTITY, number, entry.productName()), renewed ? ImportMessageCode.STOCK_KEPT_REPLACED
+                : ImportMessageCode.STOCK_KEPT_GONE, ImportArgument.number(entry.amount()),
+                ImportArgument.text(entry.unit().name()));
+    }
+
+    private void saySums() {
+        List<StockDecision> created = changing(StockDecision.Kind.CREATE);
+        List<StockDecision> changed = changing(StockDecision.Kind.CHANGE);
+        saySum(ImportMessageCode.STOCK_CREATED, created.size(), StockSync.valueAdded(created));
+        saySum(ImportMessageCode.STOCK_CHANGED, changed.size(), StockSync.valueAdded(changed));
+        saySum(ImportMessageCode.STOCK_CLOSED, gone.size(), StockSync.valueOf(gone));
+        if (changing.isEmpty() && gone.isEmpty()) {
+            return;
+        }
+        if (!stock.isKeyOffered()) { // FM-P-6
+            report.say(ENTITY, ImportMessageCode.STOCK_WITHOUT_KEY);
+        }
+        if (known.internalIds().isEmpty()) {
+            sayCount(ImportMessageCode.STOCK_THERE_ALREADY, stock.findProductsInStock(created.stream()
+                    .map(decision -> decision.source().productId()).collect(Collectors.toSet())).size());
+        }
+    }
+
+    private void saySum(ImportMessageCode code, int number, BigDecimal value) {
+        if (number > 0) {
+            report.say(ENTITY, code, ImportArgument.number(number), ImportArgument.number(value),
+                    ImportArgument.text(currency));
+        }
+    }
+
+    // --- Booking ----------------------------------------------------------------------------------------------------
+
+    /** The first change books all of them. */
+    private PlannedChange booking(Item item) {
+        int position = changing.size();
+        return PlannedChange.of(ENTITY, item.entry() == null ? Outcome.CREATED : Outcome.UPDATED, () -> {
+            long entry = book().get(position);
+            context.origins().note(known.of(item.ref()), ImportSource.GROCY, item.ref(), entry, true);
+        });
+    }
+
+    private List<Long> book() {
+        if (booked == null) {
+            booked = stock.book(changing, gone);
+        }
+        return booked;
+    }
+}

@@ -2,9 +2,11 @@ package de.tiktak.grocman.importing.domain;
 
 import de.tiktak.grocman.masterdata.domain.ProductSync;
 import de.tiktak.grocman.masterdata.domain.UnitConversionService;
+import de.tiktak.grocman.stock.domain.StockSync;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 
@@ -19,9 +21,11 @@ class ProductsStage implements ImportStage {
     private final ProductSync products;
     private final UnitConversionService conversions;
     private final ImportMappings mappings;
+    private final StockSync stock;
 
-    ProductsStage(ProductSync products, UnitConversionService conversions, ImportMappings mappings) {
+    ProductsStage(ProductSync products, UnitConversionService conversions, ImportMappings mappings, StockSync stock) {
         this.products = products;
+        this.stock = stock;
         this.conversions = conversions;
         this.mappings = mappings;
     }
@@ -47,9 +51,11 @@ class ProductsStage implements ImportStage {
         GrocyRecord.Table table = GrocyRecord.readProducts(grocy.rows("products"), report);
         Map<Long, List<GrocyConversion>> rows = GrocyConversion
                 .readOfProducts(grocy.rows("quantity_unit_conversions"));
+        Set<Long> dated = GrocyStockRow.productsWithDueDate(grocy.rows("stock"));
         return context -> {
             ProductPlan plan = new ProductPlan(products, mappings, context, table.records());
-            plan.plan(table, energyInKilojoules);
+            plan.plan(table, energyInKilojoules, new DatedStock(dated, stock.findProductsWithDueDate()));
+            context.handover().leave(plan);
             ProductConversions planned = new ProductConversions(conversions, mappings, context, plan);
             planned.plan(rows);
             Runnable lock = once(() -> products.lock(plan.versionsToLock(planned.changedProducts())));

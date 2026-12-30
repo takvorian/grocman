@@ -25,6 +25,12 @@ class JournalPartTest {
         }
     }
 
+    @ParameterizedTest // FM-IMP-3, FM-BK-18: the household received imported stock on another day
+    @EnumSource
+    void everySourceCounts_exceptTheImportOfTheStock(BookingSource source) {
+        assertThat(JournalPart.countedSources().contains(source)).isEqualTo(source != BookingSource.IMPORT_STOCK);
+    }
+
     @Test // FM-BK-16, FM-BK-18
     void rows_countWhereTheyBelong() {
         assertThat(JournalPart.of(BookingType.PURCHASE, true, 1)).isEqualTo(JournalPart.RECEIPT);

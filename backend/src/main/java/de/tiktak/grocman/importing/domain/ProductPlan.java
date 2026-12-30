@@ -60,13 +60,14 @@ final class ProductPlan {
         return Objects.requireNonNull(drafts.get(target), "it follows Grocy");
     }
 
-    void plan(GrocyRecord.Table table, boolean energyInKilojoules) {
+    void plan(GrocyRecord.Table table, boolean energyInKilojoules, DatedStock dated) {
         targets().stream().filter(ProductTarget::follows).filter(target -> !hasUsableStockUnit(target))
                 .forEach(ProductTarget::leaveOut);
         List<ProductTarget> following = targets().stream().filter(ProductTarget::follows).toList();
         new ProductNumbering(assignment.unchangedProducts(), context.report()).giveNames(following);
         ProductParents parents = new ProductParents(assignment, context.report());
-        ProductFields fields = new ProductFields(basics, context.report(), products.newProduct(), energyInKilojoules);
+        ProductFields fields = new ProductFields(basics, context.report(), products.newProduct(), energyInKilojoules,
+                dated);
         for (ProductTarget target : following) {
             ProductDraft draft = fields.draft(target, stockUnit(target).id(), parents.parentOf(target));
             drafts.put(target, draft);

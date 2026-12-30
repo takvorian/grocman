@@ -37,6 +37,13 @@ public record ImportQuestion(ImportEntity entity, String externalId, String reco
         return choice(record.ref(), record.key(), code, choices, proposal, required);
     }
 
+    /** Nothing sensible can be proposed. */
+    static ImportQuestion openChoice(SourceRef record, String subject, ImportQuestionCode code,
+            List<ImportChoice> choices, ImportArgument... arguments) {
+        return new ImportQuestion(record.entity(), record.externalId(), record.name(), subject,
+                code.name(), List.of(arguments), ImportAnswerForm.CHOICE, choices, null, true, false, null, null, null);
+    }
+
     static ImportQuestion text(GrocyRecord record, ImportQuestionCode code, @Nullable String proposal,
             int maxLength) {
         return new ImportQuestion(record.ref().entity(), record.ref().externalId(), record.ref().name(), record.key(),

@@ -842,7 +842,7 @@ export type ImportChoiceResponse = {
 
 export type ImportCountsResponse = {
     created: number;
-    entity: 'UNIT' | 'UNIT_CONVERSION' | 'LOCATION' | 'STORE' | 'PRODUCT_GROUP' | 'PRODUCT' | 'PRODUCT_CONVERSION';
+    entity: 'UNIT' | 'UNIT_CONVERSION' | 'LOCATION' | 'STORE' | 'PRODUCT_GROUP' | 'PRODUCT' | 'PRODUCT_CONVERSION' | 'STOCK_ENTRY';
     failed: number;
     read: number;
     skipped: number;
@@ -853,7 +853,7 @@ export type ImportCountsResponse = {
 export type ImportHintResponse = {
     arguments: Array<string>;
     code: string;
-    entity?: 'UNIT' | 'UNIT_CONVERSION' | 'LOCATION' | 'STORE' | 'PRODUCT_GROUP' | 'PRODUCT' | 'PRODUCT_CONVERSION';
+    entity?: 'UNIT' | 'UNIT_CONVERSION' | 'LOCATION' | 'STORE' | 'PRODUCT_GROUP' | 'PRODUCT' | 'PRODUCT_CONVERSION' | 'STOCK_ENTRY';
     externalId?: string;
     level: 'INFO' | 'WARNING' | 'ERROR';
     questionKey?: string;
@@ -864,7 +864,7 @@ export type ImportHintResponse = {
 export type ImportMessageResponse = {
     arguments: Array<string>;
     code: string;
-    entity?: 'UNIT' | 'UNIT_CONVERSION' | 'LOCATION' | 'STORE' | 'PRODUCT_GROUP' | 'PRODUCT' | 'PRODUCT_CONVERSION';
+    entity?: 'UNIT' | 'UNIT_CONVERSION' | 'LOCATION' | 'STORE' | 'PRODUCT_GROUP' | 'PRODUCT' | 'PRODUCT_CONVERSION' | 'STOCK_ENTRY';
     externalId?: string;
     id: number;
     level: 'INFO' | 'WARNING' | 'ERROR';
@@ -875,7 +875,7 @@ export type ImportMessageResponse = {
 
 export type ImportPreviewRequest = {
     behaviour: 'UPDATE' | 'SKIP';
-    scope: Array<'MASTER_DATA'>;
+    scope: Array<'MASTER_DATA' | 'STOCK'>;
 };
 
 export type ImportPreviewResponse = {
@@ -891,7 +891,7 @@ export type ImportQuestionResponse = {
     answeredBefore: boolean;
     choices: Array<ImportChoiceResponse>;
     code: string;
-    entity: 'UNIT' | 'UNIT_CONVERSION' | 'LOCATION' | 'STORE' | 'PRODUCT_GROUP' | 'PRODUCT' | 'PRODUCT_CONVERSION';
+    entity: 'UNIT' | 'UNIT_CONVERSION' | 'LOCATION' | 'STORE' | 'PRODUCT_GROUP' | 'PRODUCT' | 'PRODUCT_CONVERSION' | 'STOCK_ENTRY';
     externalId: string;
     form: 'CHOICE' | 'TEXT' | 'WHOLE_NUMBER';
     key: string;
@@ -917,7 +917,7 @@ export type ImportRowResponse = {
 export type ImportRunRequest = {
     answers?: Array<ImportAnswerRequest>;
     behaviour: 'UPDATE' | 'SKIP';
-    scope: Array<'MASTER_DATA'>;
+    scope: Array<'MASTER_DATA' | 'STOCK'>;
 };
 
 export type ImportRunResponse = {
@@ -925,7 +925,7 @@ export type ImportRunResponse = {
     errors: number;
     finishedAt?: string;
     id: number;
-    scope: Array<'MASTER_DATA'>;
+    scope: Array<'MASTER_DATA' | 'STOCK'>;
     source: 'GROCY' | 'COOKBOOK';
     sourceAddress?: string;
     sourceVersion?: string;
@@ -941,7 +941,7 @@ export type ImportRunSummaryResponse = {
     errors: number;
     finishedAt?: string;
     id: number;
-    scope: Array<'MASTER_DATA'>;
+    scope: Array<'MASTER_DATA' | 'STOCK'>;
     source: 'GROCY' | 'COOKBOOK';
     sourceAddress?: string;
     sourceVersion?: string;
@@ -953,12 +953,12 @@ export type ImportRunSummaryResponse = {
 
 export type ImportStagePreviewResponse = {
     counts: Array<ImportCountsResponse>;
-    stage: 'BASIC_MASTER_DATA' | 'PRODUCTS';
+    stage: 'BASIC_MASTER_DATA' | 'PRODUCTS' | 'STOCK';
 };
 
 export type ImportStageResponse = {
     counts: Array<ImportCountsResponse>;
-    stage: 'BASIC_MASTER_DATA' | 'PRODUCTS';
+    stage: 'BASIC_MASTER_DATA' | 'PRODUCTS' | 'STOCK';
     status: 'PENDING' | 'RUNNING' | 'COMPLETED' | 'FAILED' | 'NOT_RUN' | 'INTERRUPTED';
 };
 
@@ -1147,10 +1147,10 @@ export type JournalRowResponse = {
      */
     reversesTransactionId?: number;
     /**
-     * Whether the transaction could be reversed when this was read: it is no reversal, not reversed, no later booking that still counts changed one of its entries, and no change of the stock unit left another amount than it did.
+     * Whether the transaction could be reversed when this was read: it is no reversal, was not booked by an import, is not reversed, no later booking that still counts changed one of its entries, and no change of the stock unit left another amount than it did.
      */
     reversible: boolean;
-    source: 'WEB' | 'ANDROID' | 'API' | 'IMPORT' | 'SYSTEM';
+    source: 'WEB' | 'ANDROID' | 'API' | 'IMPORT' | 'IMPORT_STOCK' | 'SYSTEM';
     transactionId: number;
     /**
      * How many rows the transaction has; all of them: getStockTransaction.
@@ -4041,7 +4041,7 @@ export type StockTransactionResponse = {
      */
     reversesTransactionId?: number;
     rows: Array<StockBookingResponse>;
-    source: 'WEB' | 'ANDROID' | 'API' | 'IMPORT' | 'SYSTEM';
+    source: 'WEB' | 'ANDROID' | 'API' | 'IMPORT' | 'IMPORT_STOCK' | 'SYSTEM';
     type: 'PURCHASE' | 'CONSUME' | 'SPOIL' | 'OPEN' | 'TRANSFER' | 'SPLIT' | 'MERGE' | 'STATE_CHANGE' | 'INVENTORY' | 'PRODUCE' | 'REVERSAL';
     /**
      * Absent: booked by the system.
@@ -6156,7 +6156,7 @@ export type ListImportRunMessagesData = {
         /**
          * Absent: all.
          */
-        entity?: 'UNIT' | 'UNIT_CONVERSION' | 'LOCATION' | 'STORE' | 'PRODUCT_GROUP' | 'PRODUCT' | 'PRODUCT_CONVERSION';
+        entity?: 'UNIT' | 'UNIT_CONVERSION' | 'LOCATION' | 'STORE' | 'PRODUCT_GROUP' | 'PRODUCT' | 'PRODUCT_CONVERSION' | 'STOCK_ENTRY';
     };
     url: '/api/v1/imports/runs/{id}/messages';
 };
@@ -9700,7 +9700,7 @@ export type ListStockJournalData = {
         /**
          * Only bookings from this source.
          */
-        source?: 'WEB' | 'ANDROID' | 'API' | 'IMPORT' | 'SYSTEM';
+        source?: 'WEB' | 'ANDROID' | 'API' | 'IMPORT' | 'IMPORT_STOCK' | 'SYSTEM';
         /**
          * Only bookings that were (true) or were not (false) reversed.
          */
@@ -9782,7 +9782,7 @@ export type ExportStockJournalData = {
         /**
          * Only bookings from this source.
          */
-        source?: 'WEB' | 'ANDROID' | 'API' | 'IMPORT' | 'SYSTEM';
+        source?: 'WEB' | 'ANDROID' | 'API' | 'IMPORT' | 'IMPORT_STOCK' | 'SYSTEM';
         /**
          * Only bookings that were (true) or were not (false) reversed.
          */
@@ -9852,7 +9852,7 @@ export type GetStockJournalTotalsData = {
         /**
          * Only bookings from this source.
          */
-        source?: 'WEB' | 'ANDROID' | 'API' | 'IMPORT' | 'SYSTEM';
+        source?: 'WEB' | 'ANDROID' | 'API' | 'IMPORT' | 'IMPORT_STOCK' | 'SYSTEM';
         /**
          * Only bookings that were (true) or were not (false) reversed.
          */

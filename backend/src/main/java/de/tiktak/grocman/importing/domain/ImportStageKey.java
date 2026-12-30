@@ -6,5 +6,7 @@ public enum ImportStageKey {
     /** Units, global conversions, locations, stores, product groups. */
     BASIC_MASTER_DATA,
     /** Products with their conversions. */
-    PRODUCTS
+    PRODUCTS,
+    /** The present stock, booked as one transaction (FM-IMP-3). */
+    STOCK
 }

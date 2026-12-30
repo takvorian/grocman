@@ -32,6 +32,10 @@ import de.tiktak.grocman.security.domain.AuthenticatedUser;
 import de.tiktak.grocman.security.domain.Permission;
 import de.tiktak.grocman.setting.domain.SettingsService;
 import de.tiktak.grocman.setting.persistence.SettingRepository;
+import de.tiktak.grocman.stock.persistence.IdempotencyRecordRepository;
+import de.tiktak.grocman.stock.persistence.StockBookingRepository;
+import de.tiktak.grocman.stock.persistence.StockEntryRepository;
+import de.tiktak.grocman.stock.persistence.StockTransactionRepository;
 import de.tiktak.grocman.testsupport.TestDatabaseInitializer;
 import de.tiktak.grocman.testsupport.TestUsers;
 import jakarta.persistence.EntityManager;
@@ -99,6 +103,7 @@ abstract class ImportTestBase {
     static final String GROUPS = "product_groups";
     static final String STORES = "shopping_locations";
     static final String PRODUCTS = "products";
+    static final String STOCK = "stock";
 
     @Autowired
     MockMvc mvc;
@@ -122,6 +127,14 @@ abstract class ImportTestBase {
     ProductService productService;
     @MockitoSpyBean
     ProductSync productSync;
+    @Autowired
+    StockBookingRepository stockBookings;
+    @Autowired
+    StockEntryRepository stockEntries;
+    @Autowired
+    StockTransactionRepository stockTransactions;
+    @Autowired
+    IdempotencyRecordRepository answeredBookings;
     @Autowired
     ImportMappingRepository mappings;
     @Autowired
@@ -164,6 +177,8 @@ abstract class ImportTestBase {
     static Map<Long, UnitDraft> shippedUnits;
     static List<ConversionDraft> shippedConversions;
     AuthenticatedUser admin;
+    /** What the next preview or run is asked for. */
+    List<ImportScope> scope = List.of(ImportScope.MASTER_DATA);
 
     @BeforeEach
     void onlyShippedRecords() throws Exception {
@@ -178,6 +193,7 @@ abstract class ImportTestBase {
             shippedConversions = allConversions().stream().map(view -> new ConversionDraft(view.fromUnit().id(),
                     view.toUnit().id(), view.factor(), view.note())).toList();
         }
+        deleteStock();
         deleteProducts();
         allConversions().forEach(view -> conversions.delete(view.id(), view.version()));
         for (UnitView unit : allUnits()) {
@@ -194,6 +210,13 @@ abstract class ImportTestBase {
         allGroups().forEach(view -> groups.delete(view.id(), view.version()));
         admin = users.existing(Permission.SETTINGS_ADMIN);
         connect(FakeGrocy.ADDRESS + "/", FakeGrocy.KEY);
+    }
+
+    /** A transaction and its reversal refer to each other and stay, without rows. */
+    void deleteStock() {
+        stockBookings.deleteAllInBatch();
+        stockEntries.deleteAllInBatch();
+        answeredBookings.deleteAllInBatch();
     }
 
     /** Children before their parents; their conversions go with them. */
@@ -281,8 +304,8 @@ abstract class ImportTestBase {
         return json.readTree(answer.andReturn().getResponse().getContentAsByteArray());
     }
 
-    static Map<String, Object> body(ImportBehaviour behaviour) {
-        return new HashMap<>(Map.of("scope", List.of("MASTER_DATA"), "behaviour", behaviour));
+    Map<String, Object> body(ImportBehaviour behaviour) {
+        return new HashMap<>(Map.of("scope", scope, "behaviour", behaviour));
     }
 
     JsonNode preview(ImportBehaviour behaviour) throws Exception {
@@ -370,7 +393,7 @@ abstract class ImportTestBase {
     }
 
     void onlyTables(String... kept) {
-        List<String> all = new ArrayList<>(List.of(UNITS, CONVERSIONS, LOCATIONS, STORES, GROUPS, PRODUCTS));
+        List<String> all = new ArrayList<>(List.of(UNITS, CONVERSIONS, LOCATIONS, STORES, GROUPS, PRODUCTS, STOCK));
         all.removeAll(List.of(kept));
         all.forEach(grocy::clear);
     }
@@ -399,7 +422,7 @@ abstract class ImportTestBase {
         statistics.setStatisticsEnabled(true);
         try {
             statistics.clear();
-            runner.start(new ImportRequest(java.util.Set.of(ImportScope.MASTER_DATA), behaviour, answers));
+            runner.start(new ImportRequest(java.util.Set.copyOf(scope), behaviour, answers));
             await().atMost(120, TimeUnit.SECONDS).until(runner::isIdle);
             return statistics.getPrepareStatementCount();
         } finally {

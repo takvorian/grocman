@@ -4,5 +4,7 @@ package de.tiktak.grocman.importing.domain;
 public enum ImportScope {
 
     /** Units, conversions, locations, stores, product groups. */
-    MASTER_DATA
+    MASTER_DATA,
+    /** The present stock; it needs the products of this run or an earlier one. */
+    STOCK
 }

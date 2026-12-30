@@ -14,7 +14,9 @@ enum ImportQuestionCode {
     /** A factor of 1 between two different units: {0} and {1}. */
     CONVERSION_OF_ONE,
     /** The same question when GrocMan calls one of the units otherwise: {2} and {3} are its names. */
-    CONVERSION_OF_ONE_OTHER_NAMES;
+    CONVERSION_OF_ONE_OTHER_NAMES,
+    /** Where stock is whose location is gone, once for all of it: {0} number of rows. */
+    STOCK_LOCATION;
 
     /** The question this one is another wording of: an answer to one of them counts for the other. */
     ImportQuestionCode question() {

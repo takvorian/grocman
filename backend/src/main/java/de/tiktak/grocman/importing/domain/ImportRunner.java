@@ -151,7 +151,7 @@ public class ImportRunner implements AutoCloseable {
             ImportStage.StageData data = reader.read(stage, access.open().client(), report);
             log.progress(runId, stage.key(), report);
             return Boolean.TRUE.equals(stageTransaction.execute(transaction -> {
-                StageContext context = new StageContext(request.behaviour(),
+                StageContext context = new StageContext(false, request.behaviour(),
                         ImportAnswers.of(answers.of(ImportSource.GROCY), request.answers()), report, handover);
                 List<PlannedChange> changes = data.plan(context);
                 if (report.hasErrors()) {

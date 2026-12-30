@@ -34,13 +34,16 @@ final class ProductFields {
     private final StageReport report;
     private final ProductDraft newProduct;
     private final boolean energyInKilojoules;
+    private final DatedStock dated;
 
     /** @param newProduct what a new product gets when nothing is said */
-    ProductFields(ImportedBasics basics, StageReport report, ProductDraft newProduct, boolean energyInKilojoules) {
+    ProductFields(ImportedBasics basics, StageReport report, ProductDraft newProduct, boolean energyInKilojoules,
+            DatedStock dated) {
         this.basics = basics;
         this.report = report;
         this.newProduct = newProduct;
         this.energyInKilojoules = energyInKilojoules;
+        this.dated = dated;
     }
 
     /**
@@ -164,11 +167,13 @@ final class ProductFields {
         BigDecimal due = row.number(DUE_DAYS);
         boolean never = due != null && due.compareTo(NEVER) == 0;
         DueType dueType = isEqual(row.number("due_type"), USE_BY) ? DueType.USE_BY : DueType.BEST_BEFORE;
-        if (never && base.chillMode() != ChillMode.DAYS_BEFORE_DUE && saysNothingElse(row)) { // D35
+        boolean daysAllowIt = base.chillMode() != ChillMode.DAYS_BEFORE_DUE && saysNothingElse(row);
+        if (never && daysAllowIt && dated.allowsNever(target, base.neverExpires())) { // D35
             return new ShelfLife(dueType, true, null, null, null, null, base.chillMode(), base.chillDays());
         }
         if (never) {
-            report.say(target.ref(), ImportMessageCode.NEVER_EXPIRES_NOT_POSSIBLE);
+            report.say(target.ref(), daysAllowIt ? ImportMessageCode.NEVER_EXPIRES_BUT_DATED
+                    : ImportMessageCode.NEVER_EXPIRES_NOT_POSSIBLE);
         }
         return new ShelfLife(dueType, false, never ? null : days(target, ProductField.DUE_DAYS, DUE_DAYS),
                 days(target, ProductField.DAYS_AFTER_OPEN, DUE_DAYS + "_after_open"),

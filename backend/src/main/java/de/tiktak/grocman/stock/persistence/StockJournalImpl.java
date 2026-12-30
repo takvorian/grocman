@@ -83,6 +83,7 @@ class StockJournalImpl implements StockJournal {
         List<Predicate> predicates = new ArrayList<>(List.of(matching(source, filter)));
         predicates.add(builder.isNull(source.booked().get(REVERSED_BY)));
         predicates.add(type.in(JournalPart.countedTypes()));
+        predicates.add(source.booked().get(SOURCE).in(JournalPart.countedSources()));
         query.select(builder.construct(JournalSum.class, type, created, sign, unit, barcode, builder.sum(amount),
                         builder.sum(builder.prod(amount, price)), builder.count(row), builder.count(price)))
                 .where(predicates.toArray(Predicate[]::new)).groupBy(type, created, sign, unit, barcode);

@@ -60,6 +60,11 @@ final class NamedRecordPlan<D> {
         return byGrocyId.get(grocyId);
     }
 
+    /** What all of them become, by their numbers in Grocy. After {@link #plan}. */
+    Map<Long, RecordTarget<D>> targets() {
+        return Map.copyOf(byGrocyId);
+    }
+
     /** {@code null} when it is left out. */
     @Nullable GrocyRecord record(long grocyId) {
         return recordsByGrocyId.get(grocyId);

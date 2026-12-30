@@ -16,5 +16,7 @@ public enum ImportEntity {
     /** Grocy: {@code products}. */
     PRODUCT,
     /** Grocy: {@code quantity_unit_conversions} with a product. */
-    PRODUCT_CONVERSION
+    PRODUCT_CONVERSION,
+    /** Grocy: {@code stock}. */
+    STOCK_ENTRY
 }

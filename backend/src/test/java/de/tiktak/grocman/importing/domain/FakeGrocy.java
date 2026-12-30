@@ -44,8 +44,9 @@ public class FakeGrocy implements WebRequests {
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final Pattern AFTER = Pattern.compile("id>(\\d+)");
     private static final Map<String, String> TABLES = Map.of("quantity_units", "objects-quantity-units.json",
-            "quantity_unit_conversions", "objects-quantity-unit-conversions.json", "locations",
-            "objects-locations.json", "shopping_locations", "objects-shopping-locations.json", "product_groups",
+            "stock", "objects-stock.json", "quantity_unit_conversions",
+            "objects-quantity-unit-conversions.json", "locations", "objects-locations.json",
+            "shopping_locations", "objects-shopping-locations.json", "product_groups",
             "objects-product-groups.json", "products", "objects-products.json", "stock_log",
             "objects-stock-log.json");
 

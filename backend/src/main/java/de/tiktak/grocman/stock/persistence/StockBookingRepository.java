@@ -3,8 +3,10 @@ package de.tiktak.grocman.stock.persistence;
 import de.tiktak.grocman.common.domain.BookingType;
 import de.tiktak.grocman.masterdata.domain.Unit;
 import de.tiktak.grocman.masterdata.domain.UsageCount;
+import de.tiktak.grocman.stock.domain.BookingSource;
 import de.tiktak.grocman.stock.domain.PurchaseDay;
 import de.tiktak.grocman.stock.domain.StockBooking;
+import de.tiktak.grocman.stock.domain.SyncedAmount;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
@@ -91,6 +93,24 @@ public interface StockBookingRepository extends JpaRepository<StockBooking, Long
     /** The units with these ids. */
     @Query("select u from Unit u where u.id in :ids")
     List<Unit> findUnits(@Param("ids") Collection<Long> ids);
+
+    /**
+     * FM-IMP-3: those of these entries on which something was booked that still counts and that did not come from
+     * {@code sync}: neither a reversal nor reversed.
+     */
+    @Query("select distinct b.stockEntry.id from StockBooking b where b.stockEntry.id in :entryIds "
+            + "and b.transaction.source <> :sync and b.transaction.bookingType <> :reversal "
+            + "and b.transaction.reversedByTransactionId is null")
+    Set<Long> findBookedOn(@Param("entryIds") Collection<Long> entryIds, @Param("sync") BookingSource sync,
+            @Param("reversal") BookingType reversal);
+
+    /** What {@code sync} has last made of these entries (FM-IMP-3). */
+    @Query("select new de.tiktak.grocman.stock.domain.SyncedAmount(b.stockEntry.id, b.after.amount, b.unit.id) "
+            + "from StockBooking b where b.stockEntry.id in :entryIds and b.transaction.source = :sync "
+            + "and not exists (select later.id from StockBooking later where later.stockEntry = b.stockEntry "
+            + "and later.transaction.source = :sync and later.id > b.id)")
+    List<SyncedAmount> findLastSynced(@Param("entryIds") Collection<Long> entryIds,
+            @Param("sync") BookingSource sync);
 
     /** Rows per product (FM-P-8). */
     @Query("select new de.tiktak.grocman.masterdata.domain.UsageCount(b.product.id, count(b)) from StockBooking b "

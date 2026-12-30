@@ -27,10 +27,6 @@ import de.tiktak.grocman.masterdata.domain.ShelfLife;
 import de.tiktak.grocman.masterdata.domain.StoredProduct;
 import de.tiktak.grocman.security.domain.Permission;
 import de.tiktak.grocman.stock.api.StockClient;
-import de.tiktak.grocman.stock.persistence.IdempotencyRecordRepository;
-import de.tiktak.grocman.stock.persistence.StockBookingRepository;
-import de.tiktak.grocman.stock.persistence.StockEntryRepository;
-import de.tiktak.grocman.stock.persistence.StockTransactionRepository;
 import de.tiktak.grocman.testsupport.TestUsers;
 import java.math.BigDecimal;
 import java.util.ArrayList;
@@ -57,15 +53,6 @@ class GrocyImportProductsIT extends ImportTestBase {
     private static final int FEW = 5;
     private static final int MANY = 105;
     private static final String PARENT = "parent_product_id";
-
-    @Autowired
-    private StockBookingRepository stockBookings;
-    @Autowired
-    private StockEntryRepository stockEntries;
-    @Autowired
-    private StockTransactionRepository stockTransactions;
-    @Autowired
-    private IdempotencyRecordRepository answeredBookings;
 
     // --- What the tests look at --------------------------------------------------------------------------------------
 
@@ -836,38 +823,31 @@ class GrocyImportProductsIT extends ImportTestBase {
         grocy.product(2, "B", GRAM).put("location_id", 1);
         update();
         StockClient stock = new StockClient(mvc, json, units, users);
-        try {
-            stock.purchase("productId", product("A").id(), "amount", 500, "unit", "g");
-            stock.purchase("productId", product("B").id(), "amount", 500, "unit", "g");
-            productConversion(11, 1, PACK, GRAM, "250");
-            List.of("qu_id_stock", "qu_id_purchase", "qu_id_consume")
-                    .forEach(column -> grocy.row(PRODUCTS, 1).put(column, PACK));
-            grocy.row(PRODUCTS, 1).put("min_stock_amount", 2).put("calories", 750);
-            grocy.row(PRODUCTS, 2).put("qu_id_stock", PACK).put("name", "B changed");
-            StoredProduct before = product("B");
+        stock.purchase("productId", product("A").id(), "amount", 500, "unit", "g");
+        stock.purchase("productId", product("B").id(), "amount", 500, "unit", "g");
+        productConversion(11, 1, PACK, GRAM, "250");
+        List.of("qu_id_stock", "qu_id_purchase", "qu_id_consume")
+                .forEach(column -> grocy.row(PRODUCTS, 1).put(column, PACK));
+        grocy.row(PRODUCTS, 1).put("min_stock_amount", 2).put("calories", 750);
+        grocy.row(PRODUCTS, 2).put("qu_id_stock", PACK).put("name", "B changed");
+        StoredProduct before = product("B");
 
-            JsonNode run = update();
+        JsonNode run = update();
 
-            assertThat(counts(run, ImportEntity.PRODUCT)).isEqualTo("2 0 1 0 1 0");
-            assertThat(product("A").draft()).satisfies(draft -> {
-                assertThat(draft.links().stockUnitId()).isEqualTo(unit("Packung").id());
-                requireAmount(draft.amounts().minStockAmount(), "2");
-                assertThat(draft.nutrition().refUnitId()).isEqualTo(unit("Packung").id());
-                requireAmount(draft.nutrition().values().energyKcal(), "750");
-            });
-            assertThat(stockEntries.findAll()).extracting(entry -> entry.getContent().amount()
-                    .stripTrailingZeros().toPlainString()).containsExactlyInAnyOrder("2", "500");
-            assertThat(product("B")).isEqualTo(before);
-            assertThat(said(run, "PRODUCT_REFUSED")).singleElement().asString().startsWith(
-                    "2: Not taken over. Stock unit: ").contains("Gramm", "Packung").doesNotContain("{");
-            assertThat(counts(update(), ImportEntity.PRODUCT)).isEqualTo("2 0 0 1 1 0"); // nothing but the refused one
-            assertThat(product("B")).isEqualTo(before);
-        } finally {
-            stockBookings.deleteAll();
-            stockTransactions.deleteAll();
-            stockEntries.deleteAll();
-            answeredBookings.deleteAll();
-        }
+        assertThat(counts(run, ImportEntity.PRODUCT)).isEqualTo("2 0 1 0 1 0");
+        assertThat(product("A").draft()).satisfies(draft -> {
+            assertThat(draft.links().stockUnitId()).isEqualTo(unit("Packung").id());
+            requireAmount(draft.amounts().minStockAmount(), "2");
+            assertThat(draft.nutrition().refUnitId()).isEqualTo(unit("Packung").id());
+            requireAmount(draft.nutrition().values().energyKcal(), "750");
+        });
+        assertThat(stockEntries.findAll()).extracting(entry -> entry.getContent().amount()
+                .stripTrailingZeros().toPlainString()).containsExactlyInAnyOrder("2", "500");
+        assertThat(product("B")).isEqualTo(before);
+        assertThat(said(run, "PRODUCT_REFUSED")).singleElement().asString().startsWith(
+                "2: Not taken over. Stock unit: ").contains("Gramm", "Packung").doesNotContain("{");
+        assertThat(counts(update(), ImportEntity.PRODUCT)).isEqualTo("2 0 0 1 1 0"); // nothing but the refused one
+        assertThat(product("B")).isEqualTo(before);
     }
 
     // --- What the rules refuse --------------------------------------------------------------------------------------

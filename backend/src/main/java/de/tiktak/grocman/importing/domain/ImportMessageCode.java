@@ -95,6 +95,70 @@ enum ImportMessageCode {
     UNIT_CALLED_OTHERWISE(ImportMessageLevel.WARNING),
     /** {0} label of the {@link DroppedField}, {1} number of products. */
     FIELD_DROPPED(ImportMessageLevel.INFO),
+    /** Stock of the product has a due date, in the source or in GrocMan. */
+    NEVER_EXPIRES_BUT_DATED(ImportMessageLevel.INFO),
+    /** No product was imported yet: {0} number of rows left out. */
+    STOCK_WITHOUT_PRODUCTS(ImportMessageLevel.WARNING),
+    /** The record is the product: {0} number of rows left out. */
+    STOCK_PRODUCT_NOT_IMPORTED(ImportMessageLevel.WARNING),
+    /** The record is the product: {0} number of rows left out. */
+    STOCK_PRODUCT_NOT_TRACKED(ImportMessageLevel.WARNING),
+    /** The record is the product: {0} its unit in the source, {1} its stock unit, {2} number of rows left out. */
+    STOCK_NOT_CONVERTIBLE(ImportMessageLevel.WARNING),
+    /** {0} amount and {1} unit in the source. */
+    STOCK_AMOUNT_NOT_USABLE(ImportMessageLevel.WARNING),
+    /** {0} amount in the source, {1} amount taken. */
+    STOCK_AMOUNT_ROUNDED(ImportMessageLevel.WARNING),
+    /** {0} number of rows whose amount is rounded to 0. */
+    STOCK_AMOUNT_TOO_SMALL(ImportMessageLevel.INFO),
+    /**
+     * The source contradicts itself: {0} the location, {1} what it has there, {2} what it takes from that (below 0),
+     * {3} the unit, {4} the amount imported there.
+     */
+    STOCK_NEGATIVE(ImportMessageLevel.WARNING),
+    /** In place of {@link #STOCK_NEGATIVE} in a preview: {0} number of products and locations. */
+    STOCK_NEGATIVE_COUNT(ImportMessageLevel.WARNING),
+    /** {0} the date in the source; the product never expires in GrocMan. */
+    STOCK_DUE_DATE_DROPPED(ImportMessageLevel.WARNING),
+    /** {0} label of the {@link StockDate}, {1} what the source has. */
+    STOCK_DATE_NOT_USABLE(ImportMessageLevel.WARNING),
+    /** {0} number of the location in the source, {1} the default location of the product, which is taken. */
+    STOCK_LOCATION_REPLACED(ImportMessageLevel.WARNING),
+    /** GrocMan has no active location: {0} number of rows left out. */
+    STOCK_WITHOUT_LOCATION(ImportMessageLevel.WARNING),
+    /** {0} number of rows in a freezer whose product is not meant for one. */
+    STOCK_NOT_FREEZABLE(ImportMessageLevel.INFO),
+    /** {0} number of rows with the price 0, which means that nobody knows it. */
+    STOCK_PRICE_ZERO(ImportMessageLevel.INFO),
+    /** {0} the price in the source. */
+    STOCK_PRICE_NOT_USABLE(ImportMessageLevel.WARNING),
+    /** {0} number of rows whose store is gone. */
+    STOCK_STORE_MISSING(ImportMessageLevel.INFO),
+    /** {0} longest note. */
+    STOCK_NOTE_SHORTENED(ImportMessageLevel.WARNING),
+    STOCK_NOTE_CHARACTERS_REMOVED(ImportMessageLevel.WARNING),
+    /** The source repeated the key in the note. */
+    STOCK_NOTE_HOLDS_KEY(ImportMessageLevel.WARNING),
+    /** {0} number of entries whose note is another one in the source. */
+    STOCK_NOTE_DIFFERS(ImportMessageLevel.INFO),
+    /** Something was booked on it in GrocMan: {0} amount and {1} unit there, {2} amount and {3} unit in the source. */
+    STOCK_KEPT(ImportMessageLevel.INFO),
+    /** As {@link #STOCK_KEPT}, but the source no longer has it: {0} amount and {1} unit in GrocMan. */
+    STOCK_KEPT_GONE(ImportMessageLevel.INFO),
+    /** As {@link #STOCK_KEPT}, but the amount in the source has changed since the last import. */
+    STOCK_KEPT_CHANGED(ImportMessageLevel.WARNING),
+    /** As {@link #STOCK_KEPT_GONE}, but the source has new stock of the product, which can be the same. */
+    STOCK_KEPT_REPLACED(ImportMessageLevel.WARNING),
+    /** {0} number of entries, {1} their value, {2} the currency. */
+    STOCK_CREATED(ImportMessageLevel.INFO),
+    /** {0} number of entries, {1} what they are worth more than before, {2} the currency. */
+    STOCK_CHANGED(ImportMessageLevel.INFO),
+    /** The source no longer has them: {0} number of entries, {1} their value, {2} the currency. */
+    STOCK_CLOSED(ImportMessageLevel.INFO),
+    /** Before the first import: {0} number of products that are in stock in GrocMan already. */
+    STOCK_THERE_ALREADY(ImportMessageLevel.WARNING),
+    /** The shipped key "initial stock" cannot be chosen any more. */
+    STOCK_WITHOUT_KEY(ImportMessageLevel.INFO),
     /** {0} label of the question. */
     ANSWER_MISSING(ImportMessageLevel.ERROR),
     /** {0} label of the question, {1} the answer. */

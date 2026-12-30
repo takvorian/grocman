@@ -3,9 +3,9 @@ package de.tiktak.grocman.importing.domain;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.EnumMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
@@ -14,8 +14,11 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 final class StageReport {
 
-    private static final Set<String> RECOGNISED = Set.of(ImportMessageCode.RECOGNISED.name(),
-            ImportMessageCode.RECOGNISED_OTHER_UNIT.name());
+    /** What a preview says once per kind, with the number of times, instead of each time. */
+    private static final Map<String, ImportMessageCode> COUNTED = Map.of(
+            ImportMessageCode.RECOGNISED.name(), ImportMessageCode.RECOGNISED_COUNT,
+            ImportMessageCode.RECOGNISED_OTHER_UNIT.name(), ImportMessageCode.RECOGNISED_COUNT,
+            ImportMessageCode.STOCK_NEGATIVE.name(), ImportMessageCode.STOCK_NEGATIVE_COUNT);
 
     private final Map<ImportEntity, EntityCounts> counts = new ConcurrentHashMap<>();
     private final List<ImportNotice> notices = new ArrayList<>();
@@ -75,19 +78,24 @@ final class StageReport {
         return List.copyOf(notices);
     }
 
-    /** For a preview: how many records were recognised instead of a hint for each of them. */
+    /** A message of {@link #COUNTED} about one kind. */
+    private record Counted(ImportEntity entity, ImportMessageCode code) {
+    }
+
+    /** For a preview: how many records were recognised, for example, instead of a hint for each of them. */
     List<ImportNotice> hints() {
         List<ImportNotice> hints = new ArrayList<>();
-        Map<ImportEntity, Integer> recognised = new EnumMap<>(ImportEntity.class);
+        Map<Counted, Integer> counted = new LinkedHashMap<>();
         for (ImportNotice notice : notices) {
-            if (notice.entity() != null && RECOGNISED.contains(notice.code())) {
-                recognised.merge(notice.entity(), 1, Integer::sum);
+            ImportMessageCode count = COUNTED.get(notice.code());
+            if (notice.entity() != null && count != null) {
+                counted.merge(new Counted(notice.entity(), count), 1, Integer::sum);
             } else {
                 hints.add(notice);
             }
         }
-        recognised.forEach((entity, records) -> hints.add(ImportNotice.of(entity, ImportMessageCode.RECOGNISED_COUNT,
-                ImportArgument.number(records))));
+        counted.forEach((about, times) -> hints.add(ImportNotice.of(about.entity(), about.code(),
+                ImportArgument.number(times))));
         return hints;
     }
 

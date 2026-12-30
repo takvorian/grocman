@@ -25,6 +25,18 @@ final class KnownOrigins {
         return byExternalId.get(record.externalId());
     }
 
+    /** The GrocMan record a record with this number in the source became; it may have been deleted since. */
+    @Nullable Long idOf(long number) {
+        ImportMapping mapping = byExternalId.get(Long.toString(number));
+        return mapping == null ? null : mapping.getInternalId();
+    }
+
+    /** The GrocMan records by the numbers of the source. */
+    Map<String, Long> internalIds() {
+        return byExternalId.values().stream()
+                .collect(Collectors.toMap(ImportMapping::getExternalId, ImportMapping::getInternalId));
+    }
+
     /**
      * Whether an import created this record of GrocMan. A property of that record: it stays the import's when the
      * source has its counterpart under another number since.
