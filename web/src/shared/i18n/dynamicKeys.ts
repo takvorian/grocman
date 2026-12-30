@@ -1,5 +1,6 @@
 import {
-  PERMISSIONS, type ActionResponse, type BookingTypeResponse, type ConversionResponse, type ConversionStepResponse, type JournalRowResponse,
+  PERMISSIONS, type ActionResponse, type BookingTypeResponse, type ConversionResponse, type ConversionStepResponse, type ImportCountsResponse,
+  type ImportMessageResponse, type ImportRunRequest, type ImportRunResponse, type ImportStageResponse, type JournalRowResponse,
   type KeyTypeResponse, type LabelFormatResponse, type LocationResponse, type LookupSourceResponse,
   type MailReachResponse, type MergeRequest,
   type NotificationResponse, type NutritionWarningResponse,
@@ -205,6 +206,52 @@ type MissingStockStatus = Exclude<StatusCountResponse['status'], (typeof STOCK_S
 const everyStockStatusListed: [MissingStockStatus] extends [never] ? true : never = true;
 void everyStockStatusListed;
 
+/** W26.2: what can be imported from Grocy, all of it offered; the type check fails when the contract gains or loses one. */
+export const IMPORT_SCOPES = ['MASTER_DATA'] as const satisfies readonly ImportRunRequest['scope'][number][];
+type MissingImportScope = Exclude<ImportRunRequest['scope'][number], (typeof IMPORT_SCOPES)[number]>;
+const everyImportScopeListed: [MissingImportScope] extends [never] ? true : never = true;
+void everyImportScopeListed;
+
+/** W26.2: what a repeated import does; the type check fails when the contract gains or loses one. */
+export const IMPORT_BEHAVIOURS = ['UPDATE', 'SKIP'] as const satisfies readonly ImportRunRequest['behaviour'][];
+type MissingImportBehaviour = Exclude<ImportRunRequest['behaviour'], (typeof IMPORT_BEHAVIOURS)[number]>;
+const everyImportBehaviourListed: [MissingImportBehaviour] extends [never] ? true : never = true;
+void everyImportBehaviourListed;
+
+/** W26.3, FM-IMP-5: the kinds of records an import counts; the type check fails when the contract changes. */
+export const IMPORT_ENTITIES = ['UNIT', 'UNIT_CONVERSION', 'LOCATION', 'STORE', 'PRODUCT_GROUP'] as const satisfies
+  readonly ImportCountsResponse['entity'][];
+type MissingImportEntity = Exclude<ImportCountsResponse['entity'], (typeof IMPORT_ENTITIES)[number]>;
+const everyImportEntityListed: [MissingImportEntity] extends [never] ? true : never = true;
+void everyImportEntityListed;
+
+/** W26.4: how much a message of an import matters, the weightiest first; the type check fails when the contract changes. */
+export const IMPORT_MESSAGE_LEVELS = ['ERROR', 'WARNING', 'INFO'] as const satisfies
+  readonly ImportMessageResponse['level'][];
+type MissingImportMessageLevel = Exclude<ImportMessageResponse['level'], (typeof IMPORT_MESSAGE_LEVELS)[number]>;
+const everyImportMessageLevelListed: [MissingImportMessageLevel] extends [never] ? true : never = true;
+void everyImportMessageLevelListed;
+
+/** W26.4: the stages of an import and how they and the run stand; the type check fails when the contract changes. */
+const IMPORT_STAGES = ['BASIC_MASTER_DATA'] as const satisfies readonly ImportStageResponse['stage'][];
+type MissingImportStage = Exclude<ImportStageResponse['stage'], (typeof IMPORT_STAGES)[number]>;
+const everyImportStageListed: [MissingImportStage] extends [never] ? true : never = true;
+void everyImportStageListed;
+const IMPORT_STAGE_STATUSES = ['PENDING', 'RUNNING', 'COMPLETED', 'FAILED', 'NOT_RUN', 'INTERRUPTED'] as const satisfies
+  readonly ImportStageResponse['status'][];
+type MissingImportStageStatus = Exclude<ImportStageResponse['status'], (typeof IMPORT_STAGE_STATUSES)[number]>;
+const everyImportStageStatusListed: [MissingImportStageStatus] extends [never] ? true : never = true;
+void everyImportStageStatusListed;
+const IMPORT_RUN_STATUSES = ['RUNNING', 'COMPLETED', 'COMPLETED_WITH_WARNINGS', 'FAILED', 'INTERRUPTED'] as const satisfies
+  readonly ImportRunResponse['status'][];
+type MissingImportRunStatus = Exclude<ImportRunResponse['status'], (typeof IMPORT_RUN_STATUSES)[number]>;
+const everyImportRunStatusListed: [MissingImportRunStatus] extends [never] ? true : never = true;
+void everyImportRunStatusListed;
+const IMPORT_SOURCES = ['GROCY', 'COOKBOOK'] as const satisfies readonly ImportRunResponse['source'][];
+type MissingImportSource = Exclude<ImportRunResponse['source'], (typeof IMPORT_SOURCES)[number]>;
+const everyImportSourceListed: [MissingImportSource] extends [never] ? true : never = true;
+void everyImportSourceListed;
+
 /**
  * Q-I18N-8: enums whose labels the web app shows, with all their values. Enum values are never shown raw; the label key
  * is `common.enum.<EnumName>.<VALUE>`, built only by {@link enumKey}. The key-consistency test checks every key of
@@ -251,6 +298,14 @@ export const DECLARED_ENUMS = {
   SmtpSecurity: ['NONE', 'STARTTLS', 'TLS'],
   MailObstacle: MAIL_OBSTACLES,
   StockStatus: STOCK_STATUSES,
+  ImportScope: IMPORT_SCOPES,
+  ImportBehaviour: IMPORT_BEHAVIOURS,
+  ImportEntity: IMPORT_ENTITIES,
+  ImportMessageLevel: IMPORT_MESSAGE_LEVELS,
+  ImportStageKey: IMPORT_STAGES,
+  ImportStageStatus: IMPORT_STAGE_STATUSES,
+  ImportRunStatus: IMPORT_RUN_STATUSES,
+  ImportSource: IMPORT_SOURCES,
 } as const satisfies Record<string, readonly string[]>;
 
 /** FM-N: the type check fails when the contract gains an event that is not listed above. */

@@ -533,4 +533,49 @@ Packages that stay private need `docker login ghcr.io` on the server (see [Requi
 
 ## Import from Grocy
 
-Planned for milestone M3 (dialog W26).
+GrocMan takes over your data from Grocy on the page "Settings → Import"; it needs the permission to change settings.
+**Grocy is only read, never changed.** You can go on using it until you are satisfied with the result.
+
+What you need:
+
+- **Grocy 4.0.0 or later.** Update an older one first. A version newer than those GrocMan was tested with is reported as
+  a note; the import is possible.
+- **An API key of Grocy:** in Grocy open the menu behind the wrench at the top right, "Manage API keys", and add one.
+  GrocMan stores it encrypted with `GROCMAN_SECRET_KEY` and never shows it again. It belongs to its address: if you
+  change the address, enter the key again.
+- **An address the GrocMan server reaches,** such as `https://grocy.example.org` or the address and port of Grocy in your
+  home network, with the path Grocy lies under, if any. Redirects are not followed; enter the final address.
+- **Never `localhost` or another loopback address,** also when both run on the same machine: inside the container that is
+  the container itself. "GrocMan does not connect to this address" (`ADDRESS_REFUSED`) means exactly this: the address
+  leads to the machine or container GrocMan runs in, or to one of the addresses that are never asked, such as
+  link-local ones. Enter the address the machine has in the home network.
+
+Before the first import:
+
+1. **Make a backup of GrocMan** (see [Backup](#backup)). An import cannot be undone; the way back is the backup.
+2. **Compare the units.** GrocMan recognises a unit it already has by the same name or the same abbreviation. If "Gram" is
+   called "Gramm" in Grocy and has no common abbreviation, it becomes a second unit. Rename it in GrocMan or in Grocy
+   first. Locations, stores and product groups are recognised by their names.
+
+The import goes in four steps:
+
+1. **Connection:** save address and key, then "Check connection". Choose what is imported and what happens to records an
+   earlier import created.
+2. **Preview:** shows what would be created, changed and left out, with hints and questions Grocy has no answer to, such as
+   the kind of a unit. Nothing is changed. After a change of the settings read the preview again; your answers are kept.
+3. **Import:** runs on the server, also when you close the page. Only one import runs at a time. A stage is saved as a
+   whole or not at all: after a failure or a restart of GrocMan start the import again.
+4. **Log:** counts, warnings and errors. The logs of all imports stay available under "Settings → System", "Show import
+   logs".
+
+**What is imported:** at present the basic master data, that is units with their conversions, locations, stores and product
+groups. Products, stock and the other data of Grocy will follow.
+
+**Importing again** creates nothing twice, because GrocMan remembers which record came from where. With "Update" the records
+an import created take the values Grocy has now, with "Leave as they are" they stay as they are in GrocMan; new ones are
+added in both cases. Records GrocMan already had before are only linked and never changed. Your answers are remembered
+and proposed again. What is gone in Grocy stays in GrocMan.
+
+**Warning about another address:** GrocMan recognises imported records by their numbers in Grocy. If the address differs from
+that of the last import, the preview warns. If it is the same Grocy at a new address, go on. If it is another Grocy, do
+not start the import: its numbers mean other records, and both would be mixed up.

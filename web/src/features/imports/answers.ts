@@ -1,0 +1,141 @@
+import { computed, shallowRef } from 'vue';
+import type { ApiError, ImportAnswerRequest, ImportQuestionResponse } from '@/api';
+import {
+  maxLength, required, useForm, wholeNumber, type ValidationMessage, type Validator,
+} from '@/shared/form';
+import type { TextKey } from '@/shared/i18n';
+
+interface AnswerForm {
+  answers: { key: string; answer: string }[];
+}
+
+export interface AnswerOptions<R> {
+  /** Asked once all answers are usable: whether the user really wants to start. */
+  ready: () => Promise<boolean>;
+  start: (answers: ImportAnswerRequest[]) => Promise<R>;
+  failureText: (error: ApiError) => TextKey | undefined;
+}
+
+/** The answers of one record of the source stand together (W26.3). */
+export interface AskedRecord {
+  key: string;
+  name: string;
+  /** Where its questions stand among all. */
+  indexes: number[];
+}
+
+export interface AskedEntity {
+  entity: ImportQuestionResponse['entity'];
+  records: AskedRecord[];
+}
+
+export const pathOf = (index: number): string => `answers[${index}].answer`;
+const PATH = /^answers\[(\d+)\]/;
+/** The server names the question of an answer it refuses; the page has only the field of the answer. */
+const KEY_FIELD = /\.key$/;
+
+const rulesOf = (question: ImportQuestionResponse): Validator[] => [
+  ...(question.required ? [required()] : []),
+  ...(question.form === 'WHOLE_NUMBER' ? [wholeNumber({ min: question.minimum ?? 0,
+    ...(question.maximum === undefined ? {} : { max: question.maximum }) })] : []),
+  ...(question.maxLength === undefined ? [] : [maxLength(question.maxLength)]),
+];
+
+function problemOf(question: ImportQuestionResponse, answer: unknown): ValidationMessage | undefined {
+  return rulesOf(question).map((rule) => rule(answer, { values: undefined })).find((message) => message !== undefined);
+}
+
+/** Whether the question still takes this answer: a choice can be gone. */
+const takes = ({ form, choices }: ImportQuestionResponse, answer: string): boolean =>
+  form !== 'CHOICE' || choices.some(({ choice }) => choice === answer);
+
+/**
+ * W26.3: the questions of a preview as a form. Every field starts with the proposal; what the user has answered is their
+ * unsaved input and stays, by the key of the question, for a preview read again. The form is sent by starting the import,
+ * with every answer it shows: what is imported is what the page says, not what somebody else has answered meanwhile.
+ */
+export function useAnswers<R>(options: AnswerOptions<R>) {
+  const asked = shallowRef<readonly ImportQuestionResponse[]>([]);
+  /** The user's answers by question, also to questions the present preview does not ask. */
+  const given = new Map<string, string>();
+  /** What the last start of this page has sent. */
+  const sent = shallowRef<ReadonlyMap<string, string>>(new Map());
+
+  const form = useForm<AnswerForm, R>({
+    id: 'import-answers',
+    initial: { answers: [] },
+    rules: { 'answers[].answer': [(answer, { path }) => {
+      const question = asked.value[Number(PATH.exec(path ?? '')?.[1])];
+      return question === undefined ? undefined : problemOf(question, answer);
+    }] },
+    ready: options.ready,
+    save: ({ answers }) => {
+      remember();
+      const sending = answers.filter(({ answer }) => answer.trim() !== '');
+      sent.value = new Map(sending.map(({ key, answer }) => [key, answer]));
+      return options.start(sending);
+    },
+    failureText: options.failureText,
+    fieldOf: (field) => field.replace(KEY_FIELD, '.answer'),
+  });
+
+  const answerOf = (index: number): string => form.values.answers[index]?.answer ?? '';
+
+  function remember(): void {
+    asked.value.forEach(({ key }, index) => {
+      if (form.holdsInput(pathOf(index))) {
+        given.set(key, answerOf(index));
+      } else {
+        given.delete(key);
+      }
+    });
+  }
+
+  function show(questions: readonly ImportQuestionResponse[]): void {
+    asked.value = questions;
+    form.load({ answers: questions.map(({ key, proposal }) => ({ key, answer: proposal ?? '' })) });
+    questions.forEach((question, index) => {
+      const answer = given.get(question.key);
+      if (answer !== undefined && takes(question, answer)) {
+        form.set(pathOf(index), answer);
+      }
+    });
+  }
+
+  const groups = computed<AskedEntity[]>(() => {
+    const found = new Map<string, AskedEntity>();
+    asked.value.forEach(({ entity, externalId, recordName }, index) => {
+      const group = found.get(entity) ?? { entity, records: [] };
+      found.set(entity, group);
+      const record = group.records.find(({ key }) => key === externalId);
+      if (record === undefined) {
+        group.records.push({ key: externalId, name: recordName, indexes: [index] });
+      } else {
+        record.indexes.push(index);
+      }
+    });
+    return [...found.values()];
+  });
+
+  /** The questions whose answer is missing or not usable, by their place. */
+  const open = computed(() => asked.value.flatMap((question, index) =>
+    (problemOf(question, answerOf(index)) === undefined ? [] : [index])));
+
+  return {
+    form, asked, groups, open, sent, answerOf,
+    /** The questions of a new preview, with the answers given so far. */
+    take(questions: readonly ImportQuestionResponse[]): void {
+      remember();
+      show(questions);
+    },
+    /** The import sent with them saved nothing of them: they are unsaved input again. */
+    restore: () => show(asked.value),
+    /** They were imported, and the server remembers them. */
+    clear(): void {
+      given.clear();
+      sent.value = new Map();
+      show([]);
+    },
+  };
+}
+export type Answers = ReturnType<typeof useAnswers>;
