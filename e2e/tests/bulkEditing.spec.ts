@@ -3,6 +3,7 @@ import type { Locator, Page } from '@playwright/test';
 import { Api } from '../support/api';
 import type { App } from '../support/app';
 import { EditableTable } from '../support/editableTable';
+import { PRODUCT_GROUPS_WAIT_MILLISECONDS } from '../support/exclusive';
 import { numberIn } from '../support/formats';
 import type { MasterData, NamedRecord } from '../support/masterData';
 import { expect, test } from '../support/test';
@@ -40,6 +41,10 @@ async function type(page: Page, cell: Locator, text: string): Promise<void> {
   await page.keyboard.press('Enter');
   await expect(cell).toHaveText(text);
 }
+
+/** Of each test itself, as every test has it; waiting for the product groups comes on top. */
+const OWN_TIME_MILLISECONDS = 90_000;
+test.describe.configure({ timeout: OWN_TIME_MILLISECONDS + PRODUCT_GROUPS_WAIT_MILLISECONDS });
 
 test('Q-QA-5 W06.2 W06.3 W06.4 FM-P-7: products are changed by typing, pasting and for a selection, and saved together',
   async ({ app, context, masterData, page, users }) => {

@@ -79,13 +79,14 @@ run at the same time, or before on a kept stack, stay apart like this: every use
 the fixture `mailRecipients` adds the users of a test to the list and takes them out at its end, one test at a time,
 and a test looks only at mails to its own users that name its own product. All other tests give stock a due date far
 away or none, so that it is never reported as expiring. Products with a minimum stock (`bulkEditing`, `languageSwitch`)
-are reported as below it, like six products of the recorded Grocy (`grocyImport`), by the comparison one minute after
-the start and then every hour, and stay open: they cause no mail to a test, but they count at the bell and take places
-in the lists (the start page shows the 6 newest first, the bell the 8 newest). `Notifications` therefore opens the
-whole list of the start page and expects of the bell only what is certain: at least the own ones unread, fewer once the
-panel has shown them. Whoever lets stock become due does it in `withNotificationsAlone` (`e2e/support/exclusive.ts`),
-from the first booking until all of its own notifications are settled: those of other tests would otherwise push them
-out of the bell.
+are reported as below it by the comparison one minute after the start and then every hour, and stay open: they cause
+no mail to a test, but they count at the bell and take places in the lists (the start page shows the 6 newest first,
+the bell the 8 newest). `Notifications` therefore opens the whole list of the start page and expects of the bell only
+what is certain: at least the own ones unread, fewer once the panel has shown them. Whoever lets stock become due does
+it in `withNotificationsAlone` (`e2e/support/exclusive.ts`), from the first booking until all of its own notifications
+are settled: those of other tests would otherwise push them out of the bell. An import does the same: six products of
+the recorded Grocy have a minimum stock, so the fixture `grocy` gives them enough stock right after each run, before
+another test may look at the bell.
 
 ## Debugging a failure
 
@@ -147,12 +148,15 @@ reruns need no registration.
   `toBe` or `toEqual`: reviews have to find those.
 - Whoever creates or orders product groups on a page does it in `withProductGroupsAlone` (`e2e/support/exclusive.ts`): an
   order names every group there is, so a group of another test would make the server refuse it.
-  It must not be used inside itself, and `masterData.productGroup` uses it already.
-- Whoever imports does it in `withImportsAlone` (`e2e/support/exclusive.ts`), from saving the address until its last import
-  has ended: one import runs at a time, and the address is one setting. `ImportPage` (`e2e/support/importPage.ts`) and the
-  fixture `grocy` add `withProductGroupsAlone` around each run by themselves. The time limit of such a test leaves room for
-  `IMPORTS_WAIT_MILLISECONDS`. Expected values come from `Household` (`e2e/support/grocy.ts`), which reads the recordings.
-  On a kept stack the recorded records are there already: whoever needs new ones takes `Household.of(mark)`.
+  It must not be used inside itself, and `masterData.productGroup` uses it already. The time limit of such a test leaves
+  room for `PRODUCT_GROUPS_WAIT_MILLISECONDS`.
+- Whoever imports does it in `withImportsAlone` (`e2e/support/exclusive.ts`), from saving the address until its last
+  import has ended: one import runs at a time, and the address is one setting. Each run is also in
+  `withNotificationsAlone` and `withProductGroupsAlone`; `ImportPage` (`e2e/support/importPage.ts`) and the fixture
+  `grocy` see to that, always in this order. The time limit of such a test leaves room for `IMPORT_WAITS_MILLISECONDS`.
+  Expected values, counts and hints come from `Household` (`e2e/support/household.ts`), which reads the recordings, and
+  from what GrocMan had before (`grocy.present()`). On a kept stack the recorded records are there already: whoever
+  needs new ones takes `Household.of(mark)`.
 - The contents of a PDF are read with `readPdf` (`e2e/support/pdf.ts`): pages with their size, texts and drawn shapes with
   their place. `labelSheet.spec.ts` measures size and place of every text and QR code on the sheet against the numbers of
   the format (heights inside a label against the preview), and that labels of one product carry the same code and those of

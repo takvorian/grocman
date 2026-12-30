@@ -63,8 +63,8 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
   stock: async ({ administrator }, use) => {
     await use(new Stock(administrator));
   },
-  grocy: async ({ administrator }, use) => {
-    await use(new GrocyImports(administrator));
+  grocy: async ({ administrator, stock }, use) => {
+    await use(new GrocyImports(administrator, stock));
   },
   mails: async ({ playwright }, use) => {
     const request = await playwright.request.newContext({ baseURL: MAIL_URL });

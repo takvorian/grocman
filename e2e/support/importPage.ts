@@ -1,21 +1,27 @@
 import { expect, type Locator } from '@playwright/test';
 import type { App } from './app';
-import { withProductGroupsAlone } from './exclusive';
+import { IMPORT_MILLISECONDS } from './exclusive';
 import { numberIn } from './formats';
-import type { Behaviour, Counts, GrocyImports, Household, Preview, Run, Stage } from './grocy';
+import type { GrocyImports, Preview, Run, Stage } from './grocy';
+import { knownHintsOf, type Behaviour, type Counts, type Household, type Situation } from './household';
 import { beginningWith } from './patterns';
 
 const PREVIEW = '/api/v1/imports/grocy/preview';
 const START = '/api/v1/imports/grocy/run';
 /** What the page asks while an import runs. */
 const PROGRESS = '**/api/v1/imports/runs/*';
-/** Reads all of Grocy; the first import creates everything. */
-const IMPORT_TIMEOUT = 60_000;
 /** In the order of the columns. */
 const COUNTERS = ['read', 'created', 'updated', 'unchanged', 'skipped', 'failed'] as const;
 
-/** What a stage did, or would do: one row for each kind of record. */
-async function expectCounts(app: App, caption: string, { stage, counts }: Stage): Promise<void> {
+/** Exactly these counts, one for each kind of record, whatever stages they belong to. */
+export function expectCounted(stages: readonly Stage[], expected: readonly Counts[]): void {
+  expect(stages.flatMap(({ counts }) => counts)).toEqual(expected);
+}
+
+/** What the page says a stage did, or would do: one row for each kind of record. */
+async function expectCounts(app: App, caption: string, { stage, counts: answered }: Stage,
+  expected: readonly Counts[]): Promise<void> {
+  const counts = expected.filter(({ entity }) => answered.some((kind) => kind.entity === entity));
   const table = app.region(`web.import.count.${caption}`, [app.t(`common.enum.ImportStageKey.${stage}`)]);
   const kinds = counts.map(({ entity }) => app.t(`common.enum.ImportEntity.${entity}`));
   await expect(table.getByRole('rowheader')).toHaveText(kinds);
@@ -26,13 +32,14 @@ async function expectCounts(app: App, caption: string, { stage, counts }: Stage)
   }
 }
 
-/** The report of a run (W26.4), on the page of the import and in the log. */
-export async function expectReport(app: App, run: Run): Promise<void> {
+/** The report of a run (W26.4), on the page of the import and in the log, with exactly these counts. */
+export async function expectReport(app: App, run: Run, counts: readonly Counts[]): Promise<void> {
+  expectCounted(run.stages, counts);
   const ended = run.status === 'COMPLETED' ? 'completed' : 'completedWithWarnings';
   await expect(app.page.getByRole('status').filter({ hasText: app.t(`web.import.result.${ended}`) }))
     .toContainText(app.t('web.import.result.numbers', [run.warnings, run.errors]));
   for (const stage of run.stages) {
-    await expectCounts(app, 'caption', stage);
+    await expectCounts(app, 'caption', stage, counts);
   }
 }
 
@@ -59,6 +66,8 @@ export class ImportPage {
     await secret.getByLabel(app.t('web.settings.secret.newValue', [label]), { exact: true }).fill(key);
     await app.button('web.settings.save').click();
     await expect(app.button('web.settings.secret.change', secret)).toBeVisible();
+    // The button is back after a refusal, too.
+    await expect.poll(() => this.imports.address(), { message: 'the address is saved' }).toBe(address);
   }
 
   /** What the check of the connection says, with the facts it names. */
@@ -84,31 +93,47 @@ export class ImportPage {
     await expect(this.step(2, 'preview').getByText(this.app.t(key), { exact: true })).toBeVisible();
   }
 
-  /** W26.3: reads the preview, compares its numbers with the answer of the server, and gives this answer. */
-  async readPreview(): Promise<Preview> {
+  /**
+   * W26.3: reads the preview. Its counts and hints are those that follow from the household and what GrocMan has, and
+   * the page shows them; so does the answer of the server, which is returned.
+   */
+  async readPreview(household: Household, situation: Situation): Promise<Preview> {
     const { app } = this;
     const answer = app.page.waitForResponse((response) => response.url().endsWith(PREVIEW),
-      { timeout: IMPORT_TIMEOUT });
+      { timeout: IMPORT_MILLISECONDS });
     await this.previewButton.click();
     const preview = await (await answer).json() as Preview;
+    expect(preview.sourceAddress).toBe(household.address);
     await expect(this.step(2, 'preview').getByText(
       app.t('web.import.preview.source', [preview.sourceAddress, preview.sourceVersion]), { exact: true }))
       .toBeVisible();
+    const counts = household.counts(situation);
+    expectCounted(preview.stages, counts);
     for (const stage of preview.stages) {
-      await expectCounts(app, 'plannedCaption', stage);
+      await expectCounts(app, 'plannedCaption', stage, counts);
     }
+    expect(knownHintsOf(preview.hints, situation)).toEqual(household.hints(situation));
+    await this.expectHints(preview);
     return preview;
   }
 
-  /** The hints of the preview about one kind of record stand together, and nothing is missing (W26.3). */
-  async expectHints(level: 'INFO' | 'WARNING', entity: string, { hints }: Preview): Promise<void> {
+  /**
+   * Every hint of the answer is on the page: one about records of a kind in the group of its level and kind, with the
+   * record it is about, one about the whole import by itself. Which hints there have to be: {@link Household.hints}.
+   */
+  private async expectHints({ hints }: Preview): Promise<void> {
     const { t } = this.app;
-    const expected = hints.filter((hint) => hint.level === level && hint.entity === entity);
-    const group = this.step(2, 'preview').getByRole('group').filter({ hasText: beginningWith(
-      t('web.import.hints.group', [t(`common.enum.ImportMessageLevel.${level}`),
-        t(`common.enum.ImportEntity.${entity}`), expected.length])) });
-    for (const { text } of expected) {
-      await expect(group.getByRole('listitem', { includeHidden: true }).filter({ hasText: text })).toHaveCount(1);
+    const preview = this.step(2, 'preview');
+    for (const { level, entity, recordName = '', text } of hints) {
+      if (entity === undefined) {
+        await expect(preview.getByText(text, { exact: true })).toHaveCount(1);
+        continue;
+      }
+      const together = hints.filter((hint) => hint.level === level && hint.entity === entity);
+      const group = preview.getByRole('group').filter({ hasText: beginningWith(t('web.import.hints.group',
+        [t(`common.enum.ImportMessageLevel.${level}`), t(`common.enum.ImportEntity.${entity}`), together.length])) });
+      await expect(group.getByRole('listitem', { includeHidden: true }).filter({ hasText: text })
+        .filter({ hasText: recordName })).toHaveCount(1);
     }
   }
 
@@ -120,10 +145,11 @@ export class ImportPage {
 
   /**
    * W26.4: starts the import, sees it under way and waits for its report. The page asks every two seconds how far it
-   * is; its first question is held back until the page has said that an import runs, however fast it is.
+   * is; its first question is held back until the page has said that an import runs, however fast it is. Its report has
+   * the counts that follow from the household and what GrocMan had before.
    */
-  async start(): Promise<Run> {
-    return await withProductGroupsAlone(async () => {
+  async start(household: Household, situation: Situation): Promise<Run> {
+    return await this.imports.alone(household, async () => {
       const { app } = this;
       const { page } = app;
       let release = (): void => undefined;
@@ -144,10 +170,11 @@ export class ImportPage {
         release();
       }
       await expect(this.log.getByRole('link', { name: app.t('web.import.log.own'), exact: true }))
-        .toBeVisible({ timeout: IMPORT_TIMEOUT });
+        .toBeVisible({ timeout: IMPORT_MILLISECONDS });
       await page.unroute(PROGRESS);
       const run = await this.imports.run(id);
-      await expectReport(app, run);
+      expect(run).toMatchObject({ errors: 0, sourceAddress: household.address });
+      await expectReport(app, run, household.counts(situation));
       return run;
     });
   }
@@ -164,21 +191,4 @@ export class ImportPage {
   private step(number: number, name: 'connection' | 'preview' | 'import' | 'log'): Locator {
     return this.app.region('web.import.step.title', [String(number), this.app.t(`web.import.step.${name}`)]);
   }
-}
-
-/** Everything read was either created, changed, left alone or left out, and nothing failed (FM-IMP-3). */
-export function expectAccounted(stages: readonly Stage[], sizes: Record<string, number>): void {
-  const kinds = stages.flatMap(({ counts }) => counts);
-  expect(Object.fromEntries(kinds.map(({ entity, read }) => [entity, read]))).toEqual(sizes);
-  const sumOf = ({ created, updated, unchanged, skipped }: Counts): number => created + updated + unchanged + skipped;
-  expect(kinds.map(sumOf)).toEqual(kinds.map(({ read }) => read));
-}
-
-/** Everything is as Grocy has it already; left out are only the conversions nobody has confirmed (FM-IMP-3). */
-export function expectNothingToDo(stages: readonly Stage[], household: Household): void {
-  const { sizes, unconfirmed } = household;
-  expect(stages.flatMap(({ counts }) => counts)).toEqual(Object.entries(sizes).map(([entity, read]) => {
-    const skipped = entity === 'PRODUCT_CONVERSION' ? unconfirmed : 0;
-    return { entity, read, created: 0, updated: 0, unchanged: read - skipped, skipped, failed: 0 };
-  }));
 }

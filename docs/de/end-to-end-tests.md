@@ -81,15 +81,17 @@ Benachrichtigungen betreffen den Bestand aller Tests, und wer Mails bekommt, ist
 Tests, die gleichzeitig laufen oder vorher auf einem behaltenen Stack liefen, bleiben so getrennt: Jeder Benutzer eines
 Tests hat eine eigene Adresse, das Fixture `mailRecipients` trägt die Benutzer eines Tests in die Liste ein und nimmt
 sie an seinem Ende heraus, immer nur ein Test zur selben Zeit, und ein Test betrachtet nur Mails an seine Benutzer, die
-sein Lebensmittel nennen. Alle anderen Tests geben ihrem Bestand ein weit entferntes Fälligkeitsdatum oder keines, damit
-er nie als bald ablaufend gemeldet wird. Lebensmittel mit einem Mindestbestand (`bulkEditing`, `languageSwitch`) meldet
-wie sechs Lebensmittel des aufgezeichneten Grocy (`grocyImport`) der Abgleich eine Minute nach dem Start und dann jede
-Stunde als darunter, und das bleibt offen: Mails an einen Test entstehen daraus keine, aber sie zählen an der Glocke
-mit und belegen Plätze in den Listen (die Startseite zeigt zuerst die 6 neuesten, die Glocke die 8 neuesten).
-`Notifications` öffnet deshalb die ganze Liste der Startseite und erwartet von der Glocke nur, was sicher ist:
-mindestens die eigenen als ungelesen, und weniger, sobald ihr geöffnetes Fenster sie gezeigt hat. Wer Bestand fällig
-werden lässt, tut es in `withNotificationsAlone` (`e2e/support/exclusive.ts`), von der ersten Buchung, bis alle eigenen
-Benachrichtigungen erledigt sind: Sonst verdrängen die anderer Tests sie an der Glocke.
+sein Lebensmittel nennen. Alle anderen Tests geben ihrem Bestand ein weit entferntes Fälligkeitsdatum oder keines,
+damit er nie als bald ablaufend gemeldet wird. Lebensmittel mit einem Mindestbestand (`bulkEditing`, `languageSwitch`)
+meldet der Abgleich eine Minute nach dem Start und dann jede Stunde als darunter, und das bleibt offen: Mails an einen
+Test entstehen daraus keine, aber sie zählen an der Glocke mit und belegen Plätze in den Listen (die Startseite zeigt
+zuerst die 6 neuesten, die Glocke die 8 neuesten). `Notifications` öffnet deshalb die ganze Liste der Startseite und
+erwartet von der Glocke nur, was sicher ist: mindestens die eigenen als ungelesen, und weniger, sobald ihr geöffnetes
+Fenster sie gezeigt hat. Wer Bestand fällig werden lässt, tut es in `withNotificationsAlone`
+(`e2e/support/exclusive.ts`), von der ersten Buchung, bis alle eigenen Benachrichtigungen erledigt sind: Sonst
+verdrängen die anderer Tests sie an der Glocke. Ein Import tut dasselbe: Sechs Lebensmittel des aufgezeichneten Grocy
+haben einen Mindestbestand; das Fixture `grocy` gibt ihnen deshalb gleich nach jedem Lauf genug Bestand, bevor ein
+anderer Test auf die Glocke sehen darf.
 
 ## Einen Fehler untersuchen
 
@@ -153,13 +155,16 @@ Worker und Wiederholungen müssen nirgends eingetragen werden.
   einer anderen Datei kommt, und keinen, der mit `toBe` oder `toEqual` verglichen wird: Die muss das Review finden.
 - Wer auf einer Seite Produktgruppen anlegt oder ordnet, tut es in `withProductGroupsAlone` (`e2e/support/exclusive.ts`):
   Eine Reihenfolge nennt alle vorhandenen Gruppen, mit der Gruppe eines anderen Tests würde der Server sie ablehnen.
-  Der Aufruf darf nicht in sich selbst stehen, und `masterData.productGroup` verwendet ihn bereits.
-- Wer importiert, tut es in `withImportsAlone` (`e2e/support/exclusive.ts`), vom Speichern der Adresse bis zum Ende seines
-  letzten Imports: Es läuft nur ein Import zur selben Zeit, und die Adresse ist eine einzige Einstellung. `ImportPage`
-  (`e2e/support/importPage.ts`) und das Fixture `grocy` setzen `withProductGroupsAlone` selbst um jeden Lauf. Das Zeitlimit
-  eines solchen Tests lässt Platz für `IMPORTS_WAIT_MILLISECONDS`. Erwartete Werte kommen aus `Household`
-  (`e2e/support/grocy.ts`), das die Aufzeichnungen liest. Auf einem behaltenen Stack sind die aufgezeichneten Datensätze
-  schon da: Wer neue braucht, nimmt `Household.of(mark)`.
+  Der Aufruf darf nicht in sich selbst stehen, und `masterData.productGroup` verwendet ihn bereits. Das Zeitlimit eines
+  solchen Tests lässt Platz für `PRODUCT_GROUPS_WAIT_MILLISECONDS`.
+- Wer importiert, tut es in `withImportsAlone` (`e2e/support/exclusive.ts`), vom Speichern der Adresse bis zum Ende
+  seines letzten Imports: Es läuft nur ein Import zur selben Zeit, und die Adresse ist eine einzige Einstellung. Jeder
+  Lauf steht außerdem in `withNotificationsAlone` und `withProductGroupsAlone`; dafür sorgen `ImportPage`
+  (`e2e/support/importPage.ts`) und das Fixture `grocy`, immer in dieser Reihenfolge. Das Zeitlimit eines solchen Tests
+  lässt Platz für `IMPORT_WAITS_MILLISECONDS`. Erwartete Werte, Zähler und Hinweise kommen aus `Household`
+  (`e2e/support/household.ts`), das die Aufzeichnungen liest, und aus dem, was GrocMan vorher hatte
+  (`grocy.present()`). Auf einem behaltenen Stack sind die aufgezeichneten Datensätze schon da: Wer neue braucht, nimmt
+  `Household.of(mark)`.
 - Den Inhalt eines PDFs liest `readPdf` (`e2e/support/pdf.ts`): Seiten mit ihrer Größe, Texte und gezeichnete Formen mit
   ihrem Ort. `labelSheet.spec.ts` misst Größe und Ort jedes Textes und QR-Codes auf dem Bogen an den Zahlen des Formats
   (Höhen innerhalb eines Etiketts an der Vorschau) und prüft, dass Etiketten eines Lebensmittels denselben Code tragen und

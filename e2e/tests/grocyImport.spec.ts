@@ -1,7 +1,8 @@
-import { IMPORTS_WAIT_MILLISECONDS, withImportsAlone } from '../support/exclusive';
+import { IMPORT_WAITS_MILLISECONDS, withImportsAlone } from '../support/exclusive';
 import { dateIn, dateTimeIn, numberIn } from '../support/formats';
-import { expectEachOnce, GROCY_KEY, Household, ownRecords, valuesOf, type ImportedProduct } from '../support/grocy';
-import { expectAccounted, expectNothingToDo, expectReport, ImportPage } from '../support/importPage';
+import { GROCY_KEY } from '../support/grocy';
+import { Household, ownRecords, type Situation } from '../support/household';
+import { expectReport, ImportPage } from '../support/importPage';
 import { ProductPage } from '../support/productPage';
 import { expect, test } from '../support/test';
 import { uniqueMark } from '../support/unique';
@@ -14,7 +15,7 @@ const [GROCY_VERSION, RELEASED_ON, TIME_ZONE] = ['4.8.0', '2026-12-18', 'Europe/
 /** Numbers of products in the recorded Grocy. */
 const [FLOUR, TOMATOES, CHILD] = [2, 1, 8];
 
-test.describe.configure({ timeout: OWN_TIME_MILLISECONDS + IMPORTS_WAIT_MILLISECONDS });
+test.describe.configure({ timeout: OWN_TIME_MILLISECONDS + IMPORT_WAITS_MILLISECONDS });
 
 test('Q-QA-5 W26.1 W26.2 W26.3 W26.4 FM-IMP-1 FM-IMP-2 FM-IMP-3 FM-IMP-5 D84: the first import from Grocy brings the '
   + 'master data and the products, a second one finds nothing to do', async ({
@@ -28,9 +29,12 @@ test('Q-QA-5 W26.1 W26.2 W26.3 W26.4 FM-IMP-1 FM-IMP-2 FM-IMP-3 FM-IMP-5 D84: th
   const { unit, location } = ownRecords(mark);
   const abbreviation = `cr${mark}`;
 
-  await withImportsAlone(async () => {
+  const last = await withImportsAlone(async () => {
     const importPage = await ImportPage.open(app, grocy);
     const earlier = await grocy.runs();
+    // The recorded records are there already if another flow, or a run before this one, has imported them.
+    const before: Situation = { behaviour: 'UPDATE', present: await grocy.present(),
+      addressChanged: earlier.length > 0 };
 
     await test.step('with a wrong key the page says so, and nothing is imported (W26.1)', async () => {
       await importPage.connect(household.address, WRONG_KEY);
@@ -47,10 +51,7 @@ test('Q-QA-5 W26.1 W26.2 W26.3 W26.4 FM-IMP-1 FM-IMP-2 FM-IMP-3 FM-IMP-5 D84: th
 
     await test.step('the preview counts, hints and asks; an answer is kept (W26.2, W26.3)', async () => {
       await importPage.choose('UPDATE');
-      const preview = await importPage.readPreview();
-      expectAccounted(preview.stages, household.sizes);
-      await importPage.expectHints('WARNING', 'PRODUCT', preview);
-      await importPage.expectHints('INFO', 'PRODUCT_CONVERSION', preview);
+      await importPage.readPreview(household, before);
       await expect(importPage.question(unit.name, 'UNIT_ABBREVIATION')).toHaveValue(unit.name);
       await expect(importPage.question(unit.name, 'UNIT_KIND').getByRole('option', { selected: true }))
         .toHaveText(t('common.enum.UnitKind.PACKAGE'));
@@ -58,48 +59,45 @@ test('Q-QA-5 W26.1 W26.2 W26.3 W26.4 FM-IMP-1 FM-IMP-2 FM-IMP-3 FM-IMP-5 D84: th
       await importPage.question(location.name, 'LOCATION_TYPE')
         .selectOption({ label: t('common.enum.LocationType.COOLING') });
 
-      await importPage.readPreview();
+      await importPage.readPreview(household, before);
       await expect(importPage.question(unit.name, 'UNIT_ABBREVIATION')).toHaveValue(abbreviation);
       await expect(importPage.question(location.name, 'LOCATION_TYPE').getByRole('option', { selected: true }))
         .toHaveText(t('common.enum.LocationType.COOLING'));
     });
 
     await test.step('the import is followed to its report, and everything is there (W26.4, FM-IMP-3)', async () => {
-      const run = await importPage.start();
-      expect(run).toMatchObject({ errors: 0, sourceAddress: household.address });
-      expectAccounted(run.stages, household.sizes);
-      await expectEachOnce(administrator, household);
-      const products = (await administrator.getAll<ImportedProduct>('/products')).map(valuesOf);
-      expect(products).toEqual(expect.arrayContaining(household.products));
+      await importPage.start(household, before);
+      await household.expectImported(administrator);
     });
 
-    await test.step('a second import has nothing to ask, to create or to change (W26.2, FM-IMP-3)', async () => {
-      const preview = await importPage.readPreview();
+    return await test.step('a second import has nothing to ask, to create or to change (W26.2, FM-IMP-3)', async () => {
+      const again: Situation = { behaviour: 'UPDATE', present: await grocy.present() };
+      const preview = await importPage.readPreview(household, again);
       expect(preview.questions.filter(({ answeredBefore }) => !answeredBefore)).toEqual([]);
-      const run = await importPage.start();
-      expectNothingToDo(preview.stages, household);
-      expectNothingToDo(run.stages, household);
-      await expectEachOnce(administrator, household);
+      const run = await importPage.start(household, again);
+      expect(run.stages.flatMap(({ counts }) => counts).filter(({ created, updated }) => created + updated > 0))
+        .toEqual([]);
+      await household.expectImported(administrator);
+      return { run, counts: household.counts(again) };
     });
   });
 
   await test.step('the log lists the run and opens its messages (W26.4, FM-IMP-5)', async () => {
-    const [latest] = await grocy.runs();
-    const run = await grocy.run(latest?.id ?? 0);
+    const { run, counts } = last;
     const startedAt = dateTimeIn('en', clock.at(new Date(run.startedAt)));
     await page.getByRole('link', { name: t('web.settings.tab.system'), exact: true }).click();
     await page.getByRole('link', { name: t('web.settings.system.importsLink'), exact: true }).click();
     await expect(app.heading(t('web.import.runs.title'))).toBeVisible();
     const rows = page.getByRole('row').filter({ hasText: user.displayName });
     await expect(rows).toHaveCount(2);
-    const row = rows.first();
+    const row = rows.filter({ has: page.getByRole('link', { name: startedAt, exact: true }) }).first();
     for (const text of [t(`common.enum.ImportRunStatus.${run.status}`), numberIn('en', run.warnings),
       numberIn('en', run.errors), run.sourceAddress]) {
       await expect(row.getByRole('cell', { name: text, exact: true }).first()).toBeVisible();
     }
     await row.getByRole('link', { name: startedAt, exact: true }).click();
     await expect(app.heading(t('web.import.run.title', [startedAt]))).toBeVisible();
-    await expectReport(app, run);
+    await expectReport(app, run, counts);
     const { content } = await administrator.get<{ content: { recordName?: string; text: string }[] }>(
       `/imports/runs/${run.id}/messages`, { level: 'WARNING' });
     expect(content).not.toEqual([]);
@@ -143,7 +141,7 @@ test('Q-QA-5 W26.1 W26.2 W26.3 W26.4 FM-IMP-1 FM-IMP-2 FM-IMP-3 FM-IMP-5 D84: th
 
   const productPage = new ProductPage(app, 'en');
   for (const product of [CHILD, TOMATOES, FLOUR].map((id) => household.product(id))) {
-    await test.step(`"${product.name}" is as Grocy knows it (W04.2, FM-IMP-3)`, async () => {
+    await test.step(`the page of "${product.name}" names units, group, parent, places, minimum`, async () => {
       await productPage.open(product);
       // The proposed abbreviation of a unit is its name.
       await productPage.expectMasterData(product, product.stockUnit);

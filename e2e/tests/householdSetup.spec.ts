@@ -1,11 +1,15 @@
 import { Api, type Page } from '../support/api';
-import { withProductGroupsAlone } from '../support/exclusive';
+import { PRODUCT_GROUPS_WAIT_MILLISECONDS, withProductGroupsAlone } from '../support/exclusive';
 import { numberIn } from '../support/formats';
 import type { Unit } from '../support/masterData';
 import { expect, test } from '../support/test';
 import { uniqueMark, uniqueName } from '../support/unique';
 
 const WRITER = { permissions: ['MASTERDATA_READ', 'MASTERDATA_WRITE'] } as const;
+
+/** Of each test itself, as every test has it; waiting for the product groups comes on top. */
+const OWN_TIME_MILLISECONDS = 90_000;
+test.describe.configure({ timeout: OWN_TIME_MILLISECONDS + PRODUCT_GROUPS_WAIT_MILLISECONDS });
 
 test('Q-QA-5 W07.1 W07.2 FM-U-1: a new unit gets a global conversion', async ({ app, masterData, page, t, users }) => {
   await users.signedIn(WRITER);
