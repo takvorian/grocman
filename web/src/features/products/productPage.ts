@@ -1,3 +1,4 @@
+import type { ComputedRef } from 'vue';
 import type { LabelledProduct } from '@/shared/labels';
 import type { InlineEditing } from '@/shared/list';
 import type { RecordPanelState } from '@/shared/record';
@@ -22,6 +23,8 @@ export interface ProductPage {
   readonly labelText: InlineEditing<LabelledProduct, LabelledProduct>;
   /** W04.2: the key figures, which the page reads. */
   readonly figures: ProductFiguresReading;
+  /** W04.1: the bookings of the product, which come with it; `undefined` while it is read (again) or could not be. */
+  readonly bookings: ComputedRef<number | undefined>;
   /** The product is read again. */
   refresh(): Promise<void>;
   /** A tab changed its entries (conversions, barcodes, state changes): the numbers in the tabs are read again. */

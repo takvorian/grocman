@@ -4,8 +4,13 @@ import { flushViewSaves } from '@/shared/list';
 import { discardInput, openedDialog } from '@/test/booking/bookingPages';
 import { appeared, onPage, pageBecomes, routeIs } from '@/test/events';
 import { cellOf, lineOf, lines, sums, table } from '@/test/journal/journalPages';
-import { JOURNAL_PATH, TOTALS_PATH } from '@/test/journal/journalServer';
-import { plain } from '@/test/pageActions';
+import { booked, bookedRow, JOURNAL_PATH, TOTALS_PATH, type JournalState } from '@/test/journal/journalServer';
+import { problem } from '@/test/masterData/masterDataServer';
+import { holdAnswers, plain, type User } from '@/test/pageActions';
+import { PRODUCTS_PATH } from '@/test/products/productsServer';
+import { settle } from '@/test/app';
+import { jsonResponse } from '@/test/fakeServer';
+import { MILLILITRE } from '@/test/stock/stockServer';
 import { renderStocked, STOCK_READER, type StockedPageOptions } from '@/test/products/stockedProductPages';
 
 /** W04.6, W21, FM-BK-18: the bookings of one product on its page, from the same list as the journal. */
@@ -62,6 +67,65 @@ describe('the tab "journal" of a product (W04.6, W21)', () => {
     await user.click(within(dialog).getByRole('button', { name: /^Reverse/ }));
     await pageBecomes(() => expect(screen.getByRole('tab', { selected: true })).toHaveTextContent('Journal (4)'));
     await pageBecomes(() => expect(lines()).toHaveLength(4));
+  });
+
+  describe('W04.1, W04.6: a booking by someone else, seen when the list is read again', () => {
+    const tab = () => plain(screen.getByRole('tab', { selected: true }).textContent);
+    const PRODUCT = `${PRODUCTS_PATH}/1`;
+    const elsewhere = (journal: JournalState) => journal.transactions.push(booked(900, 'CONSUME', '2026-12-26T08:00:00Z',
+      [bookedRow(900, 101, { id: 1, name: 'Milk' }, MILLILITRE, { amount: -100, amountOld: 1000, amountNew: 900 })]));
+    const sortAnew = (user: User) => user.click(within(table()).getByRole('button', { name: /^Amount/ }));
+
+    it('W04.1, W04.6: ends the number until the product is read again, once', async () => {
+      const held = holdAnswers('GET', PRODUCT, () => isHeld);
+      let isHeld = false;
+      const { user, server, journal } = await openJournal(1, 'Milk', { arrange: (_state, fake) => { held.before(fake); } });
+      await pageBecomes(() => expect(tab()).toBe('Journal (3)'));
+      const asked = server.requestsTo('GET', PRODUCT).length;
+      elsewhere(journal);
+      isHeld = true;
+      await sortAnew(user);
+      await pageBecomes(() => expect(lines()).toHaveLength(4));
+      await pageBecomes(() => expect(tab()).toBe('Journal'));
+      held.open();
+      await pageBecomes(() => expect(tab()).toBe('Journal (4)'));
+      await settle();
+      expect(server.requestsTo('GET', PRODUCT)).toHaveLength(asked + 1);
+    });
+
+    it('W04.1, W04.6: a filtered list says nothing about the number', async () => {
+      const { user, server } = await openJournal(1, 'Milk');
+      const asked = server.requestsTo('GET', PRODUCT).length;
+      await user.type(screen.getByLabelText('From'), '2026-12-27');
+      await pageBecomes(() => expect(lines()).not.toHaveLength(3));
+      await settle();
+      expect(tab()).toBe('Journal (3)');
+      expect(server.requestsTo('GET', PRODUCT)).toHaveLength(asked);
+    });
+
+    it('W04.1, W04.6: a number that keeps differing is asked for once per answer, and a product that cannot be read leaves none', async () => {
+      let isDown = false;
+      const { user, server, journal } = await openJournal(1, 'Milk', { arrange: (_state, fake) => {
+        const answer = fake.handlerFor('GET', PRODUCT);
+        fake.on('GET', PRODUCT, async (request) => {
+          if (isDown) {
+            return problem(503, 'INTERNAL_ERROR');
+          }
+          const product = await (await answer(request)).json() as { usage: object };
+          return jsonResponse({ ...product, usage: { ...product.usage, bookings: 7 } });
+        });
+      } });
+      await pageBecomes(() => expect(tab()).toBe('Journal (7)'));
+      await settle();
+      const asked = server.requestsTo('GET', PRODUCT).length;
+      expect(asked).toBe(2);
+      elsewhere(journal);
+      isDown = true;
+      await sortAnew(user);
+      await pageBecomes(() => expect(tab()).toBe('Journal'));
+      await settle();
+      expect(server.requestsTo('GET', PRODUCT)).toHaveLength(asked + 1);
+    });
   });
 
   it('W00.7: the dialog of a reversal with input asks before "back" leaves the tab', async () => {

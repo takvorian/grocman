@@ -66,9 +66,16 @@ function readFigures(): void {
     void figures.reading.load();
   }
 }
+/** W04.1: how many readings of the product have begun, and the last one that was answered: what is on its way may bring another number. */
+const begun = ref(0);
+const answered = ref(0);
+const bookings = computed(() => (answered.value === begun.value ? newest.value?.usage.bookings : undefined));
 async function read(id: number, signal?: AbortSignal): Promise<Product> {
   readFigures();
+  begun.value += 1;
+  const reading = begun.value;
   const loaded = await loadProduct(id, signal);
+  answered.value = Math.max(answered.value, reading);
   if (newest.value === undefined || loaded.version >= newest.value.version) {
     newest.value = loaded;
   }
@@ -178,7 +185,7 @@ const offeredTabs = computed(() =>
 const tab = computed(() => offeredTabs.value.find(({ name }) => name === route.query.tab) ?? PRODUCT_TABS[0]);
 const tabs = computed(() => offeredTabs.value.map(({ name, label, count }) => {
   const number = newest.value === undefined ? undefined
-    : count?.(newest.value, { ...entries, openEntries: figures.openEntries });
+    : count?.(newest.value, { ...entries, openEntries: figures.openEntries, bookings });
   return { value: name, label: t(label), count: number === undefined ? undefined : format.number(number) };
 }));
 
@@ -192,7 +199,7 @@ watch(tab, (now) => {
   changedTab ||= now !== openedWith;
 }, { flush: 'sync' });
 const page: ProductPage = {
-  panel, figures, canWrite, choices, stockUnitChange, labelText, refresh,
+  panel, figures, bookings, canWrite, choices, stockUnitChange, labelText, refresh,
   entriesChanged: () => void entries.load(),
   productChanged: () => void refresh(),
   arrived(target) {

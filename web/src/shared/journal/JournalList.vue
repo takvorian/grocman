@@ -37,6 +37,8 @@ const props = defineProps<{
   productId?: number;
 }>();
 const emit = defineEmits<{
+  /** How many rows there are; `isFiltered`: only some of what the list is about (`productId`, `transactionId`). */
+  counted: [rows: number, isFiltered: boolean];
   /** FM-BK-4: there is no booking `transactionId`. */
   missing: [];
 }>();
@@ -104,6 +106,7 @@ const journal = useListView({
       headers: listHeaders(query) }));
     if (!signal.aborted) {
       sums.shown(params);
+      emit('counted', page.totalElements, Object.values(journalParams(query.filters, {})).some((value) => value !== undefined));
       if (props.transactionId !== undefined && page.totalElements === 0 && !journal.filtersSet.value) {
         emit('missing');
       }
