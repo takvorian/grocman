@@ -6,7 +6,7 @@ import { confirm } from '@/shared/composables/confirmation';
 import { textKey } from '@/shared/i18n';
 import { renderApp, settle } from '@/test/app';
 import { reversalOf } from '@/test/booking/bookingServer';
-import { openedDialog, renderBooking, renderStockForBooking } from '@/test/booking/bookingPages';
+import { findProduct, openedDialog, renderBooking, renderStockForBooking } from '@/test/booking/bookingPages';
 import { onPage, pageBecomes, routeIs } from '@/test/events';
 import { problemResponse } from '@/test/fakeServer';
 import { switchLanguage } from '@/test/languageSwitch';
@@ -222,6 +222,17 @@ describe('what a page says of a scan while the drawer of the navigation lies abo
     await openDrawer(user);
     await scan(user, '40012345');
     await onPage(() => within(area()).queryByText(/40012345/));
+  });
+
+  it('W19, W04.4: so does the form of a booking that has input, of a scan it does not use', async () => {
+    const { user, server } = await renderBooking('/bookings/consumption');
+    await findProduct(user, 'Milk');
+    await user.type(await onPage(() => screen.queryByRole('textbox', { name: 'Amount' })), '2');
+    const lookedUp = server.requestsTo('GET', SCAN_PATH).length;
+    await openDrawer(user);
+    await scan(user, MILK);
+    await saidOnce(`The scanned code ${MILK} was not used because this booking has already been filled in. Book or cancel it first.`);
+    expect(server.requestsTo('GET', SCAN_PATH)).toHaveLength(lookedUp);
   });
 
   it('W27.5: so does a page that takes no scan', async () => {

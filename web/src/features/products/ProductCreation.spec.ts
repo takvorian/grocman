@@ -527,6 +527,18 @@ describe('a hand scanner in every step (W05.1, W05.5)', () => {
     expect(router.currentRoute.value.path).toBe('/products/new');
   });
 
+  it('W05.1, W04.4, Q-UX-1: with the drawer of the navigation above the page a refused and a waiting scan are named in the notice area, too', async () => {
+    const { user } = await openWithChocolate();
+    await user.click(button('Open navigation'));
+    await onPage(() => screen.queryByRole('dialog', { name: 'Navigation' }));
+    const area = within(document.querySelector<HTMLElement>('.notice-area') as HTMLElement);
+    await scan(user, 'grocman:p:2');
+    await onPage(() => area.queryByText(/^Scanned, but not used: grocman:p:2/));
+    await scan(user, JUICE);
+    await onPage(() => area.queryByText(`Scanned: ${JUICE}.`));
+    expect(area.queryByText(/^Scanned, but not used/)).toBeNull();
+  });
+
   it('W05.1, W00.5: a scan in a booking dialog above the page is none of the page', async () => {
     const { user, server } = await open({ permissions: [...WRITER, 'STOCK_READ', 'STOCK_BOOK'] });
     void openBooking({ kind: 'consumption' });
