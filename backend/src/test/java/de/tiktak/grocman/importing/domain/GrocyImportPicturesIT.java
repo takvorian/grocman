@@ -3,6 +3,7 @@ package de.tiktak.grocman.importing.domain;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doCallRealMethod;
 import static org.mockito.Mockito.doThrow;
@@ -13,6 +14,7 @@ import de.tiktak.grocman.common.error.ErrorCodes;
 import de.tiktak.grocman.file.domain.FileService;
 import de.tiktak.grocman.masterdata.domain.PreparedPicture;
 import de.tiktak.grocman.masterdata.domain.ProductLinks;
+import de.tiktak.grocman.masterdata.domain.ProductSync;
 import de.tiktak.grocman.masterdata.domain.ProductView;
 import de.tiktak.grocman.masterdata.domain.StoredProduct;
 import de.tiktak.grocman.masterdata.domain.TestImages;
@@ -21,6 +23,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
@@ -30,9 +33,12 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.test.util.AopTestUtils;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import tools.jackson.databind.JsonNode;
 
@@ -305,26 +311,169 @@ class GrocyImportPicturesIT extends ImportTestBase {
 
     // --- The whole stage --------------------------------------------------------------------------------------------
 
+    /** From the first picture on, Grocy answers nothing else either. */
+    private void grocyIsGone() {
+        grocy.beforeAnswer(path -> {
+            if (path.startsWith(FakeGrocy.PICTURES)) {
+                grocy.fails(FakeGrocy.INFO, LookupFailure.UNREACHABLE);
+            }
+        });
+    }
+
     @Test // FM-IMP-2: Grocy goes away: after a few attempts the stage ends, and what is saved stays
     void grocyGoesAway_endsTheStage() throws Exception {
         products(9);
         IntStream.rangeClosed(3, 9).forEach(id ->
                 grocy.fails(FakeGrocy.pictureOf("p" + id + ".png"), LookupFailure.UNREACHABLE));
+        grocyIsGone();
 
         JsonNode run = update();
 
         assertThat(run.path("status").asString()).isEqualTo("FAILED");
         assertThat(run.path("stages").get(0).path("status").asString()).isEqualTo("FAILED");
         assertThat(counts(run, ENTITY)).isEqualTo("9 2 0 0 4 3");
-        assertThat(said(run, "PICTURE_NOT_READ")).hasSize(PictureTransfer.MAX_FAILURES_IN_A_ROW);
+        assertThat(said(run, "PICTURE_NOT_READ")).hasSize(PictureTransfer.MAX_FAILURES_IN_A_ROW)
+                .first().isEqualTo("3: Without picture: Grocy did not answer. No connection to this address.");
         assertThat(said(run, "SOURCE_LOST")).singleElement().asString().contains("is kept");
         assertThat(withPicture()).containsExactlyInAnyOrder("A", "B");
-        assertThat(runs.findFirstBySourceAndOriginsCurrentTrueOrderByStartedAtDescIdDesc(ImportSource.GROCY)
-                .orElseThrow().getId()).as("it wrote mappings").isEqualTo(run.path("id").asLong());
         assertThat(pictureRequests()).isEqualTo(2 + PictureTransfer.MAX_FAILURES_IN_A_ROW);
         grocy.reset();
         products(9);
         assertThat(counts(update(), ENTITY)).isEqualTo("9 7 0 2 0 0");
+    }
+
+    @Test // FM-IMP-2: Grocy is there but cannot deliver some: each costs only itself, however many there are
+    void unreadablePictures_doNotBlockTheOthers() throws Exception {
+        products(12);
+        IntStream.rangeClosed(1, 5).forEach(id ->
+                grocy.answers(FakeGrocy.pictureOf("p" + id + ".png"), 500, "{}"));
+        IntStream.rangeClosed(6, 8).forEach(id ->
+                grocy.fails(FakeGrocy.pictureOf("p" + id + ".png"), LookupFailure.TIMEOUT));
+
+        JsonNode run = update();
+
+        assertThat(run.path("status").asString()).isEqualTo("COMPLETED_WITH_WARNINGS");
+        assertThat(counts(run, ENTITY)).isEqualTo("12 4 0 0 8 0");
+        assertThat(withPicture()).containsExactlyInAnyOrder("I", "J", "K", "L");
+        assertThat(said(run, "PICTURE_NOT_DELIVERED")).hasSize(5).first()
+                .isEqualTo("1: Without picture: Grocy answered, but without the file (HTTP 500).");
+        assertThat(said(run, "PICTURE_NOT_READ")).hasSize(3).first()
+                .isEqualTo("6: Without picture: Grocy did not answer. No complete answer in time.");
+        assertThat(codes(run)).doesNotContain("SOURCE_LOST");
+    }
+
+    @Test // FM-IMP-2: the count begins anew once Grocy has answered; gone later, it still ends the stage
+    void grocyGoesAwayAfterItWasAsked() throws Exception {
+        products(12);
+        IntStream.rangeClosed(1, 12).forEach(id ->
+                grocy.fails(FakeGrocy.pictureOf("p" + id + ".png"), LookupFailure.TIMEOUT));
+        grocy.beforeAnswer(path -> {
+            if (path.equals(FakeGrocy.pictureOf("p6.png"))) {
+                grocy.fails(FakeGrocy.INFO, LookupFailure.TIMEOUT);
+            }
+        });
+
+        JsonNode run = update();
+
+        assertThat(run.path("status").asString()).isEqualTo("FAILED");
+        assertThat(counts(run, ENTITY)).isEqualTo("12 0 0 0 9 3");
+        assertThat(pictureRequests()).isEqualTo(10);
+    }
+
+    @ParameterizedTest // FM-IMP-2: an answer about a file shows that Grocy is there
+    @ValueSource(strings = {"404", "400", "TOO_LARGE"})
+    void answerAboutAFile_beginsTheCountAnew(String answer) throws Exception {
+        products(9);
+        IntStream.of(1, 2, 3, 4, 6, 7, 8, 9).forEach(id ->
+                grocy.fails(FakeGrocy.pictureOf("p" + id + ".png"), LookupFailure.TIMEOUT));
+        if ("TOO_LARGE".equals(answer)) {
+            grocy.fails(FakeGrocy.pictureOf("p5.png"), LookupFailure.TOO_LARGE);
+        } else {
+            grocy.answers(FakeGrocy.pictureOf("p5.png"), Integer.parseInt(answer), "{}");
+        }
+        grocyIsGone();
+
+        JsonNode run = update();
+
+        assertThat(run.path("status").asString()).isEqualTo("COMPLETED_WITH_WARNINGS");
+        assertThat(counts(run, ENTITY)).isEqualTo("9 0 0 0 9 0");
+    }
+
+    @Test // FM-IMP-2, FM-P-9: a product changed while its picture is attached costs only that picture
+    void productChangedWhileItsPictureIsAttached() throws Exception {
+        products(2);
+        ProductSync target = AopTestUtils.getUltimateTargetObject(productSync);
+        doAnswer(call -> {
+            Object read = call.callRealMethod();
+            CompletableFuture.runAsync(() -> change("A", draft -> withLinks(draft, new ProductLinks(null, null,
+                    draft.links().stockUnitId(), null, null, null, null, null, null)))).join();
+            return read;
+        }).doCallRealMethod().when(target).findPicture(anyLong());
+
+        JsonNode run = update();
+
+        assertThat(run.path("status").asString()).isEqualTo("COMPLETED_WITH_WARNINGS");
+        assertThat(counts(run, ENTITY)).isEqualTo("2 1 0 0 1 0");
+        assertThat(said(run, "PICTURE_PRODUCT_CHANGED")).singleElement().asString().startsWith("1: ");
+        assertThat(withPicture()).containsExactly("B");
+    }
+
+    @Test // FM-IMP-1, D84 q: only a completed run of the master data says that the numbers are those of this address
+    void anotherAddress_isSettledByTheMasterDataOnly() throws Exception {
+        products(1);
+        update();
+        String other = "http://other.example.org";
+        grocy.movesTo(other);
+        connect(other, FakeGrocy.KEY);
+        grocy.row(PRODUCTS, 1).put(FILE, "new.png");
+        grocy.hasPicture("new.png", TestImages.jpeg(40, 40));
+        String warning = "SOURCE_ADDRESS_CHANGED";
+        assertThat(codesOf(preview(ImportBehaviour.UPDATE).path("hints"))).contains(warning);
+
+        JsonNode pictures = update();
+
+        assertThat(counts(pictures, ENTITY)).isEqualTo("1 0 1 0 0 0");
+        assertThat(codes(pictures)).containsExactly(warning);
+        assertThat(codes(update())).as("still").containsExactly(warning);
+        scope = BOTH;
+        assertThat(codesOf(preview(ImportBehaviour.UPDATE).path("hints"))).contains(warning);
+        assertThat(codes(update())).as("the run that settles it").contains(warning);
+        assertThat(codes(update())).doesNotContain(warning);
+        scope = List.of(ImportScope.PICTURES);
+        assertThat(codes(update())).isEmpty();
+    }
+
+    @Test // FM-IMP-1, D84 q: records of a new address saved by a run that failed later do not end the warning
+    void anotherAddress_isNotSettledByAFailedRun() throws Exception {
+        products(1);
+        update();
+        String other = "http://other.example.org";
+        grocy.movesTo(other);
+        connect(other, FakeGrocy.KEY);
+        grocy.add(STORES, 1, "{\"name\":\"S\",\"active\":1}");
+        grocy.answers("/api/objects/" + BARCODES, 500, "{}");
+        scope = List.of(ImportScope.MASTER_DATA);
+
+        assertThat(update().path("status").asString()).isEqualTo("FAILED");
+
+        assertThat(allStores()).as("saved by its first stage").hasSize(1);
+        grocy.answers("/api/objects/" + BARCODES, 200, "[]");
+        assertThat(codesOf(preview(ImportBehaviour.UPDATE).path("hints"))).contains("SOURCE_ADDRESS_CHANGED");
+    }
+
+    @Test // FM-IMP-1, D84 q: records known only from a run that failed later came from its address all the same
+    void anotherAddress_afterAFirstRunThatFailed() throws Exception {
+        basicUnits();
+        grocy.fails("/api/objects/" + BARCODES, LookupFailure.TIMEOUT);
+        scope = List.of(ImportScope.MASTER_DATA);
+        assertThat(update().path("status").asString()).isEqualTo("FAILED");
+        String other = "http://other.example.org";
+        grocy.movesTo(other);
+        connect(other, FakeGrocy.KEY);
+        grocy.reset();
+        grocy.movesTo(other);
+
+        assertThat(codesOf(preview(ImportBehaviour.UPDATE).path("hints"))).contains("SOURCE_ADDRESS_CHANGED");
     }
 
     @Test // FM-IMP-2: failures that do not follow each other are failures of single pictures
@@ -332,6 +481,7 @@ class GrocyImportPicturesIT extends ImportTestBase {
         products(9);
         IntStream.of(1, 2, 3, 4, 6, 7, 8, 9).forEach(id ->
                 grocy.fails(FakeGrocy.pictureOf("p" + id + ".png"), LookupFailure.TIMEOUT));
+        grocyIsGone();
 
         JsonNode run = update();
 

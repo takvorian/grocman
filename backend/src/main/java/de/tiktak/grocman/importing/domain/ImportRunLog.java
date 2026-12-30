@@ -13,6 +13,7 @@ import de.tiktak.grocman.importing.persistence.ImportRunStageRepository;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -106,16 +107,23 @@ public class ImportRunLog {
         addMessages(find(runId), report.notices());
     }
 
-    /** The run has noted where records came from; called inside the transaction of the stage. */
+    /**
+     * The run notes where records came from; called before it does, inside the transaction of the stage. The records
+     * known are then those of its address, unless some of another one are known already: that only a completed run
+     * settles ({@link ImportRun#finish}).
+     */
     @Transactional
-    void originsCurrent(long runId) {
-        find(runId).setOriginsCurrent();
+    void originsNoted(long runId) {
+        ImportRun run = find(runId);
+        if (addressHint(Objects.requireNonNull(run.getSourceAddress(), "noted at its begin")).isEmpty()) {
+            run.setOriginsCurrent();
+        }
     }
 
     /**
      * FM-IMP-1: known records are found again by their numbers, which mean something else in another Grocy. Whether it
-     * is another one nobody can tell from the address alone, so this refuses nothing, and a run completed at the new
-     * address settles it.
+     * is another one nobody can tell from the address alone, so this refuses nothing, and a run of the master data
+     * completed at the new address settles it.
      */
     @Transactional(readOnly = true)
     Optional<ImportNotice> addressHint(String address) {

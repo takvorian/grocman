@@ -573,23 +573,26 @@ The import goes in four steps:
    logs".
 
 **What is imported:** at present the master data, that is units with their conversions, locations, stores, product groups,
-products and their barcodes, and, as a choice of its own, the product pictures. Stock and the other data of Grocy will
-follow.
+products and their barcodes, and, as a choice of its own, the product pictures. The stock will follow. The history of Grocy
+(journal, price history) is not imported: both start in GrocMan with the switch.
 
 **Barcodes:**
 
-- A barcode belongs to one product. Capital and small letters, spaces and leading zeros of the numbers under the bars make
-  no difference to GrocMan; if several barcodes in Grocy are the same to it, it takes the first one and the log names the
-  others.
+- A barcode belongs to one product. Capital and small letters and spaces make no difference to GrocMan, and neither do
+  leading zeros of numbers with 12 to 14 digits (12345670 and 00000012345670 are two barcodes). If several barcodes in Grocy
+  are the same to it, it takes the first one and the log names the others.
 - The content of a barcode is taken over as Grocy has it, such as "500 g" or "12 cans". Only if it contradicts what the
   product itself says about its package (the barcode of the single bottle of a product bought by the crate) does the barcode
-  come without content; the log names it, so that you can check which package it is on.
+  come without content; the log names it, so that you can check which package it is on. Where Grocy names no content or one
+  that cannot be taken over, the content a barcode has in GrocMan stays, also with "Update"; so a content you remove in
+  Grocy later is not removed in GrocMan.
 - Prices are not imported. The last price of a barcode comes from the purchases booked in GrocMan.
 - A product GrocMan already had before gets no barcodes from the import.
 
 **Product pictures:** the products have to be imported in the same run or earlier. GrocMan reads the pictures one by one,
 scales them down and leaves out those it cannot use; the log says why. A picture you have set or removed in GrocMan is never
-replaced. Importing again reads only what is new; a picture that was replaced in Grocy is recognised by its new file name.
+replaced. Importing again reads only what is new, and GrocMan recognises that by the file name in Grocy: a picture that was
+replaced in Grocy under the same file name is not noticed.
 
 **Importing again** creates nothing twice, because GrocMan remembers which record came from where. New
 records are added in every case; for those an earlier import created you choose:
@@ -603,5 +606,5 @@ and that you have deleted in GrocMan is created again by the next import. Your a
 What is gone in Grocy stays in GrocMan.
 
 **Warning about another address:** GrocMan recognises imported records by their numbers in Grocy. If the address differs from
-that of the last import, the preview warns. If it is the same Grocy at a new address, go on. If it is another Grocy, do
+that of the last completed import of the master data, the preview and the log warn. If it is the same Grocy at a new address, go on. If it is another Grocy, do
 not start the import: its numbers mean other records, and both would be mixed up.

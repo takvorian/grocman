@@ -98,7 +98,7 @@ public class ImportRun extends BaseEntity {
         return sourceAddress;
     }
 
-    /** The numbers of the records known are those of its address: it has noted some, or was completed. */
+    /** The numbers of the records known are those of its address. */
     void setOriginsCurrent() {
         originsCurrent = true;
     }
@@ -127,9 +127,12 @@ public class ImportRun extends BaseEntity {
         }
     }
 
-    /** Completed or failed, by what its stages became. */
+    /**
+     * Completed or failed, by what its stages became. Only the master data look at every record again, so only with them
+     * a completed run says that the records known are those of its address (FM-IMP-1).
+     */
     void finish(boolean failed, Instant now) {
-        originsCurrent |= !failed;
+        originsCurrent |= !failed && getScopes().contains(ImportScope.MASTER_DATA);
         end(failed ? ImportRunStatus.FAILED
                 : warnings > 0 ? ImportRunStatus.COMPLETED_WITH_WARNINGS : ImportRunStatus.COMPLETED, now);
     }

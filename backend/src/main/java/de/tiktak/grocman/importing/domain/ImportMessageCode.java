@@ -111,6 +111,8 @@ enum ImportMessageCode {
     BARCODE_CONTENT_DIFFERS(ImportMessageLevel.WARNING),
     /** In place of {@link #BARCODE_CONTENT_DIFFERS} in a preview: {0} number of barcodes. */
     BARCODE_CONTENT_DIFFERS_COUNT(ImportMessageLevel.WARNING),
+    /** The source states none that can be taken over, GrocMan has one: {0} number of barcodes. */
+    BARCODE_CONTENTS_KEPT(ImportMessageLevel.INFO),
     /** The content is kept: {0} its unit, {1} stock unit of the product; nothing leads from one to the other. */
     BARCODE_UNIT_NOT_CONVERTIBLE(ImportMessageLevel.WARNING),
     /** {0} number of barcodes. */
@@ -130,8 +132,10 @@ enum ImportMessageCode {
     PICTURE_OF_USER(ImportMessageLevel.INFO),
     PICTURE_NOT_FOUND(ImportMessageLevel.WARNING),
     PICTURE_EMPTY(ImportMessageLevel.WARNING),
-    /** {0} label of the {@link GrocyConnectionStatus}. */
+    /** No answer came: {0} label of the {@link GrocyConnectionStatus}. */
     PICTURE_NOT_READ(ImportMessageLevel.WARNING),
+    /** The source answered with something else: {0} the HTTP status. */
+    PICTURE_NOT_DELIVERED(ImportMessageLevel.WARNING),
     /** {0} largest size in MiB. */
     PICTURE_TOO_LARGE(ImportMessageLevel.WARNING),
     /** {0} the rule. */

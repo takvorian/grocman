@@ -33,9 +33,4 @@ public record EntityCounts(int read, int created, int updated, int unchanged, in
         return new EntityCounts(read, created, updated, unchanged, skipped,
                 read - created - updated - unchanged - skipped);
     }
-
-    /** Whether anything was saved. */
-    boolean hasChanges() {
-        return created + updated > 0;
-    }
 }

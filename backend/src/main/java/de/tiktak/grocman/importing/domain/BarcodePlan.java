@@ -43,6 +43,8 @@ final class BarcodePlan {
     /** What is saved, in this order. */
     private final Map<BarcodeTarget, BarcodeDraft> changing = new LinkedHashMap<>();
     private final Map<BarcodeTarget, BarcodeSync.Result> results = new HashMap<>();
+    /** Barcodes whose content stays although Grocy does not state it. */
+    private int keptContents;
 
     BarcodePlan(BarcodeSync barcodes, ProductSync productSync, ImportMappings mappings, StageContext context) {
         this.barcodes = barcodes;
@@ -58,7 +60,9 @@ final class BarcodePlan {
     /** The content of a package; both or none. */
     private record Content(@Nullable BigDecimal amount, @Nullable Long unitId) {
 
-        private static final Content NONE = new Content(null, null);
+        private static Content of(@Nullable BarcodeDraft present) {
+            return present == null ? new Content(null, null) : new Content(present.amount(), present.unitId());
+        }
     }
 
     List<PlannedChange> plan(List<GrocyRow> rows) {
@@ -162,7 +166,7 @@ final class BarcodePlan {
 
     private BarcodeDraft draft(BarcodeTarget target) {
         BarcodeDraft present = target.stored() == null ? null : target.stored().draft();
-        Content content = content(target, present == null ? null : present.unitId());
+        Content content = content(target, Content.of(present));
         Long store = references.find(target.ref(), BarcodeField.STORE.label(), basics.stores(),
                 target.row().reference("shopping_location_id").orElse(0), present == null ? null : present.storeId());
         return new BarcodeDraft(target.code(), content.amount(), content.unitId(), store, null, note(target));
@@ -188,36 +192,47 @@ final class BarcodePlan {
 
     /**
      * FM-P-4, D40: the content is taken as the source says it, unless it would become a conversion of the barcode that
-     * contradicts what the product itself says about its package: the bottle of a product bought by the crate.
+     * contradicts what the product itself says about its package: the bottle of a product bought by the crate. Where the
+     * source states no content that can be taken over, the present one stays, whoever entered it.
      */
-    private Content content(BarcodeTarget target, @Nullable Long presentUnitId) {
+    private Content content(BarcodeTarget target, Content present) {
         BigDecimal sent = target.row().number("amount");
         if (sent == null) {
-            return Content.NONE;
+            return notStated(present, () -> { });
         }
         StorableAmount amount = StorableAmount.of(sent);
         if (amount == null || amount.isZero()) {
-            report.say(target.ref(), ImportMessageCode.VALUE_NOT_USABLE, BarcodeField.CONTENT.label(),
-                    ImportArgument.number(sent));
-            return Content.NONE;
+            return notStated(present, () -> report.say(target.ref(), ImportMessageCode.VALUE_NOT_USABLE,
+                    BarcodeField.CONTENT.label(), ImportArgument.number(sent)));
         }
         long grocyUnit = target.row().reference(UNIT)
                 .orElseGet(() -> target.product().record().row().reference("qu_id_stock").orElse(0));
         RecordTarget<?> unit = basics.units().target(grocyUnit);
-        if (unit != null && isContradicting(target, amount.amount(), unit)) {
-            return Content.NONE;
+        if (unit == null || !unit.isActive() && !Objects.equals(present.unitId(), unit.id())) {
+            return notStated(present, () -> references.find(target.ref(), BarcodeField.CONTENT.label(),
+                    basics.units(), grocyUnit, present.unitId()));
         }
-        Long unitId = references.find(target.ref(), BarcodeField.CONTENT.label(), basics.units(), grocyUnit,
-                presentUnitId);
-        if (unit == null || unitId == null) {
-            return Content.NONE;
+        ImportArgument[] contradiction = contradiction(target, sent, unit);
+        if (contradiction != null) {
+            return notStated(present, () -> report.say(target.ref(), ImportMessageCode.BARCODE_CONTENT_DIFFERS,
+                    contradiction));
         }
         if (amount.isRounded()) {
             report.say(target.ref(), ImportMessageCode.AMOUNT_ROUNDED, BarcodeField.CONTENT.label(),
                     ImportArgument.number(sent), ImportArgument.number(amount.amount()));
         }
         sayWithoutWay(target, unit);
-        return new Content(amount.amount(), unitId);
+        return new Content(amount.amount(), unit.id());
+    }
+
+    /** @param reason says why the barcode has no content; not said while it has one */
+    private Content notStated(Content present, Runnable reason) {
+        if (present.amount() == null) {
+            reason.run();
+        } else {
+            keptContents++;
+        }
+        return present;
     }
 
     /** Whether the content becomes a conversion of the barcode: "1 package = content". */
@@ -225,21 +240,17 @@ final class BarcodePlan {
         return packageUnit != null && packageUnit.id() != unitId;
     }
 
-    /** Whether the product says that its package holds something else in that unit; then this is said. */
-    private boolean isContradicting(BarcodeTarget target, BigDecimal amount, RecordTarget<?> unit) {
+    /** What is to be said when the product says that its package holds something else, else {@code null}. */
+    private ImportArgument @Nullable [] contradiction(BarcodeTarget target, BigDecimal sent, RecordTarget<?> unit) {
         UnitOfKind packageUnit = products.packageUnit(target.product());
         if (packageUnit == null || !isConversion(packageUnit, unit.id())) {
-            return false;
+            return null;
         }
-        PackageUnits.Comparison product = PackageUnits.compare(packageUnit, amount, unit.id(),
-                products.conversions(target.product()));
-        if (product == null || product.isSame()) {
-            return false;
-        }
-        report.say(target.ref(), ImportMessageCode.BARCODE_CONTENT_DIFFERS, ImportArgument.number(amount),
+        PackageUnits.Comparison product = PackageUnits.compare(packageUnit, sent, unit.id(),
+                products.stockUnitId(target.product()), products.conversions(target.product()));
+        return product == null || product.isSame() ? null : new ImportArgument[] {ImportArgument.number(sent),
                 ImportArgument.text(unit.name()), ImportArgument.text(basics.units().nameOf(packageUnit.id())),
-                ImportArgument.number(product.ofOne()));
-        return true;
+                ImportArgument.number(product.ofOne())};
     }
 
     /** A content that is no conversion itself is of use only in a unit the product knows. */
@@ -257,6 +268,7 @@ final class BarcodePlan {
     private void sayCounts(List<GrocyRow> rows, List<StoredBarcode> stored) {
         sayCount(ImportMessageCode.BARCODE_PRICES_LEFT_OUT, rows.stream().map(row -> row.number("last_price"))
                 .filter(price -> price != null && price.signum() > 0).count());
+        sayCount(ImportMessageCode.BARCODE_CONTENTS_KEPT, keptContents);
         Set<String> numbers = rows.stream().map(row -> Long.toString(row.id())).collect(Collectors.toSet());
         sayCount(ImportMessageCode.GONE_IN_SOURCE, known.goneInSource(numbers::contains,
                 stored.stream().map(StoredBarcode::id).collect(Collectors.toSet())));

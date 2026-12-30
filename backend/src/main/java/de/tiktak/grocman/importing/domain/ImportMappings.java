@@ -30,14 +30,12 @@ class ImportMappings {
         mappings.save(mapping);
     }
 
-    /** @return whether there was anything to write */
-    boolean save(NewOrigins origins) {
+    void save(NewOrigins origins) {
         Map<Long, NewOrigins.Moved> moved = origins.moved();
         for (ImportMapping known : mappings.findAllById(moved.keySet())) {
             NewOrigins.Moved now = moved.get(known.getId());
             known.follow(now.internalId(), now.created());
         }
         mappings.saveAll(origins.added());
-        return !moved.isEmpty() || !origins.added().isEmpty();
     }
 }

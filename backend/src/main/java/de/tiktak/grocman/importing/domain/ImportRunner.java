@@ -175,8 +175,9 @@ public class ImportRunner implements AutoCloseable {
                     transaction.setRollbackOnly();
                     return false;
                 }
-                if (mappings.save(context.origins())) {
-                    log.originsCurrent(runId);
+                if (!context.origins().isEmpty()) {
+                    log.originsNoted(runId);
+                    mappings.save(context.origins());
                 }
                 answers.save(ImportSource.GROCY, context.answers().used());
                 log.stageEnds(runId, stage.key(), report, ImportStageStatus.COMPLETED);
@@ -222,9 +223,6 @@ public class ImportRunner implements AutoCloseable {
         }
         if (closing) {
             Thread.interrupted(); // the stop of the application must not keep it from being noted
-        }
-        if (report.counts().values().stream().anyMatch(EntityCounts::hasChanges)) {
-            log.originsCurrent(runId);
         }
         if (completed) {
             log.stageEnds(runId, stage, report, ImportStageStatus.COMPLETED);

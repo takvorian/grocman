@@ -345,7 +345,7 @@ class GrocyImportBarcodesIT extends ImportTestBase {
      *
      * @param product {@code gram} without a package; {@code gramOfPack} likewise, but it converts a "Packung" of 500 g;
      *     {@code pack} bought in packs of 500 g; {@code open} bought in packs of unknown content; {@code third} bought
-     *     in packs of 333.333333 g; {@code whole} stocked and bought in packs
+     *     in packs of 333.333333 g; {@code pound} in packs of 453.59237 g; {@code whole} stocked and bought in packs
      */
     @ParameterizedTest(name = "{0}: {1} of unit {2}") // FM-P-4, D40, FM-IMP-3
     @CsvSource(nullValues = "-", value = {
@@ -363,9 +363,15 @@ class GrocyImportBarcodesIT extends ImportTestBase {
         // case 3b: the product says the same
         "pack,500,1,500 Gramm,1 Packung = 500 Gramm,-", "pack,0.5,4,0.5 Kilogramm,1 Packung = 0.5 Kilogramm,-",
         "pack,500.00000000001,1,500 Gramm,1 Packung = 500 Gramm,-",
+        // the same once both are amounts of the stock, D85 a
+        "pound,453.59237,1,453.5924 Gramm,1 Packung = 453.5924 Gramm,AMOUNT_ROUNDED",
+        "pound,453.5924,1,453.5924 Gramm,1 Packung = 453.5924 Gramm,-",
+        "pound,0.45359237,4,0.4536 Kilogramm,1 Packung = 0.4536 Kilogramm,AMOUNT_ROUNDED",
+        "third,333.333333,1,333.3333 Gramm,1 Packung = 333.3333 Gramm,AMOUNT_ROUNDED",
+        "third,333.3333,1,333.3333 Gramm,1 Packung = 333.3333 Gramm,-",
         // case 3c: the product says something else
         "pack,250,1,-,-,BARCODE_CONTENT_DIFFERS", "pack,0.25,4,-,-,BARCODE_CONTENT_DIFFERS",
-        "third,333.3333,1,-,-,BARCODE_CONTENT_DIFFERS",
+        "pound,453.5925,1,-,-,BARCODE_CONTENT_DIFFERS", "third,333.3334,1,-,-,BARCODE_CONTENT_DIFFERS",
         // rounding, and a unit that is not there
         "gram,0.30000000000000004,1,0.3 Gramm,-,-", "gram,0.12345,1,0.1235 Gramm,-,AMOUNT_ROUNDED",
         "gram,1,77,-,-,REFERENCE_MISSING"})
@@ -375,8 +381,10 @@ class GrocyImportBarcodesIT extends ImportTestBase {
         conversion(1, KILO, GRAM, "1000");
         grocy.product(1, "A", "whole".equals(product) ? PACK : GRAM).put("qu_id_purchase",
                 product.startsWith("gram") ? GRAM : PACK);
-        if (List.of("pack", "gramOfPack", "third").contains(product)) {
-            productConversion(11, 1, PACK, GRAM, "third".equals(product) ? "333.333333" : "500");
+        Map<String, String> packages = Map.of("pack", "500", "gramOfPack", "500", "third", "333.333333", "pound",
+                "453.59237");
+        if (packages.containsKey(product)) {
+            productConversion(11, 1, PACK, GRAM, packages.get(product));
         }
         barcode(21, 1, "x1", amount, unit);
 
@@ -444,7 +452,7 @@ class GrocyImportBarcodesIT extends ImportTestBase {
         basicUnits();
         grocy.product(1, "A", GRAM).put("qu_id_purchase", PACK);
         productConversion(11, 1, PACK, GRAM, "500");
-        barcode(21, 1, "x1", "250.5", GRAM);
+        barcode(21, 1, "x1", "250.567891", GRAM);
 
         JsonNode message = log(update().path("id").asLong(), "de").valueStream()
                 .filter(notice -> notice.path("code").asString().equals("BARCODE_CONTENT_DIFFERS")).findFirst()
@@ -452,7 +460,100 @@ class GrocyImportBarcodesIT extends ImportTestBase {
 
         assertThat(message.path("recordName").asString()).isEqualTo("A: x1");
         assertThat(message.path("text").asString()).startsWith("Ohne Inhalt \u00fcbernommen: In Grocy steht er "
-                + "f\u00fcr 250,5 Gramm, eine Packung dieses Produkts (Packung) ist aber 500 Gramm.");
+                + "f\u00fcr 250,567891 Gramm, eine Packung dieses Produkts (Packung) ist aber 500 Gramm.");
+    }
+
+    // --- A content the source does not state (FM-IMP-3) --------------------------------------------------------------
+
+    private void enter(String code, String amount, String unit) {
+        StoredBarcode barcode = barcode(code);
+        barcodeService.update(barcode.productId(), barcode.id(), barcode.version(), new BarcodeDraft(code,
+                new BigDecimal(amount), unit(unit).id(), barcode.draft().storeId(), null, barcode.draft().note()));
+    }
+
+    /** What a run says about barcodes: code and arguments. */
+    private List<String> saidOfBarcodes(JsonNode run) throws Exception {
+        return log(run.path("id").asLong(), "en").valueStream()
+                .filter(message -> message.path("entity").asString("").equals("BARCODE"))
+                .map(message -> message.path("code").asString() + ": " + message.path("text").asString()).toList();
+    }
+
+    private static String kept(int number) {
+        return "BARCODE_CONTENTS_KEPT: Barcodes whose content in GrocMan stays as it is, because Grocy names none for "
+                + "them or one GrocMan cannot take over: " + number + ".";
+    }
+
+    /** Case 3c with the warning that sends the user to the barcode, case 1, case 4 and a unit that is not there. */
+    @ParameterizedTest // FM-IMP-3, FM-P-4: what the user entered because Grocy could not say it stays
+    @CsvSource(nullValues = "-", value = {"250,1,BARCODE_CONTENT_DIFFERS", "-,1,-", "0,1,VALUE_NOT_USABLE",
+        "-1,1,VALUE_NOT_USABLE", "250,77,REFERENCE_MISSING"})
+    void enteredContent_staysWhereGrocyStatesNone(@Nullable String amount, long unit, @Nullable String warning)
+            throws Exception {
+        basicUnits();
+        grocy.product(1, "A", GRAM).put("qu_id_purchase", PACK);
+        productConversion(11, 1, PACK, GRAM, "500");
+        barcode(21, 1, "x1", amount, unit);
+        for (int time = 1; time <= 2; time++) {
+            assertThat(saidOfBarcodes(update()).stream().map(said -> said.substring(0, said.indexOf(':'))))
+                    .as("said until it has a content")
+                    .containsExactlyElementsOf(warning == null ? List.of() : List.of(warning));
+            assertThat(texts()).containsExactly("A: x1");
+        }
+        enter("x1", "250", "Gramm");
+        List<Object> before = everything();
+
+        assertThat(codesOf(preview(ImportBehaviour.UPDATE).path("hints"))).contains("BARCODE_CONTENTS_KEPT")
+                .doesNotContain("BARCODE_CONTENT_DIFFERS_COUNT", "VALUE_NOT_USABLE", "REFERENCE_MISSING");
+        for (int time = 1; time <= 2; time++) {
+            JsonNode run = update();
+            assertThat(run.path("status").asString()).isEqualTo("COMPLETED");
+            assertThat(counts(run, ENTITY)).isEqualTo("1 0 0 1 0 0");
+            assertThat(saidOfBarcodes(run)).containsExactly(kept(1));
+            assertThat(everything()).as("versions included").isEqualTo(before);
+        }
+        assertThat(conversionTexts()).containsExactly("1 Packung = 250 Gramm");
+        grocy.row(BARCODES, 21).put("note", "from Grocy");
+        assertThat(counts(update(), ENTITY)).isEqualTo("1 0 1 0 0 0");
+        assertThat(barcode("x1").draft().note()).isEqualTo("from Grocy");
+        assertThat(texts()).as("another change leaves it, too").containsExactly("A: x1 = 250 Gramm");
+        assertThat(conversionTexts()).containsExactly("1 Packung = 250 Gramm");
+    }
+
+    @Test // FM-IMP-3, FM-P-4: 3a becomes 3c: what an import brought earlier stays, without a warning
+    void importedContent_staysWhenTheProductContradictsItLater() throws Exception {
+        basicUnits();
+        grocy.product(1, "A", GRAM).put("qu_id_purchase", PACK);
+        barcode(21, 1, "x1", "400", GRAM);
+        assertThat(saidOfBarcodes(update())).isEmpty();
+        StoredBarcode imported = barcode("x1");
+        productConversion(11, 1, PACK, GRAM, "500");
+
+        JsonNode run = update();
+
+        assertThat(counts(run, ENTITY)).isEqualTo("1 0 0 1 0 0");
+        assertThat(saidOfBarcodes(run)).containsExactly(kept(1));
+        assertThat(barcode("x1")).isEqualTo(imported);
+        assertThat(conversionTexts()).containsExactly("1 Packung = 400 Gramm");
+        grocy.row(BARCODES, 21).putNull("amount");
+        assertThat(saidOfBarcodes(update())).as("removed in Grocy").containsExactly(kept(1));
+        assertThat(barcode("x1")).isEqualTo(imported);
+    }
+
+    @Test // FM-IMP-3: where Grocy states a usable content, it wins under UPDATE and only there
+    void enteredContent_isReplacedByAUsableOne() throws Exception {
+        basicUnits();
+        grocy.product(1, "A", GRAM).put("qu_id_purchase", PACK);
+        productConversion(11, 1, PACK, GRAM, "500");
+        barcode(21, 1, "x1", "500", GRAM);
+        update();
+        enter("x1", "250", "Gramm");
+        List<Object> before = everything();
+
+        assertThat(saidOfBarcodes(imported(ImportBehaviour.SKIP, Map.of()))).isEmpty();
+        assertThat(everything()).isEqualTo(before);
+        assertThat(saidOfBarcodes(update())).isEmpty();
+        assertThat(texts()).containsExactly("A: x1 = 500 Gramm");
+        assertThat(conversionTexts()).containsExactly("1 Packung = 500 Gramm");
     }
 
     // --- Store and note ---------------------------------------------------------------------------------------------

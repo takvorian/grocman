@@ -34,6 +34,11 @@ final class NewOrigins {
         }
     }
 
+    /** Whether there is nothing to write. */
+    boolean isEmpty() {
+        return added.isEmpty() && moved.isEmpty();
+    }
+
     List<ImportMapping> added() {
         return List.copyOf(added);
     }

@@ -22,12 +22,12 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Brings one picture after the other from Grocy to its product (FM-P-9): fetched and decoded outside any transaction,
- * attached in one of its own. A picture that fails costs only itself; only when Grocy does not answer any more is the
- * rest given up. One object per run.
+ * attached in one of its own. A picture that fails costs only itself; the rest is given up only when Grocy as a whole
+ * does not answer any more. One object per run.
  */
 final class PictureTransfer {
 
-    /** Failures of the connection in a row after which the rest is not tried any more. */
+    /** Failures in a row after which Grocy is asked whether it is still there. */
     static final int MAX_FAILURES_IN_A_ROW = 5;
     static final Duration PAUSE = Duration.ofSeconds(2);
     private static final Set<Integer> NO_SUCH_FILE = Set.of(HttpStatus.NOT_FOUND.value(),
@@ -81,10 +81,11 @@ final class PictureTransfer {
                 sayMissing(picture, failure, report);
                 return null;
             }
+            sayNotRead(picture, failure, report);
             failuresInARow++;
-            report.say(picture.ref(), ImportMessageCode.PICTURE_NOT_READ, ImportArgument.label(failure.status()));
             if (failuresInARow >= MAX_FAILURES_IN_A_ROW) {
-                throw failure;
+                grocy.systemInfo(); // fails when it is Grocy and not these pictures
+                failuresInARow = 0;
             }
             return null;
         }
@@ -107,6 +108,15 @@ final class PictureTransfer {
             sayTooLarge(picture, report);
         } else {
             report.say(picture.ref(), ImportMessageCode.PICTURE_NOT_FOUND);
+        }
+    }
+
+    private static void sayNotRead(Picture picture, GrocyFailure failure, StageReport report) {
+        if (failure.httpStatus() == null) {
+            report.say(picture.ref(), ImportMessageCode.PICTURE_NOT_READ, ImportArgument.label(failure.status()));
+        } else {
+            report.say(picture.ref(), ImportMessageCode.PICTURE_NOT_DELIVERED,
+                    ImportArgument.number(failure.httpStatus()));
         }
     }
 
