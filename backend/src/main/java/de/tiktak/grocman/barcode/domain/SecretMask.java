@@ -12,7 +12,8 @@ import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Finds the key and the header values of a configured service in what it answers (Q-SEC-9): some services repeat them.
+ * Finds the key and the header values of a configured service, or of an application that is imported from, in what it
+ * answers (Q-SEC-9): some services repeat them.
  *
  * <p>The test with a barcode shows none of them ({@link #hide}). The lookup drops only what holds a credential
  * ({@link #holdsCredential}): the value of another header may be an ordinary word of the answer, such as {@code de} or
@@ -21,7 +22,7 @@ import org.jspecify.annotations.Nullable;
  * <p>A value shorter than {@value #SHORTEST} characters is not looked for. It protects nothing, anybody could try all
  * of them, and hiding every {@code 1} would leave no readable answer.
  */
-final class SecretMask {
+public final class SecretMask {
 
     static final String HIDDEN = "***";
     static final int SHORTEST = 4;
@@ -39,7 +40,7 @@ final class SecretMask {
     private final Set<String> credentials;
 
     /** @param headers names and plain values */
-    SecretMask(@Nullable String key, Map<String, String> headers) {
+    public SecretMask(@Nullable String key, Map<String, String> headers) {
         List<String> all = new ArrayList<>();
         List<String> granting = new ArrayList<>();
         headers.forEach((name, value) -> {
@@ -83,12 +84,12 @@ final class SecretMask {
     }
 
     /** The text with every secret replaced, however it is encoded. */
-    String hide(String text) {
+    public String hide(String text) {
         return hide(text, secrets);
     }
 
     /** Whether the text holds the key or the value of a header that carries a credential. */
-    boolean holdsCredential(String text) {
+    public boolean holdsCredential(String text) {
         return !hide(text, credentials).equals(text);
     }
 

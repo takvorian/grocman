@@ -815,10 +815,93 @@ export type FileResponse = {
     size: number;
 };
 
+export type GrocyConnectionResponse = {
+    httpStatus?: number;
+    newerThanTested: boolean;
+    releaseDate?: string;
+    status: 'OK' | 'NO_ADDRESS' | 'NO_KEY' | 'KEY_UNUSABLE' | 'ADDRESS_REFUSED' | 'UNREACHABLE' | 'TIMEOUT' | 'REDIRECTED' | 'ACCESS_REFUSED' | 'NOT_GROCY' | 'HTTP_ERROR' | 'TOO_LARGE' | 'VERSION_NOT_SUPPORTED';
+    timeZone?: string;
+    version?: string;
+};
+
+export type ImportAnswerRequest = {
+    answer: string;
+    key: string;
+};
+
 export type ImportChangeResponse = {
     column: string;
     newValue?: string;
     oldValue?: string;
+};
+
+export type ImportChoiceResponse = {
+    choice: string;
+    label: string;
+};
+
+export type ImportCountsResponse = {
+    created: number;
+    entity: 'UNIT' | 'UNIT_CONVERSION' | 'LOCATION' | 'STORE' | 'PRODUCT_GROUP';
+    failed: number;
+    read: number;
+    skipped: number;
+    unchanged: number;
+    updated: number;
+};
+
+export type ImportHintResponse = {
+    arguments: Array<string>;
+    code: string;
+    entity?: 'UNIT' | 'UNIT_CONVERSION' | 'LOCATION' | 'STORE' | 'PRODUCT_GROUP';
+    externalId?: string;
+    level: 'INFO' | 'WARNING' | 'ERROR';
+    questionKey?: string;
+    recordName?: string;
+    text: string;
+};
+
+export type ImportMessageResponse = {
+    arguments: Array<string>;
+    code: string;
+    entity?: 'UNIT' | 'UNIT_CONVERSION' | 'LOCATION' | 'STORE' | 'PRODUCT_GROUP';
+    externalId?: string;
+    id: number;
+    level: 'INFO' | 'WARNING' | 'ERROR';
+    questionKey?: string;
+    recordName?: string;
+    text: string;
+};
+
+export type ImportPreviewRequest = {
+    behaviour: 'UPDATE' | 'SKIP';
+    scope: Array<'MASTER_DATA'>;
+};
+
+export type ImportPreviewResponse = {
+    hints: Array<ImportHintResponse>;
+    omittedHints?: number;
+    questions: Array<ImportQuestionResponse>;
+    sourceAddress: string;
+    sourceVersion: string;
+    stages: Array<ImportStagePreviewResponse>;
+};
+
+export type ImportQuestionResponse = {
+    answeredBefore: boolean;
+    choices: Array<ImportChoiceResponse>;
+    code: string;
+    entity: 'UNIT' | 'UNIT_CONVERSION' | 'LOCATION' | 'STORE' | 'PRODUCT_GROUP';
+    externalId: string;
+    form: 'CHOICE' | 'TEXT' | 'WHOLE_NUMBER';
+    key: string;
+    maxLength?: number;
+    maximum?: number;
+    minimum?: number;
+    proposal?: string;
+    recordName: string;
+    required: boolean;
+    text: string;
 };
 
 export type ImportRowResponse = {
@@ -829,6 +912,54 @@ export type ImportRowResponse = {
     productId?: number;
     row: number;
     warnings: Array<NutritionWarningResponse>;
+};
+
+export type ImportRunRequest = {
+    answers?: Array<ImportAnswerRequest>;
+    behaviour: 'UPDATE' | 'SKIP';
+    scope: Array<'MASTER_DATA'>;
+};
+
+export type ImportRunResponse = {
+    behaviour: 'UPDATE' | 'SKIP';
+    errors: number;
+    finishedAt?: string;
+    id: number;
+    scope: Array<'MASTER_DATA'>;
+    source: 'GROCY' | 'COOKBOOK';
+    sourceAddress?: string;
+    sourceVersion?: string;
+    stages: Array<ImportStageResponse>;
+    startedAt: string;
+    startedBy?: Ref;
+    status: 'RUNNING' | 'COMPLETED' | 'COMPLETED_WITH_WARNINGS' | 'FAILED' | 'INTERRUPTED';
+    warnings: number;
+};
+
+export type ImportRunSummaryResponse = {
+    behaviour: 'UPDATE' | 'SKIP';
+    errors: number;
+    finishedAt?: string;
+    id: number;
+    scope: Array<'MASTER_DATA'>;
+    source: 'GROCY' | 'COOKBOOK';
+    sourceAddress?: string;
+    sourceVersion?: string;
+    startedAt: string;
+    startedBy?: Ref;
+    status: 'RUNNING' | 'COMPLETED' | 'COMPLETED_WITH_WARNINGS' | 'FAILED' | 'INTERRUPTED';
+    warnings: number;
+};
+
+export type ImportStagePreviewResponse = {
+    counts: Array<ImportCountsResponse>;
+    stage: 'BASIC_MASTER_DATA';
+};
+
+export type ImportStageResponse = {
+    counts: Array<ImportCountsResponse>;
+    stage: 'BASIC_MASTER_DATA';
+    status: 'PENDING' | 'RUNNING' | 'COMPLETED' | 'FAILED' | 'NOT_RUN' | 'INTERRUPTED';
 };
 
 export type InitialStockBookingRequest = {
@@ -1936,6 +2067,20 @@ export type PageResponseContainerTypeResponse = {
 
 export type PageResponseConversionResponse = {
     content: Array<ConversionResponse>;
+    page: number;
+    size: number;
+    totalElements: number;
+};
+
+export type PageResponseImportMessageResponse = {
+    content: Array<ImportMessageResponse>;
+    page: number;
+    size: number;
+    totalElements: number;
+};
+
+export type PageResponseImportRunSummaryResponse = {
+    content: Array<ImportRunSummaryResponse>;
     page: number;
     size: number;
     totalElements: number;
@@ -5845,6 +5990,194 @@ export type TextsResponses = {
 };
 
 export type TextsResponse2 = TextsResponses[keyof TextsResponses];
+
+export type CheckGrocyConnectionData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/imports/grocy/connection';
+};
+
+export type CheckGrocyConnectionErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type CheckGrocyConnectionError = CheckGrocyConnectionErrors[keyof CheckGrocyConnectionErrors];
+
+export type CheckGrocyConnectionResponses = {
+    /**
+     * OK
+     */
+    200: GrocyConnectionResponse;
+};
+
+export type CheckGrocyConnectionResponse = CheckGrocyConnectionResponses[keyof CheckGrocyConnectionResponses];
+
+export type PreviewGrocyImportData = {
+    body: ImportPreviewRequest;
+    path?: never;
+    query?: never;
+    url: '/api/v1/imports/grocy/preview';
+};
+
+export type PreviewGrocyImportErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type PreviewGrocyImportError = PreviewGrocyImportErrors[keyof PreviewGrocyImportErrors];
+
+export type PreviewGrocyImportResponses = {
+    /**
+     * OK
+     */
+    200: ImportPreviewResponse;
+};
+
+export type PreviewGrocyImportResponse = PreviewGrocyImportResponses[keyof PreviewGrocyImportResponses];
+
+export type RunGrocyImportData = {
+    body: ImportRunRequest;
+    path?: never;
+    query?: never;
+    url: '/api/v1/imports/grocy/run';
+};
+
+export type RunGrocyImportErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type RunGrocyImportError = RunGrocyImportErrors[keyof RunGrocyImportErrors];
+
+export type RunGrocyImportResponses = {
+    /**
+     * Accepted
+     */
+    202: ImportRunResponse;
+};
+
+export type RunGrocyImportResponse = RunGrocyImportResponses[keyof RunGrocyImportResponses];
+
+export type ListImportRunsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * 0-based page number.
+         */
+        page?: number;
+        /**
+         * Page size.
+         */
+        size?: number;
+        /**
+         * Sort order field,asc|desc; repeatable.
+         */
+        sort?: Array<string>;
+    };
+    url: '/api/v1/imports/runs';
+};
+
+export type ListImportRunsErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type ListImportRunsError = ListImportRunsErrors[keyof ListImportRunsErrors];
+
+export type ListImportRunsResponses = {
+    /**
+     * OK
+     */
+    200: PageResponseImportRunSummaryResponse;
+};
+
+export type ListImportRunsResponse = ListImportRunsResponses[keyof ListImportRunsResponses];
+
+export type GetImportRunData = {
+    body?: never;
+    path: {
+        id: number;
+    };
+    query?: never;
+    url: '/api/v1/imports/runs/{id}';
+};
+
+export type GetImportRunErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type GetImportRunError = GetImportRunErrors[keyof GetImportRunErrors];
+
+export type GetImportRunResponses = {
+    /**
+     * OK
+     */
+    200: ImportRunResponse;
+};
+
+export type GetImportRunResponse = GetImportRunResponses[keyof GetImportRunResponses];
+
+export type ListImportRunMessagesData = {
+    body?: never;
+    path: {
+        id: number;
+    };
+    query?: {
+        /**
+         * 0-based page number.
+         */
+        page?: number;
+        /**
+         * Page size.
+         */
+        size?: number;
+        /**
+         * Sort order field,asc|desc; repeatable.
+         */
+        sort?: Array<string>;
+        /**
+         * Absent: all.
+         */
+        level?: 'INFO' | 'WARNING' | 'ERROR';
+        /**
+         * Absent: all.
+         */
+        entity?: 'UNIT' | 'UNIT_CONVERSION' | 'LOCATION' | 'STORE' | 'PRODUCT_GROUP';
+    };
+    url: '/api/v1/imports/runs/{id}/messages';
+};
+
+export type ListImportRunMessagesErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type ListImportRunMessagesError = ListImportRunMessagesErrors[keyof ListImportRunMessagesErrors];
+
+export type ListImportRunMessagesResponses = {
+    /**
+     * OK
+     */
+    200: PageResponseImportMessageResponse;
+};
+
+export type ListImportRunMessagesResponse = ListImportRunMessagesResponses[keyof ListImportRunMessagesResponses];
 
 export type ListKeyTypesData = {
     body?: never;

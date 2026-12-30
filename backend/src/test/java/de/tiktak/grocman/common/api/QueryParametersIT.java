@@ -8,6 +8,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 
 import de.tiktak.grocman.common.error.ErrorCodes;
 import de.tiktak.grocman.file.domain.SampleFiles;
+import de.tiktak.grocman.importing.domain.ImportRunFixture;
+import de.tiktak.grocman.importing.persistence.ImportRunRepository;
 import de.tiktak.grocman.masterdata.domain.ShippedUnit;
 import de.tiktak.grocman.masterdata.domain.UnitService;
 import de.tiktak.grocman.security.domain.Permission;
@@ -67,16 +69,20 @@ class QueryParametersIT {
     private TestUsers users;
     @Autowired
     private UnitService units;
+    @Autowired
+    private ImportRunRepository importRuns;
 
     private JsonNode contract;
     private long userId;
     private long productId;
     private String productName;
+    private long importRunId;
 
     @BeforeEach
     void readContract() throws Exception {
         contract = json.readTree(Files.readString(CONTRACT, StandardCharsets.UTF_8));
         userId = users.createUser(false).id();
+        importRunId = ImportRunFixture.completedRun(importRuns);
         productName = "Parameters" + UUID.randomUUID();
         String product = json.writeValueAsString(Map.of("name", productName, "stockUnitId",
                 units.findShipped(ShippedUnit.GRAM).orElseThrow().id()));
@@ -480,6 +486,7 @@ class QueryParametersIT {
         String id = GET.equals(operation.method()) ? "1" : Long.toString(Long.MAX_VALUE);
         return operation.path().replace("{locale}", "en").replace("{userId}", Long.toString(userId))
                 .replace("/products/{id}", "/products/" + productId).replace("{productId}", Long.toString(productId))
+                .replace("/imports/runs/{id}", "/imports/runs/" + importRunId)
                 .replace("{code}", NO_ARTICLE_NUMBER).replaceAll("\\{\\w+}", id);
     }
 

@@ -15,6 +15,8 @@ import java.util.Arrays;
 import java.util.Currency;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
@@ -47,6 +49,17 @@ class SettingCodecsTest {
     @ValueSource(ints = {0, SettingCodecs.TEXT_MAX_LENGTH + 1})
     void text_lengthMustFitTheColumn(int maxLength) {
         assertThatThrownBy(() -> SettingCodecs.text(maxLength)).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void textWithACanonicalForm_isStoredInIt() {
+        SettingCodec<String> lower = SettingCodecs.canonicalText(5, text -> text.contains(" ") ? Optional.empty()
+                : Optional.of(text.toLowerCase(Locale.ROOT)), ErrorCodes.FIELD_EMAIL);
+
+        assertThat(lower.canonicalize(" ABC ")).isEqualTo("abc");
+        assertThat(lower.parse("ABC")).isEqualTo("abc");
+        assertInvalid(lower, "a b", ErrorCodes.FIELD_EMAIL);
+        assertInvalid(lower, "abcdef", ErrorCodes.FIELD_TEXT_TOO_LONG, 5);
     }
 
     @Test
