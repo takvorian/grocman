@@ -18,6 +18,11 @@ enum ImportMessageCode {
     GONE_IN_SOURCE(ImportMessageLevel.INFO),
     /** {0} name of the record it was one with until now, {1} its own. */
     SEPARATED(ImportMessageLevel.WARNING),
+    /**
+     * {0} the record of GrocMan it is too, {1} number of the one in the source that is this record as well, {2} what
+     * that one is called there now.
+     */
+    SHARED_WITH_RENAMED(ImportMessageLevel.WARNING),
     /** The source repeated the key in a text of this record. */
     KEY_IN_TEXT(ImportMessageLevel.WARNING),
     /** {0} longest name. */

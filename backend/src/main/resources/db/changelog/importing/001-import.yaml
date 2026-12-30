@@ -3,7 +3,8 @@
 # - import_mapping.internal_id has no foreign key, on purpose: it holds ids of many tables. A mapping whose record was
 #   deleted is found out when it is used. record_created tells a record an import created from one that was there
 #   before and was only recognised: an import never changes the latter (FM-IMP-1).
-# - import_run.origins_written: the run has written mappings, whose external ids are numbers of its source_address.
+# - import_run.origins_current: the external ids of the mappings are numbers of its source_address, because the run has
+#   written some or was completed.
 # - uk_import_run_running_key: one run at a time. running_key is set exactly while a run is running; NULLs are never
 #   equal to each other in a unique constraint.
 # - Stages, counters and messages go with their run (deleteCascade).
@@ -150,7 +151,7 @@ databaseChangeLog:
                   name: source_address
                   type: VARCHAR(500)
               - column:
-                  name: origins_written
+                  name: origins_current
                   type: BOOLEAN
                   constraints:
                     nullable: false
@@ -469,6 +470,11 @@ databaseChangeLog:
               - column:
                   name: question_key
                   type: VARCHAR(400)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: subject
+                  type: VARCHAR(600)
                   constraints:
                     nullable: false
               - column:

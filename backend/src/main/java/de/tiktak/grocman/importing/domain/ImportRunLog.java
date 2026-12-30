@@ -5,6 +5,7 @@ import de.tiktak.grocman.common.domain.UniqueViolations;
 import de.tiktak.grocman.common.error.ConflictException;
 import de.tiktak.grocman.common.error.ErrorCodes;
 import de.tiktak.grocman.common.error.NotFoundException;
+import de.tiktak.grocman.importing.persistence.ImportMappingRepository;
 import de.tiktak.grocman.importing.persistence.ImportRunCountRepository;
 import de.tiktak.grocman.importing.persistence.ImportRunMessageRepository;
 import de.tiktak.grocman.importing.persistence.ImportRunRepository;
@@ -29,15 +30,18 @@ public class ImportRunLog {
     private final ImportRunStageRepository stages;
     private final ImportRunCountRepository counts;
     private final ImportRunMessageRepository messages;
+    private final ImportMappingRepository mappings;
     private final MessageArguments arguments;
     private final Clock clock;
 
     ImportRunLog(ImportRunRepository runs, ImportRunStageRepository stages, ImportRunCountRepository counts,
-            ImportRunMessageRepository messages, MessageArguments arguments, Clock clock) {
+            ImportRunMessageRepository messages, ImportMappingRepository mappings, MessageArguments arguments,
+            Clock clock) {
         this.runs = runs;
         this.stages = stages;
         this.counts = counts;
         this.messages = messages;
+        this.mappings = mappings;
         this.arguments = arguments;
         this.clock = clock;
     }
@@ -52,6 +56,7 @@ public class ImportRunLog {
     @Transactional
     long begin(ImportRequest request, List<ImportStage> planned, GrocyVersion version, String address) {
         requireNoneRunning();
+        Optional<ImportNotice> otherAddress = addressHint(address);
         ImportRun run = UniqueViolations.translate(() -> runs.saveAndFlush(new ImportRun(ImportSource.GROCY,
                 request.scopes(), request.behaviour(), version.toString(), address, now())), ONE_RUN,
                 ImportRunLog::running);
@@ -61,6 +66,7 @@ public class ImportRunLog {
             stage.entities().forEach(entity -> counts.save(new ImportRunCount(run.getId(), stage.key(), entity)));
         }
         addMessages(run, StageReader.versionHints(version));
+        otherAddress.ifPresent(hint -> addMessages(run, List.of(hint)));
         return run.getId();
     }
 
@@ -100,17 +106,21 @@ public class ImportRunLog {
 
     /** The run has noted where records came from; called inside the transaction of the stage. */
     @Transactional
-    void originsWritten(long runId) {
-        find(runId).setOriginsWritten();
+    void originsCurrent(long runId) {
+        find(runId).setOriginsCurrent();
     }
 
     /**
      * FM-IMP-1: known records are found again by their numbers, which mean something else in another Grocy. Whether it
-     * is another one nobody can tell from the address alone, so this refuses nothing.
+     * is another one nobody can tell from the address alone, so this refuses nothing, and a run completed at the new
+     * address settles it.
      */
     @Transactional(readOnly = true)
     Optional<ImportNotice> addressHint(String address) {
-        return runs.findFirstBySourceAndOriginsWrittenTrueOrderByStartedAtDescIdDesc(ImportSource.GROCY)
+        if (!mappings.existsBySource(ImportSource.GROCY)) {
+            return Optional.empty();
+        }
+        return runs.findFirstBySourceAndOriginsCurrentTrueOrderByStartedAtDescIdDesc(ImportSource.GROCY)
                 .map(ImportRun::getSourceAddress).filter(before -> !before.equals(address))
                 .map(before -> ImportNotice.of(ImportMessageCode.SOURCE_ADDRESS_CHANGED,
                         ImportArgument.text(address), ImportArgument.text(before)));

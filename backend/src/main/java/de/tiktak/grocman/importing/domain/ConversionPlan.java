@@ -1,5 +1,6 @@
 package de.tiktak.grocman.importing.domain;
 
+import de.tiktak.grocman.common.text.UniqueNames;
 import de.tiktak.grocman.masterdata.domain.ConversionDraft;
 import de.tiktak.grocman.masterdata.domain.ConversionFilter;
 import de.tiktak.grocman.masterdata.domain.ConversionScope;
@@ -17,6 +18,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.LongSupplier;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -27,13 +29,15 @@ import org.jspecify.annotations.Nullable;
 final class ConversionPlan {
 
     private static final ImportEntity ENTITY = ImportEntity.UNIT_CONVERSION;
+    /** No key of a name contains it: white space in names is a single space. */
+    private static final String SUBJECT_SEPARATOR = "\n";
     private static final String ARROW = " \u2192 ";
 
     /** The answers to a factor of 1 between two different units; labels {@code common.enum.OneToOne.<VALUE>}. */
     private enum OneToOne { LEAVE_OUT, TAKE }
 
     private final UnitConversionService service;
-    private final Map<Long, RecordTarget<UnitDraft>> units;
+    private final NamedRecordPlan<UnitDraft> units;
     private final StageContext context;
     private final KnownOrigins known;
     private final Map<Set<Long>, ConversionView> stored = new HashMap<>();
@@ -41,7 +45,7 @@ final class ConversionPlan {
     private final Set<Long> met = new HashSet<>();
     private final List<PlannedChange> changes = new ArrayList<>();
 
-    ConversionPlan(UnitConversionService service, ImportMappings mappings, Map<Long, RecordTarget<UnitDraft>> units,
+    ConversionPlan(UnitConversionService service, ImportMappings mappings, NamedRecordPlan<UnitDraft> units,
             StageContext context) {
         this.service = service;
         this.units = units;
@@ -88,8 +92,7 @@ final class ConversionPlan {
     }
 
     private @Nullable RecordTarget<UnitDraft> unit(long grocyId) {
-        RecordTarget<UnitDraft> unit = units.get(grocyId);
-        return unit == null || !unit.isAvailable() ? null : unit;
+        return units.target(grocyId);
     }
 
     private void planPair(List<GrocyConversion> rows) {
@@ -98,7 +101,7 @@ final class ConversionPlan {
                 .orElse(rows.getFirst());
         RecordTarget<UnitDraft> from = unit(row.from());
         RecordTarget<UnitDraft> to = unit(row.to());
-        SourceRef ref = SourceRef.of(ENTITY, row.id(), name(from, row.from()) + ARROW + name(to, row.to()));
+        SourceRef ref = SourceRef.of(ENTITY, row.id(), name(row.from()) + ARROW + name(row.to()));
         BigDecimal factor = row.storableFactor();
         if (from == null || to == null) {
             skip(ref, ImportMessageCode.CONVERSION_UNIT_MISSING,
@@ -114,8 +117,16 @@ final class ConversionPlan {
         }
     }
 
-    private static String name(@Nullable RecordTarget<UnitDraft> unit, long grocyId) {
-        return unit == null ? Long.toString(grocyId) : unit.leader().name();
+    /** As Grocy names the unit, which can share its record of GrocMan with one of another name. */
+    private String name(long grocyId) {
+        GrocyRecord unit = units.record(grocyId);
+        return unit == null ? Long.toString(grocyId) : unit.name();
+    }
+
+    /** What the user confirms: that these two units are equal, whichever of them the row begins with. */
+    private String subject(GrocyConversion row) {
+        return Stream.of(row.from(), row.to()).map(this::name).map(UniqueNames::comparisonKey).sorted()
+                .collect(Collectors.joining(SUBJECT_SEPARATOR));
     }
 
     /**
@@ -195,9 +206,9 @@ final class ConversionPlan {
         if (!chosen.row().isOneToOne()) {
             return true;
         }
-        ImportQuestion question = ImportQuestion.choice(chosen.ref(), ImportQuestionCode.CONVERSION_OF_ONE,
-                ImportQuestion.choicesOf(OneToOne.values()), OneToOne.LEAVE_OUT, true,
-                ImportArgument.text(chosen.from().leader().name()), ImportArgument.text(chosen.to().leader().name()));
+        ImportQuestion question = ImportQuestion.choice(chosen.ref(), subject(chosen.row()),
+                ImportQuestionCode.CONVERSION_OF_ONE, ImportQuestion.choicesOf(OneToOne.values()), OneToOne.LEAVE_OUT,
+                true, ImportArgument.text(name(chosen.row().from())), ImportArgument.text(name(chosen.row().to())));
         String answer = context.answers().ask(question, context.report());
         if (OneToOne.TAKE.name().equals(answer)) {
             return true;

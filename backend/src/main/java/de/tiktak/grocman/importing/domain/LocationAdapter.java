@@ -48,7 +48,7 @@ class LocationAdapter implements NamedRecordAdapter<LocationDraft> {
 
     /** Not required: without an answer it is an ordinary location. An unusable answer refuses the stage anyway. */
     private static LocationType askedType(GrocyRecord record, StageContext context) {
-        String answer = context.answers().ask(ImportQuestion.choice(record.ref(), ImportQuestionCode.LOCATION_TYPE,
+        String answer = context.answers().ask(ImportQuestion.choice(record, ImportQuestionCode.LOCATION_TYPE,
                 ImportQuestion.choicesOf(LocationType.NORMAL, LocationType.COOLING), LocationType.NORMAL, false),
                 context.report());
         return answer == null ? LocationType.NORMAL : LocationType.valueOf(answer);

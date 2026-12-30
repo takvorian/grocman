@@ -42,7 +42,7 @@ public class ImportRun extends BaseEntity {
     private @Nullable String sourceAddress;
 
     @Column(nullable = false)
-    private boolean originsWritten;
+    private boolean originsCurrent;
 
     @Column(nullable = false, updatable = false)
     private Instant startedAt;
@@ -98,9 +98,9 @@ public class ImportRun extends BaseEntity {
         return sourceAddress;
     }
 
-    /** It has noted which records of the source are which: the numbers it noted are those of its address. */
-    void setOriginsWritten() {
-        originsWritten = true;
+    /** The numbers of the records known are those of its address: it has noted some, or was completed. */
+    void setOriginsCurrent() {
+        originsCurrent = true;
     }
 
     Instant getStartedAt() {
@@ -129,6 +129,7 @@ public class ImportRun extends BaseEntity {
 
     /** Completed or failed, by what its stages became. */
     void finish(boolean failed, Instant now) {
+        originsCurrent |= !failed;
         end(failed ? ImportRunStatus.FAILED
                 : warnings > 0 ? ImportRunStatus.COMPLETED_WITH_WARNINGS : ImportRunStatus.COMPLETED, now);
     }

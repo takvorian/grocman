@@ -58,7 +58,7 @@ class BasicMasterDataStage implements ImportStage {
             NamedRecordPlan<UnitDraft> unitPlan = new NamedRecordPlan<>(new UnitAdapter(units), mappings,
                     context);
             List<PlannedChange> changes = new ArrayList<>(unitPlan.plan(unitRows));
-            changes.addAll(new ConversionPlan(conversions, mappings, unitPlan.targets(), context)
+            changes.addAll(new ConversionPlan(conversions, mappings, unitPlan, context)
                     .plan(conversionRows));
             changes.addAll(new NamedRecordPlan<LocationDraft>(locations, mappings, context).plan(locationRows));
             changes.addAll(new NamedRecordPlan<>(stores, mappings, context).plan(storeRows));

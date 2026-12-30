@@ -11,5 +11,5 @@ public interface ImportRunRepository extends JpaRepository<ImportRun, Long> {
 
     List<ImportRun> findByStatus(ImportRunStatus status);
 
-    Optional<ImportRun> findFirstBySourceAndOriginsWrittenTrueOrderByStartedAtDescIdDesc(ImportSource source);
+    Optional<ImportRun> findFirstBySourceAndOriginsCurrentTrueOrderByStartedAtDescIdDesc(ImportSource source);
 }
