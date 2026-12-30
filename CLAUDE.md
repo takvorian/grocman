@@ -282,8 +282,9 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   `value(definition)`, `userValue(definition, userId)`, `secret(definition)`): an in-memory snapshot replaced after each
   committed change, so reading costs no query (single instance). Never use a constant time zone or currency:
   `SettingsService.timeZone()` / `currency()` (Q-NF-5). Changes go only through `PUT /api/v1/settings` and `PUT
-  /api/v1/me/settings` (version per entry, `null` = never changed). The answer names the settings a bound secret is sent
-  to (`destinationKeys`, from `.sentTo(…)`); a client keeps no table of its own.
+  /api/v1/me/settings` (version per entry, `null` = never changed). A stored value is compared in its canonical form, so
+  another spelling of the same value is no change for a bound secret. The answer names the settings a bound secret is
+  sent to (`destinationKeys`, from `.sentTo(…)`); a client keeps no table of its own.
 - Secrets (Q-SEC-9): `SettingDefinition.secret` values are encrypted with AES-256-GCM under a key derived (HKDF-SHA-256)
   from `GROCMAN_SECRET_KEY` (at least 32 characters; the application does not start without it, except profile `dev`
   with its public development key). The API returns only `stored`; writing `null` deletes, an absent `value` keeps it.
@@ -734,6 +735,31 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   Changing one of them while the secret is stored is 400 `STORED_SECRET_BOUND`, unless the same request sets or deletes
   the secret; such a change always writes the row of the secret too (created without value, or its version raised), so
   that a secret stored at the same moment, or with the version of before, is answered with 409.
+- Import (`importing`, FM-IMP, D84): Grocy is read only through `GrocyClient` (GET only, `WebRequests` with
+  `NetworkScope.HOME_NETWORK`, paging by id), never inside a transaction, and every text of Grocy through `GrocyRow`,
+  which masks the API key (`barcode.domain.SecretMask`); a text that contains the key is never stored. A further part of
+  the import is one more `ImportStage` bean with `@Order`, an `ImportStageKey` and its `ImportEntity` values, in one
+  `READ_COMMITTED` transaction per stage; named records go through `NamedRecordPlan` with a `NamedRecordAdapter`,
+  conversions through `ConversionPlan`. A mapping (`import_mapping`, no foreign key) is never given up because of names,
+  and a record the import did not create (`record_created` false) is only mapped, never changed, under UPDATE as under
+  SKIP; whether an import created a record is asked only of `KnownOrigins.isCreatedByImport(internalId)`. Mappings are
+  collected in `NewOrigins` and written once per stage; a stage adds no statement of its own per record, and no plan
+  holds entities, because `ImportRunner` clears the session every 50 changes. A new row of Grocy with the name or
+  abbreviation of a record that belongs to a row called otherwise now is mapped to that record too
+  (`SHARED_WITH_RENAMED`), unless the import renames the record; rows that share a record are separated only under
+  UPDATE, only if an import created the record, and only when their new name is free; `NAME_TAKEN` remains for an
+  imported record that cannot get its new name and for a sharing row that cannot be separated, and no new row is left
+  out because of a name. Questions are asked through `ImportAnswers.ask`, which remembers the answers (`import_answer`);
+  a remembered answer counts only for the same subject (`ImportQuestion.subject()`: the comparison key of the record's
+  name in Grocy, for a conversion those of both units in any order), because the number of a row can mean something else
+  later or in another Grocy; a new kind of question names its subject, and the key sent to the client does not contain
+  it. Messages are a code with arguments (`ImportMessageCode`, texts `server.import.message.<CODE>`), never a finished
+  text. One run at a time (`uk_import_run_running_key`), progress from `ImportRunner.liveCounts`. The address of Grocy
+  is stored without the default port of its scheme (`SettingCodecs.canonicalText` for a setting with one stored form);
+  the warning about another address is in the preview and in the log of the run, and any completed run at the new
+  address ends it (`origins_current`). Tests use `FakeGrocy`, `ImportRunFixture` and a database of their own
+  (`grocman_importing`, `GrocyImportIT`); the only real Grocy is the local test container of `deploy/grocy-test`
+  (`grocy.sh`), never a system of the owner.
 - No test asks a name server or an outside address: connections go to a loopback address or `localhost`, other names
   appear only as stored values, and validation never resolves a name. Liquibase's usage analytics stay off
   (`spring.liquibase.analytics-enabled: false`); a new library is checked for calls home before it is added.
