@@ -5,9 +5,21 @@ enum ImportMessageCode {
 
     /** {0} version of this Grocy, {1} the newest one GrocMan was tested with. */
     GROCY_VERSION_NEWER(ImportMessageLevel.INFO),
+    /** {0} address it was read from now, {1} the one the records known so far came from. */
+    SOURCE_ADDRESS_CHANGED(ImportMessageLevel.WARNING),
     GROCY_CHANGED_WHILE_READING(ImportMessageLevel.WARNING),
     /** {0} name of the record it becomes one with, {1} its number in the source. */
     MERGED_BY_NAME(ImportMessageLevel.INFO),
+    /** {0} the record of GrocMan it is; an import never changes a record it has not created. */
+    RECOGNISED(ImportMessageLevel.INFO),
+    /** In place of {@link #RECOGNISED} in a preview, once per kind: {0} number of records of GrocMan. */
+    RECOGNISED_COUNT(ImportMessageLevel.INFO),
+    /** {0} number of records of GrocMan whose record in the source is gone. */
+    GONE_IN_SOURCE(ImportMessageLevel.INFO),
+    /** {0} name of the record it was one with until now, {1} its own. */
+    SEPARATED(ImportMessageLevel.WARNING),
+    /** The source repeated the key in a text of this record. */
+    KEY_IN_TEXT(ImportMessageLevel.WARNING),
     /** {0} longest name. */
     NAME_TOO_LONG(ImportMessageLevel.WARNING),
     NAME_NOT_USABLE(ImportMessageLevel.WARNING),
@@ -27,6 +39,8 @@ enum ImportMessageCode {
     CONVERSION_KEPT(ImportMessageLevel.WARNING),
     /** {0} another factor of the source for the same units, {1} the one taken. */
     CONVERSION_CONTRADICTORY(ImportMessageLevel.WARNING),
+    /** {0} factor of the opposite direction in the source, {1} the one taken. */
+    CONVERSION_OPPOSITE_CONTRADICTORY(ImportMessageLevel.WARNING),
     CONVERSION_NOT_CONFIRMED(ImportMessageLevel.INFO),
     /** {0} label of the question. */
     ANSWER_MISSING(ImportMessageLevel.ERROR),
@@ -36,6 +50,7 @@ enum ImportMessageCode {
     ANSWER_ABBREVIATION_TAKEN(ImportMessageLevel.ERROR),
     /** {0} label of the {@link GrocyConnectionStatus}. */
     SOURCE_NOT_READ(ImportMessageLevel.ERROR),
+    RUN_INTERRUPTED(ImportMessageLevel.WARNING),
     CHANGED_MEANWHILE(ImportMessageLevel.ERROR),
     UNEXPECTED_FAILURE(ImportMessageLevel.ERROR);
 

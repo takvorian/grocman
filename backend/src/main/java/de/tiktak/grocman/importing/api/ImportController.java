@@ -5,6 +5,7 @@ import de.tiktak.grocman.common.api.PageResponse;
 import de.tiktak.grocman.common.api.Paging;
 import de.tiktak.grocman.common.api.SortableFields;
 import de.tiktak.grocman.importing.domain.GrocyAccess;
+import de.tiktak.grocman.importing.domain.ImportEntity;
 import de.tiktak.grocman.importing.domain.ImportMessageLevel;
 import de.tiktak.grocman.importing.domain.ImportPreviewService;
 import de.tiktak.grocman.importing.domain.ImportRunService;
@@ -75,8 +76,10 @@ public class ImportController {
     @ResponseStatus(HttpStatus.ACCEPTED)
     @RequiresPermission(Permission.SETTINGS_ADMIN)
     @Operation(operationId = "runGrocyImport", summary = "Start an import from Grocy",
-            description = "Runs in the background; ask GET /imports/runs/{id} for its progress. Grocy is read anew. A "
-                    + "missing or unusable answer to a required question fails the stage with a message. 409 "
+            description = "Runs in the background; ask GET /imports/runs/{id} for its progress. The answer shows the "
+                    + "run as it is by then: a short one can be finished already. Grocy is read anew. A "
+                    + "missing or unusable answer to a required question fails the stage with a message. Answers are "
+                    + "remembered: a question of the preview with answeredBefore needs none. 409 "
                     + "IMPORT_RUNNING while another run is under way; 422 as for the preview.")
     public ImportRunResponse run(@Valid @RequestBody ImportRunRequest request) {
         return mapper.toResponse(runs.get(runner.start(mapper.toDomain(request))));
@@ -108,8 +111,10 @@ public class ImportController {
     @SortableFields({"id"})
     public PageResponse<ImportMessageResponse> messages(@PathVariable long id, @ParameterObject PageQuery query,
             @Parameter(description = "Absent: all.") @RequestParam(required = false) @Nullable
-                    ImportMessageLevel level, Locale language) {
-        return PageResponse.of(runs.messages(id, level, Paging.toPageable(query)),
+                    ImportMessageLevel level,
+            @Parameter(description = "Absent: all.") @RequestParam(required = false) @Nullable ImportEntity entity,
+            Locale language) {
+        return PageResponse.of(runs.messages(id, level, entity, Paging.toPageable(query)),
                 message -> mapper.toResponse(message, language));
     }
 }

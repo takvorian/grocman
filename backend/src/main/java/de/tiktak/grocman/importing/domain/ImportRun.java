@@ -38,6 +38,12 @@ public class ImportRun extends BaseEntity {
 
     private @Nullable String sourceVersion;
 
+    @Column(updatable = false)
+    private @Nullable String sourceAddress;
+
+    @Column(nullable = false)
+    private boolean originsWritten;
+
     @Column(nullable = false, updatable = false)
     private Instant startedAt;
 
@@ -55,11 +61,12 @@ public class ImportRun extends BaseEntity {
     }
 
     ImportRun(ImportSource source, Collection<ImportScope> scopes, ImportBehaviour behaviour, String sourceVersion,
-            Instant now) {
+            String sourceAddress, Instant now) {
         this.source = source;
         this.scopes = scopes.stream().distinct().sorted().map(Enum::name).collect(Collectors.joining(SEPARATOR));
         this.behaviour = behaviour;
         this.sourceVersion = sourceVersion;
+        this.sourceAddress = sourceAddress;
         this.startedAt = now;
         this.status = ImportRunStatus.RUNNING;
         this.runningKey = RUNNING;
@@ -84,6 +91,16 @@ public class ImportRun extends BaseEntity {
 
     @Nullable String getSourceVersion() {
         return sourceVersion;
+    }
+
+    /** Where it read from, without any user information. */
+    @Nullable String getSourceAddress() {
+        return sourceAddress;
+    }
+
+    /** It has noted which records of the source are which: the numbers it noted are those of its address. */
+    void setOriginsWritten() {
+        originsWritten = true;
     }
 
     Instant getStartedAt() {

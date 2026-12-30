@@ -856,6 +856,7 @@ export type ImportHintResponse = {
     entity?: 'UNIT' | 'UNIT_CONVERSION' | 'LOCATION' | 'STORE' | 'PRODUCT_GROUP';
     externalId?: string;
     level: 'INFO' | 'WARNING' | 'ERROR';
+    questionKey?: string;
     recordName?: string;
     text: string;
 };
@@ -867,6 +868,7 @@ export type ImportMessageResponse = {
     externalId?: string;
     id: number;
     level: 'INFO' | 'WARNING' | 'ERROR';
+    questionKey?: string;
     recordName?: string;
     text: string;
 };
@@ -878,12 +880,15 @@ export type ImportPreviewRequest = {
 
 export type ImportPreviewResponse = {
     hints: Array<ImportHintResponse>;
+    omittedHints?: number;
     questions: Array<ImportQuestionResponse>;
+    sourceAddress: string;
     sourceVersion: string;
     stages: Array<ImportStagePreviewResponse>;
 };
 
 export type ImportQuestionResponse = {
+    answeredBefore: boolean;
     choices: Array<ImportChoiceResponse>;
     code: string;
     entity: 'UNIT' | 'UNIT_CONVERSION' | 'LOCATION' | 'STORE' | 'PRODUCT_GROUP';
@@ -922,6 +927,7 @@ export type ImportRunResponse = {
     id: number;
     scope: Array<'MASTER_DATA'>;
     source: 'GROCY' | 'COOKBOOK';
+    sourceAddress?: string;
     sourceVersion?: string;
     stages: Array<ImportStageResponse>;
     startedAt: string;
@@ -937,6 +943,7 @@ export type ImportRunSummaryResponse = {
     id: number;
     scope: Array<'MASTER_DATA'>;
     source: 'GROCY' | 'COOKBOOK';
+    sourceAddress?: string;
     sourceVersion?: string;
     startedAt: string;
     startedBy?: Ref;
@@ -6146,6 +6153,10 @@ export type ListImportRunMessagesData = {
          * Absent: all.
          */
         level?: 'INFO' | 'WARNING' | 'ERROR';
+        /**
+         * Absent: all.
+         */
+        entity?: 'UNIT' | 'UNIT_CONVERSION' | 'LOCATION' | 'STORE' | 'PRODUCT_GROUP';
     };
     url: '/api/v1/imports/runs/{id}/messages';
 };

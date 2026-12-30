@@ -12,11 +12,12 @@ import org.jspecify.annotations.Nullable;
 /**
  * A run in the list (FM-IMP-5).
  *
+ * @param sourceAddress address of the Grocy that was read
  * @param startedBy absent when the user has been deleted
  * @param warnings number of messages of this level so far
  * @param errors number of messages of this level so far
  */
 public record ImportRunSummaryResponse(long id, ImportSource source, ImportRunStatus status, List<ImportScope> scope,
-        ImportBehaviour behaviour, @Nullable String sourceVersion, Instant startedAt, @Nullable Instant finishedAt,
-        @Nullable Ref startedBy, int warnings, int errors) {
+        ImportBehaviour behaviour, @Nullable String sourceVersion, @Nullable String sourceAddress,
+        Instant startedAt, @Nullable Instant finishedAt, @Nullable Ref startedBy, int warnings, int errors) {
 }

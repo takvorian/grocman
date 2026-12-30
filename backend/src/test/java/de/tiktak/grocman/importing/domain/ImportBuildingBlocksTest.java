@@ -3,6 +3,7 @@ package de.tiktak.grocman.importing.domain;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -73,8 +74,8 @@ class ImportBuildingBlocksTest {
     void preview_takesTheProposal() {
         StageReport report = report();
 
-        assertThat(ImportAnswers.ofPreview().ask(NUMBER, report)).isEqualTo("1");
-        assertThat(ImportAnswers.ofPreview().ask(TEXT, report)).isNull();
+        assertThat(ImportAnswers.ofPreview(Map.of()).ask(NUMBER, report)).isEqualTo("1");
+        assertThat(ImportAnswers.ofPreview(Map.of()).ask(TEXT, report)).isNull();
         assertThat(report.questions()).containsExactly(NUMBER, TEXT);
         assertThat(report.hasErrors()).isFalse();
     }
@@ -82,18 +83,68 @@ class ImportBuildingBlocksTest {
     @Test // W26.3: a run never guesses
     void run_refusesMissingAndUnusableAnswers() {
         StageReport missing = report();
-        assertThat(ImportAnswers.of(Map.of()).ask(NUMBER, missing)).isNull();
+        assertThat(ImportAnswers.of(Map.of(), Map.of()).ask(NUMBER, missing)).isNull();
         assertThat(missing.notices()).extracting(ImportNotice::code).containsExactly("ANSWER_MISSING");
         assertThat(missing.hasErrors()).isTrue();
 
         StageReport unusable = report();
-        assertThat(ImportAnswers.of(Map.of("UNIT:14:UNIT_DECIMALS", "9")).ask(NUMBER, unusable)).isNull();
+        assertThat(ImportAnswers.of(Map.of(), Map.of("UNIT:14:UNIT_DECIMALS", "9")).ask(NUMBER, unusable)).isNull();
         assertThat(unusable.notices()).extracting(ImportNotice::code).containsExactly("ANSWER_NOT_USABLE");
 
         StageReport fine = report();
-        assertThat(ImportAnswers.of(Map.of("UNIT:14:UNIT_PLURAL", " abc ", "UNIT:99:UNIT_KIND", "x"))
+        assertThat(ImportAnswers.of(Map.of(), Map.of("UNIT:14:UNIT_PLURAL", " abc ", "UNIT:99:UNIT_KIND", "x"))
                 .ask(TEXT, fine)).isEqualTo("abc");
-        assertThat(ImportAnswers.of(Map.of()).ask(CHOICE, fine)).isEqualTo("SKIP");
+        assertThat(ImportAnswers.of(Map.of(), Map.of()).ask(CHOICE, fine)).isEqualTo("SKIP");
         assertThat(fine.hasErrors()).isFalse();
+    }
+
+    @Test // W26.3: an answer counts again until another one is given; one that no longer fits is asked for anew
+    void rememberedAnswer_countsAgain() {
+        Map<String, String> remembered = Map.of(NUMBER.key(), "2", TEXT.key(), "abcdefgh");
+        StageReport preview = report();
+
+        assertThat(ImportAnswers.ofPreview(remembered).ask(NUMBER, preview)).isEqualTo("2");
+        assertThat(ImportAnswers.ofPreview(remembered).ask(TEXT, preview)).isNull();
+        assertThat(ImportAnswers.ofPreview(remembered).ask(NUMBER, answer -> false, preview)).isEqualTo("1");
+        assertThat(preview.questions()).containsExactly(NUMBER.answeredBefore("2"), TEXT, NUMBER);
+        assertThat(preview.questions().getFirst()).satisfies(question -> {
+            assertThat(question.answeredBefore()).isTrue();
+            assertThat(question.required()).isFalse();
+        });
+
+        StageReport run = report();
+        ImportAnswers silent = ImportAnswers.of(remembered, Map.of());
+        assertThat(silent.ask(NUMBER, run)).isEqualTo("2");
+        assertThat(silent.used()).isEmpty();
+        ImportAnswers replacing = ImportAnswers.of(remembered, Map.of(NUMBER.key(), "3"));
+        assertThat(replacing.ask(NUMBER, run)).isEqualTo("3");
+        assertThat(replacing.used()).containsExactly(Map.entry(NUMBER.key(), "3"));
+        assertThat(run.hasErrors()).isFalse();
+    }
+
+    private static ImportNotice notice(ImportMessageCode code, int number) {
+        return ImportNotice.of(code, ImportArgument.number(number));
+    }
+
+    @Test // W26.3: thousands of hints are not sent, and the weightiest are never the ones left out
+    void preview_showsTheWeightiestHints() {
+        List<ImportNotice> hints = new ArrayList<>();
+        for (int number = 0; number < ImportPreview.MAX_HINTS; number++) {
+            hints.add(notice(ImportMessageCode.MERGED_BY_NAME, number));
+        }
+        assertThat(ImportPreview.of(GrocyVersion.OLDEST, "", List.of(), hints, List.of())).satisfies(preview -> {
+            assertThat(preview.hints()).isEqualTo(hints);
+            assertThat(preview.omittedHints()).isZero();
+        });
+        hints.add(notice(ImportMessageCode.NAME_TAKEN, 1));
+        hints.add(notice(ImportMessageCode.NAME_TAKEN, 2));
+        hints.add(notice(ImportMessageCode.ANSWER_MISSING, 3));
+
+        ImportPreview preview = ImportPreview.of(GrocyVersion.OLDEST, "", List.of(), hints, List.of());
+
+        assertThat(preview.hints()).hasSize(ImportPreview.MAX_HINTS).startsWith(
+                notice(ImportMessageCode.ANSWER_MISSING, 3), notice(ImportMessageCode.NAME_TAKEN, 1),
+                notice(ImportMessageCode.NAME_TAKEN, 2), notice(ImportMessageCode.MERGED_BY_NAME, 0));
+        assertThat(preview.omittedHints()).isEqualTo(3);
     }
 }

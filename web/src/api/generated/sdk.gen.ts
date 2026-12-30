@@ -826,7 +826,7 @@ export const previewGrocyImport = <ThrowOnError extends boolean = false>(options
 /**
  * Start an import from Grocy
  *
- * Runs in the background; ask GET /imports/runs/{id} for its progress. Grocy is read anew. A missing or unusable answer to a required question fails the stage with a message. 409 IMPORT_RUNNING while another run is under way; 422 as for the preview.
+ * Runs in the background; ask GET /imports/runs/{id} for its progress. The answer shows the run as it is by then: a short one can be finished already. Grocy is read anew. A missing or unusable answer to a required question fails the stage with a message. Answers are remembered: a question of the preview with answeredBefore needs none. 409 IMPORT_RUNNING while another run is under way; 422 as for the preview.
  */
 export const runGrocyImport = <ThrowOnError extends boolean = false>(options: Options<RunGrocyImportData, ThrowOnError>): RequestResult<RunGrocyImportResponses, RunGrocyImportErrors, ThrowOnError> => (options.client ?? client).post<RunGrocyImportResponses, RunGrocyImportErrors, ThrowOnError>({
     security: [

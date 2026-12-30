@@ -49,14 +49,14 @@ class BasicMasterDataStage implements ImportStage {
 
     @Override
     public StageData read(GrocyClient grocy, StageReport report) {
-        List<GrocyRecord> unitRows = records(grocy, "quantity_units", ImportEntity.UNIT, report);
+        GrocyRecord.Table unitRows = records(grocy, "quantity_units", ImportEntity.UNIT, report);
         List<GrocyConversion> conversionRows = GrocyConversion.read(grocy.rows("quantity_unit_conversions"));
-        List<GrocyRecord> locationRows = records(grocy, "locations", ImportEntity.LOCATION, report);
-        List<GrocyRecord> storeRows = records(grocy, "shopping_locations", ImportEntity.STORE, report);
-        List<GrocyRecord> groupRows = records(grocy, "product_groups", ImportEntity.PRODUCT_GROUP, report);
+        GrocyRecord.Table locationRows = records(grocy, "locations", ImportEntity.LOCATION, report);
+        GrocyRecord.Table storeRows = records(grocy, "shopping_locations", ImportEntity.STORE, report);
+        GrocyRecord.Table groupRows = records(grocy, "product_groups", ImportEntity.PRODUCT_GROUP, report);
         return context -> {
-            NamedRecordPlan<UnitDraft> unitPlan = new NamedRecordPlan<>(new UnitAdapter(units, conversionRows),
-                    mappings, context);
+            NamedRecordPlan<UnitDraft> unitPlan = new NamedRecordPlan<>(new UnitAdapter(units), mappings,
+                    context);
             List<PlannedChange> changes = new ArrayList<>(unitPlan.plan(unitRows));
             changes.addAll(new ConversionPlan(conversions, mappings, unitPlan.targets(), context)
                     .plan(conversionRows));
@@ -67,7 +67,7 @@ class BasicMasterDataStage implements ImportStage {
         };
     }
 
-    private static List<GrocyRecord> records(GrocyClient grocy, String table, ImportEntity entity,
+    private static GrocyRecord.Table records(GrocyClient grocy, String table, ImportEntity entity,
             StageReport report) {
         return GrocyRecord.read(entity, grocy.rows(table), report);
     }

@@ -6,7 +6,6 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
-import org.jspecify.annotations.Nullable;
 
 /**
  * What a stage counts, says and asks. Written by one thread; {@link #counts} may be read by others meanwhile (the
@@ -30,8 +29,23 @@ final class StageReport {
         counts.computeIfPresent(entity, (key, count) -> count.plus(outcome));
     }
 
-    void say(@Nullable SourceRef record, ImportMessageCode code, ImportArgument... arguments) {
-        notices.add(ImportNotice.of(record, code, arguments));
+    /** About the whole stage. */
+    void say(ImportMessageCode code, ImportArgument... arguments) {
+        notices.add(ImportNotice.of(code, arguments));
+    }
+
+    void say(ImportEntity entity, ImportMessageCode code, ImportArgument... arguments) {
+        notices.add(ImportNotice.of(entity, code, arguments));
+    }
+
+    void say(SourceRef record, ImportMessageCode code, ImportArgument... arguments) {
+        notices.add(ImportNotice.of(record, null, code, arguments));
+    }
+
+    /** About the answer to a question. */
+    void say(ImportQuestion question, ImportMessageCode code, ImportArgument... arguments) {
+        SourceRef record = new SourceRef(question.entity(), question.externalId(), question.recordName());
+        notices.add(ImportNotice.of(record, question.key(), code, arguments));
     }
 
     void ask(ImportQuestion question) {
@@ -55,6 +69,22 @@ final class StageReport {
 
     List<ImportNotice> notices() {
         return List.copyOf(notices);
+    }
+
+    /** For a preview: how many records were recognised instead of a hint for each of them. */
+    List<ImportNotice> hints() {
+        List<ImportNotice> hints = new ArrayList<>();
+        Map<ImportEntity, Integer> recognised = new EnumMap<>(ImportEntity.class);
+        for (ImportNotice notice : notices) {
+            if (notice.entity() != null && notice.code().equals(ImportMessageCode.RECOGNISED.name())) {
+                recognised.merge(notice.entity(), 1, Integer::sum);
+            } else {
+                hints.add(notice);
+            }
+        }
+        recognised.forEach((entity, records) -> hints.add(ImportNotice.of(entity, ImportMessageCode.RECOGNISED_COUNT,
+                ImportArgument.number(records))));
+        return hints;
     }
 
     List<ImportQuestion> questions() {

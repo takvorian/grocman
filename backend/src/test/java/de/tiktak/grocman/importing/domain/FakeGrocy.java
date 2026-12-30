@@ -8,6 +8,7 @@ import de.tiktak.grocman.barcode.domain.WebRequests;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
+import java.net.URI;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -51,6 +52,7 @@ public class FakeGrocy implements WebRequests {
     private final Map<String, WebAnswer> answers = new HashMap<>();
     private final Map<String, LookupFailure> failures = new HashMap<>();
     private final List<WebCall> requests = new CopyOnWriteArrayList<>();
+    private volatile String address = ADDRESS;
     private volatile Consumer<String> before = path -> { };
 
     public FakeGrocy() {
@@ -58,6 +60,7 @@ public class FakeGrocy implements WebRequests {
     }
 
     final void reset() {
+        address = ADDRESS;
         before = path -> { };
         requests.clear();
         failures.clear();
@@ -67,6 +70,11 @@ public class FakeGrocy implements WebRequests {
         answers.put(INFO, answer(200, recorded("system-info.json")));
         answers.put("/api/system/time", answer(200, recorded("system-time.json")));
         answers.put(CHANGED, answer(200, recorded("system-db-changed-time.json")));
+    }
+
+    /** From now on it answers at another address only. */
+    void movesTo(String newAddress) {
+        address = newAddress;
     }
 
     static byte[] recorded(String file) {
@@ -140,11 +148,10 @@ public class FakeGrocy implements WebRequests {
     @Override
     public WebAnswer get(WebCall request) throws WebFailure {
         requests.add(request);
-        String address = request.address().toString();
-        if (!address.startsWith(ADDRESS)) {
+        if (!request.address().toString().startsWith(address + "/")) {
             throw new WebFailure(LookupFailure.UNREACHABLE);
         }
-        String path = request.address().getPath().substring("/household".length());
+        String path = request.address().getPath().substring(URI.create(address).getPath().length());
         before.accept(path);
         if (failures.containsKey(path)) {
             throw new WebFailure(failures.get(path));

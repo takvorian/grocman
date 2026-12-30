@@ -12,14 +12,14 @@ class StageReader {
         Optional<String> before = grocy.changedTime();
         ImportStage.StageData data = stage.read(grocy, report);
         if (!grocy.changedTime().equals(before)) {
-            report.say(null, ImportMessageCode.GROCY_CHANGED_WHILE_READING);
+            report.say(ImportMessageCode.GROCY_CHANGED_WHILE_READING);
         }
         return data;
     }
 
     /** What is said once per run or preview about the version. */
     static List<ImportNotice> versionHints(GrocyVersion version) {
-        return version.isNewerThanTested() ? List.of(ImportNotice.of(null, ImportMessageCode.GROCY_VERSION_NEWER,
+        return version.isNewerThanTested() ? List.of(ImportNotice.of(ImportMessageCode.GROCY_VERSION_NEWER,
                 ImportArgument.text(version.toString()),
                 ImportArgument.text(GrocyVersion.NEWEST_TESTED.toString()))) : List.of();
     }

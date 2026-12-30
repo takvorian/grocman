@@ -1672,6 +1672,9 @@
             "enum" : [ "INFO", "WARNING", "ERROR" ],
             "type" : "string"
           },
+          "questionKey" : {
+            "type" : "string"
+          },
           "recordName" : {
             "type" : "string"
           },
@@ -1706,6 +1709,9 @@
           },
           "level" : {
             "enum" : [ "INFO", "WARNING", "ERROR" ],
+            "type" : "string"
+          },
+          "questionKey" : {
             "type" : "string"
           },
           "recordName" : {
@@ -1745,11 +1751,18 @@
             },
             "type" : "array"
           },
+          "omittedHints" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
           "questions" : {
             "items" : {
               "$ref" : "#/components/schemas/ImportQuestionResponse"
             },
             "type" : "array"
+          },
+          "sourceAddress" : {
+            "type" : "string"
           },
           "sourceVersion" : {
             "type" : "string"
@@ -1761,11 +1774,14 @@
             "type" : "array"
           }
         },
-        "required" : [ "hints", "questions", "sourceVersion", "stages" ],
+        "required" : [ "hints", "questions", "sourceAddress", "sourceVersion", "stages" ],
         "type" : "object"
       },
       "ImportQuestionResponse" : {
         "properties" : {
+          "answeredBefore" : {
+            "type" : "boolean"
+          },
           "choices" : {
             "items" : {
               "$ref" : "#/components/schemas/ImportChoiceResponse"
@@ -1814,7 +1830,7 @@
             "type" : "string"
           }
         },
-        "required" : [ "choices", "code", "entity", "externalId", "form", "key", "recordName", "required", "text" ],
+        "required" : [ "answeredBefore", "choices", "code", "entity", "externalId", "form", "key", "recordName", "required", "text" ],
         "type" : "object"
       },
       "ImportRowResponse" : {
@@ -1912,6 +1928,9 @@
             "enum" : [ "GROCY", "COOKBOOK" ],
             "type" : "string"
           },
+          "sourceAddress" : {
+            "type" : "string"
+          },
           "sourceVersion" : {
             "type" : "string"
           },
@@ -1967,6 +1986,9 @@
           },
           "source" : {
             "enum" : [ "GROCY", "COOKBOOK" ],
+            "type" : "string"
+          },
+          "sourceAddress" : {
             "type" : "string"
           },
           "sourceVersion" : {
@@ -12315,7 +12337,7 @@
     },
     "/api/v1/imports/grocy/run" : {
       "post" : {
-        "description" : "Runs in the background; ask GET /imports/runs/{id} for its progress. Grocy is read anew. A missing or unusable answer to a required question fails the stage with a message. 409 IMPORT_RUNNING while another run is under way; 422 as for the preview.",
+        "description" : "Runs in the background; ask GET /imports/runs/{id} for its progress. The answer shows the run as it is by then: a short one can be finished already. Grocy is read anew. A missing or unusable answer to a required question fails the stage with a message. Answers are remembered: a question of the preview with answeredBefore needs none. 409 IMPORT_RUNNING while another run is under way; 422 as for the preview.",
         "operationId" : "runGrocyImport",
         "requestBody" : {
           "content" : {
@@ -12544,6 +12566,15 @@
           "required" : false,
           "schema" : {
             "enum" : [ "INFO", "WARNING", "ERROR" ],
+            "type" : [ "string", "null" ]
+          }
+        }, {
+          "description" : "Absent: all.",
+          "in" : "query",
+          "name" : "entity",
+          "required" : false,
+          "schema" : {
+            "enum" : [ "UNIT", "UNIT_CONVERSION", "LOCATION", "STORE", "PRODUCT_GROUP" ],
             "type" : [ "string", "null" ]
           }
         } ],

@@ -14,11 +14,12 @@ import org.jspecify.annotations.Nullable;
  * @param choices empty unless the form is CHOICE
  * @param proposal what to show at first, in the form of an answer; absent: the user must enter something
  * @param required without an answer the run refuses its stage; else the proposal counts
+ * @param answeredBefore the proposal is the answer given to an earlier import; it counts unless another one is sent
  * @param minimum smallest whole number, with {@code maximum}
  * @param maxLength longest text
  */
 public record ImportQuestionResponse(String key, String code, ImportEntity entity, String externalId,
         String recordName, String text, ImportAnswerForm form, List<ImportChoiceResponse> choices,
-        @Nullable String proposal, boolean required, @Nullable Integer minimum, @Nullable Integer maximum,
-        @Nullable Integer maxLength) {
+        @Nullable String proposal, boolean required, boolean answeredBefore, @Nullable Integer minimum,
+        @Nullable Integer maximum, @Nullable Integer maxLength) {
 }

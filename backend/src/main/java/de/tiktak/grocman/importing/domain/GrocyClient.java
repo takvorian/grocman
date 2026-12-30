@@ -1,6 +1,7 @@
 package de.tiktak.grocman.importing.domain;
 
 import de.tiktak.grocman.barcode.domain.NetworkScope;
+import de.tiktak.grocman.barcode.domain.SecretMask;
 import de.tiktak.grocman.barcode.domain.WebAnswer;
 import de.tiktak.grocman.barcode.domain.WebCall;
 import de.tiktak.grocman.barcode.domain.WebFailure;
@@ -21,7 +22,7 @@ import tools.jackson.databind.ObjectReader;
 
 /**
  * Reads one Grocy through its REST API; it can only read. Every failure is a {@link GrocyFailure}. Nothing Grocy says
- * about an error is passed on, and the key goes into the header only.
+ * about an error is passed on, the key goes into the header only, and texts of Grocy that repeat it are masked.
  */
 final class GrocyClient {
 
@@ -41,6 +42,7 @@ final class GrocyClient {
     private final ObjectReader json;
     private final String address;
     private final String key;
+    private final SecretMask mask;
 
     /** @param address with the path of Grocy, without {@code /} at the end */
     GrocyClient(WebRequests web, ObjectReader json, String address, String key) {
@@ -48,6 +50,12 @@ final class GrocyClient {
         this.json = json;
         this.address = address;
         this.key = key;
+        this.mask = new SecretMask(key, Map.of());
+    }
+
+    /** The address it reads from, as it may be stored and shown. */
+    String address() {
+        return mask.hide(address);
     }
 
     /** {@code GET /api/system/info}; {@link GrocyConnectionStatus#NOT_GROCY} for anything but that answer. */
@@ -77,7 +85,7 @@ final class GrocyClient {
 
     private Optional<String> textOf(String path, String property) {
         JsonNode value = get(path, CHECK_TIMEOUT).path(property);
-        return value.isString() ? Optional.of(value.stringValue()) : Optional.empty();
+        return value.isString() ? Optional.of(mask.hide(value.stringValue())) : Optional.empty();
     }
 
     /** All rows of a table in the order of their numbers, read page by page. */
@@ -118,7 +126,7 @@ final class GrocyClient {
                 throw new GrocyFailure(GrocyConnectionStatus.NOT_GROCY);
             }
             previous = id.getAsLong();
-            page.add(new GrocyRow(previous, row));
+            page.add(new GrocyRow(previous, row, mask));
         }
         return page;
     }
@@ -132,6 +140,8 @@ final class GrocyClient {
             answer = web.get(new WebCall(URI.create(address + path), Map.of(KEY_HEADER, key, "Accept",
                     "application/json", "User-Agent", "GrocMan"),
                     NetworkScope.HOME_NETWORK, timeout, MAX_BYTES));
+        } catch (IllegalArgumentException noAddress) {
+            throw new GrocyFailure(GrocyConnectionStatus.ADDRESS_REFUSED);
         } catch (WebFailure failure) {
             throw new GrocyFailure(switch (failure.reason()) {
                 case TIMEOUT -> GrocyConnectionStatus.TIMEOUT;

@@ -2,7 +2,6 @@ package de.tiktak.grocman.importing.domain;
 
 import java.util.Comparator;
 import java.util.List;
-import java.util.Map;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -19,7 +18,7 @@ interface NamedRecordAdapter<D> {
     D merged(D current, GrocyRecord record, StageContext context);
 
     /** A new record, after asking what Grocy does not know; {@code null} when an answer is missing. */
-    @Nullable D created(GrocyRecord record, Map<Long, RecordTarget<D>> targets, StageContext context);
+    @Nullable D created(GrocyRecord record, StageContext context);
 
     /** The order new records are created in. */
     default Comparator<GrocyRecord> creationOrder() {

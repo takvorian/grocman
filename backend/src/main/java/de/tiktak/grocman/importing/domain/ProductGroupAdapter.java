@@ -4,7 +4,6 @@ import de.tiktak.grocman.masterdata.domain.ProductGroupDraft;
 import de.tiktak.grocman.masterdata.domain.ProductGroupService;
 import java.util.Comparator;
 import java.util.List;
-import java.util.Map;
 import org.springframework.stereotype.Component;
 
 /** FM-IMP-3, {@code product_groups}: Grocy has no order; new ones are added at the end, in alphabetical order. */
@@ -37,8 +36,7 @@ class ProductGroupAdapter implements NamedRecordAdapter<ProductGroupDraft> {
     }
 
     @Override
-    public ProductGroupDraft created(GrocyRecord record, Map<Long, RecordTarget<ProductGroupDraft>> targets,
-            StageContext context) {
+    public ProductGroupDraft created(GrocyRecord record, StageContext context) {
         return new ProductGroupDraft(record.name(), record.description(), record.active());
     }
 

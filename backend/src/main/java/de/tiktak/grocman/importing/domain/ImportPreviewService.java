@@ -13,13 +13,17 @@ public class ImportPreviewService {
     private final GrocyAccess access;
     private final ImportStages stages;
     private final StageReader reader;
+    private final ImportRunLog log;
+    private final RememberedAnswers answers;
     private final TransactionTemplate readOnly;
 
-    ImportPreviewService(GrocyAccess access, ImportStages stages, StageReader reader,
-            PlatformTransactionManager transactions) {
+    ImportPreviewService(GrocyAccess access, ImportStages stages, StageReader reader, ImportRunLog log,
+            RememberedAnswers answers, PlatformTransactionManager transactions) {
         this.access = access;
         this.stages = stages;
         this.reader = reader;
+        this.log = log;
+        this.answers = answers;
         this.readOnly = new TransactionTemplate(transactions);
         this.readOnly.setReadOnly(true);
     }
@@ -34,19 +38,21 @@ public class ImportPreviewService {
         try {
             GrocyAccess.OpenGrocy grocy = access.open();
             List<ImportNotice> hints = new ArrayList<>(StageReader.versionHints(grocy.version()));
+            log.addressHint(grocy.client().address()).ifPresent(hints::add);
             List<ImportQuestion> questions = new ArrayList<>();
             List<ImportPreview.StagePreview> previews = new ArrayList<>();
             for (ImportStage stage : stages.of(request.scopes())) {
                 StageReport report = new StageReport(stage.entities());
                 ImportStage.StageData data = reader.read(stage, grocy.client(), report);
                 readOnly.executeWithoutResult(transaction -> data
-                        .plan(new StageContext(request.behaviour(), ImportAnswers.ofPreview(), report))
+                        .plan(new StageContext(request.behaviour(),
+                                ImportAnswers.ofPreview(answers.of(ImportSource.GROCY)), report))
                         .forEach(change -> report.count(change.entity(), change.outcome())));
                 previews.add(new ImportPreview.StagePreview(stage.key(), report.counts()));
-                hints.addAll(report.notices());
+                hints.addAll(report.hints());
                 questions.addAll(report.questions());
             }
-            return new ImportPreview(grocy.version().toString(), previews, hints, questions);
+            return ImportPreview.of(grocy.version(), grocy.client().address(), previews, hints, questions);
         } catch (GrocyFailure failure) {
             throw GrocyAccess.refusal(failure);
         }

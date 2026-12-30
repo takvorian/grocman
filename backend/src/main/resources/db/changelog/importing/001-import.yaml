@@ -2,7 +2,8 @@
 #
 # - import_mapping.internal_id has no foreign key, on purpose: it holds ids of many tables. A mapping whose record was
 #   deleted is found out when it is used. record_created tells a record an import created from one that was there
-#   before and was only recognised: the conversion factors of the latter are never overwritten (FM-IMP-3).
+#   before and was only recognised: an import never changes the latter (FM-IMP-1).
+# - import_run.origins_written: the run has written mappings, whose external ids are numbers of its source_address.
 # - uk_import_run_running_key: one run at a time. running_key is set exactly while a run is running; NULLs are never
 #   equal to each other in a unique constraint.
 # - Stages, counters and messages go with their run (deleteCascade).
@@ -145,6 +146,14 @@ databaseChangeLog:
               - column:
                   name: source_version
                   type: VARCHAR(100)
+              - column:
+                  name: source_address
+                  type: VARCHAR(500)
+              - column:
+                  name: origins_written
+                  type: BOOLEAN
+                  constraints:
+                    nullable: false
               - column:
                   name: started_at
                   type: DATETIME(6)
@@ -404,9 +413,70 @@ databaseChangeLog:
                   type: VARCHAR(4000)
                   constraints:
                     nullable: false
+              - column:
+                  name: question_key
+                  type: VARCHAR(400)
         - createIndex:
             tableName: import_run_message
             indexName: ix_import_run_message_run_id
             columns:
               - column:
                   name: run_id
+  - changeSet:
+      id: importing-001-6
+      author: grocman
+      comment: Answers an import was given, for the next one (W26.3)
+      changes:
+        - createSequence:
+            sequenceName: import_answer_seq
+            startValue: 1
+            incrementBy: 50
+        - createTable:
+            tableName: import_answer
+            columns:
+              - column:
+                  name: id
+                  type: BIGINT
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: version
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: DATETIME(6)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_by
+                  type: BIGINT
+              - column:
+                  name: updated_at
+                  type: DATETIME(6)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_by
+                  type: BIGINT
+              - column:
+                  name: source
+                  type: VARCHAR(20)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: question_key
+                  type: VARCHAR(400)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: answer
+                  type: VARCHAR(1000)
+                  constraints:
+                    nullable: false
+        - addUniqueConstraint:
+            tableName: import_answer
+            columnNames: source, question_key
+            constraintName: uk_import_answer_question_key

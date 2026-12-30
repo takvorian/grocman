@@ -1,6 +1,7 @@
 package de.tiktak.grocman.importing.domain;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
@@ -11,11 +12,16 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.classic.spi.ThrowableProxyUtil;
+import ch.qos.logback.core.read.ListAppender;
 import de.tiktak.grocman.barcode.domain.LookupFailure;
 import de.tiktak.grocman.common.domain.BaseEntity;
 import de.tiktak.grocman.common.domain.UnitKind;
 import de.tiktak.grocman.common.error.ConflictException;
 import de.tiktak.grocman.common.error.ErrorCodes;
+import de.tiktak.grocman.importing.persistence.ImportAnswerRepository;
 import de.tiktak.grocman.importing.persistence.ImportMappingRepository;
 import de.tiktak.grocman.importing.persistence.ImportRunMessageRepository;
 import de.tiktak.grocman.importing.persistence.ImportRunRepository;
@@ -42,10 +48,14 @@ import de.tiktak.grocman.masterdata.domain.UnitView;
 import de.tiktak.grocman.security.domain.AuthenticatedUser;
 import de.tiktak.grocman.security.domain.Permission;
 import de.tiktak.grocman.setting.domain.SettingsService;
+import de.tiktak.grocman.setting.domain.StoredSetting;
 import de.tiktak.grocman.setting.persistence.SettingRepository;
+import de.tiktak.grocman.testsupport.HeldTransactions;
 import de.tiktak.grocman.testsupport.ParallelRequests;
 import de.tiktak.grocman.testsupport.TestDatabaseInitializer;
 import de.tiktak.grocman.testsupport.TestUsers;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.EntityManagerFactory;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -56,16 +66,16 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import org.hibernate.SessionFactory;
+import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.SmartInitializingSingleton;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.system.CapturedOutput;
-import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
@@ -74,9 +84,11 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.transaction.PlatformTransactionManager;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -91,7 +103,6 @@ import tools.jackson.databind.json.JsonMapper;
 @TestPropertySource(properties = "grocman.installation.language=de")
 @ContextConfiguration(initializers = GrocyImportIT.ImportDatabase.class)
 @Import({TestUsers.class, FakeGrocy.class})
-@ExtendWith(OutputCaptureExtension.class)
 class GrocyImportIT {
 
     /** The database of this test only. */
@@ -111,6 +122,10 @@ class GrocyImportIT {
     private static final String LOCATIONS = "locations";
     private static final String GROUPS = "product_groups";
     private static final String STORES = "shopping_locations";
+    private static final int FEW = 5;
+    private static final int MANY = 105;
+    private static final int BATCHES_AND_BLOCKS = 12;
+    private static final int BLOCKS_PER_RUN = 4;
 
     @Autowired
     private MockMvc mvc;
@@ -133,11 +148,31 @@ class GrocyImportIT {
     @Autowired
     private ImportMappingRepository mappings;
     @Autowired
+    private ImportAnswerRepository answerRows;
+    @Autowired
     private ImportRunRepository runs;
     @Autowired
     private ImportRunMessageRepository messages;
     @Autowired
     private ImportRunLog runLog;
+    @Autowired
+    private ImportRunner runner;
+    @Autowired
+    private GrocyAccess access;
+    @Autowired
+    private ImportStages allStages;
+    @Autowired
+    private StageReader reader;
+    @Autowired
+    private ImportMappings origins;
+    @Autowired
+    private RememberedAnswers rememberedAnswers;
+    @Autowired
+    private PlatformTransactionManager transactions;
+    @Autowired
+    private EntityManager entityManager;
+    @Autowired
+    private EntityManagerFactory entityManagerFactory;
     @Autowired
     private List<ImportStage> stages;
     @Autowired
@@ -160,6 +195,7 @@ class GrocyImportIT {
         messages.deleteAll();
         runs.deleteAll();
         mappings.deleteAll();
+        answerRows.deleteAll();
         if (shippedUnits == null) {
             shippedUnits = allUnits().stream().collect(Collectors.toMap(UnitView::id, GrocyImportIT::draft));
             shippedConversions = allConversions().stream().map(view -> new ConversionDraft(view.fromUnit().id(),
@@ -265,9 +301,14 @@ class GrocyImportIT {
 
     /** The proposals of the preview, with an answer for every question that has none. */
     private Map<String, String> proposals() throws Exception {
+        return answersOf(preview(ImportBehaviour.UPDATE));
+    }
+
+    private static Map<String, String> answersOf(JsonNode preview) {
         Map<String, String> answers = new LinkedHashMap<>();
-        for (JsonNode question : preview(ImportBehaviour.UPDATE).path("questions")) {
-            answers.put(question.path("key").asString(), question.path("proposal").asString("?"));
+        for (JsonNode question : preview.path("questions")) {
+            String key = question.path("key").asString();
+            answers.put(key, question.path("proposal").asString("?" + answers.size()));
         }
         return answers;
     }
@@ -278,10 +319,14 @@ class GrocyImportIT {
     }
 
     private long start(ImportBehaviour behaviour, Map<String, String> answers) throws Exception {
+        return begun(behaviour, answers).path("id").asLong();
+    }
+
+    /** The answer to the start: the run as it is by then, so a short one can be finished already. */
+    private JsonNode begun(ImportBehaviour behaviour, Map<String, String> answers) throws Exception {
         Map<String, Object> body = body(behaviour);
         body.put("answers", asList(answers));
-        return read(send(post(RUN), body).andExpect(status().isAccepted())
-                .andExpect(jsonPath("$.status").value("RUNNING"))).path("id").asLong();
+        return read(send(post(RUN), body).andExpect(status().isAccepted()));
     }
 
     private JsonNode run(long id) throws Exception {
@@ -362,8 +407,32 @@ class GrocyImportIT {
                 .andExpect(jsonPath("$.timeZone").doesNotExist());
     }
 
+    private interface Action {
+        void run() throws Exception;
+    }
+
+    /** What the application itself logs meanwhile, with the exceptions; not what a test prints about its requests. */
+    private static String logOf(Action action) throws Exception {
+        Logger root = (Logger) LoggerFactory.getLogger(org.slf4j.Logger.ROOT_LOGGER_NAME);
+        ListAppender<ILoggingEvent> events = new ListAppender<>();
+        events.start();
+        root.addAppender(events);
+        try {
+            action.run();
+        } finally {
+            root.detachAppender(events);
+        }
+        return List.copyOf(events.list).stream().map(event -> event.getFormattedMessage() + "\n"
+                + (event.getThrowableProxy() == null ? "" : ThrowableProxyUtil.asString(event.getThrowableProxy())))
+                .collect(Collectors.joining("\n"));
+    }
+
     @Test // W26.2, Q-SEC-9: every failed check is a result, and the key is nowhere
-    void connection_failures(CapturedOutput output) throws Exception {
+    void connection_failures() throws Exception {
+        assertThat(logOf(this::requireFailures)).doesNotContain(FakeGrocy.KEY).doesNotContain("WrongKey4711");
+    }
+
+    private void requireFailures() throws Exception {
         connect(null, null);
         requireStatus("NO_ADDRESS");
         connect(FakeGrocy.ADDRESS, null);
@@ -383,8 +452,6 @@ class GrocyImportIT {
         requireStatus("VERSION_NOT_SUPPORTED").andExpect(jsonPath("$.version").value("3.3.2"));
         grocy.hasVersion("unknown");
         requireStatus("VERSION_NOT_SUPPORTED").andExpect(jsonPath("$.version").doesNotExist());
-
-        assertThat(output.getAll()).doesNotContain(FakeGrocy.KEY).doesNotContain("WrongKey4711");
     }
 
     private ResultActions requireStatus(String expected) throws Exception {
@@ -397,13 +464,46 @@ class GrocyImportIT {
     @ParameterizedTest // FM-SET, W26.2: only complete web addresses are stored
     @CsvSource({"grocy.example.org", "ftp://grocy.example.org", "https://user:pw@grocy.example.org",
         "https://grocy.example.org/?a=1", "https://grocy.example.org/#a", "https://gröcy.example.org",
-        "https://", "http://a b"})
+        "https://", "http://a b", "http://grocy.example.org:0", "http://grocy.example.org:65536",
+        "http://grocman-grocy:99999", "http://grocy.example.org:99999999999", "http://my_grocy", "http:///grocy",
+        "http://[::1", "http://[fe80::1%25eth0]", "http://a%20b", "http://grocy.example.org/%zz", "http:grocy"})
     void address_mustBeComplete(String address) throws Exception {
         connect(null, null);
 
         send(put("/api/v1/settings"), Map.of("settings", List.of(entry("import.grocyAddress", address))))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors[0].code").value(ErrorCodes.FIELD_WEB_ADDRESS_INVALID));
+    }
+
+    @ParameterizedTest // FM-SET, W26.2: scheme and host are stored in one way only, the path as entered
+    @CsvSource({"HTTP://Grocman-Grocy,http://grocman-grocy", "https://GROCY.example.org:443/Home/,"
+            + "https://grocy.example.org:443/Home/", "http://[2001:DB8::1]:80,http://[2001:db8::1]:80",
+        "http://grocy.example.org:/,http://grocy.example.org/", "http://xn--grcy-6qa.example.org:65535,"
+            + "http://xn--grcy-6qa.example.org:65535"})
+    void address_isStoredInOneForm(String entered, String stored) throws Exception {
+        connect(entered, null);
+
+        assertThat(settings.value(GrocySettings.ADDRESS)).isEqualTo(stored);
+        assertThat(settingRows.findAllStored("view.%")).filteredOn(row -> row.key().equals("import.grocyAddress"))
+                .extracting(StoredSetting::value).containsExactly(stored);
+    }
+
+    @Test // W26.2, API-C: what an earlier version stored and no request can be sent to
+    void unusableStoredAddress_isAResultAndNoError() throws Exception {
+        connect(FakeGrocy.ADDRESS, FakeGrocy.KEY);
+        settingRows.findAll().stream().filter(row -> row.getSettingKey().equals("import.grocyAddress"))
+                .forEach(row -> {
+                    ReflectionTestUtils.setField(row, "settingValue", "http://grocman-grocy:99999");
+                    settingRows.save(row);
+                });
+        settings.loadAtStart();
+
+        requireStatus("NO_ADDRESS");
+        requireRefused(ErrorCodes.GROCY_NOT_CONFIGURED);
+        connect(FakeGrocy.ADDRESS, FakeGrocy.KEY);
+        grocy.fails(FakeGrocy.INFO, LookupFailure.ADDRESS_REFUSED);
+        requireStatus("ADDRESS_REFUSED");
+        requireRefused(ErrorCodes.GROCY_NOT_READABLE);
     }
 
     @Test // Q-SEC-9: the stored key does not follow to another address
@@ -445,12 +545,18 @@ class GrocyImportIT {
         JsonNode preview = preview(ImportBehaviour.UPDATE);
 
         assertThat(preview.path("sourceVersion").asString()).isEqualTo("4.8.0");
-        assertThat(counts(preview, ImportEntity.UNIT)).startsWith("14 5 ").endsWith(" 0 0");
+        assertThat(counts(preview, ImportEntity.UNIT)).isEqualTo("14 5 0 9 0 0");
         assertThat(counts(preview, ImportEntity.UNIT_CONVERSION)).isEqualTo("3 1 0 2 0 0");
         assertThat(counts(preview, ImportEntity.LOCATION)).isEqualTo("6 6 0 0 0 0");
         assertThat(counts(preview, ImportEntity.STORE)).isEqualTo("5 5 0 0 0 0");
         assertThat(counts(preview, ImportEntity.PRODUCT_GROUP)).isEqualTo("9 9 0 0 0 0");
-        assertThat(preview.path("hints")).isEmpty();
+        assertThat(codesOf(preview.path("hints"))).containsExactly("RECOGNISED_COUNT", "RECOGNISED_COUNT");
+        assertThat(preview.path("hints").get(0).path("entity").asString()).isEqualTo("UNIT");
+        assertThat(preview.path("hints").get(0).path("arguments").get(0).asString()).isEqualTo("9");
+        assertThat(preview.path("hints").get(1).path("entity").asString()).isEqualTo("UNIT_CONVERSION");
+        assertThat(preview.path("hints").get(1).path("arguments").get(0).asString()).isEqualTo("2");
+        assertThat(preview.path("sourceAddress").asString()).isEqualTo(FakeGrocy.ADDRESS);
+        assertThat(preview.has("omittedHints")).isFalse();
         // 5 new units with 3 questions each, the plural of "Netz", 5 locations that are no freezers
         assertThat(preview.path("questions")).hasSize(5 * 3 + 1 + 5);
         assertThat(mappings.count()).isZero();
@@ -463,12 +569,12 @@ class GrocyImportIT {
     void preview_proposes() throws Exception {
         JsonNode preview = preview(ImportBehaviour.UPDATE);
 
-        JsonNode kind = question(preview, "UNIT:15:UNIT_KIND"); // Pfund -> Gramm, a weight GrocMan ships
-        assertThat(kind.path("proposal").asString()).isEqualTo("WEIGHT");
+        JsonNode kind = question(preview, "UNIT:15:UNIT_KIND"); // Pfund = 500 Gramm: no evidence of a weight
+        assertThat(kind.path("proposal").asString()).isEqualTo("PACKAGE");
         assertThat(kind.path("form").asString()).isEqualTo("CHOICE");
         assertThat(kind.path("required").asBoolean()).isTrue();
         assertThat(kind.path("choices")).hasSize(UnitKind.values().length);
-        assertThat(question(preview, "UNIT:15:UNIT_DECIMALS").path("proposal").asString()).isEqualTo("3");
+        assertThat(question(preview, "UNIT:15:UNIT_DECIMALS").path("proposal").asString()).isEqualTo("1");
         assertThat(question(preview, "UNIT:11:UNIT_KIND").path("proposal").asString()).isEqualTo("PACKAGE");
         JsonNode decimals = question(preview, "UNIT:11:UNIT_DECIMALS");
         assertThat(decimals.path("proposal").asString()).isEqualTo("1");
@@ -506,14 +612,20 @@ class GrocyImportIT {
         onlyTables();
         grocy.add(UNITS, 1, "{\"name\":\"Einmachglas mit Schraubdeckel\",\"name_plural\":\"x\"}");
         grocy.add(UNITS, 2, "{\"name\":\"100\",\"name_plural\":\"x\"}");
-        grocy.add(UNITS, 3, "{\"name\":\"kg\",\"name_plural\":\"x\"}");
         grocy.add(UNITS, 4, "{\"name\":\"Rolle\",\"name_plural\":\"x\"}");
         JsonNode preview = preview(ImportBehaviour.UPDATE);
 
-        for (int id = 1; id <= 3; id++) {
+        for (int id = 1; id <= 2; id++) {
             assertThat(question(preview, "UNIT:" + id + ":UNIT_ABBREVIATION").has("proposal")).isFalse();
         }
         assertThat(question(preview, "UNIT:4:UNIT_ABBREVIATION").path("proposal").asString()).isEqualTo("Rolle");
+        imported(ImportBehaviour.UPDATE, answersOf(preview));
+        UnitView roll = unit("Rolle");
+        units.update(roll.id(), roll.version(),
+                new UnitDraft("Rolle", "x", "Strang", UnitKind.PACKAGE, 1, null, true));
+        grocy.row(UNITS, 4).put("name", "Spule");
+        grocy.add(UNITS, 5, "{\"name\":\"Strang\",\"name_plural\":\"x\"}"); // the abbreviation of what is a spool now
+        assertThat(question(preview(ImportBehaviour.UPDATE), "UNIT:5:UNIT_ABBREVIATION").has("proposal")).isFalse();
     }
 
     // --- Import (FM-IMP-1, FM-IMP-3) --------------------------------------------------------------------------------
@@ -524,6 +636,8 @@ class GrocyImportIT {
         answers.put("LOCATION:2:LOCATION_TYPE", "COOLING");
         answers.put("UNIT:14:UNIT_PLURAL", "Netze");
         answers.put("UNIT:13:UNIT_KIND", "COUNT");
+        answers.put("UNIT:15:UNIT_KIND", "WEIGHT");
+        List<UnitDraft> shipped = allUnits().stream().map(GrocyImportIT::draft).toList();
 
         JsonNode first = imported(ImportBehaviour.UPDATE, answers);
 
@@ -531,8 +645,11 @@ class GrocyImportIT {
         assertThat(first.path("stages").get(0).path("status").asString()).isEqualTo("COMPLETED");
         assertThat(first.path("startedBy").path("id").asLong()).isEqualTo(admin.id());
         assertThat(first.path("sourceVersion").asString()).isEqualTo("4.8.0");
+        assertThat(first.path("sourceAddress").asString()).isEqualTo(FakeGrocy.ADDRESS);
         assertThat(first.has("finishedAt")).isTrue();
-        assertThat(counts(first, ImportEntity.UNIT)).startsWith("14 5 ");
+        assertThat(counts(first, ImportEntity.UNIT)).isEqualTo("14 5 0 9 0 0");
+        assertThat(codes(first)).hasSize(9 + 2).containsOnly("RECOGNISED");
+        assertThat(allUnits()).extracting(GrocyImportIT::draft).containsAll(shipped); // recognised, never changed
         requireHousehold();
         List<Object> before = everything();
         long mapped = mappings.count();
@@ -550,8 +667,8 @@ class GrocyImportIT {
         assertThat(everything()).isEqualTo(before);
         assertThat(mappings.count()).isEqualTo(mapped);
         JsonNode third = imported(ImportBehaviour.SKIP, Map.of());
-        assertThat(counts(third, ImportEntity.UNIT)).isEqualTo("14 0 0 0 14 0");
-        assertThat(counts(third, ImportEntity.UNIT_CONVERSION)).isEqualTo("3 0 0 0 3 0");
+        assertThat(counts(third, ImportEntity.UNIT)).isEqualTo("14 0 0 9 5 0");
+        assertThat(counts(third, ImportEntity.UNIT_CONVERSION)).isEqualTo("3 0 0 2 1 0");
         assertThat(everything()).isEqualTo(before);
     }
 
@@ -569,7 +686,6 @@ class GrocyImportIT {
         assertThat(unit("Slice").kind()).isEqualTo(UnitKind.COUNT);
         assertThat(unit("Kilogramm")).satisfies(unit -> {
             assertThat(unit.abbreviation()).isEqualTo("kg"); // shipped, recognised by its name
-            assertThat(unit.description()).isEqualTo("1.000 g");
             assertThat(unit.decimals()).isEqualTo(ShippedUnit.KILOGRAM.decimals());
         });
         assertThat(factors("Pfund", "Gramm")).singleElement().satisfies(
@@ -595,7 +711,8 @@ class GrocyImportIT {
     void update_keepsWhatGrocyDoesNotKnow() throws Exception {
         imported(ImportBehaviour.UPDATE, proposals());
         LocationView fridge = location("Kühlschrank");
-        locations.update(fridge.id(), fridge.version(), new LocationDraft("Fridge", "mine", LocationType.COOLING, true));
+        locations.update(fridge.id(), fridge.version(),
+                new LocationDraft("Fridge", "mine", LocationType.COOLING, true));
         UnitView crate = unit("Kasten");
         units.update(crate.id(), crate.version(),
                 new UnitDraft("Kasten", "x", "Ka", UnitKind.COUNT, 0, "mine", true));
@@ -645,18 +762,73 @@ class GrocyImportIT {
                 .doesNotContain("Weinkeller");
     }
 
-    @Test // FM-IMP-3: a record of the same name (ignoring case and accents) is the same record
-    void sameName_isMappedToTheExistingRecord() throws Exception {
-        onlyTables(LOCATIONS, GROUPS);
-        long cellar = locations.create(new LocationDraft("KELLER", null, LocationType.COOLING, true)).id();
+    @Test // FM-IMP-1: a record of the same name (ignoring case and accents) is only mapped and never changed
+    void sameName_isMappedAndNeverChanged() throws Exception {
+        onlyTables(UNITS, LOCATIONS, GROUPS);
+        locations.create(new LocationDraft("KELLER", "mine", LocationType.FREEZER, true));
         groups.create(new ProductGroupDraft("Getranke", "mine", true));
+        grocy.row(UNITS, unitNumber("Gramm")).put("name", "gramm").put("name_plural", "x").put("active", 0);
+        List<UnitView> shipped = allUnits();
+        LocationView cellar = location("KELLER");
+        List<ProductGroupView> drinks = allGroups();
 
-        JsonNode run = imported(ImportBehaviour.UPDATE, Map.of());
+        JsonNode run = imported(ImportBehaviour.UPDATE, proposals());
 
-        assertThat(counts(run, ImportEntity.LOCATION)).isEqualTo("6 5 1 0 0 0");
-        assertThat(location("Keller").id()).isEqualTo(cellar);
-        assertThat(location("Keller").type()).isEqualTo(LocationType.COOLING);
-        assertThat(allGroups()).hasSize(9).extracting(ProductGroupView::name).contains("Getränke");
+        assertThat(counts(run, ImportEntity.LOCATION)).isEqualTo("6 5 0 1 0 0");
+        assertThat(codes(run)).containsOnly("RECOGNISED").hasSize(9 + 1 + 1);
+        grocy.row(LOCATIONS, 5).put("name", "Weinkeller").put("description", "new"); // not even when it is renamed
+        assertThat(counts(imported(ImportBehaviour.SKIP, Map.of()), ImportEntity.LOCATION)).isEqualTo("6 0 0 1 5 0");
+        assertThat(counts(imported(ImportBehaviour.UPDATE, Map.of()), ImportEntity.LOCATION))
+                .isEqualTo("6 0 0 6 0 0");
+        assertThat(allUnits()).containsAll(shipped);
+        assertThat(location("KELLER")).isEqualTo(cellar);
+        assertThat(allGroups()).hasSize(9).containsAll(drinks);
+        assertThat(mappingOf(ImportEntity.LOCATION, 5)).satisfies(mapping -> {
+            assertThat(mapping.getInternalId()).isEqualTo(cellar.id());
+            assertThat(mapping.isRecordCreated()).isFalse();
+        });
+        assertThat(mappingOf(ImportEntity.LOCATION, 4).isRecordCreated()).isTrue();
+
+        locations.delete(cellar.id(), location("KELLER").version());
+        imported(ImportBehaviour.UPDATE, Map.of()); // created again by the import: its own from now on
+        grocy.row(LOCATIONS, 5).put("name", "Gewölbe");
+        imported(ImportBehaviour.UPDATE, Map.of());
+        assertThat(location("Gewölbe").description()).isEqualTo("new");
+    }
+
+    private long unitNumber(String name) {
+        for (long id = 2; id <= 15; id++) {
+            if (grocy.row(UNITS, id).path("name").asString().equals(name)) {
+                return id;
+            }
+        }
+        throw new AssertionError(name);
+    }
+
+    private ImportMapping mappingOf(ImportEntity entity, long number) {
+        return mappings.findBySourceAndEntity(ImportSource.GROCY, entity).stream()
+                .filter(mapping -> mapping.getExternalId().equals(Long.toString(number))).findFirst().orElseThrow();
+    }
+
+    @Test // FM-IMP-3: "g" is the gram: a unit is recognised by its name, else by its abbreviation, never by its plural
+    void unit_isRecognisedByItsAbbreviation() throws Exception {
+        units("g", "Gramm", "Dosis");
+        grocy.row(UNITS, 3).put("name_plural", "Gramm");
+        long tin = units.create(new UnitDraft("ML", "ML", "Milli", UnitKind.PACKAGE, 0, null, true)).id();
+        grocy.add(UNITS, 4, "{\"name\":\"ml\",\"name_plural\":\"ml\"}"); // a name wins over an abbreviation
+
+        JsonNode run = imported(ImportBehaviour.UPDATE, proposals());
+
+        assertThat(counts(run, ImportEntity.UNIT)).isEqualTo("4 1 0 3 0 0");
+        long gram = unit("Gramm").id();
+        assertThat(mappingOf(ImportEntity.UNIT, 1).getInternalId()).isEqualTo(gram);
+        assertThat(mappingOf(ImportEntity.UNIT, 2).getInternalId()).isEqualTo(gram);
+        assertThat(mappingOf(ImportEntity.UNIT, 3).getInternalId()).isEqualTo(unit("Dosis").id());
+        assertThat(mappingOf(ImportEntity.UNIT, 4).getInternalId()).isEqualTo(tin);
+        assertThat(codes(run)).containsExactlyInAnyOrder("MERGED_BY_NAME", "RECOGNISED", "RECOGNISED");
+        JsonNode again = imported(ImportBehaviour.UPDATE, Map.of()); // different names, yet the same unit
+        assertThat(counts(again, ImportEntity.UNIT)).isEqualTo("4 0 0 4 0 0");
+        assertThat(codes(again)).doesNotContain("SEPARATED");
     }
 
     @Test // FM-IMP-3: Keller and keller become one record, now and in every later import
@@ -675,13 +847,183 @@ class GrocyImportIT {
                 .map(ImportMapping::getExternalId)).containsExactlyInAnyOrder("5", "30");
         assertThat(counts(imported(ImportBehaviour.UPDATE, Map.of()), ImportEntity.LOCATION))
                 .isEqualTo("7 0 0 7 0 0");
+    }
 
-        grocy.row(LOCATIONS, 30).put("name", "Weinkeller"); // renamed apart: a record of its own
+    @Test // FM-IMP-1: a mapping is never given up because of names; with SKIP nothing at all happens
+    void sharedRecord_withSkip_staysShared() throws Exception {
+        units("Alpha", "alpha", "Beta");
+        conversion(1, 2, 3, "4");
+        imported(ImportBehaviour.UPDATE, proposals());
+        long shared = unit("Alpha").id();
+        grocy.row(UNITS, 1).put("name", "Omega");
+
+        JsonNode run = imported(ImportBehaviour.SKIP, Map.of());
+
+        assertThat(counts(run, ImportEntity.UNIT)).isEqualTo("3 0 0 0 3 0");
+        assertThat(counts(run, ImportEntity.UNIT_CONVERSION)).isEqualTo("1 0 0 0 1 0");
+        assertThat(codes(run)).containsExactly("MERGED_BY_NAME");
+        assertThat(mappingOf(ImportEntity.UNIT, 1).getInternalId()).isEqualTo(shared);
+        assertThat(mappingOf(ImportEntity.UNIT, 2).getInternalId()).isEqualTo(shared);
+        assertThat(unit("Alpha").id()).isEqualTo(shared);
+    }
+
+    @Test // FM-IMP-1: renamed apart, the shared record stays with the one still called like it
+    void sharedRecord_withUpdate_staysWithItsName() throws Exception {
+        units("Alpha", "alpha", "Beta");
+        conversion(1, 2, 3, "4");
+        imported(ImportBehaviour.UPDATE, proposals());
+        long shared = unit("Alpha").id();
+        grocy.row(UNITS, 1).put("name", "Omega");
+
+        JsonNode run = imported(ImportBehaviour.UPDATE, proposals());
+
+        assertThat(counts(run, ImportEntity.UNIT)).isEqualTo("3 1 1 1 0 0"); // "Alpha" is spelled "alpha" now
+        assertThat(codes(run)).containsExactly("SEPARATED");
+        assertThat(log(run.path("id").asLong(), "en").get(0).path("text").asString()).contains("alpha", "Omega");
+        assertThat(mappingOf(ImportEntity.UNIT, 2).getInternalId()).isEqualTo(shared);
+        assertThat(unit("alpha").id()).isEqualTo(shared);
+        assertThat(mappingOf(ImportEntity.UNIT, 1).getInternalId()).isEqualTo(unit("Omega").id());
+        assertThat(mappingOf(ImportEntity.UNIT, 1).isRecordCreated()).isTrue();
+        assertThat(allConversions()).anySatisfy(view -> assertThat(view.fromUnit().id()).isEqualTo(shared));
+        assertThat(counts(imported(ImportBehaviour.UPDATE, Map.of()), ImportEntity.UNIT)).isEqualTo("3 0 0 3 0 0");
+    }
+
+    @Test // FM-IMP-1: when none is called like the shared record any more, the first keeps it and renames it
+    void sharedRecord_allRenamed_staysWithTheFirst() throws Exception {
+        onlyTables();
+        for (int id = 1; id <= 4; id++) {
+            grocy.add(LOCATIONS, id, "{\"name\":\"Keller\",\"active\":1}");
+        }
+        imported(ImportBehaviour.UPDATE, Map.of());
+        long shared = location("Keller").id();
+        grocy.row(LOCATIONS, 1).put("name", "Nord");
+        grocy.row(LOCATIONS, 2).put("name", "Süd");
+        grocy.row(LOCATIONS, 3).put("name", "nord");
+        grocy.row(LOCATIONS, 4).put("name", "sud");
+
+        JsonNode run = imported(ImportBehaviour.UPDATE, Map.of());
+
+        assertThat(counts(run, ImportEntity.LOCATION)).isEqualTo("4 1 1 2 0 0");
+        assertThat(codes(run)).containsExactlyInAnyOrder("MERGED_BY_NAME", "MERGED_BY_NAME", "SEPARATED", "SEPARATED");
+        assertThat(location("Nord").id()).isEqualTo(shared);
+        assertThat(mappingOf(ImportEntity.LOCATION, 3).getInternalId()).isEqualTo(shared);
+        assertThat(mappingOf(ImportEntity.LOCATION, 2).getInternalId()).isEqualTo(location("Süd").id());
+        assertThat(mappingOf(ImportEntity.LOCATION, 4).getInternalId()).isEqualTo(location("Süd").id());
+    }
+
+    @Test // FM-IMP-1: an own record is not possible under a taken name: the shared one is kept, with all that needs it
+    void sharedRecord_renamedToATakenName_isKept() throws Exception {
+        units("Alpha", "alpha", "Beta", "Gamma");
+        conversion(1, 1, 3, "4");
+        imported(ImportBehaviour.UPDATE, proposals());
+        long shared = unit("Alpha").id();
+        UnitView gamma = unit("Gamma");
+        units.update(gamma.id(), gamma.version(), new UnitDraft("Delta", "x", "d", UnitKind.PACKAGE, 1, null, true));
+        grocy.row(UNITS, 4).put("name", "Beta"); // wants a taken name itself, so "Delta" stays "Delta"
+        grocy.row(UNITS, 1).put("name", "Delta");
+
+        JsonNode run = imported(ImportBehaviour.UPDATE, Map.of());
+
+        assertThat(mappingOf(ImportEntity.UNIT, 1).getInternalId()).isEqualTo(shared);
+        assertThat(codes(run)).contains("NAME_TAKEN").doesNotContain("SEPARATED", "CONVERSION_UNIT_MISSING");
+        assertThat(counts(run, ImportEntity.UNIT_CONVERSION)).isEqualTo("1 0 0 1 0 0");
+    }
+
+    @Test // FM-IMP-1: what Grocy no longer has stays, and the preview counts it
+    void recordsGoneInGrocy_areCounted() throws Exception {
+        imported(ImportBehaviour.UPDATE, proposals());
+        assertThat(codesOf(preview(ImportBehaviour.UPDATE).path("hints"))).doesNotContain("GONE_IN_SOURCE");
+        grocy.remove(LOCATIONS, 4);
+        grocy.remove(LOCATIONS, 5);
+        locations.delete(location("Keller").id(), location("Keller").version()); // gone in both
+        grocy.clear(CONVERSIONS);
+        grocy.row(STORES, 1).put("name", ""); // left out, but still there
+
+        List<String> gone = new ArrayList<>();
+        preview(ImportBehaviour.UPDATE).path("hints").forEach(hint -> {
+            if (hint.path("code").asString().equals("GONE_IN_SOURCE")) {
+                gone.add(hint.path("entity").asString() + " " + hint.path("arguments").get(0).asString());
+            }
+        });
+
+        assertThat(gone).containsExactlyInAnyOrder("LOCATION 1", "UNIT_CONVERSION 3");
+        assertThat(location("Vorratskammer")).isNotNull();
+    }
+
+    @Test // FM-IMP-1: the numbers of another Grocy mean other records
+    void anotherAddress_isAWarning() throws Exception {
+        onlyTables(LOCATIONS);
+        assertThat(preview(ImportBehaviour.UPDATE).path("hints")).isEmpty();
+        imported(ImportBehaviour.UPDATE, Map.of());
+        String other = "https://other.example.org/grocy";
+        grocy.movesTo(other);
+        connect("HTTPS://other.example.org/grocy/", FakeGrocy.KEY);
+
+        JsonNode hint = preview(ImportBehaviour.UPDATE).path("hints").get(0);
+
+        assertThat(hint.path("code").asString()).isEqualTo("SOURCE_ADDRESS_CHANGED");
+        assertThat(hint.path("level").asString()).isEqualTo("WARNING");
+        assertThat(hint.path("text").asString()).contains(FakeGrocy.ADDRESS, other);
+        JsonNode unchanged = imported(ImportBehaviour.UPDATE, Map.of());
+        assertThat(unchanged.path("sourceAddress").asString()).isEqualTo(other);
+        assertThat(unchanged.path("status").asString()).isEqualTo("COMPLETED"); // refused is nothing
+        assertThat(preview(ImportBehaviour.UPDATE).path("hints")).hasSize(1); // it has written no origins
+        grocy.add(LOCATIONS, 50, "{\"name\":\"Dachboden\"}");
+        imported(ImportBehaviour.UPDATE, Map.of());
+        assertThat(preview(ImportBehaviour.UPDATE).path("hints")).isEmpty();
+    }
+
+    @Test // Q-SEC-9: a Grocy that repeats the key brings it into nothing GrocMan stores, logs or answers
+    void keyInTextsOfGrocy_goesNowhere() throws Exception {
+        onlyTables(LOCATIONS, STORES);
+        grocy.row(LOCATIONS, 4).put("name", "Regal " + FakeGrocy.KEY);
+        grocy.row(LOCATIONS, 5).put("description", "see " + FakeGrocy.KEY);
+        StringBuilder answers = new StringBuilder();
+
+        String logged = logOf(() -> {
+            JsonNode preview = preview(ImportBehaviour.UPDATE);
+            JsonNode run = imported(ImportBehaviour.UPDATE, Map.of());
+            assertThat(counts(run, ImportEntity.LOCATION)).isEqualTo("6 4 0 0 2 0");
+            assertThat(codes(run)).containsExactly("KEY_IN_TEXT", "KEY_IN_TEXT");
+            grocy.answers("/api/objects/locations", 500, "{\"error_message\":\"" + FakeGrocy.KEY + "\"}");
+            JsonNode broken = imported(ImportBehaviour.UPDATE, Map.of());
+            assertThat(codes(broken)).containsExactly("SOURCE_NOT_READ");
+            answers.append(preview).append(run).append(log(run.path("id").asLong(), "en")).append(broken)
+                    .append(log(broken.path("id").asLong(), "de"));
+        });
+
+        assertThat(answers.toString()).contains("Regal ***").doesNotContain(FakeGrocy.KEY);
+        assertThat(logged).doesNotContain(FakeGrocy.KEY);
+        assertThat(allLocations()).extracting(LocationView::name).doesNotContain("Keller").hasSize(4);
+        assertThat(messages.findAll()).extracting(message -> message.getRecordName() + message.getArguments())
+                .noneMatch(text -> text.contains(FakeGrocy.KEY));
+    }
+
+    @Test // FM-IMP-3: whether a location cools is the user's answer, which no later import takes back
+    void coolingLocation_staysCooling() throws Exception {
+        onlyTables(LOCATIONS);
+        imported(ImportBehaviour.UPDATE, Map.of("LOCATION:2:LOCATION_TYPE", "COOLING"));
+        grocy.row(LOCATIONS, 2).put("description", "new");
+
         assertThat(counts(imported(ImportBehaviour.UPDATE, Map.of()), ImportEntity.LOCATION))
-                .isEqualTo("7 1 0 6 0 0");
-        assertThat(location("Weinkeller").id()).isNotEqualTo(cellar);
-        assertThat(counts(imported(ImportBehaviour.UPDATE, Map.of()), ImportEntity.LOCATION))
-                .isEqualTo("7 0 0 7 0 0");
+                .isEqualTo("6 0 1 5 0 0");
+
+        assertThat(location("Kühlschrank").description()).isEqualTo("new");
+        assertThat(location("Kühlschrank").type()).isEqualTo(LocationType.COOLING);
+    }
+
+    @Test // FM-IMP-3: Grocy has no order of its groups: new ones come in alphabetical order after those there are
+    void newProductGroups_areInAlphabeticalOrder() throws Exception {
+        onlyTables();
+        groups.create(new ProductGroupDraft("Zuerst", null, true));
+        grocy.add(GROUPS, 1, "{\"name\":\"Wurst\"}");
+        grocy.add(GROUPS, 2, "{\"name\":\"Äpfel\"}");
+        grocy.add(GROUPS, 3, "{\"name\":\"Brot\"}");
+
+        imported(ImportBehaviour.UPDATE, Map.of());
+
+        assertThat(allGroups().stream().sorted(java.util.Comparator.comparingInt(ProductGroupView::sortOrder))
+                .map(ProductGroupView::name)).containsExactly("Zuerst", "Äpfel", "Brot", "Wurst");
     }
 
     @Test // FM-IMP-1: a record deleted in GrocMan is created again, and the mapping follows
@@ -699,6 +1041,7 @@ class GrocyImportIT {
         assertThat(counts(run, ImportEntity.LOCATION)).isEqualTo("6 1 0 5 0 0");
         assertThat(counts(run, ImportEntity.UNIT_CONVERSION)).isEqualTo("3 1 0 2 0 0");
         assertThat(location("Keller").id()).isNotEqualTo(cellar.id());
+        assertThat(mappingOf(ImportEntity.LOCATION, 5).getInternalId()).isEqualTo(location("Keller").id());
         assertThat(mappings.count()).isEqualTo(mapped);
         assertThat(counts(imported(ImportBehaviour.UPDATE, Map.of()), ImportEntity.LOCATION))
                 .isEqualTo("6 0 0 6 0 0");
@@ -802,7 +1145,7 @@ class GrocyImportIT {
         assertThat(factors("Alpha", "Delta")).isEmpty();
         assertThat(counts(run, ImportEntity.UNIT_CONVERSION)).isEqualTo("5 3 0 0 2 0");
         assertThat(codes(run)).containsExactlyInAnyOrder("CONVERSION_ROUNDED", "CONVERSION_FACTOR_NOT_USABLE",
-                "CONVERSION_FACTOR_NOT_USABLE");
+                "CONVERSION_FACTOR_NOT_USABLE"); // directions that differ by rounding only are no contradiction
 
         JsonNode again = imported(ImportBehaviour.UPDATE, Map.of());
         assertThat(counts(again, ImportEntity.UNIT_CONVERSION)).isEqualTo("5 0 0 3 2 0");
@@ -823,8 +1166,12 @@ class GrocyImportIT {
         JsonNode run = imported(ImportBehaviour.UPDATE, proposals());
 
         assertThat(counts(run, ImportEntity.UNIT_CONVERSION)).isEqualTo("3 1 0 1 1 0");
-        assertThat(codes(run)).containsExactly("CONVERSION_KEPT");
-        assertThat(log(run.path("id").asLong(), "de").get(0).path("text").asString()).contains("1000", "1001");
+        assertThat(codes(run)).filteredOn(code -> code.startsWith("CONVERSION")).containsExactly("CONVERSION_KEPT");
+        JsonNode kept = read(mvc.perform(get(RUNS + "/" + run.path("id").asLong()
+                + "/messages?entity=UNIT_CONVERSION&level=WARNING").with(TestUsers.as(admin))
+                .header(HttpHeaders.ACCEPT_LANGUAGE, "de"))).path("content");
+        assertThat(kept).hasSize(1);
+        assertThat(kept.get(0).path("text").asString()).contains("1000", "1001");
         assertThat(allConversions()).noneMatch(view -> view.factor().compareTo(new BigDecimal(1001)) == 0);
     }
 
@@ -847,7 +1194,125 @@ class GrocyImportIT {
         assertThat(factors("Alpha", "Beta")).hasSize(1);
         assertThat(factors("Alpha", "Gamma")).isEmpty();
         assertThat(codes(run)).containsExactly("CONVERSION_NOT_CONFIRMED");
-        assertThat(preview(ImportBehaviour.UPDATE).path("questions")).hasSize(1); // the one left out
+        JsonNode left = log(run.path("id").asLong(), "en").get(0);
+        assertThat(left.path("questionKey").asString()).isEqualTo("UNIT_CONVERSION:3:CONVERSION_OF_ONE");
+    }
+
+    @Test // W26.3: an answer is remembered: the next import needs none, and another one replaces it
+    void answers_areRemembered() throws Exception {
+        units("Alpha", "Beta");
+        conversion(1, 1, 2, "1");
+        String key = "UNIT_CONVERSION:1:CONVERSION_OF_ONE";
+        assertThat(question(preview(ImportBehaviour.UPDATE), key).path("answeredBefore").asBoolean()).isFalse();
+        JsonNode unanswered = imported(ImportBehaviour.UPDATE, Map.of());
+        assertThat(codes(unanswered)).hasSize(7).containsOnly("ANSWER_MISSING"); // one message for each question
+        assertThat(answerRows.count()).isZero();
+        imported(ImportBehaviour.UPDATE, proposals());
+
+        JsonNode question = question(preview(ImportBehaviour.UPDATE), key);
+        assertThat(question.path("answeredBefore").asBoolean()).isTrue();
+        assertThat(question.path("required").asBoolean()).isFalse();
+        assertThat(question.path("proposal").asString()).isEqualTo("LEAVE_OUT");
+        JsonNode again = imported(ImportBehaviour.UPDATE, Map.of());
+        assertThat(again.path("status").asString()).isEqualTo("COMPLETED");
+        assertThat(codes(again)).containsExactly("CONVERSION_NOT_CONFIRMED");
+        assertThat(factors("Alpha", "Beta")).isEmpty();
+
+        imported(ImportBehaviour.UPDATE, Map.of(key, "TAKE"));
+        assertThat(factors("Alpha", "Beta")).hasSize(1);
+        assertThat(answerRows.findAll()).filteredOn(row -> row.getQuestionKey().equals(key))
+                .extracting(ImportAnswer::getAnswer).containsExactly("TAKE");
+        assertThat(answerRows.count()).isEqualTo(7);
+
+        allConversions().stream().filter(view -> view.fromUnit().name().equals("Alpha"))
+                .forEach(view -> conversions.delete(view.id(), view.version()));
+        units.delete(unit("Beta").id(), unit("Beta").version());
+        JsonNode recreated = imported(ImportBehaviour.UPDATE, Map.of()); // a unit asked for before needs none either
+        assertThat(recreated.path("status").asString()).isEqualTo("COMPLETED");
+        assertThat(unit("Beta").abbreviation()).isEqualTo("Beta");
+        assertThat(factors("Alpha", "Beta")).hasSize(1);
+    }
+
+    @Test // FM-IMP-3: "created by an import" belongs to the conversion, not to the row of Grocy it came from
+    void conversionEnteredAgainInGrocy_followsGrocy() throws Exception {
+        units("Alpha", "Beta");
+        conversion(1, 1, 2, "4");
+        imported(ImportBehaviour.UPDATE, proposals());
+        grocy.remove(CONVERSIONS, 1);
+        conversion(2, 1, 2, "5");
+
+        JsonNode run = imported(ImportBehaviour.UPDATE, Map.of());
+
+        assertThat(counts(run, ImportEntity.UNIT_CONVERSION)).isEqualTo("1 0 1 0 0 0");
+        assertThat(factors("Alpha", "Beta").getFirst()).isEqualByComparingTo("5");
+        grocy.remove(CONVERSIONS, 2);
+        conversion(3, 1, 2, "5"); // the same factor under a new number inherits it
+        imported(ImportBehaviour.UPDATE, Map.of());
+        assertThat(mappingOf(ImportEntity.UNIT_CONVERSION, 3).isRecordCreated()).isTrue();
+        grocy.row(CONVERSIONS, 3).put("factor", 6);
+        imported(ImportBehaviour.UPDATE, Map.of());
+        assertThat(factors("Alpha", "Beta").getFirst()).isEqualByComparingTo("6");
+    }
+
+    @Test // FM-IMP-3: a conversion that was only recognised never becomes the import's
+    void recognisedConversion_isNotTheImports() throws Exception {
+        units("Alpha", "Beta");
+        imported(ImportBehaviour.UPDATE, proposals());
+        conversions.createGlobal(new ConversionDraft(unit("Alpha").id(), unit("Beta").id(), new BigDecimal(4), "mine"));
+        conversion(1, 1, 2, "4");
+        assertThat(counts(imported(ImportBehaviour.UPDATE, Map.of()), ImportEntity.UNIT_CONVERSION))
+                .isEqualTo("1 0 0 1 0 0");
+        assertThat(mappingOf(ImportEntity.UNIT_CONVERSION, 1).isRecordCreated()).isFalse();
+        grocy.row(CONVERSIONS, 1).put("factor", 5);
+
+        JsonNode run = imported(ImportBehaviour.UPDATE, Map.of());
+
+        assertThat(codes(run)).containsExactly("CONVERSION_KEPT");
+        assertThat(factors("Alpha", "Beta").getFirst()).isEqualByComparingTo("4");
+    }
+
+    @Test // FM-IMP-3: a factor of 1 needs the confirmation also as a change
+    void factorChangedToOne_isAsked() throws Exception {
+        units("Alpha", "Beta");
+        conversion(1, 1, 2, "4");
+        imported(ImportBehaviour.UPDATE, proposals());
+        grocy.row(CONVERSIONS, 1).put("factor", 1);
+
+        assertThat(codes(imported(ImportBehaviour.UPDATE, Map.of()))).containsExactly("ANSWER_MISSING");
+        imported(ImportBehaviour.UPDATE, proposals());
+        assertThat(factors("Alpha", "Beta").getFirst()).isEqualByComparingTo("4");
+        JsonNode run = imported(ImportBehaviour.UPDATE, Map.of("UNIT_CONVERSION:1:CONVERSION_OF_ONE", "TAKE"));
+
+        assertThat(counts(run, ImportEntity.UNIT_CONVERSION)).isEqualTo("1 0 1 0 0 0");
+        assertThat(factors("Alpha", "Beta").getFirst()).isEqualByComparingTo("1");
+        assertThat(preview(ImportBehaviour.UPDATE).path("questions")).isEmpty(); // it is so already
+    }
+
+    @Test // FM-IMP-3: directions that do not fit each other
+    void contradictoryDirections_areNamed() throws Exception {
+        units("Alpha", "Beta");
+        conversion(1, 1, 2, "2");
+        conversion(2, 2, 1, "3");
+
+        JsonNode run = imported(ImportBehaviour.UPDATE, proposals());
+
+        assertThat(codes(run)).containsExactly("CONVERSION_OPPOSITE_CONTRADICTORY");
+        assertThat(log(run.path("id").asLong(), "en").get(0).path("arguments")).extracting(JsonNode::asString)
+                .containsExactly("3", "2");
+        assertThat(factors("Alpha", "Beta").getFirst()).isEqualByComparingTo("2");
+        assertThat(factors("Beta", "Alpha")).isEmpty();
+    }
+
+    @Test // FM-IMP-3: of the two directions the one GrocMan can store exactly
+    void exactDirection_isPreferred() throws Exception {
+        units("Alpha", "Beta");
+        conversion(1, 1, 2, "0.3333333333333333");
+        conversion(2, 2, 1, "3");
+
+        JsonNode run = imported(ImportBehaviour.UPDATE, proposals());
+
+        assertThat(factors("Beta", "Alpha").getFirst()).isEqualByComparingTo("3");
+        assertThat(codes(run)).isEmpty();
     }
 
     @Test // FM-IMP-3: units that are one in GrocMan
@@ -872,7 +1337,11 @@ class GrocyImportIT {
     void unusableAnswers_refuseTheStage() throws Exception {
         JsonNode missing = imported(ImportBehaviour.UPDATE, Map.of());
         requireNothingSaved(missing);
-        assertThat(codes(missing)).hasSize(16).containsOnly("ANSWER_MISSING"); // the locations need no answer
+        List<String> notAnswered = new ArrayList<>();
+        errorsOf(missing).forEach(message -> notAnswered.add(message.path("questionKey").asString()));
+        assertThat(notAnswered).hasSize(16).doesNotHaveDuplicates() // the locations need no answer
+                .contains("UNIT:11:UNIT_ABBREVIATION", "UNIT:14:UNIT_PLURAL");
+        assertThat(codesOf(errorsOf(missing))).containsOnly("ANSWER_MISSING");
 
         Map<String, String> answers = proposals();
         answers.put("UNIT:11:UNIT_ABBREVIATION", "KG");
@@ -882,8 +1351,16 @@ class GrocyImportIT {
         answers.put("LOCATION:2:LOCATION_TYPE", "FREEZER");
         JsonNode unusable = imported(ImportBehaviour.UPDATE, answers);
         requireNothingSaved(unusable);
-        assertThat(codes(unusable)).containsExactly("ANSWER_ABBREVIATION_TAKEN", "ANSWER_NOT_USABLE",
+        assertThat(errorsOf(unusable)).extracting(message -> message.path("questionKey").asString()).containsExactly(
+                "UNIT:11:UNIT_ABBREVIATION", "UNIT:12:UNIT_ABBREVIATION", "UNIT:13:UNIT_DECIMALS",
+                "UNIT:14:UNIT_PLURAL", "LOCATION:2:LOCATION_TYPE");
+        assertThat(codesOf(errorsOf(unusable))).containsExactly("ANSWER_ABBREVIATION_TAKEN", "ANSWER_NOT_USABLE",
                 "ANSWER_NOT_USABLE", "ANSWER_NOT_USABLE", "ANSWER_NOT_USABLE");
+    }
+
+    private JsonNode errorsOf(JsonNode run) throws Exception {
+        return read(mvc.perform(get(RUNS + "/" + run.path("id").asLong() + "/messages?level=ERROR&size=100")
+                .with(TestUsers.as(admin))).andExpect(status().isOk())).path("content");
     }
 
     private void requireNothingSaved(JsonNode run) {
@@ -894,6 +1371,7 @@ class GrocyImportIT {
         assertThat(allLocations()).isEmpty();
         assertThat(allUnits()).hasSize(shippedUnits.size());
         assertThat(mappings.count()).isZero();
+        assertThat(answerRows.count()).isZero();
     }
 
     @Test // FM-IMP-2: a stage that fails near its end is rolled back as a whole
@@ -902,12 +1380,12 @@ class GrocyImportIT {
         doThrow(new IllegalStateException("broken by the test")).when(groupAdapter).create(any());
         JsonNode broken = imported(ImportBehaviour.UPDATE, answers);
         requireNothingSaved(broken);
-        assertThat(codes(broken)).containsExactly("UNEXPECTED_FAILURE");
+        assertThat(codesOf(errorsOf(broken))).containsExactly("UNEXPECTED_FAILURE");
 
         doThrow(new ConflictException(ErrorCodes.CONCURRENT_MODIFICATION)).when(groupAdapter).create(any());
         JsonNode overtaken = imported(ImportBehaviour.UPDATE, answers);
         requireNothingSaved(overtaken);
-        assertThat(codes(overtaken)).containsExactly("CHANGED_MEANWHILE");
+        assertThat(codesOf(errorsOf(overtaken))).containsExactly("CHANGED_MEANWHILE");
     }
 
     @Test // FM-IMP-2: Grocy fails in the middle of a stage
@@ -949,7 +1427,9 @@ class GrocyImportIT {
             released.await(60, TimeUnit.SECONDS);
             return call.callRealMethod();
         }).when(groupAdapter).create(any());
-        long id = start(ImportBehaviour.UPDATE, answers);
+        JsonNode begun = begun(ImportBehaviour.UPDATE, answers);
+        assertThat(begun.path("status").asString()).isEqualTo("RUNNING");
+        long id = begun.path("id").asLong();
         try {
             assertThat(arrived.await(60, TimeUnit.SECONDS)).isTrue();
 
@@ -986,11 +1466,59 @@ class GrocyImportIT {
         await().atMost(60, TimeUnit.SECONDS).until(() -> runs.findByStatus(ImportRunStatus.RUNNING).isEmpty());
     }
 
+    @Test // FM-IMP-2: the database lets one run begin, also for two instances, neither of which sees the other's
+    void runsBegunAtOnce_oneIsRefusedByTheDatabase() throws Exception {
+        ImportRequest request = new ImportRequest(java.util.Set.of(ImportScope.MASTER_DATA), ImportBehaviour.SKIP,
+                Map.of());
+
+        HeldTransactions.defaultIsolation(transactions).race(
+                () -> runLog.begin(request, stages, GrocyVersion.OLDEST, FakeGrocy.ADDRESS),
+                () -> assertThatThrownBy(() -> runLog.begin(request, stages, GrocyVersion.OLDEST, FakeGrocy.ADDRESS))
+                        .isInstanceOfSatisfying(ConflictException.class,
+                                refused -> assertThat(refused.getCode()).isEqualTo(ErrorCodes.IMPORT_RUNNING)));
+
+        assertThat(runs.findByStatus(ImportRunStatus.RUNNING)).hasSize(1);
+        runLog.interruptLeftOvers();
+    }
+
+    @Test // FM-IMP-2, FM-IMP-5: the application is stopped during a run
+    void closingDuringARun_savesNothingOfTheStage() throws Exception {
+        onlyTables(LOCATIONS, GROUPS);
+        CountDownLatch arrived = new CountDownLatch(1);
+        doAnswer(call -> {
+            arrived.countDown();
+            try {
+                new CountDownLatch(1).await();
+            } catch (InterruptedException stopped) {
+                // the application stops: the stage is not told in any other way
+            }
+            return call.callRealMethod();
+        }).when(groupAdapter).create(any());
+        ImportRunner closed = new ImportRunner(access, allStages, reader, runLog, origins, rememberedAnswers,
+                entityManager, transactions);
+        long id = closed.start(new ImportRequest(java.util.Set.of(ImportScope.MASTER_DATA), ImportBehaviour.UPDATE,
+                Map.of("LOCATION:2:LOCATION_TYPE", "COOLING")));
+        assertThat(arrived.await(60, TimeUnit.SECONDS)).isTrue();
+
+        closed.close();
+
+        assertThat(allLocations()).isEmpty();
+        assertThat(allGroups()).isEmpty();
+        assertThat(mappings.count()).isZero();
+        assertThat(answerRows.count()).isZero();
+        assertThat(run(id).path("status").asString()).isEqualTo("RUNNING");
+        startUp.get("interruptedImportsAtStart").afterSingletonsInstantiated();
+        JsonNode run = run(id);
+        assertThat(run.path("status").asString()).isEqualTo("INTERRUPTED");
+        assertThat(run.path("stages").get(0).path("status").asString()).isEqualTo("INTERRUPTED");
+        assertThat(codes(run)).containsExactly("RUN_INTERRUPTED");
+    }
+
     @Test // FM-IMP-5: a run the stop of the application cut off is marked at the next start
     void interruptedRun_isMarkedAtStart() throws Exception {
         ImportRequest request = new ImportRequest(java.util.Set.of(ImportScope.MASTER_DATA), ImportBehaviour.SKIP,
                 Map.of());
-        long id = runLog.begin(request, stages, GrocyVersion.OLDEST);
+        long id = runLog.begin(request, stages, GrocyVersion.OLDEST, FakeGrocy.ADDRESS);
         long begun = id;
         runLog.stageBegins(begun, ImportStageKey.BASIC_MASTER_DATA);
 
@@ -1001,7 +1529,9 @@ class GrocyImportIT {
         assertThat(run.path("stages").get(0).path("status").asString()).isEqualTo("INTERRUPTED");
         assertThat(run.has("finishedAt")).isTrue();
         assertThat(run.has("startedBy")).isFalse();
-        long pending = runLog.begin(request, stages, GrocyVersion.OLDEST); // left over without a restart
+        assertThat(codes(run)).containsExactly("RUN_INTERRUPTED");
+        assertThat(run.path("warnings").asInt()).isEqualTo(1);
+        long pending = runLog.begin(request, stages, GrocyVersion.OLDEST, FakeGrocy.ADDRESS); // left over, no restart
         onlyTables();
         assertThat(imported(ImportBehaviour.UPDATE, Map.of()).path("status").asString()).isEqualTo("COMPLETED");
         assertThat(run(pending).path("stages").get(0).path("status").asString()).isEqualTo("NOT_RUN");
@@ -1026,6 +1556,15 @@ class GrocyImportIT {
         mvc.perform(get(RUNS + "/" + id + "/messages?level=WARNING&size=1").with(TestUsers.as(admin)))
                 .andExpect(jsonPath("$.totalElements").value(1))
                 .andExpect(jsonPath("$.content[0].code").value("NAME_TOO_LONG"));
+        for (String filter : List.of("entity=UNIT", "entity=UNIT&level=WARNING")) {
+            mvc.perform(get(RUNS + "/" + id + "/messages?" + filter).with(TestUsers.as(admin)))
+                    .andExpect(jsonPath("$.totalElements").value(1))
+                    .andExpect(jsonPath("$.content[0].entity").value("UNIT"));
+        }
+        for (String filter : List.of("entity=STORE", "entity=UNIT&level=ERROR")) {
+            mvc.perform(get(RUNS + "/" + id + "/messages?" + filter).with(TestUsers.as(admin)))
+                    .andExpect(jsonPath("$.totalElements").value(0));
+        }
         for (String path : List.of("/999999999", "/999999999/messages")) {
             mvc.perform(get(RUNS + path).with(TestUsers.as(admin))).andExpect(status().isNotFound());
         }
@@ -1085,5 +1624,67 @@ class GrocyImportIT {
         }
         assertThat(grocy.requests()).isEmpty();
         assertThat(runs.count()).isZero();
+    }
+
+    // --- Statements (Q-NF-1) ----------------------------------------------------------------------------------------
+
+    /** Of a whole run, without the requests that ask for its progress. */
+    private long statementsOfRun(ImportBehaviour behaviour, Map<String, String> answers) {
+        Statistics statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
+        statistics.setStatisticsEnabled(true);
+        try {
+            statistics.clear();
+            runner.start(new ImportRequest(java.util.Set.of(ImportScope.MASTER_DATA), behaviour, answers));
+            await().atMost(120, TimeUnit.SECONDS).until(runner::isIdle);
+            return statistics.getPrepareStatementCount();
+        } finally {
+            statistics.setStatisticsEnabled(false);
+        }
+    }
+
+    private void many(String table, int from, int to) {
+        for (int id = from; id <= to; id++) {
+            grocy.add(table, id, "{\"name\":\"Record " + id + "\",\"name_plural\":\"Records " + id
+                    + "\",\"description\":\"d\",\"active\":1,\"is_freezer\":0}");
+        }
+    }
+
+    /** The services ask for each record whether its name is free, for its place in the order and for its uses. */
+    private long statementsOfTheService(Runnable create) {
+        Statistics statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
+        create.run(); // the ids come in blocks: the second creation draws none
+        statistics.setStatisticsEnabled(true);
+        try {
+            statistics.clear();
+            create.run();
+            return statistics.getPrepareStatementCount();
+        } finally {
+            statistics.setStatisticsEnabled(false);
+        }
+    }
+
+    private void requireNoStatementsPerRecord(String table, Runnable create) throws Exception {
+        onlyTables();
+        long perRecord = statementsOfTheService(create);
+        many(table, 1001, 1000 + FEW);
+        long few = statementsOfRun(ImportBehaviour.UPDATE, Map.of());
+        long fewAgain = statementsOfRun(ImportBehaviour.UPDATE, Map.of());
+        grocy.clear(table);
+        many(table, 2001, 2000 + MANY);
+
+        long many = statementsOfRun(ImportBehaviour.UPDATE, Map.of());
+
+        // writes go in batches and ids come in blocks of 50
+        assertThat(many - few).isLessThanOrEqualTo(perRecord * (MANY - FEW) + BATCHES_AND_BLOCKS);
+        assertThat(statementsOfRun(ImportBehaviour.UPDATE, Map.of())).as("nothing changed")
+                .isBetween(fewAgain - BLOCKS_PER_RUN, fewAgain + BLOCKS_PER_RUN);
+    }
+
+    @Test // Q-NF-1, FM-IMP-1: the import adds no statement of its own to those the services need for a record
+    void import_needsNoStatementOfItsOwnPerRecord() throws Exception {
+        requireNoStatementsPerRecord(LOCATIONS, () -> locations.create(
+                new LocationDraft("L" + System.nanoTime(), null, LocationType.NORMAL, true)));
+        requireNoStatementsPerRecord(GROUPS, () -> groups.create(
+                new ProductGroupDraft("G" + System.nanoTime(), null, true)));
     }
 }

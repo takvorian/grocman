@@ -46,6 +46,16 @@ record GrocyConversion(long id, long from, long to, @Nullable BigDecimal factor)
         return rounded.signum() > 0 && rounded.precision() - rounded.scale() <= INTEGER_DIGITS ? rounded : null;
     }
 
+    /** Whether the row of the opposite direction says the same, apart from what GrocMan rounds away. */
+    boolean fitsOpposite(GrocyConversion opposite) {
+        return isSame(storableReciprocal(), opposite.storableFactor())
+                || isSame(opposite.storableReciprocal(), storableFactor());
+    }
+
+    private static boolean isSame(@Nullable BigDecimal one, @Nullable BigDecimal other) {
+        return one != null && other != null && one.compareTo(other) == 0;
+    }
+
     boolean isExact() {
         BigDecimal stored = storableFactor();
         return stored != null && factor != null && stored.compareTo(factor) == 0;

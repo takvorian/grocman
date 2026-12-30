@@ -50,7 +50,7 @@ public class ImportMapping extends BaseEntity {
         return internalId;
     }
 
-    /** {@code false}: the record was there before and was only recognised. */
+    /** Whether an import created the record; {@code false}: it was there before and was only recognised. */
     boolean isRecordCreated() {
         return recordCreated;
     }

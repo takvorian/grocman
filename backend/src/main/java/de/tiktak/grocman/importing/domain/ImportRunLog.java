@@ -12,6 +12,7 @@ import de.tiktak.grocman.importing.persistence.ImportRunStageRepository;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -44,14 +45,16 @@ public class ImportRunLog {
     /**
      * Notes a run that begins.
      *
+     * @param address where it reads from
      * @return its id
      * @throws ConflictException 409 {@code IMPORT_RUNNING} when one is running
      */
     @Transactional
-    long begin(ImportRequest request, List<ImportStage> planned, GrocyVersion version) {
+    long begin(ImportRequest request, List<ImportStage> planned, GrocyVersion version, String address) {
         requireNoneRunning();
         ImportRun run = UniqueViolations.translate(() -> runs.saveAndFlush(new ImportRun(ImportSource.GROCY,
-                request.scopes(), request.behaviour(), version.toString(), now())), ONE_RUN, ImportRunLog::running);
+                request.scopes(), request.behaviour(), version.toString(), address, now())), ONE_RUN,
+                ImportRunLog::running);
         int position = 0;
         for (ImportStage stage : planned) {
             stages.save(new ImportRunStage(run.getId(), stage.key(), position++));
@@ -95,6 +98,24 @@ public class ImportRunLog {
         addMessages(find(runId), report.notices());
     }
 
+    /** The run has noted where records came from; called inside the transaction of the stage. */
+    @Transactional
+    void originsWritten(long runId) {
+        find(runId).setOriginsWritten();
+    }
+
+    /**
+     * FM-IMP-1: known records are found again by their numbers, which mean something else in another Grocy. Whether it
+     * is another one nobody can tell from the address alone, so this refuses nothing.
+     */
+    @Transactional(readOnly = true)
+    Optional<ImportNotice> addressHint(String address) {
+        return runs.findFirstBySourceAndOriginsWrittenTrueOrderByStartedAtDescIdDesc(ImportSource.GROCY)
+                .map(ImportRun::getSourceAddress).filter(before -> !before.equals(address))
+                .map(before -> ImportNotice.of(ImportMessageCode.SOURCE_ADDRESS_CHANGED,
+                        ImportArgument.text(address), ImportArgument.text(before)));
+    }
+
     /** Ends a run by what became of its stages; those not begun after a failure are not run any more. */
     @Transactional
     void end(long runId) {
@@ -117,6 +138,7 @@ public class ImportRunLog {
                     stage.setStatus(ImportStageStatus.NOT_RUN);
                 }
             }
+            addMessages(run, List.of(ImportNotice.of(ImportMessageCode.RUN_INTERRUPTED)));
             run.interrupt(now());
         }
     }
@@ -128,10 +150,9 @@ public class ImportRunLog {
     }
 
     private void addMessages(ImportRun run, List<ImportNotice> notices) {
-        for (ImportNotice notice : notices) {
-            messages.save(new ImportRunMessage(run.getId(), notice, arguments.write(notice.arguments())));
-            run.addMessage(notice.level());
-        }
+        messages.saveAll(notices.stream().map(notice -> new ImportRunMessage(run.getId(), notice,
+                arguments.write(notice.arguments()))).toList());
+        notices.forEach(notice -> run.addMessage(notice.level()));
     }
 
     private ImportRunStage stageOf(long runId, ImportStageKey key) {

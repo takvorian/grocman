@@ -5,7 +5,9 @@ import de.tiktak.grocman.common.text.UniqueNames;
 import de.tiktak.grocman.masterdata.domain.NamedRecord;
 import de.tiktak.grocman.masterdata.domain.Unit;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -21,29 +23,39 @@ record GrocyRecord(SourceRef ref, String name, String key, @Nullable String desc
     private static final String NAME = "name";
 
     /**
-     * Reads the records of a table; one whose name GrocMan cannot store is left out with a message, and what refers to
-     * it is treated as if it had been deleted.
+     * The records of a table.
+     *
+     * @param numbers of all rows, also of those that are left out
      */
-    static List<GrocyRecord> read(ImportEntity entity, List<GrocyRow> rows, StageReport report) {
+    record Table(List<GrocyRecord> records, Set<String> numbers) {
+    }
+
+    /**
+     * Reads the records of a table; one that cannot be taken over is left out with a message, and what refers to it is
+     * treated as if it had been deleted.
+     */
+    static Table read(ImportEntity entity, List<GrocyRow> rows, StageReport report) {
         List<GrocyRecord> records = new ArrayList<>();
+        Set<String> numbers = new HashSet<>();
         report.read(entity, rows.size());
         for (GrocyRow row : rows) {
             String name = UniqueNames.displayName(orEmpty(row.text(NAME)));
             SourceRef ref = SourceRef.of(entity, row.id(), name);
-            if (isUsableName(name)) {
+            numbers.add(ref.externalId());
+            if (row.holdsKey()) {
+                report.say(ref, ImportMessageCode.KEY_IN_TEXT);
+            } else if (name.length() > NamedRecord.NAME_MAX_LENGTH) {
+                report.say(ref, ImportMessageCode.NAME_TOO_LONG, ImportArgument.number(NamedRecord.NAME_MAX_LENGTH));
+            } else if (!isUsableName(name)) {
+                report.say(ref, ImportMessageCode.NAME_NOT_USABLE);
+            } else {
                 records.add(new GrocyRecord(ref, name, UniqueNames.comparisonKey(name),
                         description(ref, row, report), row.flag("active", true), row));
-            } else {
-                if (name.length() > NamedRecord.NAME_MAX_LENGTH) {
-                    report.say(ref, ImportMessageCode.NAME_TOO_LONG,
-                            ImportArgument.number(NamedRecord.NAME_MAX_LENGTH));
-                } else {
-                    report.say(ref, ImportMessageCode.NAME_NOT_USABLE);
-                }
-                report.count(entity, Outcome.SKIPPED);
+                continue;
             }
+            report.count(entity, Outcome.SKIPPED);
         }
-        return records;
+        return new Table(records, numbers);
     }
 
     private static String orEmpty(@Nullable String text) {

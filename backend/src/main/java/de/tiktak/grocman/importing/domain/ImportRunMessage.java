@@ -11,8 +11,6 @@ import org.jspecify.annotations.Nullable;
 @Entity
 public class ImportRunMessage extends BaseEntity {
 
-    static final String LEVEL = "messageLevel";
-
     @Column(nullable = false, updatable = false)
     private long runId;
 
@@ -37,6 +35,9 @@ public class ImportRunMessage extends BaseEntity {
     @Column(nullable = false, updatable = false)
     private String arguments;
 
+    @Column(updatable = false)
+    private @Nullable String questionKey;
+
     protected ImportRunMessage() {
     }
 
@@ -48,6 +49,7 @@ public class ImportRunMessage extends BaseEntity {
         this.recordName = notice.recordName();
         this.code = notice.code();
         this.arguments = arguments;
+        this.questionKey = notice.questionKey();
     }
 
     ImportMessageLevel getMessageLevel() {
@@ -68,6 +70,10 @@ public class ImportRunMessage extends BaseEntity {
 
     String getCode() {
         return code;
+    }
+
+    @Nullable String getQuestionKey() {
+        return questionKey;
     }
 
     String getArguments() {

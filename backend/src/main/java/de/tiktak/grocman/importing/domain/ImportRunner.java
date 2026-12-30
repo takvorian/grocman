@@ -2,6 +2,7 @@ package de.tiktak.grocman.importing.domain;
 
 import de.tiktak.grocman.common.error.ConcurrencyFailures;
 import de.tiktak.grocman.common.error.ConflictException;
+import jakarta.persistence.EntityManager;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
@@ -27,11 +28,15 @@ public class ImportRunner implements AutoCloseable {
 
     private static final Logger LOG = LoggerFactory.getLogger(ImportRunner.class);
     private static final int SECONDS_TO_END = 10;
+    private static final int CHANGES_HELD = 50;
 
     private final GrocyAccess access;
     private final ImportStages stages;
     private final StageReader reader;
     private final ImportRunLog log;
+    private final ImportMappings mappings;
+    private final RememberedAnswers answers;
+    private final EntityManager entityManager;
     private final TransactionTemplate stageTransaction;
     private final ExecutorService executor = Executors.newSingleThreadExecutor(
             Thread.ofPlatform().daemon().name("import").factory());
@@ -39,11 +44,15 @@ public class ImportRunner implements AutoCloseable {
     private volatile boolean closing;
 
     ImportRunner(GrocyAccess access, ImportStages stages, StageReader reader, ImportRunLog log,
+            ImportMappings mappings, RememberedAnswers answers, EntityManager entityManager,
             PlatformTransactionManager transactions) {
         this.access = access;
         this.stages = stages;
         this.reader = reader;
         this.log = log;
+        this.mappings = mappings;
+        this.answers = answers;
+        this.entityManager = entityManager;
         this.stageTransaction = new TransactionTemplate(transactions);
         this.stageTransaction.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
     }
@@ -60,19 +69,23 @@ public class ImportRunner implements AutoCloseable {
      * @throws de.tiktak.grocman.common.error.BusinessRuleException 422 as for a preview
      */
     public long start(ImportRequest request) {
-        if (running != null) {
+        if (!isIdle()) {
             log.requireNoneRunning();
         }
-        GrocyVersion version = supportedVersion();
-        return begin(request, version);
+        return begin(request, usableGrocy());
     }
 
-    private synchronized long begin(ImportRequest request, GrocyVersion version) {
-        if (running == null) {
+    /** Whether no run is under way in this application; a finished one has noted its end. */
+    boolean isIdle() {
+        return running == null;
+    }
+
+    private synchronized long begin(ImportRequest request, GrocyAccess.OpenGrocy grocy) {
+        if (isIdle()) {
             log.interruptLeftOvers(); // a run that could not even note its end
         }
         List<ImportStage> planned = stages.of(request.scopes());
-        long runId = log.begin(request, planned, version);
+        long runId = log.begin(request, planned, grocy.version(), grocy.client().address());
         SecurityContext user = SecurityContextHolder.createEmptyContext();
         user.setAuthentication(SecurityContextHolder.getContext().getAuthentication());
         running = new Running(runId, null, null);
@@ -98,9 +111,9 @@ public class ImportRunner implements AutoCloseable {
         }
     }
 
-    private GrocyVersion supportedVersion() {
+    private GrocyAccess.OpenGrocy usableGrocy() {
         try {
-            return access.open().version();
+            return access.open();
         } catch (GrocyFailure failure) {
             throw GrocyAccess.refusal(failure);
         }
@@ -135,30 +148,60 @@ public class ImportRunner implements AutoCloseable {
         try {
             ImportStage.StageData data = reader.read(stage, access.open().client(), report);
             log.progress(runId, stage.key(), report);
-            StageContext context = new StageContext(request.behaviour(), ImportAnswers.of(request.answers()), report);
             return Boolean.TRUE.equals(stageTransaction.execute(transaction -> {
+                StageContext context = new StageContext(request.behaviour(),
+                        ImportAnswers.of(answers.of(ImportSource.GROCY), request.answers()), report);
                 List<PlannedChange> changes = data.plan(context);
                 if (report.hasErrors()) {
                     transaction.setRollbackOnly();
                     return false;
                 }
-                for (PlannedChange change : changes) {
-                    change.action().run();
-                    report.count(change.entity(), change.outcome());
+                if (!isCarriedOut(changes, report)) {
+                    transaction.setRollbackOnly();
+                    return false;
                 }
+                if (mappings.save(context.origins())) {
+                    log.originsWritten(runId);
+                }
+                answers.save(ImportSource.GROCY, context.answers().used());
                 log.stageEnds(runId, stage.key(), report, ImportStageStatus.COMPLETED);
                 return true;
             }));
         } catch (GrocyFailure failure) {
             LOG.warn("Stage {} of import run {} could not read Grocy: {}", stage.key(), runId, failure.getMessage());
-            report.say(null, ImportMessageCode.SOURCE_NOT_READ, ImportArgument.label(failure.status()));
+            report.say(ImportMessageCode.SOURCE_NOT_READ, ImportArgument.label(failure.status()));
         } catch (RuntimeException failure) {
             boolean concurrent = failure instanceof ConflictException
                     || ConcurrencyFailures.classify(failure).isPresent();
             LOG.error("Stage {} of import run {} failed and was rolled back", stage.key(), runId, failure);
-            report.say(null, concurrent ? ImportMessageCode.CHANGED_MEANWHILE : ImportMessageCode.UNEXPECTED_FAILURE);
+            report.say(concurrent ? ImportMessageCode.CHANGED_MEANWHILE : ImportMessageCode.UNEXPECTED_FAILURE);
         }
         return false;
+    }
+
+    /**
+     * The services flush after every record, and a flush looks at everything the session holds: letting go of it now
+     * and then keeps the time per record the same however many there are. No plan holds on to entities but the
+     * mappings, which {@link ImportMappings#save} reads again.
+     *
+     * @return {@code false} when the application was stopped meanwhile
+     */
+    private boolean isCarriedOut(List<PlannedChange> changes, StageReport report) {
+        entityManager.clear();
+        int done = 0;
+        for (PlannedChange change : changes) {
+            if (closing) {
+                return false;
+            }
+            change.action().run();
+            report.count(change.entity(), change.outcome());
+            done++;
+            if (done % CHANGES_HELD == 0) {
+                entityManager.flush();
+                entityManager.clear();
+            }
+        }
+        return true;
     }
 
     /** The stage under way is rolled back; the next start marks the run as interrupted. */

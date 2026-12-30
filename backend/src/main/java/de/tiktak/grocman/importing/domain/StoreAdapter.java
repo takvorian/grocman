@@ -3,7 +3,6 @@ package de.tiktak.grocman.importing.domain;
 import de.tiktak.grocman.masterdata.domain.StoreDraft;
 import de.tiktak.grocman.masterdata.domain.StoreService;
 import java.util.List;
-import java.util.Map;
 import org.springframework.stereotype.Component;
 
 /** FM-IMP-3, {@code shopping_locations}: Grocy has neither logo nor colour; new stores get the neutral one. */
@@ -40,8 +39,7 @@ class StoreAdapter implements NamedRecordAdapter<StoreDraft> {
     }
 
     @Override
-    public StoreDraft created(GrocyRecord record, Map<Long, RecordTarget<StoreDraft>> targets,
-            StageContext context) {
+    public StoreDraft created(GrocyRecord record, StageContext context) {
         return new StoreDraft(record.name(), record.description(), COLOR, null, record.active());
     }
 

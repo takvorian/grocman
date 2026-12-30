@@ -14,7 +14,7 @@ public final class ImportRunFixture {
     public static long completedRun(ImportRunRepository runs) {
         Instant now = Instant.parse("2026-01-01T00:00:00Z");
         ImportRun run = new ImportRun(ImportSource.GROCY, Set.of(ImportScope.MASTER_DATA), ImportBehaviour.UPDATE,
-                GrocyVersion.OLDEST.toString(), now);
+                GrocyVersion.OLDEST.toString(), "http://grocy.example.org", now);
         run.finish(false, now);
         return runs.save(run).getId();
     }

@@ -81,24 +81,25 @@ public class ImportRunService {
      * One page of the log of a run.
      *
      * @param level {@code null}: all
+     * @param entity {@code null}: all
      * @throws NotFoundException 404 when there is no such run
      */
     @Transactional(readOnly = true)
-    public Page<ImportMessageView> messages(long runId, @Nullable ImportMessageLevel level, Pageable pageable) {
+    public Page<ImportMessageView> messages(long runId, @Nullable ImportMessageLevel level,
+            @Nullable ImportEntity entity, Pageable pageable) {
         if (!runs.existsById(runId)) {
             throw notFound();
         }
-        Page<ImportRunMessage> page = level == null ? messages.findByRunId(runId, pageable)
-                : messages.findByRunIdAndMessageLevel(runId, level, pageable);
-        return page.map(message -> new ImportMessageView(message.getId(), new ImportNotice(message.getMessageLevel(),
-                message.getEntity(), message.getExternalId(), message.getRecordName(), message.getCode(),
-                arguments.read(message.getArguments()))));
+        return messages.find(runId, level, entity, pageable).map(message -> new ImportMessageView(
+                message.getId(), new ImportNotice(message.getMessageLevel(), message.getEntity(),
+                        message.getExternalId(), message.getRecordName(), message.getCode(),
+                        arguments.read(message.getArguments()), message.getQuestionKey())));
     }
 
     private static ImportRunView view(ImportRun run, Map<Long, String> names, List<ImportStageView> stages) {
         Long user = run.getCreatedBy();
         return new ImportRunView(run.getId(), run.getSource(), run.getStatus(), run.getScopes(), run.getBehaviour(),
-                run.getSourceVersion(), run.getStartedAt(), run.getFinishedAt(), user,
+                run.getSourceVersion(), run.getSourceAddress(), run.getStartedAt(), run.getFinishedAt(), user,
                 user == null ? null : names.get(user), run.getWarnings(), run.getErrors(), stages);
     }
 

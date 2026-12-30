@@ -4,7 +4,6 @@ import de.tiktak.grocman.masterdata.domain.LocationDraft;
 import de.tiktak.grocman.masterdata.domain.LocationService;
 import de.tiktak.grocman.masterdata.domain.LocationType;
 import java.util.List;
-import java.util.Map;
 import org.springframework.stereotype.Component;
 
 /**
@@ -42,8 +41,7 @@ class LocationAdapter implements NamedRecordAdapter<LocationDraft> {
     }
 
     @Override
-    public LocationDraft created(GrocyRecord record, Map<Long, RecordTarget<LocationDraft>> targets,
-            StageContext context) {
+    public LocationDraft created(GrocyRecord record, StageContext context) {
         return new LocationDraft(record.name(), record.description(),
                 isFreezer(record) ? LocationType.FREEZER : askedType(record, context), record.active());
     }

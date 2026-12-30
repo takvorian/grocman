@@ -59,12 +59,13 @@ public class ImportMapper {
     }
 
     ImportPreviewResponse toResponse(ImportPreview preview, Locale language) {
-        return new ImportPreviewResponse(preview.sourceVersion(),
+        return new ImportPreviewResponse(preview.sourceVersion(), preview.sourceAddress(),
                 preview.stages().stream()
                         .map(stage -> new ImportStagePreviewResponse(stage.stage(), counts(stage.counts()))).toList(),
                 preview.hints().stream().map(hint -> new ImportHintResponse(hint.level(), hint.entity(),
                         hint.externalId(), hint.recordName(), hint.code(), arguments(hint, language),
-                        texts.message(hint, language))).toList(),
+                        texts.message(hint, language), hint.questionKey())).toList(),
+                preview.omittedHints() == 0 ? null : preview.omittedHints(),
                 preview.questions().stream().map(question -> toResponse(question, language)).toList());
     }
 
@@ -73,19 +74,21 @@ public class ImportMapper {
                 question.recordName(), texts.question(question, language), question.form(),
                 question.choices().stream().map(choice -> new ImportChoiceResponse(choice.choice(),
                         texts.argument(choice.label(), language))).toList(),
-                question.proposal(), question.required(), question.minimum(), question.maximum(),
-                question.maxLength());
+                question.proposal(), question.required(), question.answeredBefore(), question.minimum(),
+                question.maximum(), question.maxLength());
     }
 
     ImportRunSummaryResponse toSummary(ImportRunView run) {
         return new ImportRunSummaryResponse(run.id(), run.source(), run.status(), List.copyOf(run.scopes()),
-                run.behaviour(), run.sourceVersion(), run.startedAt(), run.finishedAt(), startedBy(run),
+                run.behaviour(), run.sourceVersion(), run.sourceAddress(), run.startedAt(), run.finishedAt(),
+                startedBy(run),
                 run.warnings(), run.errors());
     }
 
     ImportRunResponse toResponse(ImportRunView run) {
         return new ImportRunResponse(run.id(), run.source(), run.status(), List.copyOf(run.scopes()),
-                run.behaviour(), run.sourceVersion(), run.startedAt(), run.finishedAt(), startedBy(run),
+                run.behaviour(), run.sourceVersion(), run.sourceAddress(), run.startedAt(), run.finishedAt(),
+                startedBy(run),
                 run.warnings(), run.errors(), run.stages().stream()
                         .map(stage -> new ImportStageResponse(stage.stage(), stage.status(), counts(stage.counts())))
                         .toList());
@@ -94,7 +97,8 @@ public class ImportMapper {
     ImportMessageResponse toResponse(ImportMessageView message, Locale language) {
         ImportNotice notice = message.notice();
         return new ImportMessageResponse(message.id(), notice.level(), notice.entity(), notice.externalId(),
-                notice.recordName(), notice.code(), arguments(notice, language), texts.message(notice, language));
+                notice.recordName(), notice.code(), arguments(notice, language), texts.message(notice, language),
+                notice.questionKey());
     }
 
     private List<String> arguments(ImportNotice notice, Locale language) {

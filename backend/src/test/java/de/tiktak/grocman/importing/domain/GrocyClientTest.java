@@ -190,4 +190,26 @@ class GrocyClientTest {
         assertThat(failure.httpStatus()).isEqualTo(500);
         assertThat(new String(FakeGrocy.recorded("error-wrong-key.txt"), StandardCharsets.UTF_8)).isEmpty();
     }
+
+    @Test // Q-SEC-9: a text of Grocy that repeats the key is masked, and its row says so
+    void textWithTheKey_isMasked() {
+        grocy.clear("products");
+        grocy.add("products", 1, "{\"name\":\"a " + FakeGrocy.KEY + " b\",\"other\":\"c\"}");
+        grocy.add("products", 2, "{\"name\":\"c\"}");
+        grocy.answers(FakeGrocy.CHANGED, 200, "{\"changed_time\":\"" + FakeGrocy.KEY + "\"}");
+
+        List<GrocyRow> rows = client.rows("products");
+
+        assertThat(rows.getFirst().text("name")).isEqualTo("a *** b");
+        assertThat(rows).extracting(GrocyRow::holdsKey).containsExactly(true, false);
+        assertThat(client.changedTime()).contains("***");
+    }
+
+    @ParameterizedTest // W26.2: whatever cannot be asked is a result, never an unexpected error
+    @ValueSource(strings = {"http://a b", "http://[zz]"})
+    void addressNoRequestCanBeSentTo_isRefused(String address) {
+        GrocyClient lost = new GrocyClient(grocy, JSON, address, FakeGrocy.KEY);
+
+        assertThat(failure(lost::systemInfo)).isEqualTo(GrocyConnectionStatus.ADDRESS_REFUSED);
+    }
 }
