@@ -102,6 +102,8 @@ export interface RecordPanelState<R, V extends object> {
    * `field`: the field the change takes its value from (the file of a logo); a refusal of that value is said there.
    */
   change(request: (record: R) => Promise<R>, field?: FieldChange): Promise<R | undefined>;
+  /** Reads the record again, as `revision` does (input is kept), for a caller that handles the failure. */
+  refresh(): Promise<void>;
   /** Saves the form, after a running change beside it or of the list: it has the new version then. */
   submit(): Promise<void>;
 }
@@ -264,6 +266,7 @@ export function useRecordPanel<R extends { name: string; version: number }, V ex
     busy,
     besideMessage: beside,
     change,
+    refresh,
     submit,
   };
 }

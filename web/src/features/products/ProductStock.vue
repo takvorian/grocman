@@ -49,12 +49,11 @@ const hasStock = ref(false);
  * say.
  */
 let isOutdated = false;
-/** Until the key figures are there again the tab shows no number. */
-const { listed, counted: compare } = useListedEntries(() => props.page.figures.openEntries.value,
-  () => void props.page.figures.reading.load());
+/** Until the key figures are there again the tab shows no number; that they could not be read is said in their place. */
+const compare = useListedEntries({ shown: () => props.page.figures.openEntries.value,
+  isReading: () => props.page.figures.reading.loading.value, readAgain: () => void props.page.figures.reading.load() });
 watch(useStockRevision(), () => {
   isOutdated = true;
-  listed.value = undefined;
 }, { flush: 'sync' });
 /**
  * Only an answer without filters tells how many there are; none that match says nothing about the others. After a

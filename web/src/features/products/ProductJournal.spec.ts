@@ -1,5 +1,6 @@
 import { screen, within } from '@testing-library/vue';
 import { describe, expect, it } from 'vitest';
+import { stockChanged } from '@/shared/booking';
 import { flushViewSaves } from '@/shared/list';
 import { discardInput, openedDialog } from '@/test/booking/bookingPages';
 import { appeared, onPage, pageBecomes, routeIs } from '@/test/events';
@@ -123,6 +124,47 @@ describe('the tab "journal" of a product (W04.6, W21)', () => {
       isDown = true;
       await sortAnew(user);
       await pageBecomes(() => expect(tab()).toBe('Journal'));
+      await settle();
+      expect(server.requestsTo('GET', PRODUCT)).toHaveLength(asked + 1);
+    });
+
+    it('W04.1, W04.6: a product that could not be read is no message, and the next answer of the list tries again', async () => {
+      let isDown = false;
+      const { user, server, journal } = await openJournal(1, 'Milk', { arrange: (_state, fake) => {
+        const answer = fake.handlerFor('GET', PRODUCT);
+        fake.on('GET', PRODUCT, (request) => (isDown ? problem(503, 'INTERNAL_ERROR') : answer(request)));
+      } });
+      await pageBecomes(() => expect(tab()).toBe('Journal (3)'));
+      const asked = server.requestsTo('GET', PRODUCT).length;
+      elsewhere(journal);
+      isDown = true;
+      for (const failed of [1, 2]) {
+        await sortAnew(user);
+        await pageBecomes(() => expect(server.requestsTo('GET', PRODUCT)).toHaveLength(asked + failed));
+        await settle();
+        expect(tab()).toBe('Journal');
+        expect(screen.queryByRole('alert')).toBeNull();
+      }
+      isDown = false;
+      await sortAnew(user);
+      await pageBecomes(() => expect(tab()).toBe('Journal (4)'));
+      await settle();
+      expect(server.requestsTo('GET', PRODUCT)).toHaveLength(asked + 3);
+    });
+
+    it('W04.6: what the list has read before a change of the stock is not compared with the number after it', async () => {
+      let isHeld = false;
+      const held = holdAnswers('GET', JOURNAL_PATH, () => isHeld);
+      const { server, journal } = await openJournal(1, 'Milk', { arrange: (_state, fake) => { held.before(fake); } });
+      await pageBecomes(() => expect(tab()).toBe('Journal (3)'));
+      const asked = server.requestsTo('GET', PRODUCT).length;
+      elsewhere(journal);
+      isHeld = true;
+      stockChanged();
+      await pageBecomes(() => expect(tab()).toBe('Journal (4)'));
+      await settle();
+      held.open();
+      await pageBecomes(() => expect(lines()).toHaveLength(4));
       await settle();
       expect(server.requestsTo('GET', PRODUCT)).toHaveLength(asked + 1);
     });

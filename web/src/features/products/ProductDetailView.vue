@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, shallowRef, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
+import { isApiError } from '@/api';
 import { useSessionStore } from '@/app/stores/session';
 import { useStockRevision } from '@/shared/booking';
 import { isFocusLost } from '@/shared/composables/focusReturn';
@@ -66,15 +67,22 @@ function readFigures(): void {
     void figures.reading.load();
   }
 }
-/** W04.1: how many readings of the product have begun, and the last one that was answered: what is on its way may bring another number. */
+/**
+ * W04.1: how many readings of the product have begun, the last one that has ended and the last one that was answered:
+ * what is on its way may bring another number.
+ */
 const begun = ref(0);
+const ended = ref(0);
 const answered = ref(0);
+const isReading = computed(() => ended.value < begun.value);
 const bookings = computed(() => (answered.value === begun.value ? newest.value?.usage.bookings : undefined));
 async function read(id: number, signal?: AbortSignal): Promise<Product> {
   readFigures();
   begun.value += 1;
   const reading = begun.value;
-  const loaded = await loadProduct(id, signal);
+  const loaded = await loadProduct(id, signal).finally(() => {
+    ended.value = Math.max(ended.value, reading);
+  });
   answered.value = Math.max(answered.value, reading);
   if (newest.value === undefined || loaded.version >= newest.value.version) {
     newest.value = loaded;
@@ -129,6 +137,17 @@ watch(() => current.value?.version, (version) => {
  * key figures are read with the product. The form keeps its input.
  */
 watch(useStockRevision(), () => void refresh());
+
+/** W04.6: a list has shown that someone else has booked; the user has not asked for this reading. */
+async function follow(): Promise<void> {
+  try {
+    await panel.refresh();
+  } catch (error) {
+    if (!isApiError(error)) {
+      throw error;
+    }
+  }
+}
 
 /** The product was changed beside the form, which keeps its input. */
 function takeOwnChange(before: Product, saved: Product): void {
@@ -199,7 +218,7 @@ watch(tab, (now) => {
   changedTab ||= now !== openedWith;
 }, { flush: 'sync' });
 const page: ProductPage = {
-  panel, figures, bookings, canWrite, choices, stockUnitChange, labelText, refresh,
+  panel, figures, bookings, isReading, canWrite, choices, stockUnitChange, labelText, refresh, follow,
   entriesChanged: () => void entries.load(),
   productChanged: () => void refresh(),
   arrived(target) {
