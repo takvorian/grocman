@@ -8,6 +8,7 @@ import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
@@ -43,6 +44,7 @@ final class NamedRecordPlan<D> {
     private final Map<GrocyRecord, RecordTarget<D>> separatedFrom = new HashMap<>();
     /** Those whose name a record of GrocMan has that belongs to one called otherwise in Grocy now. */
     private final List<GrocyRecord> undecided = new ArrayList<>();
+    private final Map<RecordTarget<D>, D> createdDrafts = new HashMap<>();
     private final Map<String, Long> nameHolders = new HashMap<>();
     /** Records of GrocMan that get another name. */
     private final Set<Long> renamed = new HashSet<>();
@@ -62,6 +64,29 @@ final class NamedRecordPlan<D> {
     /** {@code null} when it is left out. */
     @Nullable GrocyRecord record(long grocyId) {
         return recordsByGrocyId.get(grocyId);
+    }
+
+    /** Whether Grocy calls the record otherwise now than GrocMan calls the one it is. */
+    boolean isCalledOtherwise(long grocyId) {
+        RecordTarget<D> target = target(grocyId);
+        GrocyRecord record = record(grocyId);
+        return target != null && record != null && !target.isCalledLike(record);
+    }
+
+    /**
+     * The values a record of GrocMan has before the import, or gets when it is created by it; {@code null} while a
+     * question about it is not answered.
+     */
+    @Nullable D draftOf(long id) {
+        StoredRecord<D> stored = storedById.get(id);
+        return stored != null ? stored.draft() : targets.stream().filter(target -> target.id() == id)
+                .map(createdDrafts::get).filter(Objects::nonNull).findFirst().orElse(null);
+    }
+
+    /** What a record is called in GrocMan after the import. */
+    String nameOf(long id) {
+        return targets.stream().filter(target -> target.id() == id).map(RecordTarget::name).findFirst()
+                .orElseGet(() -> Objects.requireNonNull(storedById.get(id), "a record of GrocMan").name());
     }
 
     List<PlannedChange> plan(GrocyRecord.Table table) {
@@ -179,16 +204,40 @@ final class NamedRecordPlan<D> {
                 lead(record, null);
             } else {
                 follow(sameName, record);
+                if (sameName.stored() != null) { // its own change is planned already, without this one
+                    saySeparated(record);
+                    addChange(record, sameName, Outcome.UNCHANGED);
+                }
             }
             return;
         }
         if (holder.leader().key().equals(record.key())) {
             follow(holder, record);
+            addChange(record, holder, Outcome.UNCHANGED);
         } else {
             byGrocyId.put(record.row().id(), holder);
             sayShared(record, holder);
+            takeLead(record, holder);
         }
-        addFollower(record, holder, Outcome.UNCHANGED);
+    }
+
+    /**
+     * A record of the import follows the row that is called like it, not the one that could not give it another name:
+     * at once, or the next import of the same data would still change something.
+     */
+    private void takeLead(GrocyRecord record, RecordTarget<D> target) {
+        StoredRecord<D> stored = target.stored();
+        if (stored != null && isOfImport(target) && context.behaviour() == ImportBehaviour.UPDATE
+                && isGivenName(stored, record.key())) {
+            target.leadBy(record);
+            D draft = adapter.merged(stored.draft(), record, context);
+            if (!draft.equals(stored.draft())) {
+                target.changed(record.name(), adapter.isActive(draft));
+                addChange(record, target, Outcome.UPDATED, () -> adapter.update(stored, draft));
+                return;
+            }
+        }
+        addChange(record, target, Outcome.UNCHANGED);
     }
 
     private @Nullable RecordTarget<D> holderOf(String key) {
@@ -209,7 +258,8 @@ final class NamedRecordPlan<D> {
     }
 
     private RecordTarget<D> lead(GrocyRecord record, @Nullable StoredRecord<D> stored) {
-        RecordTarget<D> target = new RecordTarget<>(record, stored);
+        RecordTarget<D> target = new RecordTarget<>(record, stored,
+                stored == null ? record.active() : adapter.isActive(stored.draft()));
         targets.add(target);
         byGrocyId.put(record.row().id(), target);
         byLeaderName.putIfAbsent(record.key(), target);
@@ -271,14 +321,9 @@ final class NamedRecordPlan<D> {
         for (Iterator<Update<D>> updates = waiting.iterator(); updates.hasNext();) {
             Update<D> update = updates.next();
             StoredRecord<D> stored = update.stored();
-            String newKey = update.target().leader().key();
-            Long holder = nameHolders.get(newKey);
-            if (holder == null || holder == stored.id()) {
-                nameHolders.remove(stored.key());
-                nameHolders.put(newKey, stored.id());
-                if (!newKey.equals(stored.key())) {
-                    renamed.add(stored.id());
-                }
+            GrocyRecord leader = update.target().leader();
+            if (isGivenName(stored, leader.key())) {
+                update.target().changed(leader.name(), adapter.isActive(update.draft()));
                 add(update.target(), Outcome.UPDATED, () -> adapter.update(stored, update.draft()));
                 updates.remove();
                 progress = true;
@@ -287,11 +332,28 @@ final class NamedRecordPlan<D> {
         return progress;
     }
 
+    /** Whether the record of GrocMan can have the name: it is its own from now on then. */
+    private boolean isGivenName(StoredRecord<D> stored, String newKey) {
+        Long holder = nameHolders.get(newKey);
+        if (holder != null && holder != stored.id()) {
+            return false;
+        }
+        nameHolders.remove(stored.key());
+        nameHolders.put(newKey, stored.id());
+        if (!newKey.equals(stored.key())) {
+            renamed.add(stored.id());
+        }
+        return true;
+    }
+
     private void planNew() {
         List<RecordTarget<D>> added = targets.stream().filter(target -> target.stored() == null)
                 .sorted(Comparator.comparing(RecordTarget::leader, adapter.creationOrder())).toList();
         for (RecordTarget<D> target : added) {
             D draft = adapter.created(target.leader(), context);
+            if (draft != null) {
+                createdDrafts.put(target, draft);
+            }
             add(target, Outcome.CREATED, () -> {
                 if (draft == null) {
                     throw new IllegalStateException("A stage with a missing answer must not be carried out");
@@ -314,13 +376,10 @@ final class NamedRecordPlan<D> {
         StoredRecord<D> stored = target.stored();
         boolean ofImport = isOfImport(target);
         recordsOf(target).forEach(this::saySeparated);
-        changes.add(new PlannedChange(adapter.entity(), outcome, () -> {
-            save.run();
-            note(target.leader(), target, ofImport);
-        }));
+        addChange(target.leader(), target, outcome, save);
         Outcome ofFollowers = stored != null && ofImport && context.behaviour() == ImportBehaviour.SKIP
                 ? Outcome.SKIPPED : Outcome.UNCHANGED;
-        target.followers().forEach(record -> addFollower(record, target, ofFollowers));
+        target.followers().forEach(record -> addChange(record, target, ofFollowers));
     }
 
     private boolean isOfImport(RecordTarget<D> target) {
@@ -328,9 +387,16 @@ final class NamedRecordPlan<D> {
         return stored == null || known.isCreatedByImport(stored.id());
     }
 
-    private void addFollower(GrocyRecord record, RecordTarget<D> target, Outcome outcome) {
+    private void addChange(GrocyRecord record, RecordTarget<D> target, Outcome outcome) {
+        addChange(record, target, outcome, () -> { });
+    }
+
+    private void addChange(GrocyRecord record, RecordTarget<D> target, Outcome outcome, Runnable save) {
         boolean ofImport = isOfImport(target);
-        changes.add(new PlannedChange(adapter.entity(), outcome, () -> note(record, target, ofImport)));
+        changes.add(PlannedChange.of(adapter.entity(), outcome, () -> {
+            save.run();
+            note(record, target, ofImport);
+        }));
     }
 
     private void saySeparated(GrocyRecord record) {

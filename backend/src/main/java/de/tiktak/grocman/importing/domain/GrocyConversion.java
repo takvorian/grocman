@@ -2,12 +2,14 @@ package de.tiktak.grocman.importing.domain;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
-import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 
 /**
- * A conversion of Grocy that belongs to no product: 1 {@code from} = {@code factor} x {@code to}. Grocy keeps both
+ * A conversion of Grocy: 1 {@code from} = {@code factor} x {@code to}. Grocy keeps both
  * directions as rows of their own and derives one from the other.
  *
  * @param from number of the unit in Grocy; 0 when it names none
@@ -18,18 +20,29 @@ record GrocyConversion(long id, long from, long to, @Nullable BigDecimal factor)
     /** Decimal places and digits before them that GrocMan keeps of a factor ({@code DECIMAL(18,6)}). */
     static final int SCALE = 6;
     private static final int INTEGER_DIGITS = 12;
+    private static final String PRODUCT = "product_id";
 
+    /** Those that count for every product. */
     static List<GrocyConversion> read(List<GrocyRow> rows) {
-        List<GrocyConversion> conversions = new ArrayList<>();
-        for (GrocyRow row : rows) {
-            if (row.text("product_id") == null) {
-                BigDecimal factor = row.number("factor");
-                conversions.add(new GrocyConversion(row.id(), row.reference("from_qu_id").orElse(0),
-                        row.reference("to_qu_id").orElse(0),
-                        factor == null || factor.signum() <= 0 ? null : factor));
-            }
-        }
-        return conversions;
+        return rows.stream().filter(row -> !isOfProduct(row)).map(GrocyConversion::of).toList();
+    }
+
+    /** Those of single products, by the number of the product; 0 when that is none. */
+    static Map<Long, List<GrocyConversion>> readOfProducts(List<GrocyRow> rows) {
+        return rows.stream().filter(GrocyConversion::isOfProduct).collect(Collectors.groupingBy(
+                row -> row.reference(PRODUCT).orElse(0), TreeMap::new,
+                Collectors.mapping(GrocyConversion::of, Collectors.toList())));
+    }
+
+    private static boolean isOfProduct(GrocyRow row) {
+        String product = row.text(PRODUCT);
+        return product != null && !product.isBlank();
+    }
+
+    private static GrocyConversion of(GrocyRow row) {
+        BigDecimal factor = row.number("factor");
+        return new GrocyConversion(row.id(), row.reference("from_qu_id").orElse(0),
+                row.reference("to_qu_id").orElse(0), factor == null || factor.signum() <= 0 ? null : factor);
     }
 
     /** The factor as GrocMan stores it; {@code null} when it cannot. */

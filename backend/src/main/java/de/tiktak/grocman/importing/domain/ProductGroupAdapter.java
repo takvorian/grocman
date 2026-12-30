@@ -32,7 +32,8 @@ class ProductGroupAdapter implements NamedRecordAdapter<ProductGroupDraft> {
     @Override
     public ProductGroupDraft merged(ProductGroupDraft current, GrocyRecord record, StageContext context) {
         return new ProductGroupDraft(record.name(),
-                record.description() == null ? current.description() : record.description(), record.active());
+                record.descriptionOr(current.description()),
+                record.activeOr(current.active()));
     }
 
     @Override
@@ -43,6 +44,11 @@ class ProductGroupAdapter implements NamedRecordAdapter<ProductGroupDraft> {
     @Override
     public Comparator<GrocyRecord> creationOrder() {
         return Comparator.comparing(GrocyRecord::key);
+    }
+
+    @Override
+    public boolean isActive(ProductGroupDraft draft) {
+        return draft.active();
     }
 
     @Override

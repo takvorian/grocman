@@ -21,45 +21,25 @@ import de.tiktak.grocman.common.domain.BaseEntity;
 import de.tiktak.grocman.common.domain.UnitKind;
 import de.tiktak.grocman.common.error.ConflictException;
 import de.tiktak.grocman.common.error.ErrorCodes;
-import de.tiktak.grocman.importing.persistence.ImportAnswerRepository;
-import de.tiktak.grocman.importing.persistence.ImportMappingRepository;
-import de.tiktak.grocman.importing.persistence.ImportRunMessageRepository;
-import de.tiktak.grocman.importing.persistence.ImportRunRepository;
 import de.tiktak.grocman.masterdata.domain.ConversionDraft;
-import de.tiktak.grocman.masterdata.domain.ConversionFilter;
-import de.tiktak.grocman.masterdata.domain.ConversionScope;
 import de.tiktak.grocman.masterdata.domain.ConversionView;
 import de.tiktak.grocman.masterdata.domain.LocationDraft;
-import de.tiktak.grocman.masterdata.domain.LocationService;
 import de.tiktak.grocman.masterdata.domain.LocationType;
 import de.tiktak.grocman.masterdata.domain.LocationView;
 import de.tiktak.grocman.masterdata.domain.ProductGroupDraft;
-import de.tiktak.grocman.masterdata.domain.ProductGroupService;
 import de.tiktak.grocman.masterdata.domain.ProductGroupView;
 import de.tiktak.grocman.masterdata.domain.ShippedUnit;
 import de.tiktak.grocman.masterdata.domain.StoreDraft;
-import de.tiktak.grocman.masterdata.domain.StoreService;
 import de.tiktak.grocman.masterdata.domain.StoreView;
-import de.tiktak.grocman.masterdata.domain.UnitConversionService;
 import de.tiktak.grocman.masterdata.domain.UnitDraft;
-import de.tiktak.grocman.masterdata.domain.UnitFilter;
-import de.tiktak.grocman.masterdata.domain.UnitService;
 import de.tiktak.grocman.masterdata.domain.UnitView;
-import de.tiktak.grocman.security.domain.AuthenticatedUser;
 import de.tiktak.grocman.security.domain.Permission;
-import de.tiktak.grocman.setting.domain.SettingsService;
 import de.tiktak.grocman.setting.domain.StoredSetting;
-import de.tiktak.grocman.setting.persistence.SettingRepository;
 import de.tiktak.grocman.testsupport.HeldTransactions;
 import de.tiktak.grocman.testsupport.ParallelRequests;
-import de.tiktak.grocman.testsupport.TestDatabaseInitializer;
 import de.tiktak.grocman.testsupport.TestUsers;
-import jakarta.persistence.EntityManager;
-import jakarta.persistence.EntityManagerFactory;
 import java.math.BigDecimal;
 import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
@@ -74,314 +54,30 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.SmartInitializingSingleton;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
-import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.context.ContextConfiguration;
-import org.springframework.test.context.TestPropertySource;
-import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.util.ReflectionTestUtils;
-import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
-import org.springframework.transaction.PlatformTransactionManager;
 import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.json.JsonMapper;
 
 /**
  * The import of the basic master data from the recorded Grocy (FM-IMP-1, FM-IMP-2, FM-IMP-3, FM-IMP-5, W26.2 to W26.4),
- * through the API. A run is about the whole installation, so these tests have a database of their own, installed in
- * German like the recorded household; every test begins with the shipped records only.
+ * through the API.
  */
-@SpringBootTest
-@AutoConfigureMockMvc
-@ActiveProfiles("test")
-@TestPropertySource(properties = "grocman.installation.language=de")
-@ContextConfiguration(initializers = GrocyImportIT.ImportDatabase.class)
-@Import({TestUsers.class, FakeGrocy.class})
-class GrocyImportIT {
+class GrocyImportIT extends ImportTestBase {
 
-    /** The database of this test only. */
-    public static class ImportDatabase extends TestDatabaseInitializer {
-
-        public ImportDatabase() {
-            super("grocman_importing");
-        }
-    }
-
-    private static final String CONNECTION = "/api/v1/imports/grocy/connection";
-    private static final String PREVIEW = "/api/v1/imports/grocy/preview";
-    private static final String RUN = "/api/v1/imports/grocy/run";
-    private static final String RUNS = "/api/v1/imports/runs";
-    private static final String UNITS = "quantity_units";
-    private static final String CONVERSIONS = "quantity_unit_conversions";
-    private static final String LOCATIONS = "locations";
-    private static final String GROUPS = "product_groups";
-    private static final String STORES = "shopping_locations";
     private static final int FEW = 5;
     private static final int MANY = 105;
     private static final int BATCHES_AND_BLOCKS = 12;
     private static final int BLOCKS_PER_RUN = 4;
 
-    @Autowired
-    private MockMvc mvc;
-    @Autowired
-    private JsonMapper json;
-    @Autowired
-    private TestUsers users;
-    @Autowired
-    private FakeGrocy grocy;
-    @Autowired
-    private UnitService units;
-    @Autowired
-    private UnitConversionService conversions;
-    @Autowired
-    private LocationService locations;
-    @Autowired
-    private StoreService stores;
-    @Autowired
-    private ProductGroupService groups;
-    @Autowired
-    private ImportMappingRepository mappings;
-    @Autowired
-    private ImportAnswerRepository answerRows;
-    @Autowired
-    private ImportRunRepository runs;
-    @Autowired
-    private ImportRunMessageRepository messages;
-    @Autowired
-    private ImportRunLog runLog;
-    @Autowired
-    private ImportRunner runner;
-    @Autowired
-    private GrocyAccess access;
-    @Autowired
-    private ImportStages allStages;
-    @Autowired
-    private StageReader reader;
-    @Autowired
-    private ImportMappings origins;
-    @Autowired
-    private RememberedAnswers rememberedAnswers;
-    @Autowired
-    private PlatformTransactionManager transactions;
-    @Autowired
-    private EntityManager entityManager;
-    @Autowired
-    private EntityManagerFactory entityManagerFactory;
-    @Autowired
-    private List<ImportStage> stages;
-    @Autowired
-    private Map<String, SmartInitializingSingleton> startUp;
-    @Autowired
-    private SettingRepository settingRows;
-    @Autowired
-    private SettingsService settings;
-    @MockitoSpyBean
-    private ProductGroupAdapter groupAdapter;
-
-    private static Map<Long, UnitDraft> shippedUnits;
-    private static List<ConversionDraft> shippedConversions;
-    private AuthenticatedUser admin;
-
+    /** These tests are about the first stage; {@link GrocyImportProductsIT} has the whole household. */
     @BeforeEach
-    void onlyShippedRecords() throws Exception {
-        grocy.reset();
-        await().until(() -> runs.findByStatus(ImportRunStatus.RUNNING).isEmpty());
-        messages.deleteAll();
-        runs.deleteAll();
-        mappings.deleteAll();
-        answerRows.deleteAll();
-        if (shippedUnits == null) {
-            shippedUnits = allUnits().stream().collect(Collectors.toMap(UnitView::id, GrocyImportIT::draft));
-            shippedConversions = allConversions().stream().map(view -> new ConversionDraft(view.fromUnit().id(),
-                    view.toUnit().id(), view.factor(), view.note())).toList();
-        }
-        allConversions().forEach(view -> conversions.delete(view.id(), view.version()));
-        for (UnitView unit : allUnits()) {
-            UnitDraft shipped = shippedUnits.get(unit.id());
-            if (shipped == null) {
-                units.delete(unit.id(), unit.version());
-            } else {
-                units.update(unit.id(), unit.version(), shipped);
-            }
-        }
-        shippedConversions.forEach(conversions::createGlobal);
-        allLocations().forEach(view -> locations.delete(view.id(), view.version()));
-        allStores().forEach(view -> stores.delete(view.id(), view.version()));
-        allGroups().forEach(view -> groups.delete(view.id(), view.version()));
-        admin = users.existing(Permission.SETTINGS_ADMIN);
-        connect(FakeGrocy.ADDRESS + "/", FakeGrocy.KEY);
-    }
-
-    private static UnitDraft draft(UnitView view) {
-        return new UnitDraft(view.name(), view.namePlural(), view.abbreviation(), view.kind(), view.decimals(),
-                view.description(), view.active());
-    }
-
-    private List<UnitView> allUnits() {
-        return MasterRecords.all(page -> units.list(new UnitFilter(null, null, null), page));
-    }
-
-    private List<ConversionView> allConversions() {
-        return MasterRecords.all(page -> conversions.list(
-                new ConversionFilter(null, ConversionScope.GLOBAL, null, null), page));
-    }
-
-    private List<LocationView> allLocations() {
-        return MasterRecords.all(page -> locations.list(null, null, null, page));
-    }
-
-    private List<StoreView> allStores() {
-        return MasterRecords.all(page -> stores.list(null, null, page));
-    }
-
-    private List<ProductGroupView> allGroups() {
-        return MasterRecords.all(page -> groups.list(null, null, page));
-    }
-
-    private UnitView unit(String name) {
-        return allUnits().stream().filter(view -> view.name().equals(name)).findFirst().orElseThrow();
-    }
-
-    private LocationView location(String name) {
-        return allLocations().stream().filter(view -> view.name().equals(name)).findFirst().orElseThrow();
-    }
-
-    private List<BigDecimal> factors(String from, String to) {
-        return allConversions().stream()
-                .filter(view -> view.fromUnit().name().equals(from) && view.toUnit().name().equals(to))
-                .map(ConversionView::factor).toList();
-    }
-
-    // --- The API ----------------------------------------------------------------------------------------------------
-
-    private void connect(String address, String key) throws Exception {
-        settingRows.deleteAll(settingRows.findAll().stream()
-                .filter(row -> row.getSettingKey().startsWith("import.")).toList());
-        settings.loadAtStart();
-        List<Map<String, Object>> entries = new ArrayList<>();
-        if (address != null) {
-            entries.add(entry("import.grocyAddress", address));
-        }
-        if (key != null) {
-            entries.add(entry("import.grocyApiKey", key));
-        }
-        send(put("/api/v1/settings"), Map.of("settings", entries)).andExpect(status().isOk());
-    }
-
-    private static Map<String, Object> entry(String key, Object value) {
-        Map<String, Object> entry = new HashMap<>();
-        entry.put("key", key);
-        entry.put("value", value);
-        entry.put("version", null);
-        return entry;
-    }
-
-    private ResultActions send(MockHttpServletRequestBuilder request, Object body) throws Exception {
-        return mvc.perform(request.with(TestUsers.as(admin)).contentType(MediaType.APPLICATION_JSON)
-                .content(json.writeValueAsString(body)));
-    }
-
-    private JsonNode read(ResultActions answer) throws Exception {
-        return json.readTree(answer.andReturn().getResponse().getContentAsByteArray());
-    }
-
-    private static Map<String, Object> body(ImportBehaviour behaviour) {
-        return new HashMap<>(Map.of("scope", List.of("MASTER_DATA"), "behaviour", behaviour));
-    }
-
-    private JsonNode preview(ImportBehaviour behaviour) throws Exception {
-        return read(send(post(PREVIEW), body(behaviour)).andExpect(status().isOk()));
-    }
-
-    /** The proposals of the preview, with an answer for every question that has none. */
-    private Map<String, String> proposals() throws Exception {
-        return answersOf(preview(ImportBehaviour.UPDATE));
-    }
-
-    private static Map<String, String> answersOf(JsonNode preview) {
-        Map<String, String> answers = new LinkedHashMap<>();
-        for (JsonNode question : preview.path("questions")) {
-            String key = question.path("key").asString();
-            answers.put(key, question.path("proposal").asString("?" + answers.size()));
-        }
-        return answers;
-    }
-
-    private static List<Map<String, String>> asList(Map<String, String> answers) {
-        return answers.entrySet().stream().map(answer -> Map.of("key", answer.getKey(), "answer", answer.getValue()))
-                .toList();
-    }
-
-    private long start(ImportBehaviour behaviour, Map<String, String> answers) throws Exception {
-        return begun(behaviour, answers).path("id").asLong();
-    }
-
-    /** The answer to the start: the run as it is by then, so a short one can be finished already. */
-    private JsonNode begun(ImportBehaviour behaviour, Map<String, String> answers) throws Exception {
-        Map<String, Object> body = body(behaviour);
-        body.put("answers", asList(answers));
-        return read(send(post(RUN), body).andExpect(status().isAccepted()));
-    }
-
-    private JsonNode run(long id) throws Exception {
-        return read(mvc.perform(get(RUNS + "/" + id).with(TestUsers.as(admin))).andExpect(status().isOk()));
-    }
-
-    private JsonNode finished(long id) throws Exception {
-        await().atMost(60, TimeUnit.SECONDS).until(() -> !"RUNNING".equals(run(id).path("status").asString()));
-        return run(id);
-    }
-
-    private JsonNode imported(ImportBehaviour behaviour, Map<String, String> answers) throws Exception {
-        return finished(start(behaviour, answers));
-    }
-
-    private JsonNode log(long id, String language) throws Exception {
-        return read(mvc.perform(get(RUNS + "/" + id + "/messages").with(TestUsers.as(admin))
-                .header(HttpHeaders.ACCEPT_LANGUAGE, language)).andExpect(status().isOk())).path("content");
-    }
-
-    private List<String> codes(JsonNode run) throws Exception {
-        return codesOf(log(run.path("id").asLong(), "en"));
-    }
-
-    private static List<String> codesOf(JsonNode notices) {
-        List<String> codes = new ArrayList<>();
-        notices.forEach(notice -> codes.add(notice.path("code").asString()));
-        return codes;
-    }
-
-    /** {@code read created updated unchanged skipped failed} of one kind. */
-    private static String counts(JsonNode stages, ImportEntity entity) {
-        for (JsonNode count : stages.path("stages").get(0).path("counts")) {
-            if (count.path("entity").asString().equals(entity.name())) {
-                return List.of("read", "created", "updated", "unchanged", "skipped", "failed").stream()
-                        .map(name -> count.path(name).asString()).collect(Collectors.joining(" "));
-            }
-        }
-        throw new AssertionError(entity);
-    }
-
-    private JsonNode question(JsonNode preview, String key) {
-        for (JsonNode question : preview.path("questions")) {
-            if (question.path("key").asString().equals(key)) {
-                return question;
-            }
-        }
-        throw new AssertionError("No question " + key);
-    }
-
-    private void onlyTables(String... kept) {
-        List<String> all = new ArrayList<>(List.of(UNITS, CONVERSIONS, LOCATIONS, STORES, GROUPS));
-        all.removeAll(List.of(kept));
-        all.forEach(grocy::clear);
+    void noProducts() {
+        grocy.clear(PRODUCTS);
+        grocy.clearProductConversions();
     }
 
     // --- Connection (W26.2) -----------------------------------------------------------------------------------------
@@ -663,7 +359,7 @@ class GrocyImportIT {
         answers.put("UNIT:14:UNIT_PLURAL", "Netze");
         answers.put("UNIT:13:UNIT_KIND", "COUNT");
         answers.put("UNIT:15:UNIT_KIND", "WEIGHT");
-        List<UnitDraft> shipped = allUnits().stream().map(GrocyImportIT::draft).toList();
+        List<UnitDraft> shipped = allUnits().stream().map(ImportTestBase::draft).toList();
 
         JsonNode first = imported(ImportBehaviour.UPDATE, answers);
 
@@ -675,7 +371,7 @@ class GrocyImportIT {
         assertThat(first.has("finishedAt")).isTrue();
         assertThat(counts(first, ImportEntity.UNIT)).isEqualTo("14 5 0 9 0 0");
         assertThat(codes(first)).hasSize(9 + 2).containsOnly("RECOGNISED");
-        assertThat(allUnits()).extracting(GrocyImportIT::draft).containsAll(shipped); // recognised, never changed
+        assertThat(allUnits()).extracting(ImportTestBase::draft).containsAll(shipped); // recognised, never changed
         requireHousehold();
         List<Object> before = everything();
         long mapped = mappings.count();
@@ -753,7 +449,7 @@ class GrocyImportIT {
         assertThat(location("Kühlschrank")).satisfies(location -> {
             assertThat(location.id()).isEqualTo(fridge.id());
             assertThat(location.type()).isEqualTo(LocationType.COOLING);
-            assertThat(location.description()).isEqualTo("mine"); // Grocy has none, so it replaces none
+            assertThat(location.description()).isNull(); // Grocy has none
         });
         assertThat(location("Keller").type()).isEqualTo(LocationType.FREEZER);
         assertThat(unit("Kasten")).satisfies(unit -> {
@@ -829,11 +525,6 @@ class GrocyImportIT {
             }
         }
         throw new AssertionError(name);
-    }
-
-    private ImportMapping mappingOf(ImportEntity entity, long number) {
-        return mappings.findBySourceAndEntity(ImportSource.GROCY, entity).stream()
-                .filter(mapping -> mapping.getExternalId().equals(Long.toString(number))).findFirst().orElseThrow();
     }
 
     @Test // FM-IMP-3: "g" is the gram: a unit is recognised by its name, else by its abbreviation, never by its plural
@@ -974,6 +665,18 @@ class GrocyImportIT {
 
         assertThat(gone).containsExactlyInAnyOrder("LOCATION 1", "UNIT_CONVERSION 3");
         assertThat(location("Vorratskammer")).isNotNull();
+    }
+
+    @Test // FM-IMP-1: without any record known by its number another address mixes up nothing
+    void anotherAddress_withoutAnyMapping_isNoWarning() throws Exception {
+        onlyTables();
+        assertThat(imported(ImportBehaviour.UPDATE, Map.of()).path("status").asString()).isEqualTo("COMPLETED");
+        assertThat(mappings.count()).isZero();
+        grocy.movesTo("https://other.example.org/grocy");
+        connect("https://other.example.org/grocy", FakeGrocy.KEY);
+
+        assertThat(preview(ImportBehaviour.UPDATE).path("hints")).isEmpty();
+        assertThat(codes(imported(ImportBehaviour.UPDATE, Map.of()))).isEmpty();
     }
 
     @Test // FM-IMP-1: the numbers of another Grocy mean other records
@@ -1223,6 +926,48 @@ class GrocyImportIT {
         assertThat(mappingOf(ImportEntity.LOCATION, 41).getInternalId()).isEqualTo(cellar);
     }
 
+    @Test // FM-IMP-1, FM-IMP-5: every row read is counted and mapped in the run that reads it
+    void newRowWithTheNewNameOfARecognisedRecord_isCountedAndMapped() throws Exception {
+        onlyTables();
+        locations.create(new LocationDraft("Fach", null, LocationType.NORMAL, true));
+        grocy.add(LOCATIONS, 1, "{\"name\":\"Fach\",\"active\":1}");
+        grocy.add(LOCATIONS, 2, "{\"name\":\"Keller\",\"active\":1}");
+        imported(ImportBehaviour.UPDATE, Map.of());
+        grocy.row(LOCATIONS, 1).put("name", "Keller");
+        grocy.row(LOCATIONS, 2).put("name", "Weinkeller");
+        grocy.add(LOCATIONS, 3, "{\"name\":\"keller\",\"active\":1}");
+
+        JsonNode run = imported(ImportBehaviour.UPDATE, Map.of());
+
+        assertThat(counts(run, ImportEntity.LOCATION)).isEqualTo("3 0 1 2 0 0");
+        assertThat(mappingOf(ImportEntity.LOCATION, 3).getInternalId()).isEqualTo(location("Fach").id());
+        assertThat(mappingOf(ImportEntity.LOCATION, 3).isRecordCreated()).isFalse();
+    }
+
+    @Test // FM-IMP-1: the row called like a record of the import decides its values in the run that maps it
+    void newRowCalledLikeASharedRecord_leadsAtOnce() throws Exception {
+        onlyTables();
+        grocy.add(LOCATIONS, 1, "{\"name\":\"Keller\",\"description\":\"alt\",\"active\":1}");
+        imported(ImportBehaviour.UPDATE, Map.of());
+        locations.create(new LocationDraft("Weinkeller", null, LocationType.NORMAL, true));
+        grocy.row(LOCATIONS, 1).put("name", "Weinkeller"); // taken, so the record stays "Keller"
+        grocy.add(LOCATIONS, 2, "{\"name\":\"Keller\",\"description\":\"neu\",\"active\":0}");
+        grocy.add(LOCATIONS, 3, "{\"name\":\"keller\",\"description\":\"x\",\"active\":1}");
+
+        JsonNode run = imported(ImportBehaviour.UPDATE, Map.of());
+
+        assertThat(counts(run, ImportEntity.LOCATION)).isEqualTo("3 0 1 1 1 0");
+        LocationView cellar = location("Keller");
+        assertThat(cellar.description()).isEqualTo("neu");
+        assertThat(cellar.active()).isFalse();
+        for (long number = 1; number <= 3; number++) {
+            assertThat(mappingOf(ImportEntity.LOCATION, number).getInternalId()).isEqualTo(cellar.id());
+        }
+        assertThat(counts(imported(ImportBehaviour.UPDATE, Map.of()), ImportEntity.LOCATION))
+                .isEqualTo("3 0 0 2 1 0");
+        assertThat(location("Keller").version()).isEqualTo(cellar.version());
+    }
+
     @Test // FM-IMP-3: what GrocMan cannot store never fails the stage and is never cut silently
     void valuesGrocManCannotStore_areNamed() throws Exception {
         onlyTables();
@@ -1250,19 +995,6 @@ class GrocyImportIT {
     }
 
     // --- Conversions (FM-IMP-3) -------------------------------------------------------------------------------------
-
-    private void units(String... names) {
-        onlyTables();
-        for (int index = 0; index < names.length; index++) {
-            grocy.add(UNITS, index + 1L, "{\"name\":\"" + names[index] + "\",\"name_plural\":\"" + names[index]
-                    + "\",\"active\":1}");
-        }
-    }
-
-    private void conversion(long id, long from, long to, String factor) {
-        grocy.add(CONVERSIONS, id, "{\"from_qu_id\":" + from + ",\"to_qu_id\":" + to + ",\"factor\":" + factor
-                + ",\"product_id\":null}");
-    }
 
     @Test // FM-IMP-3: the direction that fits, the rounding, what is left out
     void conversions_onePerPair() throws Exception {
@@ -1538,6 +1270,36 @@ class GrocyImportIT {
                 .satisfies(factor -> assertThat(factor).isEqualByComparingTo("2"));
     }
 
+    @Test // FM-IMP-1, FM-IMP-3: of two units that are one in GrocMan, the one called like it says what it holds
+    void conversionOfTheUnitCalledLikeTheRecord_counts() throws Exception {
+        units("Liter", "Beta");
+        imported(ImportBehaviour.UPDATE, proposals());
+        grocy.row(UNITS, 1).put("name", "Wasserglas");
+        grocy.add(UNITS, 9, "{\"name\":\"Liter\",\"name_plural\":\"Liter\",\"active\":1}");
+        conversion(1, 1, 2, "1");
+        conversion(2, 2, 1, "1");
+        JsonNode asked = question(preview(ImportBehaviour.UPDATE), "UNIT_CONVERSION:1:CONVERSION_OF_ONE");
+        assertThat(asked.path("text").asString()).contains("1 Wasserglas", "Liter");
+        conversion(3, 9, 2, "4");
+        conversion(4, 2, 9, "0.25");
+
+        JsonNode run = imported(ImportBehaviour.UPDATE, Map.of("UNIT_CONVERSION:1:CONVERSION_OF_ONE", "TAKE"));
+
+        assertThat(factors("Liter", "Beta")).singleElement()
+                .satisfies(factor -> assertThat(factor).isEqualByComparingTo("4"));
+        List<JsonNode> left = new ArrayList<>();
+        log(run.path("id").asLong(), "en").forEach(message -> {
+            if (message.path("code").asString().equals("CONVERSION_OF_RENAMED_UNIT")) {
+                left.add(message);
+            }
+        });
+        assertThat(left).extracting(message -> message.path("recordName").asString())
+                .containsExactly("Wasserglas \u2192 Beta", "Beta \u2192 Wasserglas");
+        assertThat(left.getFirst().path("text").asString()).contains("factor 1 ", "4 from \"Liter \u2192 Beta\"");
+        assertThat(counts(imported(ImportBehaviour.UPDATE, Map.of()), ImportEntity.UNIT_CONVERSION))
+                .isEqualTo("1 0 0 1 0 0");
+    }
+
     // --- Runs (FM-IMP-2, FM-IMP-5, W26.4) ---------------------------------------------------------------------------
 
     @Test // W26.3: a missing or unusable answer refuses the stage; nothing is guessed, nothing saved
@@ -1744,6 +1506,50 @@ class GrocyImportIT {
         assertThat(run(pending).path("stages").get(0).path("status").asString()).isEqualTo("NOT_RUN");
     }
 
+    @Test // FM-IMP-5: stopped right after its last stage was saved, a run is complete
+    void runCutOffAfterItsLastStage_isCompleted() throws Exception {
+        long id = beganAndCompleted(stages);
+
+        startUp.get("interruptedImportsAtStart").afterSingletonsInstantiated();
+
+        JsonNode run = run(id);
+        assertThat(run.path("status").asString()).isEqualTo("COMPLETED");
+        assertThat(run.has("finishedAt")).isTrue();
+        assertThat(codes(run)).isEmpty();
+    }
+
+    @Test // FM-IMP-5: between two stages nothing was under way that could have been lost
+    void runCutOffBetweenStages_doesNotSaySomethingWasLost() throws Exception {
+        long id = beganAndCompleted(stages.subList(0, 1));
+
+        startUp.get("interruptedImportsAtStart").afterSingletonsInstantiated();
+
+        assertThat(run(id).path("status").asString()).isEqualTo("INTERRUPTED");
+        assertThat(codes(run(id))).containsExactly("RUN_INTERRUPTED_BETWEEN_STAGES");
+        assertThat(log(id, "en").get(0).path("text").asString()).doesNotContain("Nothing");
+    }
+
+    @Test // FM-IMP-5: a run whose stage had failed has failed
+    void runCutOffAfterAFailedStage_hasFailed() throws Exception {
+        long id = beganAndCompleted(List.of());
+        ImportStage failed = stages.getFirst();
+        runLog.stageEnds(id, failed.key(), new StageReport(failed.entities()), ImportStageStatus.FAILED);
+
+        startUp.get("interruptedImportsAtStart").afterSingletonsInstantiated();
+
+        assertThat(run(id).path("status").asString()).isEqualTo("FAILED");
+    }
+
+    private long beganAndCompleted(List<ImportStage> completed) {
+        long id = runLog.begin(new ImportRequest(java.util.Set.of(ImportScope.MASTER_DATA), ImportBehaviour.SKIP,
+                Map.of()), stages, GrocyVersion.OLDEST, FakeGrocy.ADDRESS);
+        for (ImportStage stage : completed) {
+            runLog.stageBegins(id, stage.key());
+            runLog.stageEnds(id, stage.key(), new StageReport(stage.entities()), ImportStageStatus.COMPLETED);
+        }
+        return id;
+    }
+
     @Test // FM-IMP-5, Q-I18N-1: the log in the language of its reader, with paging and level
     void log_isReadInBothLanguages() throws Exception {
         onlyTables();
@@ -1834,20 +1640,6 @@ class GrocyImportIT {
     }
 
     // --- Statements (Q-NF-1) ----------------------------------------------------------------------------------------
-
-    /** Of a whole run, without the requests that ask for its progress. */
-    private long statementsOfRun(ImportBehaviour behaviour, Map<String, String> answers) {
-        Statistics statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
-        statistics.setStatisticsEnabled(true);
-        try {
-            statistics.clear();
-            runner.start(new ImportRequest(java.util.Set.of(ImportScope.MASTER_DATA), behaviour, answers));
-            await().atMost(120, TimeUnit.SECONDS).until(runner::isIdle);
-            return statistics.getPrepareStatementCount();
-        } finally {
-            statistics.setStatisticsEnabled(false);
-        }
-    }
 
     private void many(String table, int from, int to) {
         for (int id = from; id <= to; id++) {

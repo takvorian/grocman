@@ -1623,7 +1623,7 @@
             "type" : "integer"
           },
           "entity" : {
-            "enum" : [ "UNIT", "UNIT_CONVERSION", "LOCATION", "STORE", "PRODUCT_GROUP" ],
+            "enum" : [ "UNIT", "UNIT_CONVERSION", "LOCATION", "STORE", "PRODUCT_GROUP", "PRODUCT", "PRODUCT_CONVERSION" ],
             "type" : "string"
           },
           "failed" : {
@@ -1662,7 +1662,7 @@
             "type" : "string"
           },
           "entity" : {
-            "enum" : [ "UNIT", "UNIT_CONVERSION", "LOCATION", "STORE", "PRODUCT_GROUP" ],
+            "enum" : [ "UNIT", "UNIT_CONVERSION", "LOCATION", "STORE", "PRODUCT_GROUP", "PRODUCT", "PRODUCT_CONVERSION" ],
             "type" : "string"
           },
           "externalId" : {
@@ -1697,7 +1697,7 @@
             "type" : "string"
           },
           "entity" : {
-            "enum" : [ "UNIT", "UNIT_CONVERSION", "LOCATION", "STORE", "PRODUCT_GROUP" ],
+            "enum" : [ "UNIT", "UNIT_CONVERSION", "LOCATION", "STORE", "PRODUCT_GROUP", "PRODUCT", "PRODUCT_CONVERSION" ],
             "type" : "string"
           },
           "externalId" : {
@@ -1792,7 +1792,7 @@
             "type" : "string"
           },
           "entity" : {
-            "enum" : [ "UNIT", "UNIT_CONVERSION", "LOCATION", "STORE", "PRODUCT_GROUP" ],
+            "enum" : [ "UNIT", "UNIT_CONVERSION", "LOCATION", "STORE", "PRODUCT_GROUP", "PRODUCT", "PRODUCT_CONVERSION" ],
             "type" : "string"
           },
           "externalId" : {
@@ -2022,7 +2022,7 @@
             "type" : "array"
           },
           "stage" : {
-            "enum" : [ "BASIC_MASTER_DATA" ],
+            "enum" : [ "BASIC_MASTER_DATA", "PRODUCTS" ],
             "type" : "string"
           }
         },
@@ -2038,7 +2038,7 @@
             "type" : "array"
           },
           "stage" : {
-            "enum" : [ "BASIC_MASTER_DATA" ],
+            "enum" : [ "BASIC_MASTER_DATA", "PRODUCTS" ],
             "type" : "string"
           },
           "status" : {
@@ -12574,7 +12574,7 @@
           "name" : "entity",
           "required" : false,
           "schema" : {
-            "enum" : [ "UNIT", "UNIT_CONVERSION", "LOCATION", "STORE", "PRODUCT_GROUP" ],
+            "enum" : [ "UNIT", "UNIT_CONVERSION", "LOCATION", "STORE", "PRODUCT_GROUP", "PRODUCT", "PRODUCT_CONVERSION" ],
             "type" : [ "string", "null" ]
           }
         } ],

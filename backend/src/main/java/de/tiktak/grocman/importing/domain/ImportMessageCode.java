@@ -12,7 +12,12 @@ enum ImportMessageCode {
     MERGED_BY_NAME(ImportMessageLevel.INFO),
     /** {0} the record of GrocMan it is; an import never changes a record it has not created. */
     RECOGNISED(ImportMessageLevel.INFO),
-    /** In place of {@link #RECOGNISED} in a preview, once per kind: {0} number of records of GrocMan. */
+    /** As {@link #RECOGNISED}: {0} the product of GrocMan, {1} its stock unit, {2} the one in the source. */
+    RECOGNISED_OTHER_UNIT(ImportMessageLevel.INFO),
+    /**
+     * In place of {@link #RECOGNISED} and {@link #RECOGNISED_OTHER_UNIT} in a preview, once per kind: {0} number of
+     * records of GrocMan.
+     */
     RECOGNISED_COUNT(ImportMessageLevel.INFO),
     /** {0} number of records of GrocMan whose record in the source is gone. */
     GONE_IN_SOURCE(ImportMessageLevel.INFO),
@@ -23,6 +28,8 @@ enum ImportMessageCode {
      * that one is called there now.
      */
     SHARED_WITH_RENAMED(ImportMessageLevel.WARNING),
+    /** {0} number of the row in the source the product was imported from and that is gone, {1} that of the new one. */
+    PRODUCT_OF_GONE_ROW(ImportMessageLevel.WARNING),
     /** The source repeated the key in a text of this record. */
     KEY_IN_TEXT(ImportMessageLevel.WARNING),
     /** {0} longest name. */
@@ -30,6 +37,10 @@ enum ImportMessageCode {
     NAME_NOT_USABLE(ImportMessageLevel.WARNING),
     /** {0} the name, which another record of GrocMan has. */
     NAME_TAKEN(ImportMessageLevel.WARNING),
+    /** {0} name and {1} number in the source of the one that keeps the name, {2} the name this one gets. */
+    NAME_NUMBERED(ImportMessageLevel.INFO),
+    /** {0} the name, which a product of GrocMan has that the import does not change, {1} the name this one gets. */
+    NAME_NUMBERED_BESIDE_OTHER(ImportMessageLevel.INFO),
     PLURAL_NOT_USABLE(ImportMessageLevel.WARNING),
     /** {0} longest description. */
     DESCRIPTION_SHORTENED(ImportMessageLevel.WARNING),
@@ -46,7 +57,60 @@ enum ImportMessageCode {
     CONVERSION_CONTRADICTORY(ImportMessageLevel.WARNING),
     /** {0} factor of the opposite direction in the source, {1} the one taken. */
     CONVERSION_OPPOSITE_CONTRADICTORY(ImportMessageLevel.WARNING),
+    /**
+     * Of a unit called otherwise in the source than the one of GrocMan it is: {0} its factor, {1} the one taken, {2}
+     * the conversion of the source that one is from.
+     */
+    CONVERSION_OF_RENAMED_UNIT(ImportMessageLevel.WARNING),
     CONVERSION_NOT_CONFIRMED(ImportMessageLevel.INFO),
+    /** {0} number of the product in the source. */
+    CONVERSIONS_WITHOUT_PRODUCT(ImportMessageLevel.WARNING),
+    /** {0} number of the unit in the source, 0 when the product names none. */
+    STOCK_UNIT_MISSING(ImportMessageLevel.WARNING),
+    /** {0} the unit. */
+    STOCK_UNIT_INACTIVE(ImportMessageLevel.WARNING),
+    /** {0} label of the {@link ProductField}, {1} number of the record in the source. */
+    REFERENCE_MISSING(ImportMessageLevel.WARNING),
+    /** {0} label of the {@link ProductField}, {1} the record. */
+    REFERENCE_INACTIVE(ImportMessageLevel.WARNING),
+    /** {0} number of the parent in the source. */
+    PARENT_MISSING(ImportMessageLevel.WARNING),
+    /** {0} the parent it was to have, {1} the one it keeps: GrocMan refused a change of the first one. */
+    PARENT_KEPT(ImportMessageLevel.WARNING),
+    /** {0} the parent in the source, {1} the topmost one above it, which is taken. */
+    PARENT_FLATTENED(ImportMessageLevel.WARNING),
+    PARENT_CIRCLE(ImportMessageLevel.WARNING),
+    /** Products of GrocMan that the import does not change are its children. */
+    PARENT_HAS_CHILDREN(ImportMessageLevel.WARNING),
+    /** {0} label of the {@link ProductField}, {1} what the source has; what GrocMan has stays. */
+    VALUE_NOT_USABLE(ImportMessageLevel.WARNING),
+    /** {0} column of the source, {1} what it has there, which it cannot mean; what GrocMan has stays. */
+    VALUE_NOT_READABLE(ImportMessageLevel.WARNING),
+    /** {0} label of the {@link ProductField}: never expires, which GrocMan knows only for the product as a whole. */
+    DAYS_NEVER_NOT_POSSIBLE(ImportMessageLevel.WARNING),
+    /** {0} the tare in the source, {1} the stock unit it is in there. */
+    TARE_WITHOUT_WAY(ImportMessageLevel.WARNING),
+    /** Too large or too small for GrocMan: {0} and {1} as for {@link #TARE_WITHOUT_WAY}. */
+    TARE_OUT_OF_RANGE(ImportMessageLevel.WARNING),
+    /** The user deleted the gram: {0} and {1} as for {@link #TARE_WITHOUT_WAY}. */
+    TARE_WITHOUT_GRAM(ImportMessageLevel.WARNING),
+    /** {0} label of the {@link ProductField}, {1} what the source has, {2} what is taken. */
+    AMOUNT_ROUNDED(ImportMessageLevel.WARNING),
+    NEVER_EXPIRES_NOT_POSSIBLE(ImportMessageLevel.WARNING),
+    MIN_STOCK_NOT_TRACKED(ImportMessageLevel.WARNING),
+    NUTRITION_KEPT(ImportMessageLevel.WARNING),
+    /** {0} the purchase unit, {1} the stock unit. */
+    NO_WAY_FROM_PURCHASE_UNIT(ImportMessageLevel.WARNING),
+    /** Only in a preview: {0} the present stock unit, {1} the one in the source. The rules are asked at the run. */
+    STOCK_UNIT_CHANGE_NOT_CHECKED(ImportMessageLevel.WARNING),
+    /** {0} label of the {@link ProductField}, {1} the rule. */
+    PRODUCT_REFUSED(ImportMessageLevel.WARNING),
+    /** {0} number of products. */
+    OPENED_COUNTS_AS_MISSING(ImportMessageLevel.INFO),
+    /** {0} what the source calls the unit now, {1} what it is in GrocMan, {2} number of products that use it. */
+    UNIT_CALLED_OTHERWISE(ImportMessageLevel.WARNING),
+    /** {0} label of the {@link DroppedField}, {1} number of products. */
+    FIELD_DROPPED(ImportMessageLevel.INFO),
     /** {0} label of the question. */
     ANSWER_MISSING(ImportMessageLevel.ERROR),
     /** {0} label of the question, {1} the answer. */
@@ -56,6 +120,8 @@ enum ImportMessageCode {
     /** {0} label of the {@link GrocyConnectionStatus}. */
     SOURCE_NOT_READ(ImportMessageLevel.ERROR),
     RUN_INTERRUPTED(ImportMessageLevel.WARNING),
+    /** No stage was under way. */
+    RUN_INTERRUPTED_BETWEEN_STAGES(ImportMessageLevel.WARNING),
     CHANGED_MEANWHILE(ImportMessageLevel.ERROR),
     UNEXPECTED_FAILURE(ImportMessageLevel.ERROR);
 
