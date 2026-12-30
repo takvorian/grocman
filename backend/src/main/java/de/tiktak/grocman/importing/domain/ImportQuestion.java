@@ -56,7 +56,7 @@ public record ImportQuestion(ImportEntity entity, String externalId, String reco
 
     /** Names the question in the answer; the same in every preview and run as long as the source has the record. */
     public String key() {
-        return entity + ":" + externalId + ":" + code;
+        return entity + ":" + externalId + ":" + ImportQuestionCode.valueOf(code).question();
     }
 
     /** The question as it is asked again: the remembered answer counts unless another one is given. */

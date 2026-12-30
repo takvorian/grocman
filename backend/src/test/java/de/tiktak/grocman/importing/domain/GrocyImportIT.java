@@ -976,6 +976,18 @@ class GrocyImportIT {
         assertThat(location("Vorratskammer")).isNotNull();
     }
 
+    @Test // FM-IMP-1: without any record known by its number another address mixes up nothing
+    void anotherAddress_withoutAnyMapping_isNoWarning() throws Exception {
+        onlyTables();
+        assertThat(imported(ImportBehaviour.UPDATE, Map.of()).path("status").asString()).isEqualTo("COMPLETED");
+        assertThat(mappings.count()).isZero();
+        grocy.movesTo("https://other.example.org/grocy");
+        connect("https://other.example.org/grocy", FakeGrocy.KEY);
+
+        assertThat(preview(ImportBehaviour.UPDATE).path("hints")).isEmpty();
+        assertThat(codes(imported(ImportBehaviour.UPDATE, Map.of()))).isEmpty();
+    }
+
     @Test // FM-IMP-1: the numbers of another Grocy mean other records
     void anotherAddress_isAWarning() throws Exception {
         onlyTables(LOCATIONS);
@@ -1221,6 +1233,48 @@ class GrocyImportIT {
 
         assertThat(mappingOf(ImportEntity.LOCATION, 5).getInternalId()).isEqualTo(location("Weinkeller").id());
         assertThat(mappingOf(ImportEntity.LOCATION, 41).getInternalId()).isEqualTo(cellar);
+    }
+
+    @Test // FM-IMP-1, FM-IMP-5: every row read is counted and mapped in the run that reads it
+    void newRowWithTheNewNameOfARecognisedRecord_isCountedAndMapped() throws Exception {
+        onlyTables();
+        locations.create(new LocationDraft("Fach", null, LocationType.NORMAL, true));
+        grocy.add(LOCATIONS, 1, "{\"name\":\"Fach\",\"active\":1}");
+        grocy.add(LOCATIONS, 2, "{\"name\":\"Keller\",\"active\":1}");
+        imported(ImportBehaviour.UPDATE, Map.of());
+        grocy.row(LOCATIONS, 1).put("name", "Keller");
+        grocy.row(LOCATIONS, 2).put("name", "Weinkeller");
+        grocy.add(LOCATIONS, 3, "{\"name\":\"keller\",\"active\":1}");
+
+        JsonNode run = imported(ImportBehaviour.UPDATE, Map.of());
+
+        assertThat(counts(run, ImportEntity.LOCATION)).isEqualTo("3 0 1 2 0 0");
+        assertThat(mappingOf(ImportEntity.LOCATION, 3).getInternalId()).isEqualTo(location("Fach").id());
+        assertThat(mappingOf(ImportEntity.LOCATION, 3).isRecordCreated()).isFalse();
+    }
+
+    @Test // FM-IMP-1: the row called like a record of the import decides its values in the run that maps it
+    void newRowCalledLikeASharedRecord_leadsAtOnce() throws Exception {
+        onlyTables();
+        grocy.add(LOCATIONS, 1, "{\"name\":\"Keller\",\"description\":\"alt\",\"active\":1}");
+        imported(ImportBehaviour.UPDATE, Map.of());
+        locations.create(new LocationDraft("Weinkeller", null, LocationType.NORMAL, true));
+        grocy.row(LOCATIONS, 1).put("name", "Weinkeller"); // taken, so the record stays "Keller"
+        grocy.add(LOCATIONS, 2, "{\"name\":\"Keller\",\"description\":\"neu\",\"active\":0}");
+        grocy.add(LOCATIONS, 3, "{\"name\":\"keller\",\"description\":\"x\",\"active\":1}");
+
+        JsonNode run = imported(ImportBehaviour.UPDATE, Map.of());
+
+        assertThat(counts(run, ImportEntity.LOCATION)).isEqualTo("3 0 1 1 1 0");
+        LocationView cellar = location("Keller");
+        assertThat(cellar.description()).isEqualTo("neu");
+        assertThat(cellar.active()).isFalse();
+        for (long number = 1; number <= 3; number++) {
+            assertThat(mappingOf(ImportEntity.LOCATION, number).getInternalId()).isEqualTo(cellar.id());
+        }
+        assertThat(counts(imported(ImportBehaviour.UPDATE, Map.of()), ImportEntity.LOCATION))
+                .isEqualTo("3 0 0 2 1 0");
+        assertThat(location("Keller").version()).isEqualTo(cellar.version());
     }
 
     @Test // FM-IMP-3: what GrocMan cannot store never fails the stage and is never cut silently
@@ -1538,6 +1592,36 @@ class GrocyImportIT {
                 .satisfies(factor -> assertThat(factor).isEqualByComparingTo("2"));
     }
 
+    @Test // FM-IMP-1, FM-IMP-3: of two units that are one in GrocMan, the one called like it says what it holds
+    void conversionOfTheUnitCalledLikeTheRecord_counts() throws Exception {
+        units("Liter", "Beta");
+        imported(ImportBehaviour.UPDATE, proposals());
+        grocy.row(UNITS, 1).put("name", "Wasserglas");
+        grocy.add(UNITS, 9, "{\"name\":\"Liter\",\"name_plural\":\"Liter\",\"active\":1}");
+        conversion(1, 1, 2, "1");
+        conversion(2, 2, 1, "1");
+        JsonNode asked = question(preview(ImportBehaviour.UPDATE), "UNIT_CONVERSION:1:CONVERSION_OF_ONE");
+        assertThat(asked.path("text").asString()).contains("1 Wasserglas", "Liter");
+        conversion(3, 9, 2, "4");
+        conversion(4, 2, 9, "0.25");
+
+        JsonNode run = imported(ImportBehaviour.UPDATE, Map.of("UNIT_CONVERSION:1:CONVERSION_OF_ONE", "TAKE"));
+
+        assertThat(factors("Liter", "Beta")).singleElement()
+                .satisfies(factor -> assertThat(factor).isEqualByComparingTo("4"));
+        List<JsonNode> left = new ArrayList<>();
+        log(run.path("id").asLong(), "en").forEach(message -> {
+            if (message.path("code").asString().equals("CONVERSION_OF_RENAMED_UNIT")) {
+                left.add(message);
+            }
+        });
+        assertThat(left).extracting(message -> message.path("recordName").asString())
+                .containsExactly("Wasserglas \u2192 Beta", "Beta \u2192 Wasserglas");
+        assertThat(left.getFirst().path("text").asString()).contains("factor 1 ", "4 from \"Liter \u2192 Beta\"");
+        assertThat(counts(imported(ImportBehaviour.UPDATE, Map.of()), ImportEntity.UNIT_CONVERSION))
+                .isEqualTo("1 0 0 1 0 0");
+    }
+
     // --- Runs (FM-IMP-2, FM-IMP-5, W26.4) ---------------------------------------------------------------------------
 
     @Test // W26.3: a missing or unusable answer refuses the stage; nothing is guessed, nothing saved
@@ -1742,6 +1826,50 @@ class GrocyImportIT {
         onlyTables();
         assertThat(imported(ImportBehaviour.UPDATE, Map.of()).path("status").asString()).isEqualTo("COMPLETED");
         assertThat(run(pending).path("stages").get(0).path("status").asString()).isEqualTo("NOT_RUN");
+    }
+
+    @Test // FM-IMP-5: stopped right after its last stage was saved, a run is complete
+    void runCutOffAfterItsLastStage_isCompleted() throws Exception {
+        long id = beganAndCompleted(stages);
+
+        startUp.get("interruptedImportsAtStart").afterSingletonsInstantiated();
+
+        JsonNode run = run(id);
+        assertThat(run.path("status").asString()).isEqualTo("COMPLETED");
+        assertThat(run.has("finishedAt")).isTrue();
+        assertThat(codes(run)).isEmpty();
+    }
+
+    @Test // FM-IMP-5: between two stages nothing was under way that could have been lost
+    void runCutOffBetweenStages_doesNotSaySomethingWasLost() throws Exception {
+        long id = beganAndCompleted(List.of());
+
+        startUp.get("interruptedImportsAtStart").afterSingletonsInstantiated();
+
+        assertThat(run(id).path("status").asString()).isEqualTo("INTERRUPTED");
+        assertThat(codes(run(id))).containsExactly("RUN_INTERRUPTED_BETWEEN_STAGES");
+        assertThat(log(id, "en").get(0).path("text").asString()).doesNotContain("Nothing");
+    }
+
+    @Test // FM-IMP-5: a run whose stage had failed has failed
+    void runCutOffAfterAFailedStage_hasFailed() throws Exception {
+        long id = beganAndCompleted(List.of());
+        ImportStage failed = stages.getFirst();
+        runLog.stageEnds(id, failed.key(), new StageReport(failed.entities()), ImportStageStatus.FAILED);
+
+        startUp.get("interruptedImportsAtStart").afterSingletonsInstantiated();
+
+        assertThat(run(id).path("status").asString()).isEqualTo("FAILED");
+    }
+
+    private long beganAndCompleted(List<ImportStage> completed) {
+        long id = runLog.begin(new ImportRequest(java.util.Set.of(ImportScope.MASTER_DATA), ImportBehaviour.SKIP,
+                Map.of()), stages, GrocyVersion.OLDEST, FakeGrocy.ADDRESS);
+        for (ImportStage stage : completed) {
+            runLog.stageBegins(id, stage.key());
+            runLog.stageEnds(id, stage.key(), new StageReport(stage.entities()), ImportStageStatus.COMPLETED);
+        }
+        return id;
     }
 
     @Test // FM-IMP-5, Q-I18N-1: the log in the language of its reader, with paging and level

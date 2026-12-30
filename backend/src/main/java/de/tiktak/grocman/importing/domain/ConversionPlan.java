@@ -95,13 +95,20 @@ final class ConversionPlan {
         return units.target(grocyId);
     }
 
-    private void planPair(List<GrocyConversion> rows) {
+    /**
+     * Of two units of Grocy that are one in GrocMan, the one that is called like it says what it holds: a unit called
+     * otherwise now can be another thing by now.
+     */
+    private void planPair(List<GrocyConversion> all) {
+        List<GrocyConversion> called = all.stream()
+                .filter(row -> isCalledLikeRecord(row.from()) && isCalledLikeRecord(row.to())).toList();
+        List<GrocyConversion> rows = called.isEmpty() ? all : called;
         GrocyConversion row = rows.stream().filter(GrocyConversion::isExact).findFirst()
                 .or(() -> rows.stream().filter(any -> any.storableFactor() != null).findFirst())
                 .orElse(rows.getFirst());
         RecordTarget<UnitDraft> from = unit(row.from());
         RecordTarget<UnitDraft> to = unit(row.to());
-        SourceRef ref = SourceRef.of(ENTITY, row.id(), name(row.from()) + ARROW + name(row.to()));
+        SourceRef ref = ref(row);
         BigDecimal factor = row.storableFactor();
         if (from == null || to == null) {
             skip(ref, ImportMessageCode.CONVERSION_UNIT_MISSING,
@@ -113,8 +120,30 @@ final class ConversionPlan {
         } else {
             Chosen chosen = new Chosen(row, ref, from, to, factor);
             sayContradictions(chosen, rows);
+            all.stream().filter(other -> !rows.contains(other)).forEach(other -> sayLeftOut(other, chosen));
             planUsable(chosen, rows);
         }
+    }
+
+    private boolean isCalledLikeRecord(long grocyId) {
+        RecordTarget<UnitDraft> target = unit(grocyId);
+        GrocyRecord record = units.record(grocyId);
+        return target == null || record == null || target.isCalledLike(record);
+    }
+
+    private void sayLeftOut(GrocyConversion other, Chosen chosen) {
+        boolean sameDirection = unit(other.from()) == chosen.from();
+        BigDecimal factor = other.storableFactor();
+        if (factor != null && other.factor() != null && !(sameDirection ? factor.compareTo(chosen.factor()) == 0
+                : chosen.row().fitsOpposite(other))) {
+            context.report().say(ref(other), ImportMessageCode.CONVERSION_OF_RENAMED_UNIT,
+                    ImportArgument.number(other.factor()), ImportArgument.number(chosen.factor()),
+                    ImportArgument.text(chosen.ref().name()));
+        }
+    }
+
+    private SourceRef ref(GrocyConversion row) {
+        return SourceRef.of(ENTITY, row.id(), name(row.from()) + ARROW + name(row.to()));
     }
 
     /** As Grocy names the unit, which can share its record of GrocMan with one of another name. */
@@ -206,9 +235,7 @@ final class ConversionPlan {
         if (!chosen.row().isOneToOne()) {
             return true;
         }
-        ImportQuestion question = ImportQuestion.choice(chosen.ref(), subject(chosen.row()),
-                ImportQuestionCode.CONVERSION_OF_ONE, ImportQuestion.choicesOf(OneToOne.values()), OneToOne.LEAVE_OUT,
-                true, ImportArgument.text(name(chosen.row().from())), ImportArgument.text(name(chosen.row().to())));
+        ImportQuestion question = question(chosen);
         String answer = context.answers().ask(question, context.report());
         if (OneToOne.TAKE.name().equals(answer)) {
             return true;
@@ -218,6 +245,21 @@ final class ConversionPlan {
         }
         changes.add(PlannedChange.skipped(ENTITY));
         return false;
+    }
+
+    /** With the names of GrocMan as well where Grocy calls a unit otherwise: for those the answer counts. */
+    private ImportQuestion question(Chosen chosen) {
+        List<String> names = new ArrayList<>(List.of(name(chosen.row().from()), name(chosen.row().to())));
+        List<String> ofGrocMan = List.of(chosen.from().name(), chosen.to().name());
+        boolean same = names.stream().map(UniqueNames::comparisonKey).toList()
+                .equals(ofGrocMan.stream().map(UniqueNames::comparisonKey).toList());
+        if (!same) {
+            names.addAll(ofGrocMan);
+        }
+        return ImportQuestion.choice(chosen.ref(), subject(chosen.row()),
+                same ? ImportQuestionCode.CONVERSION_OF_ONE : ImportQuestionCode.CONVERSION_OF_ONE_OTHER_NAMES,
+                ImportQuestion.choicesOf(OneToOne.values()), OneToOne.LEAVE_OUT, true,
+                names.stream().map(ImportArgument::text).toArray(ImportArgument[]::new));
     }
 
     private void sayRounded(Chosen chosen) {

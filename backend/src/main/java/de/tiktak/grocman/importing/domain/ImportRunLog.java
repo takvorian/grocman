@@ -14,6 +14,8 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -140,17 +142,29 @@ public class ImportRunLog {
     @Transactional
     public void interruptLeftOvers() {
         for (ImportRun run : runs.findByStatus(ImportRunStatus.RUNNING)) {
-            LOG.warn("Import run {} was interrupted; its unfinished stage was not saved", run.getId());
-            for (ImportRunStage stage : stages.findByRunIdOrderByStagePosition(run.getId())) {
-                if (stage.getStatus() == ImportStageStatus.RUNNING) {
-                    stage.setStatus(ImportStageStatus.INTERRUPTED);
-                } else if (stage.getStatus() == ImportStageStatus.PENDING) {
-                    stage.setStatus(ImportStageStatus.NOT_RUN);
-                }
+            Set<ImportStageStatus> found = stages.findByRunIdOrderByStagePosition(run.getId()).stream()
+                    .map(ImportRunStage::getStatus).collect(Collectors.toSet());
+            if (found.contains(ImportStageStatus.FAILED) || found.equals(Set.of(ImportStageStatus.COMPLETED))) {
+                LOG.warn("The end of import run {} was not noted; it is now", run.getId());
+                end(run.getId());
+            } else {
+                interrupt(run, found.contains(ImportStageStatus.RUNNING));
             }
-            addMessages(run, List.of(ImportNotice.of(ImportMessageCode.RUN_INTERRUPTED)));
-            run.interrupt(now());
         }
+    }
+
+    private void interrupt(ImportRun run, boolean duringAStage) {
+        LOG.warn("Import run {} was interrupted; its unfinished stages were not saved", run.getId());
+        for (ImportRunStage stage : stages.findByRunIdOrderByStagePosition(run.getId())) {
+            if (stage.getStatus() == ImportStageStatus.RUNNING) {
+                stage.setStatus(ImportStageStatus.INTERRUPTED);
+            } else if (stage.getStatus() == ImportStageStatus.PENDING) {
+                stage.setStatus(ImportStageStatus.NOT_RUN);
+            }
+        }
+        addMessages(run, List.of(ImportNotice.of(duringAStage ? ImportMessageCode.RUN_INTERRUPTED
+                : ImportMessageCode.RUN_INTERRUPTED_BETWEEN_STAGES)));
+        run.interrupt(now());
     }
 
     private void saveCounts(long runId, ImportStageKey stage, StageReport report) {

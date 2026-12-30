@@ -46,6 +46,11 @@ enum ImportMessageCode {
     CONVERSION_CONTRADICTORY(ImportMessageLevel.WARNING),
     /** {0} factor of the opposite direction in the source, {1} the one taken. */
     CONVERSION_OPPOSITE_CONTRADICTORY(ImportMessageLevel.WARNING),
+    /**
+     * Of a unit called otherwise in the source than the one of GrocMan it is: {0} its factor, {1} the one taken, {2}
+     * the conversion of the source that one is from.
+     */
+    CONVERSION_OF_RENAMED_UNIT(ImportMessageLevel.WARNING),
     CONVERSION_NOT_CONFIRMED(ImportMessageLevel.INFO),
     /** {0} label of the question. */
     ANSWER_MISSING(ImportMessageLevel.ERROR),
@@ -56,6 +61,8 @@ enum ImportMessageCode {
     /** {0} label of the {@link GrocyConnectionStatus}. */
     SOURCE_NOT_READ(ImportMessageLevel.ERROR),
     RUN_INTERRUPTED(ImportMessageLevel.WARNING),
+    /** No stage was under way. */
+    RUN_INTERRUPTED_BETWEEN_STAGES(ImportMessageLevel.WARNING),
     CHANGED_MEANWHILE(ImportMessageLevel.ERROR),
     UNEXPECTED_FAILURE(ImportMessageLevel.ERROR);
 
