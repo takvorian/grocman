@@ -14,7 +14,10 @@ enum ImportMessageCode {
     RECOGNISED(ImportMessageLevel.INFO),
     /** As {@link #RECOGNISED}: {0} the product of GrocMan, {1} its stock unit, {2} the one in the source. */
     RECOGNISED_OTHER_UNIT(ImportMessageLevel.INFO),
-    /** In place of {@link #RECOGNISED} and {@link #RECOGNISED_OTHER_UNIT} in a preview, once per kind: {0} number of records of GrocMan. */
+    /**
+     * In place of {@link #RECOGNISED} and {@link #RECOGNISED_OTHER_UNIT} in a preview, once per kind: {0} number of
+     * records of GrocMan.
+     */
     RECOGNISED_COUNT(ImportMessageLevel.INFO),
     /** {0} number of records of GrocMan whose record in the source is gone. */
     GONE_IN_SOURCE(ImportMessageLevel.INFO),
