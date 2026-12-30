@@ -59,6 +59,7 @@ const leadsToJournal = (): boolean => props.access.leadsTo(JOURNAL_ROUTE);
 /** W21.2: stands below the user, where it takes no width, unless it has its own column. */
 const sourceOf = ({ source }: JournalLine): string => t(enumKey('BookingSource', source));
 
+/** The smallest widths together fit a window of 1280 px beside the navigation, with the button of a reversal. */
 const columns = listColumns<JournalLine>()([
   { key: 'occurredAt', label: textKey('web.journal.time'), type: 'dateTime', value: ({ occurredAt }) => occurredAt,
     sortField: 'occurredAt', hideable: false },
@@ -67,12 +68,12 @@ const columns = listColumns<JournalLine>()([
   { key: 'type', label: textKey('web.journal.type'), value: texts.type, sortField: 'type', width: { min: 7, max: 11 } },
   { key: 'key', label: textKey('web.journal.key'), value: ({ key }) => key?.name, width: { min: 5, max: 9 } },
   { key: 'product', label: textKey('web.journal.product'), value: ({ booking }) => booking.product.name,
-    sortField: 'product', width: { min: 6, max: 14 } },
+    sortField: 'product', width: { min: 7, max: 14 } },
   { key: 'amount', label: textKey('web.journal.amount'), value: texts.moved, sortField: 'amount', singleLine: true },
   { key: 'location', label: textKey('web.journal.location'), value: texts.location, sortField: 'location',
-    width: { min: 4, max: 10 } },
+    width: { min: 5, max: 10 } },
   { key: 'reference', label: textKey('web.journal.reference'), value: (line) => texts.reference(line).join(', '),
-    width: { min: 6, max: 14 } },
+    width: { min: 7.25, max: 14 } },
   { key: 'user', label: textKey('web.journal.user'), value: texts.user, width: { min: 4, max: 9 } },
   { key: 'source', label: textKey('web.journal.source'), value: sourceOf, sortField: 'source',
     hiddenByDefault: true },
@@ -276,6 +277,14 @@ const isReversed = ({ reversedByTransactionId }: JournalLine): boolean => revers
   display: flex;
   flex-direction: column;
   gap: var(--app-space-4);
+}
+
+/*
+ * W21.1: a name or a note wraps between its words. A column gets as wide as its longest word, at most its `max`, and the table scrolls;
+ * only a word that is longer still is broken.
+ */
+.journal :deep(.data-table__content--limited) {
+  overflow-wrap: break-word;
 }
 
 .journal__line {

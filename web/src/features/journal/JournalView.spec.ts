@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { screen, within } from '@testing-library/vue';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { stockChanged } from '@/shared/booking';
@@ -44,6 +46,18 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks());
 
 describe('what the journal shows (W21.2)', () => {
+  it('W21.1, Q-UX-1: names and notes wrap between their words; the smallest widths fit 1280 px, and amounts and times stay on one line', async () => {
+    await renderJournal();
+    const cells = [...lineOf(1).querySelectorAll('.data-table__content--limited')];
+    // the test page has no styles of components
+    const source = (file: string) => readFileSync(resolve(import.meta.dirname, '../../shared/journal', file), 'utf8');
+    expect(source('JournalList.vue')).toMatch(/\.journal :deep\(\.data-table__content--limited\) \{\s*overflow-wrap: break-word;/);
+    expect(source('JournalReference.vue')).not.toContain('overflow-wrap');
+    const smallest = cells.map((cell) => Number.parseFloat((cell as HTMLElement).style.minWidth));
+    expect(smallest).toEqual([7, 5, 7, 5, 7.25, 4]); // type, key, product, location, reference, user
+    expect(lineOf(1).querySelectorAll('.data-table__content--single-line')).toHaveLength(2);
+  });
+
   it('W21.1, W21.2: the latest booking first, with type, key, product, amount before and after, place, reference, user and source', async () => {
     await renderJournal();
     expect(lines()).toEqual(EVERY_LINE);
