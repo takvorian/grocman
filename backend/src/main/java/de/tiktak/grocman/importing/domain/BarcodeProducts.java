@@ -9,7 +9,6 @@ import de.tiktak.grocman.masterdata.domain.ProductLinks;
 import de.tiktak.grocman.masterdata.domain.ResolutionLevel;
 import de.tiktak.grocman.masterdata.domain.StoredProduct;
 import de.tiktak.grocman.masterdata.domain.UnitDraft;
-import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -68,10 +67,16 @@ final class BarcodeProducts {
 
     /** The unit that stands for one package of the product; {@code null}: none does. */
     @Nullable UnitOfKind packageUnit(ProductTarget target) {
-        ProductLinks links = Objects.requireNonNull(after(target), "GrocMan has it").links();
-        Long purchase = links.purchaseUnitId();
-        return PackageUnits.packageUnit(purchase == null ? null : unit(purchase),
-                unit(Objects.requireNonNull(links.stockUnitId(), "required")));
+        Long purchase = links(target).purchaseUnitId();
+        return PackageUnits.packageUnit(purchase == null ? null : unit(purchase), unit(stockUnitId(target)));
+    }
+
+    private ProductLinks links(ProductTarget target) {
+        return Objects.requireNonNull(after(target), "GrocMan has it").links();
+    }
+
+    long stockUnitId(ProductTarget target) {
+        return Objects.requireNonNull(links(target).stockUnitId(), "required");
     }
 
     private UnitOfKind unit(long id) {
@@ -79,17 +84,16 @@ final class BarcodeProducts {
         return new UnitOfKind(id, draft == null ? PROPOSED_KIND : draft.kind());
     }
 
-    /** What one package holds in another unit; {@code null} when nothing but a barcode could say it. */
-    @Nullable BigDecimal contentOfOne(ProductTarget target, UnitOfKind packageUnit, long unitId) {
-        Long parent = Objects.requireNonNull(after(target), "GrocMan has it").links().parentProductId();
+    /** The conversions of the product, its parent product and the global ones: all but those of barcodes. */
+    List<CandidateConversion> conversions(ProductTarget target) {
+        Long parent = links(target).parentProductId();
         List<CandidateConversion> candidates = new ArrayList<>();
         add(candidates, imported.conversions().of(target.id(), target), ResolutionLevel.PRODUCT);
         if (parent != null) {
-            ProductTarget parentTarget = byId.get(parent);
-            add(candidates, imported.conversions().of(parent, parentTarget), ResolutionLevel.PARENT_PRODUCT);
+            add(candidates, imported.conversions().of(parent, byId.get(parent)), ResolutionLevel.PARENT_PRODUCT);
         }
         add(candidates, basics.conversions().after(), ResolutionLevel.GLOBAL);
-        return PackageUnits.contentOfOne(packageUnit, unitId, candidates);
+        return candidates;
     }
 
     /** The numbers of the conversions decide nothing: a level has one for a pair of units at most. */

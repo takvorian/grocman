@@ -5,6 +5,7 @@ import de.tiktak.grocman.common.text.UniqueNames;
 import de.tiktak.grocman.masterdata.domain.BarcodeCodes;
 import de.tiktak.grocman.masterdata.domain.BarcodeDraft;
 import de.tiktak.grocman.masterdata.domain.BarcodeSync;
+import de.tiktak.grocman.masterdata.domain.PackageUnits;
 import de.tiktak.grocman.masterdata.domain.PackageUnits.UnitOfKind;
 import de.tiktak.grocman.masterdata.domain.ProductBarcode;
 import de.tiktak.grocman.masterdata.domain.ProductSync;
@@ -129,7 +130,8 @@ final class BarcodePlan {
             report.say(target.ref(), ImportMessageCode.BARCODE_TAKEN, ImportArgument.text(
                     products.nameOf(Objects.requireNonNull(holder.stored(), "else it is one of Grocy").productId())));
         } else {
-            report.say(target.ref(), ImportMessageCode.BARCODE_REPEATED, ImportArgument.text(other.code()),
+            report.say(target.ref(), ImportMessageCode.BARCODE_REPEATED,
+                    ImportArgument.text(holder.code(target.key())),
                     ImportArgument.number(other.row().id()), ImportArgument.text(other.product().name()));
         }
         return PlannedChange.skipped(ENTITY);
@@ -185,9 +187,8 @@ final class BarcodePlan {
     }
 
     /**
-     * FM-P-4, D40: GrocMan reads a content as "one package = content", Grocy as what one scan buys, in whatever unit.
-     * It is taken over only where the product says nothing itself about its package in that unit; a second, different
-     * statement would win over that of the product for every amount scanned with this barcode.
+     * FM-P-4, D40: the content is taken as the source says it, unless it would become a conversion of the barcode that
+     * contradicts what the product itself says about its package: the bottle of a product bought by the crate.
      */
     private Content content(BarcodeTarget target, @Nullable Long presentUnitId) {
         BigDecimal sent = target.row().number("amount");
@@ -203,35 +204,52 @@ final class BarcodePlan {
         long grocyUnit = target.row().reference(UNIT)
                 .orElseGet(() -> target.product().record().row().reference("qu_id_stock").orElse(0));
         RecordTarget<?> unit = basics.units().target(grocyUnit);
-        if (unit != null && isSaidByTheProduct(target, amount.amount(), unit)) {
+        if (unit != null && isContradicting(target, amount.amount(), unit)) {
             return Content.NONE;
         }
         Long unitId = references.find(target.ref(), BarcodeField.CONTENT.label(), basics.units(), grocyUnit,
                 presentUnitId);
-        if (unitId == null) {
+        if (unit == null || unitId == null) {
             return Content.NONE;
         }
         if (amount.isRounded()) {
             report.say(target.ref(), ImportMessageCode.AMOUNT_ROUNDED, BarcodeField.CONTENT.label(),
                     ImportArgument.number(sent), ImportArgument.number(amount.amount()));
         }
+        sayWithoutWay(target, unit);
         return new Content(amount.amount(), unitId);
     }
 
-    /** Whether the product itself says what its package holds in that unit; another content than that is said. */
-    private boolean isSaidByTheProduct(BarcodeTarget target, BigDecimal amount, RecordTarget<?> unit) {
+    /** Whether the content becomes a conversion of the barcode: "1 package = content". */
+    private static boolean isConversion(@Nullable UnitOfKind packageUnit, long unitId) {
+        return packageUnit != null && packageUnit.id() != unitId;
+    }
+
+    /** Whether the product says that its package holds something else in that unit; then this is said. */
+    private boolean isContradicting(BarcodeTarget target, BigDecimal amount, RecordTarget<?> unit) {
         UnitOfKind packageUnit = products.packageUnit(target.product());
-        BigDecimal ofOne = packageUnit == null ? null
-                : products.contentOfOne(target.product(), packageUnit, unit.id());
-        if (packageUnit == null || ofOne == null) {
+        if (packageUnit == null || !isConversion(packageUnit, unit.id())) {
             return false;
         }
-        if (ofOne.compareTo(amount) != 0) {
-            report.say(target.ref(), ImportMessageCode.BARCODE_CONTENT_DIFFERS, ImportArgument.number(amount),
-                    ImportArgument.text(unit.name()), ImportArgument.text(basics.units().nameOf(packageUnit.id())),
-                    ImportArgument.number(ofOne));
+        PackageUnits.Comparison product = PackageUnits.compare(packageUnit, amount, unit.id(),
+                products.conversions(target.product()));
+        if (product == null || product.isSame()) {
+            return false;
         }
+        report.say(target.ref(), ImportMessageCode.BARCODE_CONTENT_DIFFERS, ImportArgument.number(amount),
+                ImportArgument.text(unit.name()), ImportArgument.text(basics.units().nameOf(packageUnit.id())),
+                ImportArgument.number(product.ofOne()));
         return true;
+    }
+
+    /** A content that is no conversion itself is of use only in a unit the product knows. */
+    private void sayWithoutWay(BarcodeTarget target, RecordTarget<?> unit) {
+        long stockUnitId = products.stockUnitId(target.product());
+        if (!isConversion(products.packageUnit(target.product()), unit.id())
+                && !PackageUnits.isConvertible(unit.id(), stockUnitId, products.conversions(target.product()))) {
+            report.say(target.ref(), ImportMessageCode.BARCODE_UNIT_NOT_CONVERTIBLE, ImportArgument.text(unit.name()),
+                    ImportArgument.text(basics.units().nameOf(stockUnitId)));
+        }
     }
 
     // --- What is said once ------------------------------------------------------------------------------------------

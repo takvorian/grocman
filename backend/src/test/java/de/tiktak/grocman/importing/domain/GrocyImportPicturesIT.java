@@ -319,6 +319,8 @@ class GrocyImportPicturesIT extends ImportTestBase {
         assertThat(said(run, "PICTURE_NOT_READ")).hasSize(PictureTransfer.MAX_FAILURES_IN_A_ROW);
         assertThat(said(run, "SOURCE_LOST")).singleElement().asString().contains("is kept");
         assertThat(withPicture()).containsExactlyInAnyOrder("A", "B");
+        assertThat(runs.findFirstBySourceAndOriginsCurrentTrueOrderByStartedAtDescIdDesc(ImportSource.GROCY)
+                .orElseThrow().getId()).as("it wrote mappings").isEqualTo(run.path("id").asLong());
         assertThat(pictureRequests()).isEqualTo(2 + PictureTransfer.MAX_FAILURES_IN_A_ROW);
         grocy.reset();
         products(9);

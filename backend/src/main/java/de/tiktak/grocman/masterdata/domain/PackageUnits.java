@@ -11,6 +11,8 @@ import org.jspecify.annotations.Nullable;
  */
 public final class PackageUnits {
 
+    private static final int FACTOR_SCALE = 6;
+
     private PackageUnits() {
     }
 
@@ -27,14 +29,29 @@ public final class PackageUnits {
     }
 
     /**
-     * What one package holds in another unit, as precise as an amount is stored.
+     * What a product itself says about its package in the unit of a content.
+     *
+     * @param isSame whether the content is exactly one package; not rounded
+     * @param ofOne what one package holds, as precise as a factor
+     */
+    public record Comparison(boolean isSame, BigDecimal ofOne) {
+    }
+
+    /**
+     * Compares the content of a barcode with one package of its product.
      *
      * @param conversions of the product, its parent product and the global ones; never of a barcode
      * @return {@code null} when no way leads from the package to that unit
      */
-    public static @Nullable BigDecimal contentOfOne(UnitOfKind packageUnit, long unitId,
+    public static @Nullable Comparison compare(UnitOfKind packageUnit, BigDecimal content, long unitId,
             Collection<CandidateConversion> conversions) {
         return UnitConverter.over(conversions).path(packageUnit.id(), unitId)
-                .map(steps -> UnitConverter.follow(steps, BigDecimal.ONE, BigDecimal.ONE)).orElse(null);
+                .map(steps -> new ExactConversion(BigDecimal.ONE, steps))
+                .map(one -> new Comparison(one.isExactly(content), one.rounded(FACTOR_SCALE))).orElse(null);
+    }
+
+    /** Whether amounts in one unit can be given in the other one. */
+    public static boolean isConvertible(long unitId, long otherUnitId, Collection<CandidateConversion> conversions) {
+        return UnitConverter.over(conversions).path(unitId, otherUnitId).isPresent();
     }
 }

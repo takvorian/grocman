@@ -611,9 +611,9 @@ Grocy folgen.
 - Ein Barcode gehört zu einem Produkt. Groß- und Kleinschreibung, Leerzeichen und führende Nullen der Nummern unter den
   Strichen machen für GrocMan keinen Unterschied; sind mehrere Barcodes aus Grocy für GrocMan derselbe, übernimmt es den
   ersten, und das Protokoll nennt die übrigen.
-- In GrocMan sagt der Inhalt eines Barcodes, was eine Packung enthält, in Grocy, was ein Scan einkauft. GrocMan übernimmt den
-  Inhalt deshalb nur, wenn das Produkt nicht selbst sagt, was seine Packung enthält; sagt es etwas anderes, kommt der Barcode
-  ohne Inhalt, und das Protokoll nennt ihn, damit du prüfen kannst, auf welcher Packung er ist.
+- Der Inhalt eines Barcodes wird übernommen, wie ihn Grocy hat, etwa „500 g“ oder „12 Dosen“. Nur wenn er dem widerspricht,
+  was das Produkt selbst über seine Packung sagt (der Barcode der einzelnen Flasche eines Produkts, das im Kasten gekauft
+  wird), kommt der Barcode ohne Inhalt; das Protokoll nennt ihn, damit du prüfen kannst, auf welcher Packung er ist.
 - Der letzte Preis eines Barcodes wird nicht übernommen: Grocy sagt nicht, ob er für eine Einheit oder für den ganzen Einkauf
   gilt.
 - Ein Produkt, das GrocMan schon vorher hatte, bekommt vom Import keine Barcodes.

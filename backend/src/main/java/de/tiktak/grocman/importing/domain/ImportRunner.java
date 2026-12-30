@@ -21,9 +21,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Runs imports in the background, one at a time (FM-IMP-2). Every stage reads the source first and then changes GrocMan
- * in one transaction, except one that saves every record by itself ({@link ImportStageKey#isSavingEachRecord}). What the
- * running stage has done so far is told from memory ({@link #liveCounts}): others cannot see it in the database before
- * the stage ends, and a second connection beside its transaction is not needed.
+ * in one transaction, except one that saves every record by itself ({@link ImportStageKey#isSavingEachRecord}). What
+ * the running stage has done so far is told from memory ({@link #liveCounts}): others cannot see it in the database
+ * before the stage ends, and a second connection beside its transaction is not needed.
  */
 @Component
 public class ImportRunner implements AutoCloseable {
@@ -259,8 +259,8 @@ public class ImportRunner implements AutoCloseable {
     }
 
     /**
-     * The stage under way is rolled back, or ends between two records if it saves each by itself; the next start marks the run
-     * as interrupted.
+     * The stage under way is rolled back, or ends between two records if it saves each by itself; the next start marks
+     * the run as interrupted.
      */
     @Override
     public void close() {

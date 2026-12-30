@@ -842,7 +842,7 @@ export type ImportChoiceResponse = {
 
 export type ImportCountsResponse = {
     created: number;
-    entity: 'UNIT' | 'UNIT_CONVERSION' | 'LOCATION' | 'STORE' | 'PRODUCT_GROUP' | 'PRODUCT' | 'PRODUCT_CONVERSION';
+    entity: 'UNIT' | 'UNIT_CONVERSION' | 'LOCATION' | 'STORE' | 'PRODUCT_GROUP' | 'PRODUCT' | 'PRODUCT_CONVERSION' | 'BARCODE' | 'PICTURE';
     failed: number;
     read: number;
     skipped: number;
@@ -853,7 +853,7 @@ export type ImportCountsResponse = {
 export type ImportHintResponse = {
     arguments: Array<string>;
     code: string;
-    entity?: 'UNIT' | 'UNIT_CONVERSION' | 'LOCATION' | 'STORE' | 'PRODUCT_GROUP' | 'PRODUCT' | 'PRODUCT_CONVERSION';
+    entity?: 'UNIT' | 'UNIT_CONVERSION' | 'LOCATION' | 'STORE' | 'PRODUCT_GROUP' | 'PRODUCT' | 'PRODUCT_CONVERSION' | 'BARCODE' | 'PICTURE';
     externalId?: string;
     level: 'INFO' | 'WARNING' | 'ERROR';
     questionKey?: string;
@@ -864,7 +864,7 @@ export type ImportHintResponse = {
 export type ImportMessageResponse = {
     arguments: Array<string>;
     code: string;
-    entity?: 'UNIT' | 'UNIT_CONVERSION' | 'LOCATION' | 'STORE' | 'PRODUCT_GROUP' | 'PRODUCT' | 'PRODUCT_CONVERSION';
+    entity?: 'UNIT' | 'UNIT_CONVERSION' | 'LOCATION' | 'STORE' | 'PRODUCT_GROUP' | 'PRODUCT' | 'PRODUCT_CONVERSION' | 'BARCODE' | 'PICTURE';
     externalId?: string;
     id: number;
     level: 'INFO' | 'WARNING' | 'ERROR';
@@ -875,7 +875,7 @@ export type ImportMessageResponse = {
 
 export type ImportPreviewRequest = {
     behaviour: 'UPDATE' | 'SKIP';
-    scope: Array<'MASTER_DATA'>;
+    scope: Array<'MASTER_DATA' | 'PICTURES'>;
 };
 
 export type ImportPreviewResponse = {
@@ -891,7 +891,7 @@ export type ImportQuestionResponse = {
     answeredBefore: boolean;
     choices: Array<ImportChoiceResponse>;
     code: string;
-    entity: 'UNIT' | 'UNIT_CONVERSION' | 'LOCATION' | 'STORE' | 'PRODUCT_GROUP' | 'PRODUCT' | 'PRODUCT_CONVERSION';
+    entity: 'UNIT' | 'UNIT_CONVERSION' | 'LOCATION' | 'STORE' | 'PRODUCT_GROUP' | 'PRODUCT' | 'PRODUCT_CONVERSION' | 'BARCODE' | 'PICTURE';
     externalId: string;
     form: 'CHOICE' | 'TEXT' | 'WHOLE_NUMBER';
     key: string;
@@ -917,7 +917,7 @@ export type ImportRowResponse = {
 export type ImportRunRequest = {
     answers?: Array<ImportAnswerRequest>;
     behaviour: 'UPDATE' | 'SKIP';
-    scope: Array<'MASTER_DATA'>;
+    scope: Array<'MASTER_DATA' | 'PICTURES'>;
 };
 
 export type ImportRunResponse = {
@@ -925,7 +925,7 @@ export type ImportRunResponse = {
     errors: number;
     finishedAt?: string;
     id: number;
-    scope: Array<'MASTER_DATA'>;
+    scope: Array<'MASTER_DATA' | 'PICTURES'>;
     source: 'GROCY' | 'COOKBOOK';
     sourceAddress?: string;
     sourceVersion?: string;
@@ -941,7 +941,7 @@ export type ImportRunSummaryResponse = {
     errors: number;
     finishedAt?: string;
     id: number;
-    scope: Array<'MASTER_DATA'>;
+    scope: Array<'MASTER_DATA' | 'PICTURES'>;
     source: 'GROCY' | 'COOKBOOK';
     sourceAddress?: string;
     sourceVersion?: string;
@@ -953,12 +953,12 @@ export type ImportRunSummaryResponse = {
 
 export type ImportStagePreviewResponse = {
     counts: Array<ImportCountsResponse>;
-    stage: 'BASIC_MASTER_DATA' | 'PRODUCTS';
+    stage: 'BASIC_MASTER_DATA' | 'PRODUCTS' | 'BARCODES' | 'PICTURES';
 };
 
 export type ImportStageResponse = {
     counts: Array<ImportCountsResponse>;
-    stage: 'BASIC_MASTER_DATA' | 'PRODUCTS';
+    stage: 'BASIC_MASTER_DATA' | 'PRODUCTS' | 'BARCODES' | 'PICTURES';
     status: 'PENDING' | 'RUNNING' | 'COMPLETED' | 'FAILED' | 'NOT_RUN' | 'INTERRUPTED';
 };
 
@@ -6156,7 +6156,7 @@ export type ListImportRunMessagesData = {
         /**
          * Absent: all.
          */
-        entity?: 'UNIT' | 'UNIT_CONVERSION' | 'LOCATION' | 'STORE' | 'PRODUCT_GROUP' | 'PRODUCT' | 'PRODUCT_CONVERSION';
+        entity?: 'UNIT' | 'UNIT_CONVERSION' | 'LOCATION' | 'STORE' | 'PRODUCT_GROUP' | 'PRODUCT' | 'PRODUCT_CONVERSION' | 'BARCODE' | 'PICTURE';
     };
     url: '/api/v1/imports/runs/{id}/messages';
 };

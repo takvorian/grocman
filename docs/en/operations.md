@@ -581,9 +581,9 @@ follow.
 - A barcode belongs to one product. Capital and small letters, spaces and leading zeros of the numbers under the bars make
   no difference to GrocMan; if several barcodes in Grocy are the same to it, it takes the first one and the log names the
   others.
-- In GrocMan the content of a barcode says what one package holds, in Grocy what one scan buys. GrocMan therefore takes the
-  content over only if the product does not say itself what its package holds; if it says something else, the barcode comes
-  without content and the log names it, so that you can check which package it is on.
+- The content of a barcode is taken over as Grocy has it, such as "500 g" or "12 cans". Only if it contradicts what the
+  product itself says about its package (the barcode of the single bottle of a product bought by the crate) does the barcode
+  come without content; the log names it, so that you can check which package it is on.
 - The last price of a barcode is not taken over: Grocy does not say whether it is for one unit or for the whole purchase.
 - A product GrocMan already had before gets no barcodes from the import.
 

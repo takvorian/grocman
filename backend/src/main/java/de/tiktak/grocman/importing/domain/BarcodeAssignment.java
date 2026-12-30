@@ -17,7 +17,7 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * FM-IMP-1, FM-P-4: which barcode of GrocMan each barcode of Grocy is, and which of them gets a code when several have
- * one that is the same for GrocMan. A barcode belongs to its product for good: only one at the same product is the same.
+ * one that is the same for GrocMan. A barcode belongs to its product for good: only one at the same product is meant.
  */
 final class BarcodeAssignment {
 
@@ -31,6 +31,12 @@ final class BarcodeAssignment {
      * @param target {@code null}: a barcode of GrocMan that none of Grocy is
      */
     record Holder(@Nullable StoredBarcode stored, @Nullable BarcodeTarget target) {
+
+        /** Its code: the one it gets, or the present one when it keeps that. */
+        String code(String key) {
+            return target != null && target.key().equals(key) ? target.code()
+                    : Objects.requireNonNull(stored, "it has one of both").draft().barcode();
+        }
     }
 
     /** @param targets usable ones, by ascending number in Grocy */

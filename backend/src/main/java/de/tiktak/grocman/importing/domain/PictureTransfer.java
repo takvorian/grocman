@@ -22,8 +22,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Brings one picture after the other from Grocy to its product (FM-P-9): fetched and decoded outside any transaction,
- * attached in one of its own. A picture that fails costs only itself; only when Grocy does not answer any more, the rest
- * is given up. One object per run.
+ * attached in one of its own. A picture that fails costs only itself; only when Grocy does not answer any more is the
+ * rest given up. One object per run.
  */
 final class PictureTransfer {
 

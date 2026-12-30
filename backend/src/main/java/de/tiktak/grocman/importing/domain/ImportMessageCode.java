@@ -111,6 +111,8 @@ enum ImportMessageCode {
     BARCODE_CONTENT_DIFFERS(ImportMessageLevel.WARNING),
     /** In place of {@link #BARCODE_CONTENT_DIFFERS} in a preview: {0} number of barcodes. */
     BARCODE_CONTENT_DIFFERS_COUNT(ImportMessageLevel.WARNING),
+    /** The content is kept: {0} its unit, {1} stock unit of the product; nothing leads from one to the other. */
+    BARCODE_UNIT_NOT_CONVERTIBLE(ImportMessageLevel.WARNING),
     /** {0} number of barcodes. */
     BARCODE_PRICES_LEFT_OUT(ImportMessageLevel.INFO),
     /** {0} label of the {@link BarcodeField}, {1} the rule. */

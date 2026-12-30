@@ -95,7 +95,7 @@ describe('import, steps 3 and 4: the run and its log (W26.4)', () => {
     expect(server.requestsTo('GET', runPath(5))).toHaveLength(readings);
     imports.steps.push(endAs('INTERRUPTED'));
     show('visible');
-    await shown(/^The import was interrupted because GrocMan was stopped\. Nothing of the stage under way was saved\. Start the import again\./);
+    await shown(/^The import was interrupted because GrocMan was stopped\. Nothing of the stage under way was saved, except the product pictures it had already taken over\. Start the import again\./);
   });
 
   it('W26.4: who opens the page while an import is under way sees it, whoever started it, and gets no preview or start', async () => {
@@ -169,7 +169,7 @@ describe('import, steps 3 and 4: the run and its log (W26.4)', () => {
     imports.steps.push(endAs('FAILED', { errors: 1 }));
     await nextReading();
     expect(await onPage(() => within(step('4. Log')).queryByRole('alert'))).toHaveTextContent(
-      /^The import failed\. Nothing of a failed stage was saved\. .* Warnings: 0, errors: 1\.$/);
+      /^The import failed\. Nothing of a failed stage was saved, except the product pictures it had already taken over\. .* Warnings: 0, errors: 1\.$/);
     await waitFor(() => expect(abbreviation('Glass')).toHaveAccessibleDescription(/Another unit already has the abbreviation "gl"\./));
     expect(abbreviation('Glass')).toHaveValue('gl');
     await waitFor(() => expect(rowsOf(messages())).toHaveLength(1));

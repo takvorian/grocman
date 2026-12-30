@@ -40,7 +40,7 @@ describe('dynamic text keys (Q-I18N-8, CLAUDE.md: common.enum.<EnumName>.<VALUE>
     expect(allDynamicKeys()).toContain('common.enum.MailObstacle.NOT_A_RECIPIENT');
     expect(allDynamicKeys()).toHaveLength(
       17 + 7 + 3 + 10 + 5 + 3 + 11 + 2 + 5 + 3 + 3 + 20 + 2 + 2 + 3 + 3 + 4 + 15 + 4 + 10 + 2 + 2 + 4 + 3 + 3 + 2 +
-        (5 + 3 + 3) + 2 + 6 + 5 + 4 + 7 + (1 + 2 + 7 + 3 + 2 + 6 + 5 + 2),
+        (5 + 3 + 3) + 2 + 6 + 5 + 4 + 7 + (2 + 2 + 9 + 3 + 4 + 6 + 5 + 2),
     );
   });
 });
