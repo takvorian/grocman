@@ -12,7 +12,6 @@ import de.tiktak.grocman.masterdata.domain.ConversionFilter;
 import de.tiktak.grocman.masterdata.domain.ConversionScope;
 import de.tiktak.grocman.masterdata.domain.ConversionView;
 import de.tiktak.grocman.masterdata.domain.ProductLinks;
-import de.tiktak.grocman.masterdata.domain.ProductSync;
 import de.tiktak.grocman.masterdata.domain.StoreDraft;
 import de.tiktak.grocman.masterdata.domain.StoredBarcode;
 import de.tiktak.grocman.masterdata.domain.StoredProduct;
