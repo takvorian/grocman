@@ -150,6 +150,19 @@ class ProductBarcodes {
         return saved;
     }
 
+    /**
+     * Saves new and changed barcodes together, whose codes are free, and their conversions.
+     *
+     * @throws ConflictException 409 {@code CONCURRENT_MODIFICATION} when one of the codes was taken meanwhile, or a
+     *     unit or store deleted
+     */
+    void saveAll(List<ProductBarcode> changed) {
+        ReferenceDeletions.translate(() -> UniqueViolations.translate(() -> barcodes.saveAllAndFlush(changed),
+                BARCODE_CONSTRAINT, () -> new ConflictException(ErrorCodes.CONCURRENT_MODIFICATION)),
+                REFERENCE_FOREIGN_KEYS);
+        updateConversions(changed);
+    }
+
     /** The products were saved: the conversions of their barcodes follow their units and the kinds of these. */
     void productsChanged(Collection<Product> products) {
         updateConversions(barcodes.findByProductIdIn(products.stream().map(Product::getId).toList()));

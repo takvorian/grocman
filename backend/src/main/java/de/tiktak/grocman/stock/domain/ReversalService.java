@@ -53,8 +53,8 @@ public class ReversalService {
      * @throws NotFoundException 404 when there is no such transaction
      * @throws ValidationException 400 for the key (FM-BK-4)
      * @throws ConflictException 409 {@code ALREADY_REVERSED}, {@code CONCURRENT_MODIFICATION}
-     * @throws BusinessRuleException 422 {@code REVERSAL_NOT_REVERSIBLE}, {@code REVERSAL_UNIT_CHANGED},
-     *     {@code REVERSAL_BLOCKED}
+     * @throws BusinessRuleException 422 {@code REVERSAL_IMPORTED}, {@code REVERSAL_NOT_REVERSIBLE},
+     *     {@code REVERSAL_UNIT_CHANGED}, {@code REVERSAL_BLOCKED}
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public BookingView reverse(long transactionId, BookingHead head) {
@@ -79,6 +79,9 @@ public class ReversalService {
     }
 
     private void requireReversible(StockTransaction original, List<StockBooking> rows, Set<Long> entryIds) {
+        if (original.getSource().isImport()) {
+            throw new BusinessRuleException(ErrorCodes.REVERSAL_IMPORTED);
+        }
         if (original.getBookingType() == BookingType.REVERSAL) {
             throw new BusinessRuleException(ErrorCodes.REVERSAL_NOT_REVERSIBLE);
         }

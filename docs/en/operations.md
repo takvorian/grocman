@@ -567,12 +567,34 @@ The import goes in four steps:
 2. **Preview:** shows what would be created, changed and left out, with hints and questions Grocy has no answer to, such as
    the kind of a unit. Nothing is changed. After a change of the settings read the preview again; your answers are kept.
 3. **Import:** runs on the server, also when you close the page. Only one import runs at a time. A stage is saved as a
-   whole or not at all: after a failure or a restart of GrocMan start the import again.
+   whole or not at all, except the product pictures, which are saved one by one: after a failure or a restart of GrocMan
+   start the import again.
 4. **Log:** counts, warnings and errors. The logs of all imports stay available under "Settings → System", "Show import
    logs".
 
-**What is imported:** at present the basic master data, that is units with their conversions, locations, stores and product
-groups. Products, stock and the other data of Grocy will follow.
+**What is imported:** at present the master data, that is units with their conversions, locations, stores, product groups,
+products and their barcodes, and, as a choice of its own, the product pictures. The present stock is a
+choice of its own too. The history of Grocy (journal, price history) is not imported: both start in GrocMan with the
+switch.
+
+**Barcodes:**
+
+- A barcode belongs to one product. Capital and small letters and spaces make no difference to GrocMan, and neither do
+  leading zeros of numbers with 12 to 14 digits (12345670 and 00000012345670 are two barcodes). If several barcodes in Grocy
+  are the same to it, it takes the first one and the log names the others.
+- The content of a barcode is taken over as Grocy has it, such as "500 g" or "12 cans". Only if it contradicts what the
+  product itself says about its package (the barcode of the single bottle of a product bought by the crate) does the barcode
+  come without content; the log names it, so that you can check which package it is on. Where Grocy names no content or one
+  that cannot be taken over, the content a barcode has in GrocMan stays, also with "Update"; so a content you remove in
+  Grocy later is not removed in GrocMan.
+- Prices are not imported. The last price of a barcode comes from the purchases booked in GrocMan.
+- A product GrocMan already had before gets no barcodes from the import.
+
+**Product pictures:** the products have to be imported in the same run or earlier. GrocMan reads the pictures one by one,
+scales them down and leaves out those it cannot use; the log says why. A picture you have set or removed in GrocMan is never
+replaced. Importing again reads only what is new, and GrocMan recognises that by the file name in Grocy: a picture that was
+replaced in Grocy under the same file name is not noticed. If ten pictures of a run get no complete answer in time, the
+import fetches no more of them; the log says how many are missing, and the next import tries them again.
 
 **Importing again** creates nothing twice, because GrocMan remembers which record came from where. New
 records are added in every case; for those an earlier import created you choose:
@@ -583,8 +605,11 @@ records are added in every case; for those an earlier import created you choose:
 
 Records GrocMan already had before are only linked and never changed, whichever you choose. A record that an import created
 and that you have deleted in GrocMan is created again by the next import. Your answers are remembered and proposed again.
-What is gone in Grocy stays in GrocMan.
+What is gone in Grocy stays in GrocMan; only stock an import created is used up then, unless something was booked on it in
+GrocMan or you chose "Leave as they are".
 
 **Warning about another address:** GrocMan recognises imported records by their numbers in Grocy. If the address differs from
-that of the last import, the preview warns. If it is the same Grocy at a new address, go on. If it is another Grocy, do
-not start the import: its numbers mean other records, and both would be mixed up.
+that of the last completed import of the master data, the preview and the log warn. Once an import from another
+address has saved records, they warn at every address until an import of the master data is completed. If it is the same
+Grocy at a new address, go on. If it is another Grocy, do not start the import: its numbers mean other records, and
+both would be mixed up.

@@ -72,6 +72,12 @@ public class UnitService {
         return units.findByShippedUnit(shipped).map(this::view);
     }
 
+    /** The number of the unit {@link #findShipped} finds, without counting its uses. */
+    @Transactional(readOnly = true)
+    public Optional<Long> findShippedId(ShippedUnit shipped) {
+        return units.findByShippedUnit(shipped).map(Unit::getId);
+    }
+
     /**
      * Finds the unit a request names by id or abbreviation (API-C-9); for every amount another module receives. An
      * inactive unit is found as well: whether it may be used is the caller's decision ({@link UnitSummary#active}).

@@ -44,6 +44,7 @@ final class NamedRecordPlan<D> {
     private final Map<GrocyRecord, RecordTarget<D>> separatedFrom = new HashMap<>();
     /** Those whose name a record of GrocMan has that belongs to one called otherwise in Grocy now. */
     private final List<GrocyRecord> undecided = new ArrayList<>();
+    /** What the new records are created with, as far as it is known. */
     private final Map<RecordTarget<D>, D> createdDrafts = new HashMap<>();
     private final Map<String, Long> nameHolders = new HashMap<>();
     /** Records of GrocMan that get another name. */
@@ -59,6 +60,11 @@ final class NamedRecordPlan<D> {
     /** What a record of Grocy becomes; {@code null} when it is left out. After {@link #plan}. */
     @Nullable RecordTarget<D> target(long grocyId) {
         return byGrocyId.get(grocyId);
+    }
+
+    /** What all of them become, by their numbers in Grocy. After {@link #plan}. */
+    Map<Long, RecordTarget<D>> targets() {
+        return Map.copyOf(byGrocyId);
     }
 
     /** {@code null} when it is left out. */

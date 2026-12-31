@@ -7,6 +7,8 @@ enum ImportMessageCode {
     GROCY_VERSION_NEWER(ImportMessageLevel.INFO),
     /** {0} address it was read from now, {1} the one the records known so far came from. */
     SOURCE_ADDRESS_CHANGED(ImportMessageLevel.WARNING),
+    /** Whatever the address is now: {0} the one of the last run that saved some among those of another. */
+    SOURCE_ADDRESSES_MIXED(ImportMessageLevel.WARNING),
     GROCY_CHANGED_WHILE_READING(ImportMessageLevel.WARNING),
     /** {0} name of the record it becomes one with, {1} its number in the source. */
     MERGED_BY_NAME(ImportMessageLevel.INFO),
@@ -111,6 +113,164 @@ enum ImportMessageCode {
     UNIT_CALLED_OTHERWISE(ImportMessageLevel.WARNING),
     /** {0} label of the {@link DroppedField}, {1} number of products. */
     FIELD_DROPPED(ImportMessageLevel.INFO),
+    /** {0} number of the product in the source, {1} number of its barcodes. */
+    BARCODES_WITHOUT_PRODUCT(ImportMessageLevel.WARNING),
+    /** No import created the product, so it gets nothing: {0} number of its barcodes left out. */
+    BARCODES_OF_OTHER_PRODUCT(ImportMessageLevel.INFO),
+    /** {0} the rule. */
+    BARCODE_NOT_USABLE(ImportMessageLevel.WARNING),
+    /** The same for GrocMan as {0} a barcode of the source with {1} its number and {2} its product. */
+    BARCODE_REPEATED(ImportMessageLevel.WARNING),
+    /** {0} the product of GrocMan that has it. */
+    BARCODE_TAKEN(ImportMessageLevel.WARNING),
+    /**
+     * {0} content of the source in {1} its unit; one {2} (unit of the package) of the product holds {3} of that unit.
+     */
+    BARCODE_CONTENT_DIFFERS(ImportMessageLevel.WARNING),
+    /** In place of {@link #BARCODE_CONTENT_DIFFERS} in a preview: {0} number of barcodes. */
+    BARCODE_CONTENT_DIFFERS_COUNT(ImportMessageLevel.WARNING),
+    /** The source states none that can be taken over, GrocMan has one: {0} number of barcodes. */
+    BARCODE_CONTENTS_KEPT(ImportMessageLevel.INFO),
+    /** The content is kept: {0} its unit, {1} stock unit of the product; nothing leads from one to the other. */
+    BARCODE_UNIT_NOT_CONVERTIBLE(ImportMessageLevel.WARNING),
+    /** {0} number of barcodes. */
+    BARCODE_PRICES_LEFT_OUT(ImportMessageLevel.INFO),
+    /** {0} label of the {@link BarcodeField}, {1} the rule. */
+    BARCODE_REFUSED(ImportMessageLevel.WARNING),
+    /** {0} longest note. */
+    NOTE_SHORTENED(ImportMessageLevel.WARNING),
+    NOTE_CHARACTERS_REMOVED(ImportMessageLevel.WARNING),
+    PICTURES_WITHOUT_PRODUCTS(ImportMessageLevel.WARNING),
+    /** {0} number of pictures. */
+    PICTURES_OF_MISSING_PRODUCTS(ImportMessageLevel.WARNING),
+    /** No import created the products: {0} number of pictures. */
+    PICTURES_OF_OTHER_PRODUCTS(ImportMessageLevel.INFO),
+    /** Only in a preview. */
+    PICTURES_CHECKED_LATER(ImportMessageLevel.INFO),
+    PICTURE_OF_USER(ImportMessageLevel.INFO),
+    PICTURE_NOT_FOUND(ImportMessageLevel.WARNING),
+    PICTURE_EMPTY(ImportMessageLevel.WARNING),
+    /** No answer came: {0} label of the {@link GrocyConnectionStatus}. */
+    PICTURE_NOT_READ(ImportMessageLevel.WARNING),
+    /** The source answered with something else: {0} the HTTP status. */
+    PICTURE_NOT_DELIVERED(ImportMessageLevel.WARNING),
+    /** {0} number of pictures without an answer in time, {1} number of those not asked for after them. */
+    PICTURES_NOT_FETCHED(ImportMessageLevel.WARNING),
+    /** {0} largest size in MiB. */
+    PICTURE_TOO_LARGE(ImportMessageLevel.WARNING),
+    /** {0} the rule. */
+    PICTURE_REFUSED(ImportMessageLevel.WARNING),
+    PICTURE_NOT_DECODED_IN_TIME(ImportMessageLevel.WARNING),
+    PICTURE_PRODUCT_CHANGED(ImportMessageLevel.WARNING),
+    /** Stock of the product has a due date in the source. */
+    NEVER_EXPIRES_BUT_DATED(ImportMessageLevel.INFO),
+    /** Only stock in GrocMan has one: when it is gone, the next import follows the source. */
+    NEVER_EXPIRES_BUT_DATED_HERE(ImportMessageLevel.INFO),
+    /** No product was imported yet: {0} number of rows left out. */
+    STOCK_WITHOUT_PRODUCTS(ImportMessageLevel.WARNING),
+    /** The record is the product: {0} number of rows left out. */
+    STOCK_PRODUCT_NOT_IMPORTED(ImportMessageLevel.WARNING),
+    /** The record is the product: {0} number of rows left out. */
+    STOCK_PRODUCT_NOT_TRACKED(ImportMessageLevel.WARNING),
+    /** Its stock unit in the source is not in GrocMan: {0} number of rows. */
+    STOCK_UNIT_NOT_IMPORTED(ImportMessageLevel.WARNING),
+    /** The record is the product: {0} its unit in the source, {1} its stock unit, {2} number of rows left out. */
+    STOCK_NOT_CONVERTIBLE(ImportMessageLevel.WARNING),
+    /** Only a preview: {0} number of rows whose amount converts only with what this import would create. */
+    STOCK_WAY_PLANNED(ImportMessageLevel.INFO),
+    /** The source does not name a product in a way that can be read. */
+    STOCK_PRODUCT_NOT_READABLE(ImportMessageLevel.WARNING),
+    /** {0} what the source has in place of an amount. */
+    STOCK_AMOUNT_NOT_READABLE(ImportMessageLevel.WARNING),
+    /** It has none. */
+    STOCK_AMOUNT_ABSENT(ImportMessageLevel.WARNING),
+    /** Below 0 without saying of which stock: {0} amount and {1} unit in the source. */
+    STOCK_NEGATIVE_OF_UNKNOWN(ImportMessageLevel.WARNING),
+    /** A value of the same stock is missing or cannot be read: {0} amount and {1} unit in the source. */
+    STOCK_UNSURE(ImportMessageLevel.WARNING),
+    /** {0} amount and {1} unit in the source. */
+    STOCK_AMOUNT_NOT_USABLE(ImportMessageLevel.WARNING),
+    /** {0} amount in the source, {1} amount taken. */
+    STOCK_AMOUNT_ROUNDED(ImportMessageLevel.WARNING),
+    /** {0} number of rows whose amount is rounded to 0. */
+    STOCK_AMOUNT_TOO_SMALL(ImportMessageLevel.INFO),
+    /**
+     * The source contradicts itself: {0} the location, {1} what it has there, {2} what it takes from that (below 0),
+     * {3} the unit, {4} the amount imported there.
+     */
+    STOCK_NEGATIVE(ImportMessageLevel.WARNING),
+    /** As {@link #STOCK_NEGATIVE}, but below 0 elsewhere: {0} location, {1} its amount, {2} unit, {3} imported. */
+    STOCK_NEGATIVE_ELSEWHERE(ImportMessageLevel.WARNING),
+    /** The same where no usable location is named: {0} present, {1} missing, {2} unit, {3} imported. */
+    STOCK_NEGATIVE_NOWHERE(ImportMessageLevel.WARNING),
+    /** In place of these two in a preview: {0} number of products and locations. */
+    STOCK_NEGATIVE_COUNT(ImportMessageLevel.WARNING),
+    /** {0} the date in the source; the product never expires in GrocMan. */
+    STOCK_DUE_DATE_DROPPED(ImportMessageLevel.WARNING),
+    /** A new entry goes without: {0} label of the value, {1} what the source has. */
+    STOCK_VALUE_NOT_USABLE(ImportMessageLevel.WARNING),
+    /** The same where the source has nothing: {0} label of the value. */
+    STOCK_VALUE_ABSENT(ImportMessageLevel.WARNING),
+    /** An entry keeps what it has: {0} label of the value, {1} what the source has. */
+    STOCK_VALUE_KEPT(ImportMessageLevel.WARNING),
+    /** The same where the source has nothing: {0} label of the value. */
+    STOCK_VALUE_KEPT_ABSENT(ImportMessageLevel.WARNING),
+    /** A new entry counts as unopened, because the source says nothing. */
+    STOCK_OPENED_ABSENT(ImportMessageLevel.WARNING),
+    /** A new entry counts as unopened: {0} what the source has. */
+    STOCK_OPENED_NOT_READABLE(ImportMessageLevel.WARNING),
+    /** {0} number of the location in the source, {1} the default location of the product, which is taken. */
+    STOCK_LOCATION_REPLACED(ImportMessageLevel.WARNING),
+    /** The source names no location: {0} the default location of the product, which is taken. */
+    STOCK_LOCATION_DEFAULT(ImportMessageLevel.WARNING),
+    /** GrocMan has no active location: {0} number of rows left out. */
+    STOCK_WITHOUT_LOCATION(ImportMessageLevel.WARNING),
+    /** {0} number of rows in a freezer whose product is not meant for one. */
+    STOCK_NOT_FREEZABLE(ImportMessageLevel.INFO),
+    /** {0} number of rows with the price 0, which means that nobody knows it. */
+    STOCK_PRICE_ZERO(ImportMessageLevel.INFO),
+    /** {0} number of rows whose store is gone. */
+    STOCK_STORE_MISSING(ImportMessageLevel.INFO),
+    /** {0} longest note. */
+    STOCK_NOTE_SHORTENED(ImportMessageLevel.WARNING),
+    STOCK_NOTE_CHARACTERS_REMOVED(ImportMessageLevel.WARNING),
+    /** The source repeated the key in the note. */
+    STOCK_NOTE_HOLDS_KEY(ImportMessageLevel.WARNING),
+    /** {0} number of entries whose note is another one in the source. */
+    STOCK_NOTE_DIFFERS(ImportMessageLevel.INFO),
+    /** Something was booked on it in GrocMan: {0} amount and {1} unit there, {2} amount and {3} unit in the source. */
+    STOCK_KEPT(ImportMessageLevel.INFO),
+    /** As {@link #STOCK_KEPT}, but the source no longer has it: {0} amount and {1} unit in GrocMan. */
+    STOCK_KEPT_GONE(ImportMessageLevel.INFO),
+    /** As {@link #STOCK_KEPT}, but the amount in the source has changed since the last import. */
+    STOCK_KEPT_CHANGED(ImportMessageLevel.WARNING),
+    /** As {@link #STOCK_KEPT_GONE}, but the source has new stock of the product, which can be the same. */
+    STOCK_KEPT_REPLACED(ImportMessageLevel.WARNING),
+    /** {0} number of entries booked on in GrocMan of which both have the same amount. */
+    STOCK_KEPT_EQUAL(ImportMessageLevel.INFO),
+    /** Booked on in GrocMan, and its row is of another product now: {0} amount, {1} unit, {2} that product. */
+    STOCK_KEPT_OTHER_PRODUCT(ImportMessageLevel.WARNING),
+    /** Entries are not to be changed, and its row is of another product now: {0} amount, {1} unit, {2} that product. */
+    STOCK_LEFT_OTHER_PRODUCT(ImportMessageLevel.WARNING),
+    /**
+     * About a product: {0} number of entries that are kept although their rows are gone, because not all of its stock
+     * can be read.
+     */
+    STOCK_KEPT_UNSURE(ImportMessageLevel.WARNING),
+    /** It stays, but the source has set its row off against an amount below 0: {0} amount and {1} unit in GrocMan. */
+    STOCK_KEPT_SET_OFF(ImportMessageLevel.WARNING),
+    /** Entries are not to be changed, the source no longer has this one but new stock: {0} amount, {1} unit. */
+    STOCK_LEFT_REPLACED(ImportMessageLevel.WARNING),
+    /** {0} number of entries, {1} their value, {2} the currency. */
+    STOCK_CREATED(ImportMessageLevel.INFO),
+    /** {0} number of entries, {1} what they are worth more than before, {2} the currency. */
+    STOCK_CHANGED(ImportMessageLevel.INFO),
+    /** The source no longer has them: {0} number of entries, {1} their value, {2} the currency. */
+    STOCK_CLOSED(ImportMessageLevel.INFO),
+    /** Before the first import: {0} number of products that are in stock in GrocMan already. */
+    STOCK_THERE_ALREADY(ImportMessageLevel.WARNING),
+    /** The shipped key "initial stock" cannot be chosen any more. */
+    STOCK_WITHOUT_KEY(ImportMessageLevel.INFO),
     /** {0} label of the question. */
     ANSWER_MISSING(ImportMessageLevel.ERROR),
     /** {0} label of the question, {1} the answer. */
@@ -119,11 +279,17 @@ enum ImportMessageCode {
     ANSWER_ABBREVIATION_TAKEN(ImportMessageLevel.ERROR),
     /** {0} label of the {@link GrocyConnectionStatus}. */
     SOURCE_NOT_READ(ImportMessageLevel.ERROR),
+    /** While a stage saved every record by itself: {0} label of the {@link GrocyConnectionStatus}. */
+    SOURCE_LOST(ImportMessageLevel.ERROR),
     RUN_INTERRUPTED(ImportMessageLevel.WARNING),
+    /** During a stage that saves every record by itself. */
+    RUN_INTERRUPTED_PARTLY_SAVED(ImportMessageLevel.WARNING),
     /** No stage was under way. */
     RUN_INTERRUPTED_BETWEEN_STAGES(ImportMessageLevel.WARNING),
     CHANGED_MEANWHILE(ImportMessageLevel.ERROR),
-    UNEXPECTED_FAILURE(ImportMessageLevel.ERROR);
+    UNEXPECTED_FAILURE(ImportMessageLevel.ERROR),
+    /** During a stage that saves every record by itself. */
+    UNEXPECTED_FAILURE_PARTLY_SAVED(ImportMessageLevel.ERROR);
 
     private final ImportMessageLevel level;
 

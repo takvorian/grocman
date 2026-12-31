@@ -7,6 +7,7 @@ import de.tiktak.grocman.masterdata.domain.ConversionOutcome;
 import de.tiktak.grocman.masterdata.domain.ConversionQuery;
 import de.tiktak.grocman.masterdata.domain.ConversionScope;
 import de.tiktak.grocman.masterdata.domain.ConversionView;
+import de.tiktak.grocman.masterdata.domain.ProductDraft;
 import de.tiktak.grocman.masterdata.domain.ProductLinks;
 import de.tiktak.grocman.masterdata.domain.ResolutionLevel;
 import de.tiktak.grocman.masterdata.domain.UnitConversionResolver;
@@ -150,15 +151,36 @@ final class ProductConversions {
     }
 
     /**
-     * An amount of a product that follows Grocy, converted with what counts for it after the import: its own
+     * An amount of a product, converted with what counts for it after the import: its own
      * conversions, those of its parent and the global ones (FM-U-3). After {@link #plan}.
      */
     ConversionOutcome converted(ConversionQuery query, ProductTarget target, @Nullable Long parentId) {
-        return UnitConversionResolver.resolvePlanned(query, Stream.of(
-                candidates(conversionsOf(target.id(), target), ResolutionLevel.PRODUCT),
-                candidates(conversionsOfParent(parentId), ResolutionLevel.PARENT_PRODUCT),
+        return UnitConversionResolver.resolvePlanned(query,
+                candidates(target, parentId, parentId == null ? null : products.withId(parentId)));
+    }
+
+    /**
+     * What counts for amounts of a product after the import.
+     *
+     * @param parent the parent as a product of Grocy, {@code null} for one that none is
+     */
+    List<CandidateConversion> candidates(ProductTarget target, @Nullable Long parentId,
+            @Nullable ProductTarget parent) {
+        return Stream.of(candidates(conversionsOf(target.id(), target), ResolutionLevel.PRODUCT),
+                candidates(parentId == null ? List.of() : conversionsOf(parentId, parent),
+                        ResolutionLevel.PARENT_PRODUCT),
                 candidates(basics.conversions().after(), ResolutionLevel.GLOBAL)).flatMap(Function.identity())
-                .toList());
+                .toList();
+    }
+
+    /**
+     * Whether an amount of a product that is there after the import converts, by what this import only plans too. After
+     * all products are planned.
+     */
+    boolean isWayPlanned(ConversionQuery query, ProductTarget target) {
+        ProductDraft draft = products.after(target);
+        return draft != null && !(converted(query, target, draft.links().parentProductId())
+                instanceof ConversionOutcome.NoPath);
     }
 
     /** Their ids do not matter: a level has one conversion for a pair of units at most. */
@@ -176,12 +198,9 @@ final class ProductConversions {
         });
     }
 
-    private List<ConversionPlan.Conversion> conversionsOfParent(@Nullable Long parentId) {
-        return parentId == null ? List.of() : conversionsOf(parentId, products.withId(parentId));
-    }
-
+    /** A product that was refused when it was saved keeps the conversions it had. */
     private List<ConversionPlan.Conversion> conversionsOf(long productId, @Nullable ProductTarget target) {
-        ConversionPlan plan = target == null ? null : plans.get(target);
+        ConversionPlan plan = target == null || products.isRefused(target) ? null : plans.get(target);
         return plan == null ? storedOf(productId).stream().map(ConversionPlan.Conversion::of).toList() : plan.after();
     }
 }

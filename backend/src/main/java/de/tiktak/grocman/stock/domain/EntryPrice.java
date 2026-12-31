@@ -25,6 +25,11 @@ final class EntryPrice {
         return price == null ? null : price.divide(amount, SCALE, RoundingMode.HALF_UP);
     }
 
+    /** A price of one stock unit that is known already, as it is kept. */
+    static @Nullable BigDecimal stored(@Nullable BigDecimal pricePerUnit) {
+        return pricePerUnit == null ? null : pricePerUnit.setScale(SCALE, RoundingMode.HALF_UP);
+    }
+
     /** An amount with the price of one stock unit of it. */
     record Share(@Nullable BigDecimal pricePerUnit, BigDecimal amount) {
 

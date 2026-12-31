@@ -56,7 +56,7 @@ class LocationAdapter implements NamedRecordAdapter<LocationDraft> {
         return answer == null ? LocationType.NORMAL : LocationType.valueOf(answer);
     }
 
-    private static boolean isFreezer(GrocyRecord record) {
+    static boolean isFreezer(GrocyRecord record) {
         return record.row().flag(GrocyRecord.FREEZER, false);
     }
 

@@ -6,10 +6,11 @@ package de.tiktak.grocman.importing.domain;
  * @param handover what the stages before it have left
  * @param origins collects where the records came from; written once at the end of the stage
  */
-record StageContext(ImportBehaviour behaviour, ImportAnswers answers, StageReport report, StageHandover handover,
-        NewOrigins origins) {
+record StageContext(ImportBehaviour behaviour, ImportAnswers answers, StageReport report,
+        StageHandover handover, NewOrigins origins) {
 
-    StageContext(ImportBehaviour behaviour, ImportAnswers answers, StageReport report, StageHandover handover) {
+    StageContext(ImportBehaviour behaviour, ImportAnswers answers, StageReport report,
+            StageHandover handover) {
         this(behaviour, answers, report, handover, new NewOrigins());
     }
 }
