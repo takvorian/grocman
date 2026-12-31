@@ -166,7 +166,7 @@ public class SettingsAdministration {
         written.forEach(newValue -> ledElsewhere.remove(newValue.definition()));
         SettingRows.write(repository, () -> ledElsewhere.forEach(this::raiseVersion),
                 conflicts(written, newValue -> true));
-        settings.reloadAfterCommit();
+        settings.changed();
     }
 
     /** The secrets sent to a server that a change of the settings {@code changed} names anew, with their rows. */
