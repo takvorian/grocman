@@ -112,10 +112,11 @@ dem Enter am Ende. Erkannt wird ein Code ab 6 Zeichen, den der Scanner schnell g
   angenommen werden, und lassen Sie den Cursor sonst in keinem Feld stehen. Schalten Sie das Enter am Ende nicht ab:
   Ohne es erkennt GrocMan keinen Scan.
 - **Sehr schnelle Eingabehilfen.** Kommen zwei Tasten so schnell hintereinander und sofort danach Enter oder die
-  Leertaste auf einer Schaltfläche, geht diese eine Taste verloren. Drücken Sie sie noch einmal. Fügt ein Programm einen
-  Textbaustein ab 6 Zeichen so schnell ein und sendet gleich danach Enter, gilt er als Scan: Das Feld bekommt seinen
-  alten Inhalt zurück, und unten steht, dass der gescannte Code nicht verwendet wurde. Wo Scans angenommen werden, wird
-  er als Code genommen. Lassen Sie den Textbaustein ohne Enter enden.
+  Leertaste auf einer Schaltfläche, geht diese eine Taste verloren. Drücken Sie sie noch einmal. Tippt ein Programm
+  einen Textbaustein ab 6 Zeichen so schnell und sendet gleich danach Enter, gilt er als Scan (Einfügen aus der
+  Zwischenablage ist nicht betroffen): Das Feld bekommt seinen alten Inhalt zurück, und unten steht, dass der gescannte
+  Code nicht verwendet wurde. Wo Scans angenommen werden, wird er als Code genommen. Lassen Sie den Textbaustein ohne
+  Enter enden.
 
 ### A00 Gemeinsames der App
 
@@ -885,9 +886,10 @@ was gespeichert ist.
   importierten Lebensmittel etwa den Energiewert einer Bestandseinheit geändert, folgt er wieder Grocy. Haben Sie
   Nährwerte für eine andere Menge eingetragen, zum Beispiel für 100 g, bleiben sie, und das Protokoll sagt das.
 - **Was auch „Aktualisieren“ nicht ändert.** Bestand, auf den Sie seit dem Import in GrocMan gebucht haben, bleibt, wie
-  er ist, und das Protokoll nennt ihn. Die Notiz eines schon importierten Bestandssatzes bleibt ebenfalls, und ein Bild,
-  das Sie in GrocMan gesetzt oder entfernt haben. Dasselbe gilt für Art, Abkürzung und Nachkommastellen einer Einheit.
-  Datensätze, die GrocMan schon vor dem Import hatte, werden nie geändert.
+  er ist. Das Protokoll nennt ihn einzeln, wenn Grocy eine andere Menge hat oder ihn nicht mehr kennt; bei gleicher
+  Menge nennt es nur die Anzahl solcher Einträge. Die Notiz eines schon importierten Bestandssatzes bleibt ebenfalls,
+  und ein Bild, das Sie in GrocMan gesetzt oder entfernt haben. Dasselbe gilt für Art, Abkürzung und Nachkommastellen
+  einer Einheit. Datensätze, die GrocMan schon vor dem Import hatte, werden nie geändert.
 
 **2. Vorschau.** „Vorschau einlesen“ liest alles aus Grocy und zeigt, was ein Import tun würde. Geändert wird nichts.
 Das kann einige Minuten dauern.

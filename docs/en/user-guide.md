@@ -104,10 +104,10 @@ its end. Recognised is a code of 6 characters or more that the scanner sends fas
   are taken, and otherwise leave the cursor in no field. Do not switch off the Enter at the end: without it GrocMan
   recognises no scan.
 - **Very fast typing aids.** If two keys come that fast after each other, and right after them Enter or the space bar on
-  a button, this one key press is lost. Press it again. If a program inserts a text snippet of 6 characters or more that
-  fast and sends Enter right after it, it counts as a scan: the field gets its old content back, and the bottom of the
-  window says that the scanned code was not used. Where scans are taken, it is taken as a code. Let the snippet end
-  without Enter.
+  a button, this one key press is lost. Press it again. If a program types a text snippet of 6 characters or more that
+  fast and sends Enter right after it, it counts as a scan (pasting from the clipboard is not affected): the field gets
+  its old content back, and the bottom of the window says that the scanned code was not used. Where scans are taken, it
+  is taken as a code. Let the snippet end without Enter.
 
 ### A00 Common elements of the app
 
@@ -823,9 +823,10 @@ there, and if not, why; this can take up to 20 seconds. What is saved is what is
   Update also overwrites what you have changed in them in GrocMan: if you have changed the energy value of one stock
   unit of an imported product, for example, it follows Grocy again. If you have entered nutrition values for another
   amount, such as 100 g, they stay, and the log says so.
-- **What even "Update" does not change.** Stock you have booked on in GrocMan since the import stays as it is, and the
-  log names it. The note of a stock entry imported before stays as well, and so does a picture you have set or removed
-  in GrocMan. The same goes for the kind, abbreviation and decimal places of a unit. Records that GrocMan already had
+- **What even "Update" does not change.** Stock you have booked on in GrocMan since the import stays as it is. The log
+  names it singly if Grocy has another amount or no longer has it; with the same amount it gives only the number of such
+  entries. The note of a stock entry imported before stays as well, and so does a picture you have set or removed in
+  GrocMan. The same goes for the kind, abbreviation and decimal places of a unit. Records that GrocMan already had
   before the import are never changed.
 
 **2. Preview.** "Read preview" reads everything from Grocy and shows what an import would do. Nothing is changed. This
