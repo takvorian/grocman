@@ -14,7 +14,8 @@ const THOUSANDS = /[.,]/g;
  * among them: what earlier runs left is older, and no other test reports anything meanwhile. What remains is the
  * comparison of the whole stock, a minute after the start and then every hour: if it falls into these seconds, it can
  * put new products below their minimum stock before them. One run of all tests leaves two such products, so 8 at once
- * need several runs on the same stack within the hour.
+ * need several runs on the same stack within the hour; those an import brings have enough stock before it lets go of
+ * the notifications (`GrocyImports.alone`).
  */
 export class Notifications {
   readonly onStartPage: Locator;

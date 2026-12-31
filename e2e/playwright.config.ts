@@ -16,8 +16,10 @@ export default defineConfig({
   outputDir: './test-results',
   fullyParallel: true,
   forbidOnly: IS_CI,
-  // Ends a hanging run while the CI job still has the time to keep its report.
-  globalTimeout: IS_CI ? 10 * MINUTE : 0,
+  // The CI step has 22 minutes (.github/workflows/ci.yml) and first starts the stack: what is left over is for that and
+  // for the report of a hanging run. The whole suite takes 5 to 8 minutes. A test that imports may wait for others and
+  // take about 20 minutes in all (`leaveTimeForImports`): a run in which one really does hangs, and ends here before.
+  globalTimeout: IS_CI ? 18 * MINUTE : 0,
   retries: 0,
   workers: 4,
   timeout: 90 * SECOND,
@@ -26,6 +28,10 @@ export default defineConfig({
   use: {
     baseURL: BASE_URL,
     locale: BROWSER_LOCALE,
+    // A test that imports has a long time limit, because it can have to wait for others: a control that never comes
+    // must not keep them waiting until then, nor a page that never loads.
+    actionTimeout: MINUTE,
+    navigationTimeout: MINUTE,
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
     video: 'retain-on-failure',

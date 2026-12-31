@@ -1,8 +1,13 @@
 import { Api, type Page } from '../support/api';
+import { PRODUCT_GROUPS_WAIT_MILLISECONDS } from '../support/exclusive';
 import { expect, test } from '../support/test';
 import { uniqueBarcode, uniqueMark } from '../support/unique';
 
 const WRITER = { permissions: ['MASTERDATA_READ', 'MASTERDATA_WRITE'] } as const;
+
+/** Of each test itself, as every test has it; waiting for the product groups comes on top. */
+const OWN_TIME_MILLISECONDS = 90_000;
+test.describe.configure({ timeout: OWN_TIME_MILLISECONDS + PRODUCT_GROUPS_WAIT_MILLISECONDS });
 
 test('Q-QA-5 W04.2 W04.4: a new product gets a barcode with content and is found again', async ({
   app, masterData, page, t, users,
