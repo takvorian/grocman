@@ -39,7 +39,7 @@ export interface KnownProduct {
   minStockAmount: number | undefined;
 }
 
-export type ProductTab = 'data' | 'conversions' | 'stock' | 'prices' | 'journal';
+export type ProductTab = 'data' | 'conversions' | 'barcodes' | 'stock' | 'prices' | 'journal';
 
 /** The page of a product (W04) with its tabs. */
 export class ProductPage {

@@ -3,13 +3,14 @@ import type { App } from './app';
 import { IMPORT_MILLISECONDS } from './exclusive';
 import { numberIn } from './formats';
 import type { GrocyImports, Preview, Run } from './grocy';
-import type { Behaviour, Counts, Household, Situation, Stage } from './household';
+import type { Behaviour, Counts, Household, ImportScope, Situation, Stage } from './household';
 import { beginningWith } from './patterns';
 
 const PREVIEW = '/api/v1/imports/grocy/preview';
 const START = '/api/v1/imports/grocy/run';
 /** What the page asks while an import runs. */
 const PROGRESS = '**/api/v1/imports/runs/*';
+const SCOPES: readonly ImportScope[] = ['MASTER_DATA', 'STOCK', 'PICTURES'];
 /** In the order of the columns. */
 const COUNTERS = ['read', 'created', 'updated', 'unchanged', 'skipped', 'failed'] as const;
 
@@ -75,8 +76,14 @@ export class ImportPage {
     await expect(connection.getByRole('definition')).toHaveText(Object.values(facts));
   }
 
-  /** W26.2: what happens to records that were imported before. */
-  async choose(behaviour: Behaviour): Promise<void> {
+  /** W26.2: what is imported, and what happens to records that were imported before. */
+  async choose(behaviour: Behaviour, scopes: readonly ImportScope[] = ['MASTER_DATA']): Promise<void> {
+    const group = this.app.page.getByRole('group', { name: this.app.t('web.import.scope.label'), exact: true });
+    for (const scope of SCOPES) {
+      // What belongs to it stands behind it in the same label.
+      await group.getByRole('checkbox', { name: beginningWith(this.app.t(`common.enum.ImportScope.${scope}`)) })
+        .setChecked(scopes.includes(scope));
+    }
     await this.app.page.getByRole('radiogroup', { name: this.app.t('web.import.behaviour.label') })
       .getByRole('radio', { name: this.app.t(`common.enum.ImportBehaviour.${behaviour}`), exact: true }).check();
   }
@@ -102,7 +109,7 @@ export class ImportPage {
       app.t('web.import.preview.source', [preview.sourceAddress, preview.sourceVersion]), { exact: true }))
       .toBeVisible();
     household.expectPreview(preview, situation, app.t);
-    const counts = household.counts(situation);
+    const counts = household.counts(situation, 'preview');
     for (const stage of preview.stages) {
       await expectCounts(app, 'plannedCaption', stage, counts);
     }
@@ -168,7 +175,7 @@ export class ImportPage {
       const run = await this.imports.run(id);
       expect(run).toMatchObject({ errors: 0, sourceAddress: household.address });
       household.expectRun(run, await this.imports.messages(id), situation, app.t);
-      await expectReport(app, run, household.counts(situation));
+      await expectReport(app, run, household.counts(situation, 'run'));
       return run;
     });
   }

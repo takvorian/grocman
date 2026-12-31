@@ -1,6 +1,6 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { pathToFileURL } from 'node:url';
-import { householdAt, tablesOf } from './household.ts';
+import { hasPictures, householdAt, tablesOf } from './household.ts';
 import { readIndex, readTables, recordedFile, RECORDINGS, type GrocyRow, type Recording, type Tables }
   from './recordings.ts';
 
@@ -97,7 +97,8 @@ class StandIn {
         : tablesOf(this.recorded, household.mark, household.state);
       return this.ofTable(tables.get(name), id, url.searchParams);
     }
-    if (this.index.some(({ request, status }) => request === path && status === OK)) {
+    const isLost = area === 'files' && household !== 'recorded' && !hasPictures(household.state);
+    if (!isLost && this.index.some(({ request, status }) => request === path && status === OK)) {
       return this.recordedAs(OK, path);
     }
     return area === 'files' ? this.recordedAs(NOT_FOUND, '/api/files/') : UNKNOWN_PATH;

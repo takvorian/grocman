@@ -133,6 +133,42 @@ test('a household of a test has records of its own beside the recorded ones, and
   }
 });
 
+test('the pictures of a household are the recorded one and gone later, an unknown one never was there', async () => {
+  const [found, unknown] = ['/api/files/productpictures/azN2cTBob25pZy5wbmc=',
+    '/api/files/productpictures/Z2lidC1lcy1uaWNodC5wbmc='];
+  const [picture, error] = ['file-product-picture.png', 'error-unknown-picture.json']
+    .map((file) => recordedFile(RECORDINGS, file));
+  const answered = async (path: string): Promise<unknown> => {
+    const answer = await ask(path);
+    return [answer.status, Buffer.from(await answer.arrayBuffer())];
+  };
+  assert.deepEqual(await answered(pathOf(MARK, 'first') + found), [200, picture]);
+  for (const path of [pathOf(MARK, 'first') + unknown, pathOf(MARK, 'later') + found, pathOf(MARK, 'empty') + found]) {
+    assert.deepEqual(await answered(path), [404, error], path);
+  }
+});
+
+test('the stock of a household changes later and is used up at last; its barcodes stay', async () => {
+  const { stock, barcodes } = ownRecords(MARK);
+  const recorded = { stock: await rowsOf('/api/objects/stock'), codes: await rowsOf('/api/objects/product_barcodes') };
+  const amounts = async (state: 'first' | 'later'): Promise<unknown> => {
+    const rows = await rowsOf(`${pathOf(MARK, state)}/api/objects/stock`);
+    assert.deepEqual(rows.slice(0, recorded.stock.length), recorded.stock);
+    return Object.fromEntries(rows.slice(recorded.stock.length).map(({ id, amount }) => [id, amount]));
+  };
+  const { followed, drawn, kept, usedUp, unreadable, missing, added } = stock;
+  assert.deepEqual(await amounts('first'), Object.fromEntries(
+    [followed, drawn, kept, usedUp, unreadable, missing].map(({ id, amount }) => [id, amount])));
+  assert.deepEqual(await amounts('later'), { [followed.id]: followed.later.amount, [drawn.id]: drawn.later.amount,
+    [kept.id]: kept.amount, [unreadable.id]: unreadable.later.amount, [added.id]: added.amount });
+  assert.deepEqual(await rowsOf(`${pathOf(MARK, 'empty')}/api/objects/stock`), []);
+  for (const state of ['first', 'later', 'empty'] as const) {
+    const rows = await rowsOf(`${pathOf(MARK, state)}/api/objects/product_barcodes`);
+    assert.deepEqual(rows.slice(recorded.codes.length).map(({ barcode }) => barcode),
+      Object.values(barcodes).map(({ code }) => code));
+  }
+});
+
 test('another mark gives other numbers and names', () => {
   const [one, other] = [ownRecords(MARK), ownRecords('1123456789')];
   assert.notEqual(one.renamed.id, other.renamed.id);

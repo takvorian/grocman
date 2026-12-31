@@ -98,6 +98,7 @@ const REFUSED = {
 };
 
 const ACCEPTED = {
+  'the time limit of a test': `test.setTimeout(100);`,
   'texts by key': `page.getByRole('button', { name: t('web.form.save'), exact: true });`,
   'a text by key with a mark around it': 'expect(tab).toHaveText(`${t(\'web.products.tab.barcodes\')} (1)`);',
   'a choice between keys': `page.getByText(x ? t('web.list.yes') : t('web.list.no'));`,

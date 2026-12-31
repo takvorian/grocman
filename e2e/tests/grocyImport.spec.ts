@@ -1,7 +1,7 @@
-import { IMPORT_WAITS_MILLISECONDS, withImportsAlone } from '../support/exclusive';
+import { leaveTimeForImports, withImportsAlone } from '../support/exclusive';
 import { dateIn, dateTimeIn, numberIn } from '../support/formats';
 import { GROCY_KEY } from '../support/grocy';
-import { goneIn, Household, ownRecords, type Situation } from '../support/household';
+import { Household, ownRecords, type Situation } from '../support/household';
 import { expectReport, ImportPage } from '../support/importPage';
 import { ProductPage } from '../support/productPage';
 import { expect, test } from '../support/test';
@@ -15,7 +15,7 @@ const [GROCY_VERSION, RELEASED_ON, TIME_ZONE] = ['4.8.0', '2026-12-18', 'Europe/
 /** Numbers of products in the recorded Grocy. */
 const [FLOUR, TOMATOES, CHILD] = [2, 1, 8];
 
-test.describe.configure({ timeout: OWN_TIME_MILLISECONDS + IMPORT_WAITS_MILLISECONDS });
+test.beforeEach(() => { leaveTimeForImports(OWN_TIME_MILLISECONDS); });
 
 test('Q-QA-5 W26.1 W26.2 W26.3 W26.4 FM-IMP-1 FM-IMP-2 FM-IMP-3 FM-IMP-5 D84: the first import from Grocy brings the '
   + 'master data and the products, a second one finds nothing to do', async ({
@@ -48,7 +48,7 @@ test('Q-QA-5 W26.1 W26.2 W26.3 W26.4 FM-IMP-1 FM-IMP-2 FM-IMP-3 FM-IMP-5 D84: th
         { version: GROCY_VERSION, releaseDate: dateIn('en', RELEASED_ON), timeZone: TIME_ZONE });
     });
 
-    const gone = await test.step('the preview counts, hints and asks; an answer is kept (W26.2, W26.3)', async () => {
+    await test.step('the preview counts, hints and asks; an answer is kept (W26.2, W26.3)', async () => {
       await importPage.choose('UPDATE');
       await importPage.readPreview(household, before);
       await expect(importPage.question(unit.name, 'UNIT_ABBREVIATION')).toHaveValue(unit.name);
@@ -58,27 +58,26 @@ test('Q-QA-5 W26.1 W26.2 W26.3 W26.4 FM-IMP-1 FM-IMP-2 FM-IMP-3 FM-IMP-5 D84: th
       await importPage.question(location.name, 'LOCATION_TYPE')
         .selectOption({ label: t('common.enum.LocationType.COOLING') });
 
-      const { hints } = await importPage.readPreview(household, before);
+      await importPage.readPreview(household, before);
       await expect(importPage.question(unit.name, 'UNIT_ABBREVIATION')).toHaveValue(abbreviation);
       await expect(importPage.question(location.name, 'LOCATION_TYPE').getByRole('option', { selected: true }))
         .toHaveText(t('common.enum.LocationType.COOLING'));
-      return goneIn(hints);
     });
 
     await test.step('the import is followed to its report, and everything is there (W26.4, FM-IMP-3)', async () => {
-      await importPage.start(household, { ...before, gone });
+      await importPage.start(household, before);
       await household.expectImported(administrator);
     });
 
     return await test.step('a second import has nothing to ask, to create or to change (W26.2, FM-IMP-3)', async () => {
-      const again: Situation = { behaviour: 'UPDATE', ...await grocy.before(), gone };
+      const again: Situation = { behaviour: 'UPDATE', ...await grocy.before() };
       const preview = await importPage.readPreview(household, again);
       expect(preview.questions.filter(({ answeredBefore }) => !answeredBefore)).toEqual([]);
       const run = await importPage.start(household, again);
       expect(run.stages.flatMap(({ counts }) => counts).filter(({ created, updated }) => created + updated > 0))
         .toEqual([]);
       await household.expectImported(administrator);
-      return { run, counts: household.counts(again) };
+      return { run, counts: household.counts(again, 'run') };
     });
   });
 

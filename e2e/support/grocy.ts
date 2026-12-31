@@ -2,7 +2,8 @@ import { expect } from '@playwright/test';
 import { GROCY_KEY } from '../grocy/server.ts';
 import type { Api } from './api';
 import { IMPORT_MILLISECONDS, withNotificationsAlone, withProductGroupsAlone } from './exclusive';
-import { goneIn, presentIn, type Hint, type Household, type Situation, type Stage } from './household';
+import { Household, presentIn, type Hint, type LastOrigins, type Situation, type Stage } from './household';
+import { importedStock, type StockSituation } from './importedStock';
 import type { NamedRecord, Unit } from './masterData';
 import type { Stock } from './stock';
 import type { Translate } from './texts';
@@ -14,6 +15,8 @@ const ADDRESS_SETTING = 'import.grocyAddress';
 const FAR_OFF = '2099-12-31';
 /** Less than any minimum stock of a household. */
 const TOO_LITTLE = 1;
+/** What is under way at the end of a test, and what may have to be waited for before it: not part of its time. */
+export const SETTLING_MILLISECONDS = 6 * IMPORT_MILLISECONDS;
 
 export interface Question {
   key: string;
@@ -36,6 +39,7 @@ export interface Preview {
 export interface Run {
   id: number;
   status: string;
+  scope: string[];
   startedAt: string;
   sourceAddress: string;
   sourceVersion: string;
@@ -67,8 +71,44 @@ async function always<T>(action: () => Promise<T>, last: () => Promise<void>): P
   return result;
 }
 
+/**
+ * Waits for something the installation needs before another test goes on. Unlike `expect.poll` it does not end with the
+ * time of the test, which is no reason to leave a mess: a limit of its own ends it. It asks again as soon as it has an
+ * answer, one request at a time.
+ */
+async function until(what: string, isSo: () => Promise<boolean>): Promise<void> {
+  const deadline = Date.now() + IMPORT_MILLISECONDS;
+  while (!await isSo()) {
+    if (Date.now() > deadline) {
+      throw new Error(`After ${IMPORT_MILLISECONDS} ms it is still not so: ${what}`);
+    }
+  }
+}
+
+/**
+ * D84 r, s: a run notes where the records come from when it saves some that were unknown: from its address, or from two
+ * if others were known from elsewhere. A completed run with the master data settles it.
+ */
+function lastOriginsOf(newestFirst: readonly Run[]): LastOrigins | undefined {
+  return newestFirst.toReversed().reduce<LastOrigins | undefined>((last, run) => {
+    const address = run.sourceAddress;
+    if (run.scope.includes('MASTER_DATA') && run.status.startsWith('COMPLETED')) {
+      return { address, areMixed: false };
+    }
+    const hasSaved = run.stages.some(({ status, counts }) => status === 'COMPLETED'
+      && counts.some(({ created }) => created > 0));
+    return hasSaved ? { address, areMixed: last !== undefined && (last.areMixed || last.address !== address) } : last;
+  }, undefined);
+}
+
 /** The import through the API, for a test that needs its result and is not about the page of the import. */
 export class GrocyImports {
+  /** What has ended does not change any more, and `before` is asked when no import is under way. */
+  private readonly finished = new Map<number, Run>();
+  private isSettledLater = false;
+  private underWay: Promise<unknown> = Promise.resolve();
+  private notSettled: Error | undefined;
+
   constructor(private readonly api: Api, private readonly stock: Stock,
     private readonly t: Translate) {}
 
@@ -86,16 +126,36 @@ export class GrocyImports {
     return (await this.settings()).find(({ key }) => key === ADDRESS_SETTING)?.value;
   }
 
-  /** What the next import finds, as far as GrocMan can tell. */
-  async before(): Promise<Pick<Situation, 'present' | 'lastAddress' | 'gone'>> {
-    const [last] = await this.runs();
-    return { present: await presentIn(this.api), lastAddress: last?.sourceAddress,
-      gone: last === undefined ? {} : undefined };
+  /** What the next import finds. Which records are not in its Grocy any more follows from where earlier ones read. */
+  async before(): Promise<Pick<Situation, 'present' | 'lastOrigins' | 'origins' | 'stock'>> {
+    const runs = await this.runsWithStages();
+    const completed = runs.map(({ sourceAddress, stages }) => ({ sourceAddress,
+      stages: stages.filter(({ status }) => status === 'COMPLETED').map(({ stage }) => stage) }));
+    return { present: await presentIn(this.api), lastOrigins: lastOriginsOf(runs),
+      origins: Household.originsOf(completed), stock: await this.stockSituation(runs) };
   }
 
-  /** The newest first. */
-  runs(): Promise<Pick<Run, 'id' | 'status' | 'startedAt' | 'sourceAddress'>[]> {
+  private async stockSituation(runs: readonly Run[]): Promise<StockSituation> {
+    const hasImported = runs.some(({ stages }) => stages.some(({ stage, status, counts }) =>
+      stage === 'STOCK' && status === 'COMPLETED' && counts.some(({ created }) => created > 0)));
+    const inStock = (await this.api.getAll<{ product: NamedRecord }>('/stock-entries', { open: true }))
+      .map(({ product }) => product.name);
+    return { present: await importedStock(this.api), ...(hasImported ? {} : { alreadyThere: new Set(inStock) }) };
+  }
+
+  /** The newest first; the list says nothing about their stages. */
+  runs(): Promise<Omit<Run, 'stages'>[]> {
     return this.api.getAll('/imports/runs', { sort: 'startedAt,desc' });
+  }
+
+  private async runsWithStages(): Promise<Run[]> {
+    const runs: Run[] = [];
+    for (const { id } of await this.runs()) {
+      const run = this.finished.get(id) ?? await this.run(id);
+      runs.push(run);
+      this.finished.set(id, run);
+    }
+    return runs;
   }
 
   run(id: number): Promise<Run> {
@@ -113,38 +173,99 @@ export class GrocyImports {
    */
   async import(household: Household, situation: Situation): Promise<{ preview: Preview; run: Run }> {
     await this.connect(household);
-    const request = { scope: ['MASTER_DATA'], behaviour: situation.behaviour };
+    const request = { scope: situation.scopes ?? ['MASTER_DATA'], behaviour: situation.behaviour };
     const preview = await this.api.post<Preview>('/imports/grocy/preview', request);
     household.expectPreview(preview, situation, this.t);
-    const answers = preview.questions.flatMap(({ key, proposal }) =>
-      (proposal === undefined ? [] : [{ key, answer: proposal }]));
     return await this.alone(household, async () => {
-      const { id } = await this.api.post<Run>('/imports/grocy/run', { ...request, answers });
-      await expect.poll(async () => (await this.run(id)).status,
-        { message: `import ${id} has ended`, timeout: IMPORT_MILLISECONDS }).not.toBe('RUNNING');
-      const run = await this.run(id);
-      expect(run, `import ${id}`).toMatchObject({ errors: 0, status: expect.stringMatching(/^COMPLETED/) });
-      household.expectRun(run, await this.messages(id), { ...situation, gone: goneIn(preview.hints) }, this.t);
+      const run = await this.carryOut(request, preview);
+      expect(run, `import ${run.id}`)
+        .toMatchObject({ errors: 0, status: expect.stringMatching(/^COMPLETED/) });
+      household.expectRun(run, await this.messages(run.id), situation, this.t);
       return { preview, run };
     });
   }
 
+  /** With the proposed answers. */
+  private async carryOut(request: object, { questions }: Preview): Promise<Run> {
+    const answers = questions.flatMap(({ key, proposal }) =>
+      (proposal === undefined ? [] : [{ key, answer: proposal }]));
+    const { id } = await this.api.post<Run>('/imports/grocy/run', { ...request, answers });
+    await this.ended();
+    return await this.run(id);
+  }
+
   /**
-   * One run, from its start until nothing of it can come up in another test: it creates product groups, and products
-   * with a minimum stock. The comparison of the whole stock, a minute after the start of the application and then every
-   * hour, would report them as below it at a moment nobody knows, and push what another test expects out of the bell
-   * (W00.5). So they get enough stock before the notifications belong to somebody else again,
-   * also when a check has failed since the start; an import still under way has ended by then.
+   * One run, from its start until nothing of it can come up in another test: it creates product groups, products with
+   * a minimum stock, and stock that is due. The comparison of the whole stock, a minute after the start of the
+   * application and then every hour, would report them at a moment nobody knows, and push what another test expects
+   * out of the bell (W00.5). So everything is settled before the notifications belong to somebody else again, also
+   * when a check has failed since the start; an import still under way has ended by then.
    */
   async alone<T>(household: Household, run: () => Promise<T>): Promise<T> {
-    return await withNotificationsAlone(() => always(
-      () => withProductGroupsAlone(() => always(run, () => this.ended())),
-      () => this.fillUp(household)));
+    return await this.settledAfter(household, () =>
+      withProductGroupsAlone(() => always(run, () => this.ended())));
+  }
+
+  /**
+   * Several runs that belong together, and what a test does between them: the notifications are its own meanwhile, and
+   * only afterwards everything is settled. The product groups are free between the runs.
+   */
+  async settledAfter<T>(household: Household, action: () => Promise<T>): Promise<T> {
+    if (this.isSettledLater) {
+      return await action();
+    }
+    this.isSettledLater = true;
+    const result = withNotificationsAlone(() => always(action, async () => {
+      this.notSettled = new Error('What an import has brought can still come up in other tests');
+      await this.useUp(household);
+      await this.fillUp(household);
+      this.notSettled = undefined;
+    })).finally(() => { this.isSettledLater = false; });
+    this.underWay = result;
+    return await result;
+  }
+
+  /**
+   * After the test, whose time limit ends the test but not what it has begun: waits until everything is settled. What
+   * failed before is said by the test itself, what is not settled here too.
+   */
+  async end(): Promise<void> {
+    await this.underWay.catch(() => undefined);
+    if (this.notSettled !== undefined) {
+      throw this.notSettled;
+    }
   }
 
   private async ended(): Promise<void> {
-    await expect.poll(async () => (await this.runs())[0]?.status,
-      { message: 'no import is under way', timeout: IMPORT_MILLISECONDS }).not.toBe('RUNNING');
+    await until('no import is under way', async () =>
+      (await this.api.get<{ content: Run[] }>('/imports/runs', { sort: 'startedAt,desc', size: 1 }))
+        .content[0]?.status !== 'RUNNING');
+  }
+
+  /**
+   * Nothing the household has in stock stays: an import of the time when it had used up everything closes what
+   * nobody has booked on, the rest is consumed. Then none of its products is reported because of a date any more.
+   */
+  private async useUp({ mark }: Household): Promise<void> {
+    if (mark === undefined || (await importedStock(this.api)).size === 0) {
+      return;
+    }
+    await this.connect(Household.of(mark, 'empty'));
+    const request = { scope: ['STOCK'], behaviour: 'UPDATE' };
+    await this.carryOut(request, await this.api.post<Preview>('/imports/grocy/preview', request));
+    const left = (await this.api.getAll<{ id: number; externalRef?: string }>('/stock-entries', { open: true }))
+      .filter(({ externalRef }) => externalRef !== undefined);
+    for (const entry of left) {
+      await this.stock.useUp(entry);
+    }
+    const imported = new Set(this.productsOf(Household.of(mark)).concat(this.productsOf(Household.of(mark, 'later'))));
+    await until('no product of the household is reported because of a date', async () =>
+      (await this.notifications()).every(({ type, product }) => type === 'BELOW_MIN'
+        || !imported.has(product?.name ?? '')));
+  }
+
+  private productsOf({ stock }: Household): string[] {
+    return stock.map(({ values }) => values.product);
   }
 
   /**
@@ -162,13 +283,13 @@ export class GrocyImports {
       await this.put(product, TOO_LITTLE);
     }
     const ids = lacking.map(({ id }) => id);
-    await expect.poll(() => this.belowMinimum(ids), { message: 'the products without enough stock are reported' })
-      .toEqual(ids.toSorted((one, other) => one - other));
+    await until('the products without enough stock are reported',
+      async () => (await this.belowMinimum(ids)).length === ids.length);
     for (const product of lacking) {
       await this.put(product, minimumOf(product));
     }
-    await expect.poll(() => this.belowMinimum(ids), { message: 'none of them is below its minimum any more' })
-      .toEqual([]);
+    await until('none of them is below its minimum any more',
+      async () => (await this.belowMinimum(ids)).length === 0);
   }
 
   private async put(product: StoredProduct, amount: number): Promise<void> {
@@ -184,11 +305,15 @@ export class GrocyImports {
     return stock.stockAmount.amount;
   }
 
-  /** Which of these products are reported as below their minimum stock, in the order of their numbers. */
+  /** Which of these products are reported as below their minimum stock; there is one open report for each. */
   private async belowMinimum(ids: readonly number[]): Promise<number[]> {
-    return (await this.api.getAll<{ type: string; product?: { id: number } }>('/notifications'))
-      .filter(({ type }) => type === 'BELOW_MIN').map(({ product }) => product?.id ?? 0)
-      .filter((id) => ids.includes(id)).toSorted((one, other) => one - other);
+    return (await this.notifications()).filter(({ type }) => type === 'BELOW_MIN')
+      .map(({ product }) => product?.id ?? 0).filter((id) => ids.includes(id));
+  }
+
+  /** The open ones of all products. */
+  private notifications(): Promise<{ type: string; product?: NamedRecord }[]> {
+    return this.api.getAll('/notifications');
   }
 
   private settings(): Promise<{ key: string; value?: unknown; version?: number }[]> {

@@ -26,6 +26,9 @@ export default defineConfig({
   use: {
     baseURL: BASE_URL,
     locale: BROWSER_LOCALE,
+    // A test that imports has a long time limit, because it can have to wait for others: a control that never comes
+    // must not keep them waiting until then.
+    actionTimeout: MINUTE,
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
     video: 'retain-on-failure',

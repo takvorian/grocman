@@ -75,6 +75,11 @@ export class Stock {
     return await this.send('consumptions', { lines: [{ productId: product.id, amount, unit: String(unit.id) }] });
   }
 
+  /** All there is of the entry. */
+  async useUp(entry: Pick<StockEntry, 'id'>): Promise<Booked> {
+    return await this.send('consumptions', { lines: [{ stockEntryId: entry.id }] });
+  }
+
   /** Turns the whole entry into the state its product gets by this action (FM-ST-4). */
   async changeState(entry: StockEntry, action: NamedRecord): Promise<Booked> {
     return await this.send('state-changes', { lines: [{ stockEntryId: entry.id, actionId: action.id }] });

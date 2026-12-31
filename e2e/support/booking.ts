@@ -21,7 +21,8 @@ const BOOK: Record<BookingKind, string> = {
 };
 
 /** The bookings of the navigation (W00.2) that a test opens there. */
-const ENTRIES = { opening: 'web.nav.bookingOpen', stateChange: 'web.nav.bookingStateChange' } as const;
+const ENTRIES = { purchase: 'web.nav.bookingPurchase', opening: 'web.nav.bookingOpen',
+  stateChange: 'web.nav.bookingStateChange' } as const;
 
 /** The form of a booking, wherever it stands. */
 abstract class BookingForm {

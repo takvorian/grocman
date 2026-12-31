@@ -2,7 +2,7 @@ import { test as base } from '@playwright/test';
 import { Api } from './api';
 import { App } from './app';
 import { InstallationClock } from './clock';
-import { GrocyImports } from './grocy';
+import { GrocyImports, SETTLING_MILLISECONDS } from './grocy';
 import { MailCatcher, MailRecipients } from './mail';
 import { MasterData } from './masterData';
 import { ADMINISTRATOR_SESSION, BASE_URL, INSTALLATION_LANGUAGE, MAIL_URL } from './stack';
@@ -63,9 +63,11 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
   stock: async ({ administrator }, use) => {
     await use(new Stock(administrator));
   },
-  grocy: async ({ administrator, stock, t }, use) => {
-    await use(new GrocyImports(administrator, stock, t));
-  },
+  grocy: [async ({ administrator, stock, t }, use) => {
+    const imports = new GrocyImports(administrator, stock, t);
+    await use(imports);
+    await imports.end();
+  }, { timeout: SETTLING_MILLISECONDS }],
   mails: async ({ playwright }, use) => {
     const request = await playwright.request.newContext({ baseURL: MAIL_URL });
     await use(new MailCatcher(request));
