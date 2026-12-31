@@ -53,13 +53,15 @@ ihren Sätzen aufklappen; „Einzelne Sätze“ zeigt jeden Satz in einer eigene
 
 - **Läuft ab.** Die Fälligkeit ist nah. Wie viele Tage vorher das beginnt, steht in den Einstellungen unter „Bestand &
   Haltbarkeit“, getrennt für Mindesthaltbarkeits- und Verbrauchsdatum.
-- **Abgelaufen.** Der Tag ist vorbei; daneben steht, welches Datum es war: „MHD“ oder „Verbrauchsdatum“. Nach dem
-  Verbrauchsdatum steht zusätzlich „Entsorgen“ da. Was abgelaufen ist, zählt nicht mehr zu „Läuft ab“.
+- **Abgelaufen.** Der Tag ist vorbei. Beim einzelnen Satz steht daneben, welches Datum es war, „MHD“ oder
+  „Verbrauchsdatum“; in der Anordnung „Je Lebensmittel“ klappen Sie dafür die Zeile auf. Nach dem Verbrauchsdatum steht
+  zusätzlich „Entsorgen“ da. Was abgelaufen ist, zählt nicht mehr zu „Läuft ab“.
 - **Zu kühlen.** Der Tag, ab dem gekühlt werden soll, ist erreicht oder nah, und der Satz liegt an einem Lagerort vom
   Typ „Normal“. Sobald er in einer Kühlung oder einem Gefrierschrank liegt, verschwindet der Hinweis.
 - **Geöffnet.** Der Satz ist angebrochen.
 - **Unter Mindestbestand.** Es ist weniger da, als beim Lebensmittel als Minimum steht; die Zeile nennt das Minimum und
-  was fehlt. Bestand untergeordneter Lebensmittel zählt mit, Bestand nach dem Verbrauchsdatum nicht.
+  was fehlt. Bestand untergeordneter Lebensmittel zählt mit, Bestand nach dem Verbrauchsdatum nicht. Geöffneter zählt
+  mit, solange beim Lebensmittel „Geöffnetes zählt nicht zum Mindestbestand“ nicht angekreuzt ist.
 - **Nicht vorrätig.** Es ist gar nichts da. Auch zu entsorgende Ware ist noch Bestand. Gerichte bekommen diesen Status
   nie.
 
@@ -81,21 +83,29 @@ Dialoge beschreiben W19 und W20):
 - **An einem Lebensmittel:** „Verbrauchen“, wenn Bestand da ist, und mit dem Recht „Stammdaten ansehen“ auch „Details“,
   das seine Seite öffnet (W04).
 - **An einem Satz:** „Verbrauchen“, „Öffnen“ (nur solange er ungeöffnet ist), „Verderb“, „Umlagern“ und „Trennen“.
-- **Im Menü eines Satzes:** unter „Zustand ändern“ genau die Aktionen, die für dieses Lebensmittel in seinem jetzigen
-  Zustand gepflegt sind (W09), und unter „Angaben ändern“ Menge, Fälligkeit, „Kühlen ab“, Behälterart und Tara und die
-  Notiz.
+- **Im Menü eines Satzes:** unter „Zustand ändern“ die Aktionen, die für dieses Lebensmittel in seinem jetzigen Zustand
+  gepflegt sind (W09), ohne inaktive und ohne solche, die in einen inaktiven Zustand führen, und unter „Angaben ändern“
+  Menge, Fälligkeit, „Kühlen ab“, Behälterart und Tara und die Notiz.
 - **Für mehrere Zeilen:** Markieren Sie sie. „Etiketten drucken“ setzt für jedes Lebensmittel ein Etikett auf Ihre
   Druckliste und öffnet sie (W27). „Mischen“ erscheint, sobald mindestens zwei Sätze desselben Lebensmittels im selben
   Zustand markiert sind.
 
 **Viele Sätze auf einmal ändern.** „Tabellarisch bearbeiten“ öffnet die Bestandssätze als Tabelle, die Sie wie die der
-Lebensmittel bedienen (W06). Von den Filtern kommen der Lagerort und ein einzelner Zustand mit, der Suchtext nicht. Vor
-dem Speichern zeigt sie, was gebucht würde.
+Lebensmittel bedienen; beschrieben ist sie am Ende von W06.
 
 **Bestand aus Grocy.** Ein importierter Satz ist genau das, was in Grocy steht; GrocMan schlägt nichts dazu vor. Sie
 buchen mit ihm wie mit jedem anderen. Die Buchung des Imports selbst lässt sich nicht zurücknehmen: Stimmt eine Menge
-nicht, korrigieren Sie den Satz mit „Menge korrigieren“. Ein weiterer Import lässt Sätze in Ruhe, an denen Sie seither
-etwas gebucht haben. Frühere Buchungen und Preise aus Grocy werden nicht übernommen.
+nicht, korrigieren Sie den Satz mit „Menge korrigieren“. Ein importierter Satz bringt seinen Preis mit, wenn Grocy einen
+kennt; frühere Buchungen und der Preisverlauf werden nicht übernommen.
+
+Was ein weiterer Import mit den schon importierten Sätzen macht, hängt davon ab, was Sie dort wählen:
+
+- **„Aktualisieren“** gleicht sie an Grocy an und schließt die, die es in Grocy nicht mehr gibt. Was der Import dabei
+  nicht sicher deuten kann, lässt er stehen und meldet es.
+- **„Unverändert lassen“** ändert keinen von ihnen; nur Neues kommt hinzu.
+- **Sätze, an denen Sie seither etwas gebucht haben,** ändert er in keinem Fall. Eine stornierte Buchung zählt dabei
+  nicht, und auch Behälterart, Tara und Notiz sind keine Buchung: Haben Sie nur diese eingetragen, folgt der Satz weiter
+  Grocy, behält aber Ihre Einträge.
 
 ### W19 Dialoge Verbrauch, Verderb, Öffnen
 
@@ -121,11 +131,11 @@ Auslieferung Pflicht. Ein leerer Zeitpunkt heißt jetzt; tragen Sie einen frühe
 Zukunft darf er nicht liegen.
 
 **Was der Dialog vorher zeigt.** Während Sie etwas eingeben, zeigt der Dialog, was die Buchung ändern würde. Felder mit
-dem Zusatz „Vorschlag“ hat GrocMan gefüllt: Sie folgen Ihren Eingaben, bis Sie sie selbst ändern. Gebucht wird immer,
-was Sie beim Klick vor sich hatten. Hat sich ein Vorschlag gerade noch geändert, bucht der Klick nichts, die Seite nennt
-die geänderten Felder, und Sie klicken nach dem Prüfen noch einmal. Was es bedeutet, ein vorgeschlagenes Datum zu
-leeren, steht am Feld: Beim Einkauf läuft die Ware dann nie ab, beim Öffnen, Umlagern und bei einem Zustandswechsel
-behält der Satz seine Fälligkeit.
+dem Zusatz „Vorschlag“ hat GrocMan gefüllt: Sie folgen Ihren Eingaben, bis Sie sie selbst ändern. Gebucht werden immer
+die Angaben, die beim Klick in den Feldern standen. Hat sich ein Vorschlag gerade noch geändert, bucht der Klick nichts,
+die Seite nennt die geänderten Felder, und Sie klicken nach dem Prüfen noch einmal. Was es bedeutet, ein vorgeschlagenes
+Datum zu leeren, steht am Feld: Beim Einkauf läuft die Ware dann nie ab, beim Öffnen, Umlagern und bei einem
+Zustandswechsel behält der Satz seine Fälligkeit.
 
 **Wenn etwas dazwischenkommt.**
 
@@ -133,8 +143,12 @@ behält der Satz seine Fälligkeit.
   ist. Gibt es Bestand in anderen Zuständen, sagt er auch das.
 - **Nicht zum Einfrieren vorgesehen.** Soll ein solches Lebensmittel in einen Gefrierschrank, müssen Sie „Trotzdem
   einfrieren“ ankreuzen.
-- **Jemand anderes war schneller.** Hat sich der Satz inzwischen geändert, zeigt der Dialog ihn, wie er jetzt ist; Ihre
-  Eingaben bleiben. Ist er aufgebraucht, wählen Sie einen anderen.
+- **Jemand anderes war schneller.** Beim Umlagern, Trennen, Mischen, bei einem Zustandswechsel und bei einer Korrektur
+  wird nur der Satz gebucht, den der Dialog zeigt: Hat er sich inzwischen geändert, zeigt der Dialog ihn zuerst, wie er
+  jetzt ist, und Ihre Eingaben bleiben. Verbrauch, Verderb und Öffnen prüfen das nicht, sondern buchen den Satz, wie er
+  in diesem Moment ist. Der ganze Satz heißt dort: alles, was beim Buchen noch darin ist, auch wenn der Dialog eine
+  andere Menge gezeigt hat. Reicht der Bestand nicht mehr, wird nichts gebucht. Ist der Satz aufgebraucht, wählen Sie
+  einen anderen.
 - **Der Server antwortet nicht.** Dann weiß niemand, ob gebucht wurde. Buchen Sie dieselbe Eingabe unverändert noch
   einmal, wird sicher nicht doppelt gebucht. Eine geänderte Eingabe wäre eine zusätzliche Buchung; sehen Sie dafür
   zuerst im Bestand nach. Die Seite sagt jeweils, welcher der beiden Fälle vorliegt.
@@ -173,13 +187,15 @@ einen weiteren hinzu. Einkaufsstätte und Einkaufsdatum gelten für alle.
 - **Menge.** Darunter steht, wie viel in den Bestand kommt und was eine Einheit davon kostet.
 - **Preis.** Gemeint ist der Preis der ganzen Menge. Der Vorschlag kommt aus früheren Preisen, zuerst von derselben
   Einkaufsstätte, und am Feld steht, woher. Der gebuchte Preis erscheint im Reiter „Preise“ des Lebensmittels (W04) und
-  verschwindet dort wieder, wenn der Einkauf storniert wird. Gerichte haben keinen.
+  verschwindet dort wieder, wenn der Einkauf storniert wird. Auch bei einem gekauften Gericht können Sie einen Preis
+  eintragen, und er bleibt am Satz; für Gerichte gibt es aber keinen Vorschlag und keinen Preisverlauf.
 - **Lagerort und Fälligkeit** werden aus den Angaben des Lebensmittels vorgeschlagen. Ein Datum, das Sie leeren, wird
   leer gebucht.
 - **Schon geöffnet, Behälterart, Tara und Notiz** sind freiwillig.
 - **Scannen.** Eine gescannte Packung füllt einen Satz mit einer Packung; dieselbe noch einmal erhöht um eine, eine
-  andere Packung desselben Lebensmittels wird ein weiterer Satz. Haben Sie die Menge schon selbst geändert oder einen
-  Preis eingetragen, wird nichts mehr erhöht. „Nicht diese Packung“ löst den Satz wieder von ihr.
+  andere Packung desselben Lebensmittels wird ein weiterer Satz. Haben Sie in einem Satz die Menge selbst geändert oder
+  einen Preis eingetragen, bleibt er, wie er ist, und die nächste gleiche Packung wird ein weiterer Satz. „Nicht diese
+  Packung“ löst den Satz wieder von ihr.
 
 **Einen Satz korrigieren.** Stimmt der Bestand nicht mit dem Regal überein, wählen Sie im Menü des Satzes „Menge
 korrigieren“ und geben ein, was Sie gezählt haben, nicht den Unterschied. Bei 0 ist der Satz aufgebraucht und verlässt
@@ -205,7 +221,8 @@ das Kreuz geben Sie eine Menge ein.
 
 - **In einen Gefrierschrank oder heraus.** Beim Einfrieren und beim Auftauen wird eine neue Fälligkeit vorgeschlagen,
   wenn beim Lebensmittel steht, wie viele Tage es danach hält.
-- **Kühlen.** Der Dialog sagt, ob der Satz am neuen Ort gekühlt wird oder ab wann er dort zu kühlen ist.
+- **Kühlen.** Hat der Satz einen Tag unter „Kühlen ab“, sagt der Dialog, ob er am neuen Ort gekühlt wird oder ab wann er
+  dort zu kühlen ist.
 - **Gleiche Ware am Ziel.** Sie bleibt ein eigener Satz. Zusammenlegen können Sie beide mit „Mischen“.
 
 **Trennen.** Ein Satz wird aufgeteilt, etwa eine große Packung in Portionen für verschiedene Behälter. Sie geben nur an,
@@ -222,6 +239,8 @@ Dialog zeigt, was dabei herauskommt:
 - **Lagerort.** Vorgeschlagen wird der des gewählten Satzes.
 - **Fälligkeit.** „Die früheste“ ist gewählt; „Die späteste“ und „Ein eigenes Datum“ gehen auch. Hat nur ein Teil der
   Sätze ein Datum, zählt das vorhandene.
+- **Kühlen ab.** Vorgeschlagen wird der früheste Tag der Sätze oder, wenn das Lebensmittel eine Zahl von Tagen vor der
+  Fälligkeit nennt, der Tag, der zur neuen Fälligkeit passt. Sie können ihn ändern oder leeren.
 - **Geöffnet.** Ist einer der Sätze geöffnet, ist es auch das Ergebnis. Sonst können Sie es ankreuzen.
 - **Einkaufsdatum.** Es gilt das früheste.
 - **Einkaufsstätte und Barcode** bleiben nur, wenn alle Sätze darin übereinstimmen; sonst werden sie geleert.
@@ -229,9 +248,10 @@ Dialog zeigt, was dabei herauskommt:
   Dialog nennt diese Sätze, damit Sie sie herausnehmen können.
 
 **Zustand ändern.** Hier buchen Sie, was mit einem Lebensmittel geschieht: kochen, einfrieren, auftauen. Unter „Aktion“
-stehen nur die Zustandswechsel, die für dieses Lebensmittel in seinem jetzigen Zustand gepflegt sind. Fehlt einer, führt
-„Zustandswechsel pflegen“ dorthin, wo Sie ihn anlegen (W09). Eine Aktion, die nicht geht, weil sie oder ihr Zustand
-inaktiv ist, bleibt mit diesem Grund sichtbar.
+stehen nur die Zustandswechsel, die für dieses Lebensmittel in seinem jetzigen Zustand gepflegt sind. Ist für diesen
+Zustand gar keiner gepflegt, sagt der Dialog das, und „Zustandswechsel pflegen“ führt dorthin, wo Sie einen anlegen
+(W09), sofern Sie diese Seite öffnen dürfen. Fehlt nur ein bestimmter, öffnen Sie „Aktionen & Zustände“ selbst. Eine
+Aktion, die nicht geht, weil sie oder ihr Zustand inaktiv ist, bleibt mit diesem Grund sichtbar.
 
 - **Ergebnis-Menge.** Die Menge danach, vorgeschlagen aus dem Mengenfaktor des Zustandswechsels. Geben Sie ein, was es
   wirklich geworden ist.
@@ -262,9 +282,10 @@ gilt.
 
 **Summen.** Unter der Liste stehen Wert und Mengen von allem, was die Filter übrig lassen, auf allen Seiten zusammen:
 
-- **Zugänge:** Einkäufe und Bestand, der bei einer Korrektur oder als Anfangsbestand dazukam.
+- **Zugänge:** Einkäufe und Bestand, der ohne Einkauf als neuer Satz dazukam, etwa der Anfangsbestand.
 - **Verbrauch** und **Verderb**, getrennt.
-- **Korrekturen nach oben** und **nach unten:** was beim Zählen mehr oder weniger da war als verzeichnet.
+- **Korrekturen nach oben** und **nach unten:** was in einem vorhandenen Satz beim Zählen mehr oder weniger da war als
+  verzeichnet.
 
 Nicht mit zählen stornierte Vorgänge und ihre Stornos, Buchungen, die Bestand nur bewegen, öffnen, teilen, mischen oder
 seinen Zustand ändern, und der aus Grocy übernommene Bestand, denn am Tag des Imports kam nichts ins Haus. Zeilen ohne
@@ -272,13 +293,16 @@ Preis fehlen im Wert, nicht in der Menge; ihre Zahl steht dabei.
 
 **Stornieren.** „Stornieren“ an der Zeile nimmt den ganzen Vorgang mit allen Zeilen zurück; der Bestand ist danach
 wieder, wie er vorher war. Der Vorgang bleibt durchgestrichen stehen, und Vorgang und Storno verweisen aufeinander.
-Nötig ist das Recht „Buchungen stornieren“. In diesen Fällen geht es nicht:
+Nötig ist das Recht „Buchungen stornieren“. Der Knopf steht nur an Zeilen, deren Vorgang sich stornieren lässt. Fehlt er
+an einem Vorgang, der noch nicht storniert ist, nennt das Journal den Grund nicht; es ist einer von diesen:
 
-- **Spätere Buchungen haben denselben Bestand geändert.** Der Dialog nennt sie mit Links; stornieren Sie zuerst diese,
-  die neueste zuerst.
+- **Spätere Buchungen haben denselben Bestand geändert.** Filtern Sie das Journal nach dem Lebensmittel, um sie zu
+  finden, und stornieren Sie zuerst diese, die neueste zuerst; danach ist der Knopf auch hier da. Mit Links genannt
+  werden sie nur, wenn erst der Versuch daran scheitert: im Dialog, wenn sie nach dem Laden der Liste dazukamen, und bei
+  „Rückgängig“ in der Bestätigung einer Buchung.
 - **Ein Storno** lässt sich nicht stornieren. Buchen Sie neu.
 - **Übernommener Bestand aus Grocy.** Berichtigen Sie ihn mit einer Korrektur (W19).
-- **Die Bestandseinheit des Lebensmittels ist inzwischen eine andere.** Die alte Menge passt dann nicht mehr zum Satz.
+- **Die Bestandseinheit des Lebensmittels wurde inzwischen geändert.** Die alte Menge passt dann nicht mehr zum Satz.
 
 **Ausgeben.** „CSV exportieren“ gibt alle Zeilen aus, die die Filter übrig lassen, höchstens 10.000. Sind es mehr,
 wählen Sie einen kürzeren Zeitraum. Die Zeiten stehen darin in der Zeitzone der Installation und daneben in UTC.
@@ -327,7 +351,8 @@ Bild, Umrechnungen, Barcodes, Zustandswechsel, Preise, Bestand und Kurztext; sta
 wird das auch für die Kopie festgehalten. Gelingt das nicht, sagt es die Seite und bietet einen neuen Versuch an; ist
 das Original gelöscht, lässt es sich nicht mehr nachholen.
 
-- **Stammdaten.** Alle Felder und das Bild. Stammen Daten oder Bild von einem Barcode-Dienst, nennt ein kleiner Block am
+- **Stammdaten.** Alle Felder, das Bild und die Kennzahlen; mehr zu diesen weiter unten. Was geschieht, wenn Sie die
+  Bestandseinheit ändern, steht in W07. Stammen Daten oder Bild von einem Barcode-Dienst, nennt ein kleiner Block am
   Ende den Dienst, den Tag und die Lizenz, mit Links zu deren Seiten.
 - **Einheiten & Umrechnungen.** Was eine Einheit dieses Lebensmittels enthält, zum Beispiel 1 Packung = 500 g; mehr dazu
   weiter unten.
@@ -335,7 +360,16 @@ das Original gelöscht, lässt es sich nicht mehr nachholen.
 - **Zustandswechsel.** Was eine Aktion wie Einfrieren oder Auftauen aus diesem Lebensmittel macht (siehe W09).
   „Zustandswechsel hinzufügen“ legt einen an; das Menü einer Zeile bearbeitet ihn, übernimmt ihn für weitere
   Lebensmittel („Auch für …“) oder löscht ihn. Ein inaktives Lebensmittel bekommt keine neuen.
+- **Bestand.** Die Bestandssätze dieses Lebensmittels, ein Satz je Zeile, mit denselben Angaben und Buchungen wie auf
+  der Seite „Bestand“ (W03). Die Zahl am Reiter sagt, wie viele Sätze gerade da sind; nach einer Änderung fehlt sie, bis
+  der Server die neue genannt hat. Über der Liste stehen „Bestand buchen“ und, solange etwas da ist, „Verbrauchen“. Wird
+  für das Lebensmittel kein Bestand geführt oder ist es inaktiv, steht statt „Bestand buchen“ der Grund da; was von
+  einem inaktiven noch da ist, lässt sich trotzdem verbrauchen. Bestand über- und untergeordneter Lebensmittel ist nicht
+  dabei; Links führen zu ihm.
 - **Preise.** Was das Lebensmittel wann und wo gekostet hat; mehr dazu weiter unten.
+- **Journal.** Die Buchungen dieses Lebensmittels, wie die Seite „Journal“ sie zeigt, mit Summen und Storno (W21). Die
+  Zahl am Reiter zählt ihre Zeilen. „Im Journal öffnen“ führt mit diesem Lebensmittel als Filter zur Seite. Anders als
+  dort merkt sich der Reiter Ihre Filter nicht; das gilt auch für den Reiter „Bestand“.
 - **QR-Code.** Der Code, der für dieses Lebensmittel steht, der Kurztext für sein Etikett und eine Vorschau im
   Vorgabeformat. Klicken Sie auf den Stift, um den Text zu ändern: Die Vorschau folgt beim Tippen und sagt, wenn der Text
   gekürzt wird. Ohne Text zeigt das Etikett den Namen. „Etikett drucken“ setzt ein Etikett auf Ihre Druckliste und öffnet
@@ -343,8 +377,25 @@ das Original gelöscht, lässt es sich nicht mehr nachholen.
   Etikett zeigt immer den gespeicherten Text. Kommt die Antwort des Servers nicht an, sagt der Reiter, dass das Etikett
   dazugekommen sein kann oder nicht: Sehen Sie dann zuerst auf der Druckliste nach.
 
-Der Kurztext wird für sich gespeichert: Was Sie in den Stammdaten eingegeben und noch nicht gespeichert haben, bleibt. Hat
-jemand anderes den Kurztext inzwischen geändert, wählen Sie zwischen dessen Text und Ihrem.
+Der Kurztext wird für sich gespeichert: Was Sie in den Stammdaten eingegeben und noch nicht gespeichert haben, bleibt.
+Hat jemand anderes den Kurztext inzwischen geändert, wählen Sie zwischen dessen Text und Ihrem.
+
+**Kennzahlen.** Sie stehen im Reiter „Stammdaten“ neben den Feldern, wenn Sie das Recht „Bestand ansehen“ haben. Sie
+gelten für dieses Lebensmittel allein, ohne die untergeordneten. „Einzelne Bestandssätze“ führt zum Reiter „Bestand“.
+
+- **Bestand** und **Geöffnet.** Wie viel da ist, bei Bedarf je Zustand, und wie viel davon angebrochen ist.
+- **Warenwert.** Darunter steht, wie viele Sätze nur mit dem letzten bekannten Preis zählen und wie viele fehlen, weil
+  kein Preis bekannt ist.
+- **Durchschnittspreis.** Der Mittelwert des Preisverlaufs. Der Zeitraum und die Zahl der Preise stehen darunter,
+  ebenso, wie viele Preise sich nicht umrechnen ließen und deshalb nicht mitzählen. Sehr kleine Preise stehen je
+  Kilogramm oder Liter da.
+- **Letzter Einkauf.** Tag, Menge, Preis und Einkaufsstätte, mit einem Link zur Buchung. Stornierte Einkäufe zählen
+  nicht.
+- **Verbrauch** und **Verderb.** Heute und in den 29 Tagen davor; 0 heißt, dass nichts gebucht wurde. Was sich nicht in
+  die Bestandseinheit umrechnen lässt, steht getrennt daneben.
+
+Was sich nicht berechnen lässt, steht als Wort da, etwa „nicht bekannt“, nie als 0. Was es bei einem Gericht nicht gibt,
+Warenwert und Durchschnittspreis, fehlt ganz; ein letzter Einkauf erscheint dort nur, wenn es einen gab.
 
 **Einheiten & Umrechnungen.** Die erste Tabelle führt die Umrechnungen dieses Lebensmittels auf, zum Beispiel „1 Stück =
 60 g“. „Neue Umrechnung“ legt eine an: Wählen Sie die beiden Einheiten und geben Sie an, wie viele der zweiten eine der
@@ -395,8 +446,9 @@ Einkaufsstätte, daneben die Kennzahlen und darunter jeder erfasste Preis in der
 das Diagramm zeigt; solange sie durchsucht oder gefiltert ist, sagt die Seite das und bietet an, wieder alle Preise zu
 zeigen.
 
-- **Zeitraum:** 6 Monate, 1 Jahr, alles oder eigene Tage mit „Von … bis“. Welcher zuerst gewählt ist, steht in den
-  Einstellungen unter Einkauf. Gibt es in einem Zeitraum keine Preise, bietet die Seite die aller Zeiträume an.
+- **Zeitraum:** 6 Monate, 1 Jahr, alles oder eigene Tage mit „Von … bis“. Zuerst ist 1 Jahr gewählt; in den
+  Einstellungen lässt sich das noch nicht ändern, das kommt später. Gibt es in einem Zeitraum keine Preise, bietet die
+  Seite die aller Zeiträume an.
 - **Preise je:** die Einheit, auf die die Preise umgerechnet werden, zuerst die Bestandseinheit. Liegt ein angezeigter
   Preis, auch ein ausgeschlossener, darin unter 0,10 €, etwa je Gramm oder Milliliter, wählt die Seite von selbst
   Kilogramm oder Liter, weil so kleine Preise gerundet sind; Ihre eigene Wahl geht immer vor. Je Kilogramm oder Liter
@@ -583,6 +635,34 @@ Lebensmittel nicht hinzufügen, wird es genannt, und es kommt keines hinzu.
 **Verlassen.** „Änderungen verwerfen“, das Verlassen der Seite, das Abmelden und das Schließen des Tabs fragen zuerst
 nach, solange Änderungen offen oder ausgeschlossene Eingaben noch aufgeführt sind.
 
+**Bestandssätze als Tabelle.** Auf dieselbe Weise lassen sich viele Bestandssätze auf einmal ändern. „Tabellarisch
+bearbeiten“ auf der Seite „Bestand“ (W03) öffnet die Tabelle; dafür ist das Recht „Bestand buchen“ nötig. Von den
+Filtern der Bestandsseite kommen nur der Lagerort und ein einzelner gewählter Zustand mit, der Suchtext und „Ohne
+Zustand“ nicht. Die Tabelle hat eigene Filter, mit denen Sie sie weiter eingrenzen.
+
+- **Was sich ändern lässt:** Fälligkeit, „Kühlen ab“, Lagerort, Behälterart, Tara und Notiz. Menge, Zustand, „Geöffnet“
+  und „Gekauft am“ werden nur angezeigt; eine Menge korrigieren Sie am einzelnen Satz (W19). Unter dem Namen stehen
+  Menge, Lagerort, Zustand und Fälligkeit, damit sich Sätze desselben Lebensmittels unterscheiden lassen.
+- **Vor dem Speichern.** „Prüfen und speichern“ speichert noch nichts, sondern öffnet ein Fenster. Es zeigt für genau
+  Ihre Eingaben, was mit jedem Satz geschieht, auch was Sie nicht eingegeben haben, etwa eine neue Fälligkeit durch das
+  Einfrieren. Hier wählen Sie auch Schlüssel und Zeitpunkt und bestätigen, was nicht zum Einfrieren vorgesehen ist. Erst
+  „Speichern und buchen“ in diesem Fenster sendet etwas, und erst, wenn das Ergebnis zu Ihren Eingaben dasteht.
+- **Höchstens 500 Sätze** werden zusammen gespeichert, alle oder keiner. Haben Sie mehr geändert, sagt das Fenster das
+  und speichert die ersten 500; die Änderungen der übrigen bleiben offen, bis Sie erneut speichern.
+- **Bis zu zwei Buchungen.** Neue Lagerorte werden als Umlagerung gebucht, geänderte Datumsangaben als Korrektur. Tragen
+  Sie an einem Satz, der umzieht, auch eine neue Fälligkeit ein, gehört sie zur Umlagerung. „Rückgängig“ in der
+  Bestätigung nimmt beide Buchungen zurück, die Korrektur zuerst. Im Journal sind es zwei Vorgänge, die Sie einzeln
+  stornieren: Betreffen beide denselben Satz, stornieren Sie zuerst die Korrektur, vorher fehlt der Knopf an der
+  Umlagerung.
+- **Behälterart, Tara und Notiz** werden ohne Buchung gespeichert. Sie stehen nicht im Journal, und weder „Rückgängig“
+  noch ein Storno bringt die alten Werte zurück.
+- **Der Server antwortet nicht.** Die Seite liest die Sätze dann neu. Enthalten sie alles, was gesendet wurde, sagt sie
+  das, und Sie müssen nichts noch einmal senden; von wem die Werte stammen, sagt sie nicht. Sonst bleibt das Fenster mit
+  seinen Angaben offen, und wenn Sie darin noch einmal speichern, wird nichts doppelt gebucht.
+- **Jemand anderes hat einen der Sätze geändert.** Dann wird nichts gespeichert. Die Tabelle zeigt den jetzigen Stand
+  mit Ihren Änderungen darüber, und bevor ein Speichern den Wert eines anderen ersetzt, fragt die Seite nach. Ist ein
+  Satz inzwischen aufgebraucht, lassen sich seine Änderungen nur verwerfen.
+
 ### W07 Mengeneinheiten und Umrechnungen
 
 „Stammdaten“ → „Mengeneinheiten“ enthält die Einheiten, in denen Sie Mengen eingeben, und wie sie ineinander umgerechnet
@@ -668,8 +748,10 @@ Pfeilknöpfe drücken oder die Tastatur nehmen. Gespeichert wird, sobald Sie ein
 Tabelle zurück.
 
 **Nicht mehr gebraucht.** Ein Lagerort mit Bestand oder mit Lebensmitteln, die ihn verwenden, und eine verwendete
-Behälterart lassen sich nicht löschen. Das Menü der Zeile bietet dann nur „Deaktivieren“: Der Eintrag bleibt, wo er
-steht, wird aber nicht mehr zur Wahl angeboten. „Aktivieren“ holt ihn zurück.
+Behälterart lassen sich nicht löschen. Dasselbe gilt für einen Lagerort, der in irgendeiner früheren Buchung vorkommt
+oder das Ziel eines Zustandswechsels ist; die angezeigten Zahlen können dann alle 0 sein. Das Menü der Zeile bietet in
+diesen Fällen nur „Deaktivieren“: Der Eintrag bleibt, wo er steht, wird aber nicht mehr zur Wahl angeboten. „Aktivieren“
+holt ihn zurück.
 
 ### W09 Aktionen, Zustände, Zustandswechsel
 
@@ -708,8 +790,8 @@ Ihre Lebensmittel geordnet sind. „Produktgruppen“ in der Navigation führt d
 
 - **Farbe.** Ohne Logo erscheint die Einkaufsstätte als ihr Name auf dieser Farbe. Geben Sie sie als # mit sechs Zeichen
   ein oder wählen Sie sie aus.
-- **Erkennungstext.** Eine Zeile aus dem Kopf der Kassenbons, an der ein Bon seiner Einkaufsstätte zugeordnet wird. Das
-  Einlesen von Bons kommt später.
+- **Erkennungstext.** Eine Zeile aus dem Kopf der Kassenbons, an der ein Bon seiner Einkaufsstätte zugeordnet wird; ohne
+  Erkennungstext gilt die Bezeichnung. Das Einlesen von Bons kommt später.
 - **Reihenfolge ändern** ordnet die Einkaufsstätten wie die Lagerorte (W08).
 
 **Logo.** Es lässt sich hochladen, sobald die Einkaufsstätte angelegt ist: als PNG, JPEG oder GIF mit höchstens 10 MiB.
@@ -730,8 +812,8 @@ Sie soll zum Weg durch den Markt passen.
   weil sie neu ist. Sobald Sie wieder etwas verschieben, bekommt sie den, an dem sie steht.
 - **Auf Standard zurücksetzen** löscht nach einer Rückfrage die eigene Reihenfolge.
 
-**Nicht mehr gebraucht.** Eine verwendete Einkaufsstätte oder Produktgruppe lässt sich nur deaktivieren, nicht löschen;
-das Menü der Zeile bietet beides an, wo es geht.
+**Nicht mehr gebraucht.** Eine verwendete Einkaufsstätte oder Produktgruppe lässt sich nicht löschen, nur deaktivieren.
+„Löschen“ steht deshalb nur bei nicht verwendeten im Menü der Zeile.
 
 ### W27 QR-Etiketten drucken
 
