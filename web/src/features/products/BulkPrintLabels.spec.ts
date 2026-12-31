@@ -1,6 +1,6 @@
 import { screen, within } from '@testing-library/vue';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { defineFeature, type Feature } from '@/app/features/feature';
 import { FEATURES } from '@/app/features/registry';
 import { renderApp, settle } from '@/test/app';
@@ -11,6 +11,11 @@ import { ENTRIES_PATH, household, installLabelsServer, type LabelsState } from '
 import { gridCell, question, rowsShown, shownIn } from '@/test/products/bulkPages';
 import { button, expectFocusOnPage } from '@/test/products/productPages';
 import { installProductsServer, PRODUCTS_PATH } from '@/test/products/productsServer';
+import { simulateKeys } from '@/test/products/scannerKeys';
+
+/** The keys here are those of a person: as fast as a test sends them they would be a scan (W04.4). */
+const keys = simulateKeys();
+beforeEach(() => keys.likePerson());
 
 interface Options {
   listed?: Partial<Record<number, number>>;

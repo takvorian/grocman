@@ -1,6 +1,6 @@
 import { render, screen, within } from '@testing-library/vue';
 import userEvent from '@testing-library/user-event';
-import { h, nextTick } from 'vue';
+import { defineComponent, h, nextTick, ref } from 'vue';
 import { describe, expect, it, vi } from 'vitest';
 import { appI18n, textKey } from '@/shared/i18n';
 import { installUiKit, LAYER, OUTSIDE_MODALS, UiDialog } from '@/shared/ui';
@@ -10,7 +10,7 @@ import { plain, type User } from '@/test/pageActions';
 import { simulateKeys } from '@/test/products/scannerKeys';
 import { type FakeCamera, type FakeCameraOptions, installFakeCamera, patiently } from '@/test/scan/fakeCamera';
 import { shippedTexts } from '@/test/shippedTexts';
-import { anyCode, CameraScan, type CodeCheck } from '.';
+import { anyCode, CameraScan, usePlaceScanner, type CodeCheck } from '.';
 import CameraScanDialog from './CameraScanDialog.vue';
 import * as libraryDecoder from './libraryDecoder';
 import { PICTURE_LIMIT_MS } from './useCameraScan';
@@ -132,6 +132,16 @@ describe('reading a code with the camera (W04.4, FM-QR-2)', () => {
     await patiently(() => expect(read).toHaveBeenCalledWith('grocman:p:7'));
   });
 
+  it('W04.4, FM-QR-2: a refused code the camera goes on seeing is said once; another one is said', async () => {
+    const { camera } = await open({}, (device) => device.sees([ADDRESS]));
+    const before = await inDialog().findByText(/^Read, but not used/);
+    await readTimes(camera, camera.detect.mock.calls.length + 4);
+    expect(inDialog().getByText(/^Read, but not used/)).toBe(before); // drawn anew it would be read out again
+    camera.sees([`${ADDRESS}/2`]);
+    await patiently(() => expect(inDialog().getByText(/^Read, but not used/)).toHaveTextContent(`${ADDRESS}/2`));
+    expect(before).not.toBeInTheDocument();
+  });
+
   it('W04.4: a code that was refused is no longer named once the camera starts anew', async () => {
     const { camera } = await open({}, (device) => device.sees([ADDRESS]));
     await inDialog().findByText(/^Read, but not used/);
@@ -155,11 +165,21 @@ describe('reading a code with the camera (W04.4, FM-QR-2)', () => {
     expect(read).not.toHaveBeenCalled();
   });
 
+  /** A page behind the dialog that takes scans, too. */
+  function renderPlaceBehind() {
+    const behind = vi.fn();
+    render(defineComponent({ setup() {
+      const root = ref<HTMLElement | null>(null);
+      usePlaceScanner({ place: () => root.value, belowQuestions: true, isBlocked: () => false, before: () => undefined, scanned: behind, keyInPlace: behind });
+      return () => h('main', { ref: root }, 'Page');
+    } }));
+    return behind;
+  }
+
   it('W04.4: a hand scanner used in the open dialog does the same as the camera and presses nothing', async () => {
     const { user, read, camera } = await open();
     await live();
-    const behind = vi.fn();
-    document.addEventListener('keydown', behind, true);
+    const behind = renderPlaceBehind();
     cancel().focus();
     keys.likeScanner();
     await user.keyboard(`${ADDRESS}{Enter}`);
@@ -167,11 +187,50 @@ describe('reading a code with the camera (W04.4, FM-QR-2)', () => {
     expect(inDialog().getByText(/^Read, but not used/)).toBeInTheDocument();
     keys.likeScanner();
     await user.keyboard(`${MILK}{Enter}`);
-    document.removeEventListener('keydown', behind, true);
-    expect(behind).not.toHaveBeenCalled(); // the page behind may listen for scans, too
+    expect(behind).not.toHaveBeenCalled(); // neither its scans nor its keys
     await settle();
     expect(read.mock.calls).toEqual([[MILK]]);
     await expectClosed(user, camera);
+  });
+
+  it('W04.4, D88: a scan that is refused is said again when it comes again, also typed into the choice of the camera, which stays', async () => {
+    const { user, read } = await open({ cameras: ['Back', 'Front'] });
+    await live();
+    const choice = inDialog().getByRole<HTMLSelectElement>('combobox', { name: 'Camera' });
+    const [chosen, other] = [...choice.options].map(({ value }) => value);
+    expect(choice).toHaveValue(chosen);
+    choice.addEventListener('keydown', () => { // browsers choose the entry that begins with what is typed
+      choice.value = other as string;
+    });
+    choice.focus();
+    const said = () => inDialog().queryByText(/^Read, but not used/);
+    keys.likeScanner();
+    await user.keyboard(`${ADDRESS}{Enter}`);
+    const before = said();
+    expect(before).toBeInTheDocument();
+    keys.likeScanner();
+    await user.keyboard(`${ADDRESS}{Enter}`);
+    expect(said()).toBeInTheDocument();
+    expect(said()).not.toBe(before);
+    expect(choice).toHaveValue(chosen);
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it('Q-SEC-9, W04.4: a password field below the dialog does not count; beside what is in it a fast text is no scan and is not named', async () => {
+    const { user, read } = await open();
+    await live();
+    render({ render: () => h('main', [h('input', { type: 'password', 'aria-label': 'Below' })]) });
+    keys.likeScanner();
+    await user.keyboard(`${ADDRESS}{Enter}`);
+    expect(inDialog().getByText(/^Read, but not used/)).toHaveTextContent(ADDRESS);
+    const password = document.createElement('input');
+    password.type = 'password';
+    dialog().append(password);
+    keys.likeScanner();
+    await user.keyboard(`${MILK}{Enter}`);
+    await settle();
+    expect(read).not.toHaveBeenCalled();
+    expect(dialog()).not.toHaveTextContent(MILK);
   });
 
   it('W04.4, Q-UX-1: so does one with the focus on a notice beside the dialog, which is not pressed', async () => {

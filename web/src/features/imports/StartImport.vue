@@ -9,7 +9,13 @@ import type { ShownPreview } from './importPreview';
 import { scopeText, sumOf } from './runTexts';
 
 /** W26.4: what the import would do, what it still waits for, and the button that starts it. */
-const props = defineProps<{ preview: ShownPreview; answers: Answers; blocked: boolean }>();
+const props = defineProps<{
+  preview: ShownPreview;
+  answers: Answers;
+  /** Something newer than the last start is said on the page: its message goes. */
+  isRefusalOver: boolean;
+  blocked: boolean;
+}>();
 const emit = defineEmits<{ start: [] }>();
 const { t } = useText();
 const format = useFormat();
@@ -39,7 +45,7 @@ const missing = computed(() => {
     </dl>
     <p>{{ summary }}</p>
     <p v-if="missing !== undefined">{{ missing }}</p>
-    <FormStatus :form="answers.form" />
+    <FormStatus v-if="!isRefusalOver" :form="answers.form" />
     <UiButton :label="t('web.import.start.button')" :busy="answers.form.busy.value" :blocked="blocked"
       @click="emit('start')" />
   </div>

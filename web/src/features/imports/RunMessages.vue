@@ -7,7 +7,8 @@ import { recordOf } from './hintGroups';
 
 /**
  * W26.4, FM-IMP-5: the messages of one run, in the order in which it wrote them (`id`). The server writes their texts, so they are
- * read again after a language switch. The filters belong to this run: the next one opens with all its messages.
+ * read again after a language switch. The text stands right behind the level, which stays in view: on a narrow screen it is read
+ * without scrolling. The filters belong to this run: the next one opens with all its messages.
  */
 const props = defineProps<{ runId: number }>();
 const { t, locale } = useText();
@@ -20,10 +21,10 @@ const list = useListView({
   columns: listColumns<ImportMessageResponse>()([
     { key: 'level', label: textKey('web.import.messages.level'), hideable: false,
       value: ({ level }) => t(enumKey('ImportMessageLevel', level)) },
+    { key: 'text', label: textKey('web.import.messages.text'), value: ({ text }) => text, width: { min: 14, max: 44 } },
     { key: 'entity', label: textKey('web.import.count.entity'),
       value: ({ entity }) => (entity === undefined ? undefined : t(enumKey('ImportEntity', entity))) },
     { key: 'record', label: textKey('web.import.messages.record'), value: recordOf, width: { min: 8, max: 18 } },
-    { key: 'text', label: textKey('web.import.messages.text'), value: ({ text }) => text, width: { min: 14, max: 44 } },
   ]),
   rowKey: ({ id }) => id,
   defaultSort: { field: 'id', direction: 'asc' },

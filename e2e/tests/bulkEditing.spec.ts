@@ -33,10 +33,13 @@ async function openTable(page: Page, app: App, mark: string): Promise<EditableTa
   return table;
 }
 
-/** W06.2: types into a cell and goes on with Enter. */
+/** Between two keys of a person, Enter included: with 50 ms or less they are those of a hand scanner (W04.4, W06.3). */
+const KEY_PAUSE_MILLISECONDS = 120;
+
+/** W06.2: types into a cell like a person and goes on with Enter. */
 async function type(page: Page, cell: Locator, text: string): Promise<void> {
   await cell.click();
-  await page.keyboard.type(text);
+  await page.keyboard.type(text, { delay: KEY_PAUSE_MILLISECONDS });
   await page.keyboard.press('Enter');
   await expect(cell).toHaveText(text);
 }

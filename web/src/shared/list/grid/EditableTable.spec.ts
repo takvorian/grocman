@@ -109,7 +109,7 @@ describe('the editable table (W06)', () => {
 
   it('W06.2, W06.4: input nobody confirmed is said, not entered, when a search, another order or another page takes its row away', async () => {
     const { user } = await renderGrid();
-    const kept = (id: number) => Object.fromEntries(demoTable.edits?.stateOf(demoRow(id)).changes ?? []);
+    const kept = (id: number) => Object.fromEntries(demoTable.edits?.stateOf(demoRows.value.find((one) => one.id === id) ?? demoRow(id)).changes ?? []);
 
     let open = holdList();
     await user.type(screen.getByRole('searchbox'), 'Item 7');
@@ -852,5 +852,153 @@ describe('the editable table (W06)', () => {
     await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancel' }));
     await settle();
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+});
+
+describe('the table without rows (W06.1, W00.6)', () => {
+  it('W00.6, W06.1: says why where its region stands, however wide the columns are, by the same means as a list', async () => {
+    const { user } = await renderGrid();
+    const region = () => grid().closest('[data-focus-home]') as HTMLElement;
+    expect(region()).not.toHaveClass('list-state-region');
+    await user.type(screen.getByRole('searchbox'), 'zz');
+    const text = await pageHas(() => screen.queryByText(/^No entries match/) ?? undefined);
+    expect(text.closest('.list-state')).not.toBeNull();
+    expect(region()).toHaveClass('list-state-region');
+    expect(region()).toContainElement(text);
+  });
+});
+
+describe('a hand scan in the editable table (W06.3, W04.4, D88)', () => {
+  const CODE = '4001234567893';
+  const NOT_USED = 'The scanned code was not used: nothing is scanned here at the moment.';
+  type User = Awaited<ReturnType<typeof renderGrid>>['user'];
+  async function scan(user: User, code = CODE): Promise<void> {
+    speed.likeScanner();
+    await user.keyboard(`${code}{Enter}`);
+    speed.likePerson();
+    await settle();
+    await pageHas(() => screen.queryByText(NOT_USED) ?? undefined);
+  }
+  const changesOf = (id: number) => Object.fromEntries(demoTable.edits?.stateOf(demoRows.value.find((one) => one.id === id) ?? demoRow(id)).changes ?? []);
+  const editor = () => document.querySelector<HTMLInputElement>('.grid__cell--editing :is(input, ul)') as HTMLInputElement;
+
+  it('W06.3: into an open editor of a text or number: it keeps what was typed, goes on, and the scan is said not to be used', async () => {
+    const { user } = await renderGrid();
+    await user.click(cell('Item 1', QUANTITY));
+    await user.keyboard('12');
+    await scan(user);
+    expect(editor()).toHaveValue('12');
+    expect(editor()).toHaveFocus();
+    await user.keyboard('3{Enter}');
+    expect(changesOf(1)).toEqual({ quantity: '123' });
+  });
+
+  it.each([['Name', 1], ['Quantity', QUANTITY], ['Category', CATEGORY], ['Tags', TAGS], ['Active', ACTIVE]])(
+    'W06.3: onto a cell without an editor (%s): nothing is entered, and the cell keeps the focus', async (_column, column) => {
+      const { user } = await renderGrid();
+      await user.click(cell('Item 2', column));
+      await scan(user, 'vd 12345');
+      expect(editor()).toBeNull();
+      expect(changesOf(2)).toEqual({});
+      expect(cell('Item 2', column)).toHaveFocus();
+      expect(cell('Item 3', column)).not.toHaveFocus();
+    });
+
+  it('W06.3: into an open choice: text, marked option and what counts as touched are as before', async () => {
+    const { user } = await renderGrid();
+    await user.click(cell('Item 1', CATEGORY));
+    await user.keyboard('{F2}');
+    await scan(user, 'dairy 7');
+    expect(editor()).toHaveValue('Bread');
+    expect(within(screen.getByRole('listbox')).getAllByRole('option').length).toBeGreaterThan(2); // not narrowed
+    await user.keyboard('{Enter}');
+    expect(changesOf(1)).toEqual({});
+    await user.click(cell('Item 2', CATEGORY));
+    await user.keyboard('{F2}{ArrowDown}');
+    const marked = () => within(screen.getByRole('listbox')).getByRole('option', { selected: true }).textContent;
+    const before = marked();
+    await scan(user, 'dairy 7');
+    expect(marked()).toBe(before);
+    await user.keyboard('{Enter}');
+    expect(cell('Item 2', CATEGORY)).toHaveTextContent(before);
+  });
+
+  it('W06.3: into an open choice whose value is no longer offered: Enter afterwards keeps the value, as without the scan', async () => {
+    const { user } = await renderGrid([demoRow(3, { category: '2' }), demoRow(4)]); // "Drinks" is not offered to this row
+    await user.click(cell('Item 3', CATEGORY));
+    await user.keyboard('{F2}');
+    await scan(user);
+    await user.keyboard('{Enter}');
+    expect(changesOf(3)).toEqual({});
+  });
+
+  it('W06.3: into an open choice of several: neither what is chosen nor the marked option changes', async () => {
+    const { user } = await renderGrid();
+    await user.click(cell('Item 1', TAGS));
+    await user.keyboard('{F2} '); // the first one is chosen
+    const marked = editor().getAttribute('aria-activedescendant');
+    await scan(user, 'organic 12');
+    expect(editor().getAttribute('aria-activedescendant')).toBe(marked);
+    await user.keyboard('{Enter}');
+    expect(changesOf(1)).toEqual({ tags: ['7'] });
+  });
+
+  it('W06.3: a code whose second character is a space, onto a closed choice of several: what the space chose is taken back too', async () => {
+    const { user } = await renderGrid();
+    await user.click(cell('Item 2', TAGS));
+    await scan(user, 'o 12345');
+    expect(editor()).toBeNull();
+    expect(changesOf(2)).toEqual({});
+    expect(cell('Item 2', TAGS)).toHaveFocus();
+  });
+
+  it('W06.3, W06.1: two letters 40 ms apart that find a choice, then the space: it is chosen', async () => {
+    const { user } = await renderGrid();
+    await user.click(cell('Item 1', TAGS));
+    await speed.withGaps(user, [['o', 0], ['r', 40], [' ', 200], ['{Enter}', 200]]);
+    expect(changesOf(1)).toEqual({ tags: ['8'] }); // "Organic"
+    expect(editor()).toBeNull();
+  });
+
+  it('W06.3, W06.1: two letters 40 ms apart that find a choice, then Enter: the editor closes', async () => {
+    const { user } = await renderGrid();
+    await user.click(cell('Item 1', TAGS));
+    await speed.withGaps(user, [['o', 0], ['r', 40], ['{Enter}', 200]]);
+    expect(editor()).toBeNull();
+    expect(cell('Item 2', TAGS)).toHaveFocus();
+  });
+
+  it('W06.3, W06.2: two digits and Enter 40 ms apart, then Enter: two rows down', async () => {
+    const { user } = await renderGrid();
+    await user.click(cell('Item 1', QUANTITY));
+    await speed.withGaps(user, [['1', 0], ['2', 40], ['{Enter}', 40], ['{Enter}', 200]]);
+    expect(changesOf(1)).toEqual({ quantity: '12' });
+    expect(cell('Item 3', QUANTITY)).toHaveFocus();
+  });
+
+  it.each<[string, readonly number[], boolean]>([
+    ['all gaps 45 ms: a scan', [45, 45, 45, 45, 45, 45, 45], true],
+    ['uneven gaps, some longer than 50 ms: typed', [30, 60, 40, 80, 35, 50, 70], false],
+    ['Enter 60 ms after characters 40 ms apart: typed', [40, 40, 40, 40, 40, 40, 60], false],
+  ])('W06.3, W04.4: seven characters and Enter in a cell opened by typing, %s', async (_name, gaps, isScan) => {
+    const { user } = await renderGrid();
+    await user.click(cell('Item 2', 1));
+    await speed.withGaps(user, [['B', 0], ...['u', 't', 't', 'e', 'r', 's', '{Enter}'].map((key, index) => [key, gaps[index] as number] as const)]);
+    await settle();
+    expect(changesOf(2)).toEqual(isScan ? {} : { name: 'Butters' });
+    expect(editor()).toBeNull();
+    expect(screen.queryAllByText(NOT_USED)).toHaveLength(isScan ? 1 : 0);
+  });
+
+  it('W06.3: a person who types fast is no scanner: what they typed is entered', async () => {
+    const { user } = await renderGrid();
+    await user.click(cell('Item 1', QUANTITY));
+    await user.keyboard('7');
+    speed.likeScanner();
+    await user.keyboard('5'); // two keys at once
+    speed.goOnLikePerson();
+    await user.keyboard('2500{Enter}');
+    expect(changesOf(1)).toEqual({ quantity: '752500' });
+    expect(screen.queryByText(NOT_USED)).toBeNull();
   });
 });

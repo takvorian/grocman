@@ -10,7 +10,7 @@ import { useAnswers } from './answers';
 import { latestRun, type FollowedRun } from './followedRun';
 import type { ImportPreview, ShownPreview } from './importPreview';
 import type { AnswersByQuestion } from './questionMessages';
-import { sumOf } from './runTexts';
+import { mayHaveSaved, sumOf } from './runTexts';
 
 /** Another run is going on: only one does at a time. */
 const IMPORT_RUNNING = 'IMPORT_RUNNING';
@@ -66,6 +66,8 @@ export function useImportStart({ preview, followed, lastRun, isSaving, focusOnRu
   const undecided = shallowRef<TextKey>();
   /** The runs were read after a start: what a reading before could not tell is known now. */
   const hasRead = ref(false);
+  /** Why the last start was refused is not said any more: a preview has been asked for since, or an import is shown. */
+  const isRefusalOver = ref(false);
   let latest: SentStart | undefined;
   let failure: unknown;
 
@@ -101,6 +103,7 @@ export function useImportStart({ preview, followed, lastRun, isSaving, focusOnRu
   }
 
   async function send(given: ImportAnswerRequest[]): Promise<ImportRunResponse> {
+    preview.forgetRefusal(); // what the page says from now on is about this attempt
     latest = { ...latest!, answers: [new Map(given.map(({ key, answer }) => [key, answer.trim()]))] };
     try {
       return await call(api.runGrocyImport({ body: { ...latest.preview.request, answers: given },
@@ -116,6 +119,7 @@ export function useImportStart({ preview, followed, lastRun, isSaving, focusOnRu
       return;
     }
     note.value = undefined;
+    isRefusalOver.value = false;
     failure = undefined;
     const run = await answers.form.submit();
     if (run !== undefined && latest !== undefined) {
@@ -157,12 +161,16 @@ export function useImportStart({ preview, followed, lastRun, isSaving, focusOnRu
 
   /**
    * What became of the start that was refused (409: a run was under way, and after a lost start it may be the user's), or
-   * whose answer was lost.
+   * whose answer was lost. A first reading of the runs that failed leaves no run to compare with: after a lost start the preview may
+   * then be called out of date without cause, which is the safe side.
    */
   async function findRun(isRefused: boolean): Promise<void> {
     const known = lastRun.value?.id;
     const newest = await latestRun();
     const sent = lost.value;
+    if (newest !== undefined && newest.id !== known && newest.status !== 'RUNNING' && mayHaveSaved(newest)) {
+      preview.outdate(); // also where the page does not show it
+    }
     lastRun.value = newest;
     hasRead.value = true;
     undecided.value = undefined;
@@ -217,6 +225,10 @@ export function useImportStart({ preview, followed, lastRun, isSaving, focusOnRu
     forgetNote(): void {
       note.value = undefined;
     },
+    isRefusalOver,
+    forgetRefusal(): void {
+      isRefusalOver.value = true;
+    },
     originOf: (runId: number): StartedRun['origin'] | 'other' =>
       (started.value?.id === runId ? started.value.origin : 'other'),
     /** The answers the run was sent with, as far as the page knows them. */
@@ -226,9 +238,11 @@ export function useImportStart({ preview, followed, lastRun, isSaving, focusOnRu
      * may be the user's stays true of its result.
      */
     runEnded({ id }: ImportRunResponse): void {
+      isRefusalOver.value = true;
       if (started.value?.id === id) {
         return;
       }
+      undecided.value = undefined; // the runs could be read since: the note below says what is known now
       if (lost.value !== undefined) {
         note.value = { key: textKey('web.import.start.stillUnknown') };
       } else if (note.value?.runId === id) {

@@ -143,7 +143,7 @@ function cellClass(column: ListColumn<Row, S>): string | undefined {
           @click="keepingFocus(() => list.marks.clear())" />
       </template>
     </div>
-    <div class="data-table__region" role="region" :aria-labelledby="captionId" tabindex="0" data-focus-home>
+    <div class="data-table__region" :class="{ 'list-state-region': status !== 'ready' || empty }" role="region" :aria-labelledby="captionId" tabindex="0" data-focus-home>
       <table class="data-table__table" :class="{ 'data-table__table--compact': list.options.compact }"
         :aria-busy="list.loading.value ? 'true' : 'false'">
         <caption :id="captionId" class="visually-hidden">{{ t(list.options.title) }}</caption>

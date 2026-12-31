@@ -23,6 +23,8 @@ export interface PreviewOptions {
   savedState: () => string;
   /** The id of the element around the reason of a refusal. */
   messageId: string;
+  /** A preview is asked for: what is said from now on is about this attempt. */
+  asking: () => void;
   /** A preview was read; the one before is still there. */
   arrived: (preview: ShownPreview) => void;
 }
@@ -53,6 +55,7 @@ export function useImportPreview(options: PreviewOptions) {
     const language = locale.value;
     const request = options.request();
     refusal.value = undefined;
+    options.asking();
     try {
       const answer = await call(api.previewGrocyImport({ body: request, headers: requestTimeout(TIMEOUT_MS),
         signal: left.signal }));
@@ -97,6 +100,10 @@ export function useImportPreview(options: PreviewOptions) {
     foreign: computed(() => shown.value !== undefined && shown.value.language !== locale.value),
     read,
     outdate,
+    /** Something newer is said in its place. */
+    forgetRefusal(): void {
+      refusal.value = undefined;
+    },
     clear(): void {
       shown.value = undefined;
       refusal.value = undefined;

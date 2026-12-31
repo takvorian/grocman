@@ -1,9 +1,12 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { screen, waitFor, within } from '@testing-library/vue';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { ImportCountsResponse, ImportRunResponse, ImportStageResponse } from '@/api';
 import { onPage, routeIs, titleShown } from '@/test/events';
 import { jsonResponse, problemResponse, withPermissions } from '@/test/fakeServer';
 import { nextReading, openImports, shown, useProgressClock } from '@/test/imports/importPages';
-import { endAs, progressTo, run, runPath, RUNS_PATH, underWay } from '@/test/imports/importServer';
+import { counts, endAs, PREVIEW_PATH, progressTo, run, runPath, RUNS_PATH, underWay } from '@/test/imports/importServer';
 import { switchLanguage } from '@/test/languageSwitch';
 import { lastQuery, plain, rowsOf } from '@/test/pageActions';
 
@@ -40,6 +43,73 @@ describe('import logs under "System" (FM-IMP-5, W26.4)', () => {
       .toEqual([['Units', '6', '2', '0', '4', '0', '0']]);
     await waitFor(() => expect(rowsOf(screen.getByRole('table', { name: 'Messages' }))).toHaveLength(1));
     expect(screen.getByRole('link', { name: 'All import logs' })).toHaveAttribute('href', '/settings/system/imports');
+  });
+
+  it('Q-UX-2, W26.4: the text of a message stands right behind its level and wraps, also a word that is longer than the column', async () => {
+    const recordName = 'Wholegrainoatflakesfromcontrolledorganiccultivation'.repeat(4);
+    await openImports('/settings/system/imports/3', { state: { runs: [run(3, { warnings: 1 })], messages: new Map([[3,
+      [{ id: 1, level: 'WARNING', code: 'PLURAL_NOT_USABLE', entity: 'UNIT', externalId: '3', recordName }]]]) } });
+    const table = await onPage(() => screen.queryByRole('table', { name: 'Messages' }));
+    await waitFor(() => expect(table).toHaveTextContent(recordName));
+    expect(within(table).getAllByRole('columnheader').map((head) => plain(head.textContent).trim()))
+      .toEqual(['Importance', 'Message', 'Kind of record', 'Record']);
+    const row = within(table).getAllByRole('row')[1] as HTMLTableRowElement;
+    for (const cell of [row.cells[1], row.cells[3]]) {
+      expect(cell?.firstElementChild).toHaveClass('data-table__content--limited');
+    }
+    expect(row.cells[3]).toHaveTextContent(recordName);
+  });
+
+  describe('every value of the contract has a text (W26.2, W26.3, W26.4)', () => {
+    type Schemas = Record<string, { properties: Record<string, { enum?: string[]; items?: { enum?: string[] } }> }>;
+    const { schemas } = (JSON.parse(readFileSync(resolve(process.cwd(), '../backend/openapi/openapi.json'), 'utf8')) as
+      { components: { schemas: Schemas } }).components;
+    const valuesOf = <T extends string>(schema: string, property: string): T[] => {
+      const found = schemas[schema]?.properties[property];
+      const values = found?.enum ?? found?.items?.enum ?? [];
+      expect(values.length, `${schema}.${property}`).toBeGreaterThan(1);
+      return values as T[];
+    };
+    const scope = valuesOf<ImportRunResponse['scope'][number]>('ImportRunResponse', 'scope');
+    const stageNames = valuesOf<ImportStageResponse['stage']>('ImportStageResponse', 'stage');
+    const stageStatuses = valuesOf<ImportStageResponse['status']>('ImportStageResponse', 'status');
+    const entities = valuesOf<ImportCountsResponse['entity']>('ImportCountsResponse', 'entity');
+    const statuses = valuesOf<ImportRunResponse['status']>('ImportRunResponse', 'status');
+    /** Every stage with all entities; `shift` gives the stages other statuses. */
+    const stages = (shift: number): ImportStageResponse[] => stageNames.map((stage, index) => ({ stage,
+      status: stageStatuses[(index + shift) % stageStatuses.length]!, counts: entities.map((entity) => counts(entity, 3, { created: 3 })) }));
+    /** A value or a key instead of a text. */
+    const raw = (root: HTMLElement): string[] => [...root.querySelectorAll('td, th, dd, h3, .ui-badge, label, li, p, option')]
+      .map(({ textContent }) => textContent.trim())
+      .filter((text) => /common\.enum|web\.import/.test(text) || [...scope, ...stageNames, ...stageStatuses, ...entities, ...statuses].includes(text as never));
+    const main = () => document.querySelector('main') as HTMLElement;
+
+    it.each(statuses.flatMap((status) => (['en', 'de'] as const).map((language) => [status, language] as const)))(
+      'FM-IMP-5: in the log of a run that is %s (%s)', async (status, storedLanguage) => {
+        const messages = entities.map((entity, index) => ({ id: index + 1, level: 'INFO' as const, code: 'PLURAL_NOT_USABLE', entity, recordName: 'Can' }));
+        await openImports('/settings/system/imports/3', { storedLanguage,
+          state: { runs: [run(3, { status, scope, stages: stages(statuses.indexOf(status)) })], messages: new Map([[3, messages]]) } });
+        await onPage(() => main().querySelector<HTMLElement>('.run-stage'));
+        expect(main().querySelectorAll('.run-stage')).toHaveLength(stageNames.length);
+        if (status !== 'RUNNING') {
+          await waitFor(() => expect(rowsOf(screen.getByRole('table', { name: /^(Messages|Meldungen)$/ }))).toHaveLength(entities.length));
+        }
+        expect(raw(main())).toEqual([]);
+      });
+
+    it('W26.2, W26.3: on the page of the import: each scope with its description, each stage and kind in the preview', async () => {
+      const { user } = await openImports('/settings/import', { before: (server) => {
+        server.on('POST', PREVIEW_PATH, () => jsonResponse({ sourceAddress: 'https://grocy.example.org', sourceVersion: '4.5.0', hints: [], questions: [],
+          stages: stages(0).map(({ stage, counts: all }) => ({ stage, counts: all })) }));
+      } });
+      const names = { MASTER_DATA: /^Master data Units with their conversions/, STOCK: /^Stock The present stock/, PICTURES: /^Product pictures The pictures/ };
+      for (const value of scope) {
+        expect(screen.getByRole('checkbox', { name: names[value] })).toBeInTheDocument();
+      }
+      await user.click(screen.getByRole('button', { name: 'Read preview' }));
+      await waitFor(() => expect(main().querySelectorAll('table')).toHaveLength(stageNames.length));
+      expect(raw(main())).toEqual([]);
+    });
   });
 
   it('FM-IMP-5: a run that goes on is followed on its page until it ends, in the language chosen', async () => {

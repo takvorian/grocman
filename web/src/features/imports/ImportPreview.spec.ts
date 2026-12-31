@@ -146,6 +146,89 @@ describe('import, step 2: the preview (W26.3)', () => {
     expect(abbreviation(name)).toHaveValue('');
   });
 
+  /** The preview is read again when the household is this one. */
+  async function readAgain(page: Awaited<ReturnType<typeof openImports>>, change: (asked: Asked) => Asked) {
+    page.imports.questions = page.imports.questions.map(change);
+    const before = page.server.requestsTo('POST', PREVIEW_PATH).length;
+    await page.user.click(button('Read preview again'));
+    await waitFor(() => expect(page.server.requestsTo('POST', PREVIEW_PATH)).toHaveLength(before + 1));
+    await waitFor(() => expect(button('Read preview again')).not.toHaveAttribute('aria-busy', 'true'));
+  }
+  type Asked = ReturnType<typeof grocyHousehold>['questions'][number];
+  const named = (externalId: string, recordName: string) => (asked: Asked): Asked =>
+    (asked.externalId === externalId ? { ...asked, recordName } : asked);
+  const removedNote = () => screen.queryByText(/^Answers of yours that no longer fitted/);
+
+  it('W26.3: an answer stays when the record is only written another way, as the server compares names', async () => {
+    const page = await openImports();
+    await readPreview(page.user);
+    await answerGlass(page.user);
+    await readAgain(page, named('2', '  GLÀSS '));
+    expect(within(screen.getByRole('group', { name: 'GLÀSS' })).getByRole('textbox', { name: /What is the abbreviation/ })).toHaveValue('gl');
+    expect(removedNote()).not.toBeInTheDocument();
+  });
+
+  it('W26.3: a field the user has emptied stays empty for the same question, also when it was empty at first and a proposal comes', async () => {
+    const page = await openImports();
+    await readPreview(page.user);
+    await page.user.clear(abbreviation('Can')); // proposed: "Can"
+    await answerGlass(page.user);
+    await page.user.clear(abbreviation('Glass')); // no proposal
+    await readAgain(page, (asked) => (asked.externalId === '2' && asked.code === 'UNIT_ABBREVIATION' ? { ...asked, proposal: 'gls' } : asked));
+    expect(abbreviation('Can')).toHaveValue('');
+    expect(abbreviation('Glass')).toHaveValue('');
+    expect(step('2. Preview')).toHaveTextContent('Answers still needed: 2');
+    expect(removedNote()).not.toBeInTheDocument();
+    await readAgain(page, (asked) => asked);
+    expect(abbreviation('Glass')).toHaveValue(''); // still
+  });
+
+  it('W26.3: a choice that is taken back stays without an answer when a proposal comes', async () => {
+    const jar: Asked = { entity: 'UNIT', externalId: '7', recordName: 'Jar', code: 'UNIT_KIND', form: 'CHOICE', choices: ['WEIGHT', 'COUNT'],
+      enumName: 'UnitKind', required: false, answeredBefore: false };
+    const page = await openImports('/settings/import', { state: { questions: [jar] } });
+    await readPreview(page.user);
+    await page.user.selectOptions(kind('Jar'), 'COUNT');
+    await page.user.selectOptions(kind('Jar'), 'No answer');
+    await readAgain(page, (asked) => ({ ...asked, proposal: 'WEIGHT' }));
+    expect(kind('Jar')).toHaveDisplayValue('No answer');
+    expect(kind('Jar')).toHaveAccessibleDescription('Without an answer this applies: Weight.');
+    expect(removedNote()).not.toBeInTheDocument();
+  });
+
+  it('W26.3: a field nobody touched, or that holds the proposal again, takes the new proposal', async () => {
+    const page = await openImports();
+    await readPreview(page.user);
+    await page.user.type(abbreviation('Can'), 's');
+    await page.user.type(abbreviation('Can'), '{Backspace}');
+    await readAgain(page, (asked) => (asked.code === 'UNIT_ABBREVIATION' ? { ...asked, proposal: 'new' } : asked));
+    expect(abbreviation('Can')).toHaveValue('new');
+    expect(abbreviation('Glass')).toHaveValue('new');
+  });
+
+  it('W26.3: a field back at its proposal is as if nobody had touched it: empty later, for want of a proposal, it takes the next', async () => {
+    const page = await openImports();
+    await readPreview(page.user);
+    await page.user.type(abbreviation('Can'), 's{Backspace}');
+    const isCan = (asked: Asked) => asked.externalId === '3' && asked.code === 'UNIT_ABBREVIATION';
+    await readAgain(page, (asked) => {
+      const { proposal, ...unanswered } = asked;
+      return isCan(asked) && proposal !== undefined ? unanswered : asked;
+    });
+    expect(abbreviation('Can')).toHaveValue('');
+    await readAgain(page, (asked) => (isCan(asked) ? { ...asked, proposal: 'new' } : asked));
+    expect(abbreviation('Can')).toHaveValue('new');
+  });
+
+  it('W26.3: an emptied field ends with its question, and is no answer that was removed', async () => {
+    const page = await openImports();
+    await readPreview(page.user);
+    await page.user.clear(abbreviation('Can'));
+    await readAgain(page, named('3', 'Bottle'));
+    expect(abbreviation('Bottle')).toHaveValue('Can'); // the proposal for the other record
+    expect(removedNote()).not.toBeInTheDocument();
+  });
+
   it('W26.3: settings changed while it is read make it outdated at once', async () => {
     const hold = holdAnswers('POST', PREVIEW_PATH);
     const { user } = await openImports('/settings/import', { hold });
