@@ -1221,6 +1221,18 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   purchase one scanned package is proposed by `onePackage` (`features/bookings/purchasePackages.ts`, W19.4, D40): one
   purchase unit of kind COUNT or PACKAGE if it can be entered, else the content of the barcode; a content in the
   purchase unit itself stays that amount, and the same package scanned again adds one (`onePackageMore`).
+- More of the hand scanner and of what stands around a list (W06.3, W26, W23.1, Q-UX-1, D88): an element whose parts
+  take what is typed in turn (the editable table: a cell opens its editor with the first character) is one target of a
+  scan: it is marked `data-keeps-content` and calls `keepsContent(element, keep)` (`scannerInput.ts`), where `keep`
+  notes what it has and returns what brings that back; what is held back from a person who types fast still goes by
+  the part that gets the key. The camera dialog is a place too (`usePlaceScanner` in `CameraScanDialog.vue`). A spec
+  that types into a cell calls `likePerson()` first and types measured gaps with `withGaps`
+  (`test/products/scannerKeys.ts`); an end-to-end test types into a cell key by key with a `delay` above 50 ms. A
+  `UiMessage` that the page takes away while it has the focus hands the focus on itself, to the part of the page around
+  it, else to the page's `h1`. What stands in place of the rows of a list (`ListState`) is read where the region that
+  scrolls stands (class `list-state-region`). The tab bar of the settings scrolls only itself, and brings the selected
+  tab into view only when the tab, the language or its width changes. Whether a run of the import that failed or was
+  interrupted may have saved something is answered only by `mayHaveSaved` (`features/imports/runTexts.ts`).
 - Buttons while an action runs (Q-UX-1): a button whose own action runs is `:busy` (`aria-busy`, `aria-disabled`; it
   takes no press, stays in the Tab order and keeps the focus), never `:disabled`: a disabled button loses the focus to
   the page. A button beside it that may have the focus when the other action starts (a shortcut such as Ctrl+Enter) is
