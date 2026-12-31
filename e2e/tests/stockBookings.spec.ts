@@ -1,39 +1,49 @@
+import type { App } from '../support/app';
 import { BookingPage } from '../support/booking';
 import { dateIn, daysAfter, priceIn } from '../support/formats';
+import type { MasterData } from '../support/masterData';
 import { INSTALLATION_LANGUAGE } from '../support/stack';
 import { StockPage } from '../support/stockPage';
 import { expect, test } from '../support/test';
+import type { Texts } from '../support/texts';
 import { uniqueName } from '../support/unique';
+import type { Users } from '../support/users';
 
 const PURCHASED_ON = '2026-01-05';
-/** Far enough away that no entry of this test is ever reported as expiring. */
+/** Far enough away that no entry of these tests is ever reported as expiring. */
 const [SOONER, LATER] = ['2098-03-01', '2099-05-31'];
+const PRICE_OF_ONE = 0.5;
+const DUE_DAYS_AFTER_FREEZING = 1000;
 
-test('Q-QA-5 W03.2 W03.3 W03.7 W19.2 W19.3 W19.4 W20.1 W20.2 W00.8 FM-S-4 FM-S-7 FM-BK-8 FM-BK-9 FM-BK-10 FM-BK-11 '
-  + 'FM-BK-12 FM-BK-13 FM-BK-16: every booking about two entries shows what it will do, and the stock page what it did',
-async ({
-  app, clock, masterData, page, stock, texts, users,
-}) => {
+/** A user, and a product of the test's own with the places it is kept at. */
+async function household({ app, masterData, texts, users }:
+  { app: App; masterData: MasterData; texts: Texts; users: Users }) {
   await users.signedIn({ permissions: ['STOCK_READ', 'STOCK_BOOK', 'STOCK_REVERSE'], language: 'de' });
   const german = app.in('de');
-  const { t } = german;
-  const shipped = texts.in(INSTALLATION_LANGUAGE);
   const piece = await masterData.unit('Jar', 'COUNT');
   const [pantry, kitchen, cellar, freezer] = await Promise.all([masterData.location('Pantry'),
     masterData.location('Kitchen'), masterData.location('Cellar'), masterData.location('Freezer', 'FREEZER')]);
-  const dueDaysAfterFreezing = 1000;
   const product = await masterData.product(uniqueName('Beans'), piece,
-    { consumeLocationId: kitchen.id, freezable: false, dueDaysAfterFreezing });
+    { consumeLocationId: kitchen.id, freezable: false, dueDaysAfterFreezing: DUE_DAYS_AFTER_FREEZING });
+  // What was bought without a price is worth what the product cost last (FM-S-7).
+  const stockPage = new StockPage(german, 'de', product, piece, { priceOfOne: PRICE_OF_ONE });
+  return { german, t: german.t, shipped: texts.in(INSTALLATION_LANGUAGE), piece, pantry, kitchen, cellar, freezer,
+    product, stockPage };
+}
+
+test('Q-QA-5 W03.2 W03.3 W19.2 W19.3 W19.4 W20.1 W00.8 FM-S-4 FM-S-7 FM-BK-8 FM-BK-9 FM-BK-10 FM-BK-11: '
+  + 'taking, opening and moving stock shows what it will do, and the stock page what it did', async ({
+  app, masterData, page, stock, texts, users,
+}) => {
+  const { german, t, shipped, piece, pantry, kitchen, cellar, product, stockPage } =
+    await household({ app, masterData, texts, users });
+  const { amount, subject } = stockPage;
   const bought = { unit: piece, location: pantry, purchasedOn: PURCHASED_ON };
-  const price = { ofAll: 3, ofOne: 0.5 };
-  await stock.purchase(product, { ...bought, amount: 6, dueDate: LATER, price: price.ofAll });
+  await stock.purchase(product, { ...bought, amount: 6, dueDate: LATER, price: 6 * PRICE_OF_ONE });
   await stock.purchase(product, { ...bought, amount: 10, dueDate: SOONER });
   const placed = { location: pantry, purchasedOn: PURCHASED_ON };
   const sooner = { ...placed, amount: 10, dueDate: SOONER };
   const later = { ...placed, amount: 6, dueDate: LATER };
-  // What was bought without a price is worth what the product cost last (FM-S-7).
-  const stockPage = new StockPage(german, 'de', product, piece, { priceOfOne: price.ofOne });
-  const { amount, subject } = stockPage;
 
   await page.goto('/');
   await stockPage.open();
@@ -62,7 +72,7 @@ async ({
     await dialog.input('web.booking.amount.amount').fill('1');
     await dialog.input('web.bookings.spoilage.reason')
       .selectOption({ label: shipped('common.key.SPOILAGE_REASON_MOULD') });
-    await expect(dialog.root.getByText(t('web.bookings.spoilage.value', [priceIn('de', price.ofOne)]))).toBeVisible();
+    await expect(dialog.root.getByText(t('web.bookings.spoilage.value', [priceIn('de', PRICE_OF_ONE)]))).toBeVisible();
     await dialog.book(subject(1));
     await stockPage.expectEntries([sooner, good]);
   });
@@ -98,6 +108,26 @@ async ({
     await dialog.book(subject(5));
     await stockPage.expectEntries([unopened, opened, moved]);
   });
+});
+
+test('Q-QA-5 W03.2 W03.7 W20.1 W20.2 FM-S-7 FM-BK-11 FM-BK-12 FM-BK-13 FM-BK-16: splitting, freezing and counting '
+  + 'stock shows what it will do, and the stock page what it did', async ({
+  app, clock, masterData, page, stock, texts, users,
+}) => {
+  const { german, t, shipped, piece, pantry, kitchen, cellar, freezer, product, stockPage } =
+    await household({ app, masterData, texts, users });
+  const { amount, subject } = stockPage;
+  // The stock the other test ends with.
+  const unopened = { location: pantry, purchasedOn: PURCHASED_ON, amount: 8, dueDate: SOONER };
+  const opened = { ...unopened, amount: 2, opened: true, location: kitchen };
+  const moved = { ...unopened, amount: 5, dueDate: LATER, location: cellar };
+  await stock.purchase(product, { ...moved, unit: piece, price: moved.amount * PRICE_OF_ONE });
+  await stock.purchase(product, { ...unopened, unit: piece });
+  await stock.purchase(product, { ...opened, unit: piece });
+
+  await page.goto('/');
+  await stockPage.open();
+  await stockPage.expectEntries([unopened, opened, moved]);
 
   const rest = { ...unopened, amount: 5 };
   const part = { ...unopened, amount: 3, location: cellar };
@@ -128,7 +158,7 @@ async ({
     await expect(due).not.toHaveValue(SOONER);
     frozen.dueDate = await due.inputValue();
     daysMeanwhile.push(clock.today()); // another one only at midnight
-    expect(daysMeanwhile.map((day) => daysAfter(day, dueDaysAfterFreezing))).toContain(frozen.dueDate);
+    expect(daysMeanwhile.map((day) => daysAfter(day, DUE_DAYS_AFTER_FREEZING))).toContain(frozen.dueDate);
     await expect(dialog.effects('web.bookings.transfer.effect')).toHaveText([
       t('web.bookings.transfer.effectWhole', [amount(3)]),
       t('web.booking.change.move', [cellar.name, freezer.name]),
@@ -155,6 +185,6 @@ async ({
     await expect(line).toHaveCount(1);
     await expect(line.getByRole('cell', { name: amount(14) })).toBeVisible();
     await expect(line.getByRole('cell', { name: dateIn('de', frozen.dueDate), exact: true })).toBeVisible();
-    await expect(line.getByRole('cell', { name: priceIn('de', 14 * price.ofOne), exact: true })).toBeVisible();
+    await expect(line.getByRole('cell', { name: priceIn('de', 14 * PRICE_OF_ONE), exact: true })).toBeVisible();
   });
 });
