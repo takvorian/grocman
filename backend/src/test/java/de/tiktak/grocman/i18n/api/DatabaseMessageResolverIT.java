@@ -12,6 +12,8 @@ import de.tiktak.grocman.common.error.ErrorCodes;
 import de.tiktak.grocman.common.text.InstallationLanguage;
 import de.tiktak.grocman.common.text.MessageResolver;
 import de.tiktak.grocman.i18n.domain.DatabaseMessageResolver;
+import de.tiktak.grocman.i18n.domain.LanguageInfo;
+import de.tiktak.grocman.i18n.domain.LanguageService;
 import de.tiktak.grocman.i18n.domain.TextChange;
 import de.tiktak.grocman.i18n.domain.TextMaintenanceService;
 import de.tiktak.grocman.i18n.domain.TextSnapshot;
@@ -32,6 +34,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -61,6 +64,8 @@ class DatabaseMessageResolverIT {
     private JsonMapper json;
     @Autowired
     private TextMaintenanceService maintenance;
+    @Autowired
+    private LanguageService languages;
     @Autowired
     private UiTextRepository texts;
     @Autowired
@@ -118,9 +123,7 @@ class DatabaseMessageResolverIT {
 
     @Test // Q-I18N-1 (review L3): a change that is rolled back after it was published leaves the snapshot alone
     void rolledBackChange_doesNotReplaceTheSnapshot() {
-        UiText german = texts.findAllWithLanguage().stream()
-                .filter(text -> text.getTextKey().equals(RULE_KEY) && text.getLanguage().getCode().equals("de"))
-                .findFirst().orElseThrow();
+        UiText german = germanRule();
         TextSnapshot before = resolver.snapshot();
 
         transaction.executeWithoutResult(status -> {
@@ -131,6 +134,24 @@ class DatabaseMessageResolverIT {
         assertThat(resolver.resolve(RULE_KEY, Locale.GERMAN, "R1", "test"))
                 .isEqualTo("Regel R1 verbietet das für test.");
         assertThat(resolver.snapshot()).isSameAs(before);
+    }
+
+    @Test // W25.5, W25.3: a transaction that knows a language as it was does not bring that state back with its commit
+    void languageReadBeforeItsChange_isNotSharedAfterTheCommit() {
+        LanguageInfo created = languages.create(TEST_LANGUAGE, "Xk", true);
+        assertThat(resolver.supportedLocales()).contains(Locale.forLanguageTag(TEST_LANGUAGE));
+        TransactionTemplate other = new TransactionTemplate(transaction.getTransactionManager());
+        other.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+
+        transaction.executeWithoutResult(status -> {
+            assertThat(languages.get(TEST_LANGUAGE).active()).isTrue();
+            other.executeWithoutResult(inner ->
+                    languages.update(TEST_LANGUAGE, created.version(), "Xk", false, false));
+            maintenance.save(List.of(new TextChange(RULE_KEY, "de", "Neu {0} {1}", germanRule().getVersion())));
+        });
+
+        assertThat(resolver.supportedLocales()).doesNotContain(Locale.forLanguageTag(TEST_LANGUAGE));
+        assertThat(resolver.resolve(RULE_KEY, Locale.GERMAN, "a", "b")).isEqualTo("Neu a b");
     }
 
     @Test // Q-I18N-5: a language without texts falls back to English per key; unknown keys resolve to the key
@@ -147,6 +168,12 @@ class DatabaseMessageResolverIT {
                         .header(HttpHeaders.ACCEPT_LANGUAGE, "de"))
                 .andExpect(jsonPath("$.code").value(ErrorCodes.NOT_FOUND))
                 .andExpect(jsonPath("$.detail").value("Das Angeforderte gibt es nicht."));
+    }
+
+    private UiText germanRule() {
+        return texts.findAllWithLanguage().stream()
+                .filter(text -> text.getTextKey().equals(RULE_KEY) && text.getLanguage().getCode().equals("de"))
+                .findFirst().orElseThrow();
     }
 
     private org.springframework.test.web.servlet.ResultActions rule(String language) throws Exception {
