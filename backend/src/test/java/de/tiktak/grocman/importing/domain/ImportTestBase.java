@@ -9,6 +9,10 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.AppenderBase;
 import de.tiktak.grocman.importing.persistence.ImportAnswerRepository;
 import de.tiktak.grocman.importing.persistence.ImportMappingRepository;
 import de.tiktak.grocman.importing.persistence.ImportRunMessageRepository;
@@ -63,13 +67,16 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.hibernate.SessionFactory;
 import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.BeforeEach;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.SmartInitializingSingleton;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -457,15 +464,62 @@ abstract class ImportTestBase {
 
     /** Of a whole run, without the requests that ask for its progress. */
     long statementsOfRun(ImportBehaviour behaviour, Map<String, String> answers) {
-        Statistics statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
-        statistics.setStatisticsEnabled(true);
-        try {
-            statistics.clear();
+        return statementsOf(() -> {
             runner.start(new ImportRequest(java.util.Set.copyOf(scope), behaviour, answers));
             await().atMost(120, TimeUnit.SECONDS).until(runner::isIdle);
-            return statistics.getPrepareStatementCount();
+        });
+    }
+
+    /**
+     * Without those that fetch the next 50 ids of a sequence: when that is due depends on how many ids every test
+     * before this one has used, so the same run would cost one or two more now and then.
+     */
+    long statementsOf(Runnable action) {
+        Statistics statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
+        BlocksOfIds blocks = new BlocksOfIds();
+        statistics.setStatisticsEnabled(true);
+        blocks.watch();
+        try {
+            statistics.clear();
+            action.run();
+            return statistics.getPrepareStatementCount() - blocks.fetched.get();
         } finally {
+            blocks.unwatch();
             statistics.setStatisticsEnabled(false);
+        }
+    }
+
+    /** Counts the statements that ask a sequence for ids, on every database, in the log of Hibernate. */
+    private static final class BlocksOfIds extends AppenderBase<ILoggingEvent> {
+
+        private static final Pattern NEXT_IDS = Pattern.compile("select (next value for|nextval ?\\()[^,]*",
+                Pattern.CASE_INSENSITIVE);
+
+        private final Logger sql = (Logger) LoggerFactory.getLogger("org.hibernate.SQL");
+        private final Level level = sql.getLevel();
+        private final boolean additive = sql.isAdditive();
+        private final AtomicLong fetched = new AtomicLong();
+
+        private void watch() {
+            setContext(sql.getLoggerContext());
+            start();
+            sql.setAdditive(false);
+            sql.setLevel(Level.DEBUG);
+            sql.addAppender(this);
+        }
+
+        private void unwatch() {
+            sql.detachAppender(this);
+            sql.setLevel(level);
+            sql.setAdditive(additive);
+            stop();
+        }
+
+        @Override
+        protected void append(ILoggingEvent statement) {
+            if (NEXT_IDS.matcher(statement.getFormattedMessage().strip()).matches()) {
+                fetched.incrementAndGet();
+            }
         }
     }
 

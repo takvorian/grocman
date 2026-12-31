@@ -1667,23 +1667,23 @@ class GrocyImportProductsIT extends ImportTestBase {
         long few = statementsOfRun(ImportBehaviour.UPDATE, Map.of());
         long fewAgain = statementsOfRun(ImportBehaviour.UPDATE, Map.of());
         LoggerFactory.getLogger(getClass()).info("Statements of a run that changes nothing: {}", fewAgain);
-        // 79, those of the barcodes stage and the one that looks for dated stock included, and a few more when a block of
-        // ids is used up; counting the uses of the gram would take 7 more
-        assertThat(fewAgain).as("nothing changed").isLessThanOrEqualTo(81);
+        // 79, those of the barcodes stage and the one that looks for dated stock included; counting the uses of the gram
+        // would take 7 more
+        assertThat(fewAgain).as("nothing changed").isLessThanOrEqualTo(80);
         grocy.clear(PRODUCTS);
         products(2000, MANY);
 
         long many = statementsOfRun(ImportBehaviour.UPDATE, Map.of());
 
-        // writes go in batches and ids come in blocks of 50; 100 products more
-        assertThat(many - few).isLessThanOrEqualTo(12);
+        // writes go in batches of 50; 100 products more
+        assertThat(many - few).isLessThanOrEqualTo(6);
         assertThat(statementsOfRun(ImportBehaviour.UPDATE, Map.of()) - fewAgain).as("nothing changed")
-                .isLessThanOrEqualTo(4);
+                .isLessThanOrEqualTo(2);
         for (int id = 2000; id < 2000 + MANY; id++) {
             grocy.row(PRODUCTS, id).put("min_stock_amount", 3);
         }
         assertThat(statementsOfRun(ImportBehaviour.UPDATE, Map.of()) - fewAgain).as("all changed")
-                .isLessThanOrEqualTo(30);
+                .isLessThanOrEqualTo(18);
         assertThat(storedProducts()).filteredOn(product -> product.draft().amounts().minStockAmount() != null)
                 .hasSize(MANY);
     }
@@ -1716,10 +1716,10 @@ class GrocyImportProductsIT extends ImportTestBase {
         String all = five + " / " + fifty + " / " + fiveHundred + ", changed and added " + changed;
         LoggerFactory.getLogger(getClass()).info("Statements with a conversion per product: {}", all);
 
-        // ids come in blocks of 50: 2 x 10 more for products and conversions, mappings and batches as many again
-        assertThat(fifty - five).as(all).isLessThanOrEqualTo(15);
-        assertThat(fiveHundred - five).as(all).isLessThanOrEqualTo(90);
-        assertThat(changed - five).as(all).isLessThanOrEqualTo(90);
+        // writes go in batches of 50
+        assertThat(fifty - five).as(all).isLessThanOrEqualTo(6);
+        assertThat(fiveHundred - five).as(all).isLessThanOrEqualTo(15);
+        assertThat(changed - five).as(all).isLessThanOrEqualTo(20);
     }
 
     private long statementsOfChanges(int from, int number, int value) {

@@ -960,14 +960,14 @@ class GrocyImportBarcodesIT extends ImportTestBase {
 
         long many = statementsOfRun(ImportBehaviour.UPDATE, Map.of());
 
-        // writes go in batches and ids come in blocks of 50; 100 barcodes with their conversions and mappings more
-        assertThat(many - few).isLessThanOrEqualTo(20);
+        // writes go in batches of 50; 100 barcodes with their conversions and mappings more
+        assertThat(many - few).isLessThanOrEqualTo(6);
         assertThat(statementsOfRun(ImportBehaviour.UPDATE, Map.of()) - fewAgain).as("nothing changed")
-                .isLessThanOrEqualTo(4);
+                .isLessThanOrEqualTo(2);
         grocy.clear(BARCODES);
         barcodes(2000, MANY, "b");
         assertThat(statementsOfRun(ImportBehaviour.UPDATE, Map.of()) - fewAgain).as("all changed")
-                .isLessThanOrEqualTo(30);
+                .isLessThanOrEqualTo(16);
         assertThat(storedBarcodes()).filteredOn(barcode -> barcode.draft().barcode().startsWith("b")).hasSize(MANY);
     }
 }

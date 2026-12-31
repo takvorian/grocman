@@ -46,8 +46,6 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
 import java.util.stream.Collectors;
-import org.hibernate.SessionFactory;
-import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -70,8 +68,8 @@ class GrocyImportIT extends ImportTestBase {
 
     private static final int FEW = 5;
     private static final int MANY = 105;
-    private static final int BATCHES_AND_BLOCKS = 12;
-    private static final int BLOCKS_PER_RUN = 4;
+    private static final int BATCHES = 6;
+    private static final int READS_IN_PARTS = 2;
 
     /** These tests are about the first stage; {@link GrocyImportProductsIT} has the whole household. */
     @BeforeEach
@@ -1685,16 +1683,8 @@ class GrocyImportIT extends ImportTestBase {
 
     /** The services ask for each record whether its name is free, for its place in the order and for its uses. */
     private long statementsOfTheService(Runnable create) {
-        Statistics statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
-        create.run(); // the ids come in blocks: the second creation draws none
-        statistics.setStatisticsEnabled(true);
-        try {
-            statistics.clear();
-            create.run();
-            return statistics.getPrepareStatementCount();
-        } finally {
-            statistics.setStatisticsEnabled(false);
-        }
+        create.run(); // the first one of a test can find less in the caches
+        return statementsOf(create);
     }
 
     private void requireNoStatementsPerRecord(String table, Runnable create) throws Exception {
@@ -1708,10 +1698,10 @@ class GrocyImportIT extends ImportTestBase {
 
         long many = statementsOfRun(ImportBehaviour.UPDATE, Map.of());
 
-        // writes go in batches and ids come in blocks of 50
-        assertThat(many - few).isLessThanOrEqualTo(perRecord * (MANY - FEW) + BATCHES_AND_BLOCKS);
+        // writes go in batches of 50
+        assertThat(many - few).isLessThanOrEqualTo(perRecord * (MANY - FEW) + BATCHES);
         assertThat(statementsOfRun(ImportBehaviour.UPDATE, Map.of())).as("nothing changed")
-                .isBetween(fewAgain - BLOCKS_PER_RUN, fewAgain + BLOCKS_PER_RUN);
+                .isBetween(fewAgain - READS_IN_PARTS, fewAgain + READS_IN_PARTS);
     }
 
     @Test // Q-NF-1, FM-IMP-1: the import adds no statement of its own to those the services need for a record

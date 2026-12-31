@@ -1675,7 +1675,7 @@ class GrocyImportStockIT extends ImportTestBase {
         long manyAgain = statementsOfRun(ImportBehaviour.UPDATE, Map.of());
 
         assertThat(entries().stream().filter(entry -> !entry.isClosed())).hasSize(MANY);
-        assertThat(many - few).isLessThanOrEqualTo(45);
-        assertThat(manyAgain - fewAgain).isLessThanOrEqualTo(4);
+        assertThat(many - few).isLessThanOrEqualTo(10);
+        assertThat(manyAgain - fewAgain).isLessThanOrEqualTo(2);
     }
 }
