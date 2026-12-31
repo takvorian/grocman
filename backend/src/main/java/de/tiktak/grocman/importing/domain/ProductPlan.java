@@ -68,6 +68,29 @@ final class ProductPlan {
         return target.follows() ? draft(target) : target.current();
     }
 
+    /** A product of GrocMan as it is planned to be after the import; the id is below 0 for one the import creates. */
+    record Planned(long id, ProductDraft draft) {
+    }
+
+    /**
+     * What GrocMan has of a row of Grocy after the import; {@code null}: nothing. A row that cannot be taken over this
+     * time is still the product it became before, which stays as it is.
+     */
+    @Nullable Planned planned(long grocyId) {
+        ProductTarget target = target(grocyId);
+        StoredProduct leftOut = assignment.ofLeftOutRow(grocyId);
+        if (target == null) {
+            return leftOut == null ? null : new Planned(leftOut.id(), leftOut.draft());
+        }
+        ProductDraft draft = after(target);
+        return draft == null ? null : new Planned(target.id(), draft);
+    }
+
+    /** What a product of GrocMan is called after the import, also one Grocy no longer has; {@code null}: deleted. */
+    @Nullable String nameOf(long id) {
+        return assignment.stored().containsKey(id) ? nameAfterwards(id) : null;
+    }
+
     /** Whether the rules refused it when it was saved: nothing about it has changed. */
     boolean isRefused(ProductTarget target) {
         ProductSync.Result result = results.get(target);

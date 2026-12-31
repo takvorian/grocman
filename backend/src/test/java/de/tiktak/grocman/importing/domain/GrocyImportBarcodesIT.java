@@ -704,6 +704,20 @@ class GrocyImportBarcodesIT extends ImportTestBase {
         assertThat(namedIn(run, "BARCODE_REPEATED")).containsExactly("free: X1");
     }
 
+    @Test // FM-IMP-3, FM-IMP-5: a preview names a product as the import will call it
+    void preview_namesAProductByItsNewName() throws Exception {
+        basicUnits();
+        grocy.product(1, "A", GRAM);
+        update();
+        grocy.row(PRODUCTS, 1).put("name", "B");
+        barcode(21, 1, "x1", "0", GRAM);
+
+        JsonNode hints = preview(ImportBehaviour.UPDATE).path("hints");
+
+        assertThat(hints.valueStream().filter(hint -> hint.path("code").asString().equals("VALUE_NOT_USABLE"))
+                .map(hint -> hint.path("recordName").asString())).containsExactly("B: x1");
+    }
+
     @Test // FM-IMP-3, FM-P-4, D40: an amount without a unit counts in the stock unit, which is never guessed
     void contentInAStockUnitThatCannotBeRead_isSaid() throws Exception {
         basicUnits();

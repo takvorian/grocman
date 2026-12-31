@@ -23,6 +23,9 @@ import org.jspecify.annotations.Nullable;
  *   <li>A {@code stock_id} that does not come to more than 0 is not there.</li>
  * </ol>
  *
+ * <p>A row whose {@code stock_id} cannot be read can be the counterpart of anything of its product that is below 0:
+ * then neither of them is set off (D86).
+ *
  * @param taken what is imported
  * @param contradictions one for every location where something else is imported than Grocy has
  * @param unsure rows of stock of which nobody knows how much of it there is, because of a value that cannot be read
@@ -63,10 +66,12 @@ record StockSetOff(List<Taken> taken, List<Contradiction> contradictions, List<G
         List<Taken> taken = new ArrayList<>();
         List<Contradiction> contradictions = new ArrayList<>();
         List<GrocyStockRow> unsure = new ArrayList<>();
+        Set<Long> unclear = productsWithUnclearCounterpart(rows);
         rows.stream().sorted(Comparator.comparingLong(GrocyStockRow::id))
                 .collect(Collectors.groupingBy(Group::of, LinkedHashMap::new, Collectors.toList()))
                 .values().forEach(group -> {
-                    if (isOf(group, unsureStock) || isUnsure(group)) {
+                    if (isOf(group, unsureStock) || isUnsure(group)
+                            || unclear.contains(group.getFirst().product()) && isConcerned(group)) {
                         unsure.addAll(group);
                     } else if (firstBelowZero(group) == null) {
                         group.forEach(row -> taken.add(new Taken(row, row.amount())));
@@ -76,6 +81,18 @@ record StockSetOff(List<Taken> taken, List<Contradiction> contradictions, List<G
                 });
         taken.sort(BY_ID);
         return new StockSetOff(taken, contradictions, unsure);
+    }
+
+    /** Those with a row that could be any stock, beside one below 0 or of an amount nobody knows. */
+    private static Set<Long> productsWithUnclearCounterpart(List<GrocyStockRow> rows) {
+        Set<Long> missing = rows.stream().filter(row -> row.amount() == null || row.amount().signum() < 0)
+                .map(GrocyStockRow::product).collect(Collectors.toSet());
+        return rows.stream().filter(GrocyStockRow::isStockIdUnreadable).map(GrocyStockRow::product)
+                .filter(missing::contains).collect(Collectors.toSet());
+    }
+
+    private static boolean isConcerned(List<GrocyStockRow> group) {
+        return group.getFirst().isStockIdUnreadable() || firstBelowZero(group) != null;
     }
 
     private static boolean isOf(List<GrocyStockRow> group, Set<String> unsureStock) {

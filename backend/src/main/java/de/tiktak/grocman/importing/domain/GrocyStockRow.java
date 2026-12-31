@@ -30,7 +30,7 @@ record GrocyStockRow(long id, long product, @Nullable String stockId, @Nullable 
     static final String OPEN = "open";
     static final String PRICE = "price";
     static final String STORE = "shopping_location_id";
-    private static final String STOCK_ID = "stock_id";
+    static final String STOCK_ID = "stock_id";
     /** Grocy says so of what never expires (D35). */
     private static final LocalDate NEVER = LocalDate.of(2999, 12, 31);
     /** Grocy calculates with floating-point numbers: 0.30000000000000004 is 0.3 (FM-IMP-3). */
@@ -57,6 +57,11 @@ record GrocyStockRow(long id, long product, @Nullable String stockId, @Nullable 
     static Set<Long> productsWithDueDate(List<GrocyRow> rows) {
         return read(rows).stream().filter(row -> row.date(StockDate.DUE_DATE) != null).map(GrocyStockRow::product)
                 .collect(Collectors.toUnmodifiableSet());
+    }
+
+    /** Whether Grocy says which other rows are the same stock, but not in a way that can be read. */
+    boolean isStockIdUnreadable() {
+        return row.isUnreadableText(STOCK_ID);
     }
 
     /** {@code null}: Grocy does not say it in a way that can be read. */

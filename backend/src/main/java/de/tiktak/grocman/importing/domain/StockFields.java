@@ -145,17 +145,21 @@ final class StockFields {
                 Stream.concat(Stream.of(arguments), Stream.of(sent)).toArray(ImportArgument[]::new));
     }
 
+    /** Only what is below 0 needs it, and the product has nothing below 0; else the row would have been left out. */
+    void sayStockIdNotReadable(StockPlan.Item item) {
+        if (item.row().isStockIdUnreadable()) {
+            report.sayNotReadable(item.ref(), item.row().row(), GrocyStockRow.STOCK_ID);
+        }
+    }
+
     /** Taken over by a new entry only: later the note is the user's. */
     @Nullable String note(StockPlan.Item item) {
         GrocyStockRow row = item.row();
         SourceRef ref = item.ref();
         boolean say = item.entry() == null;
         if (row.row().isUnreadableText(NOTE)) {
-            if (item.entry() != null) {
-                return item.entry().note();
-            }
             sayNotUsable(item, label("NOTE"), NOTE);
-            return null;
+            return item.entry() == null ? null : item.entry().note();
         }
         String sent = row.row().text(NOTE);
         if (sent == null) {

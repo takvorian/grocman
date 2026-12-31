@@ -1,6 +1,7 @@
 package de.tiktak.grocman.importing.domain;
 
 import de.tiktak.grocman.common.text.UniqueNames;
+import de.tiktak.grocman.importing.domain.StockReferences.KnownProduct;
 import de.tiktak.grocman.importing.domain.StockReferences.Place;
 import de.tiktak.grocman.importing.domain.StockReferences.StockedProduct;
 import de.tiktak.grocman.masterdata.domain.LocationDraft;
@@ -87,8 +88,23 @@ class StockReferenceReader {
             }
         }
         Map<Long, Place> places = places();
-        return new StockReferences(found, names(rows), known(ImportEntity.LOCATION, places.keySet()), places,
+        return new StockReferences(found, knownProducts(id -> {
+            StoredProduct product = stored.get(id);
+            return product == null ? null : product.draft().name();
+        }), names(rows), known(ImportEntity.LOCATION, places.keySet()), places,
                 known(ImportEntity.STORE, stores.stored().stream().map(StoredRecord::id).collect(Collectors.toSet())));
+    }
+
+    /** @param nameOf what a product of GrocMan is called after the import; {@code null}: it was deleted */
+    private Map<Long, KnownProduct> knownProducts(Function<Long, @Nullable String> nameOf) {
+        Map<Long, KnownProduct> known = new HashMap<>();
+        origins(ImportEntity.PRODUCT).internalIds().forEach((number, id) -> {
+            String name = nameOf.apply(id);
+            if (name != null) {
+                known.put(Long.valueOf(number), new KnownProduct(id, name));
+            }
+        });
+        return known;
     }
 
     private static StockedProduct stocked(long id, ProductDraft product, @Nullable Long unitId, long unit,
@@ -116,18 +132,19 @@ class StockReferenceReader {
 
     private StockReferences planned(ProductPlan plan, ImportedBasics basics, List<GrocyRow> rows) {
         Map<Long, StockedProduct> found = new HashMap<>();
-        for (ProductTarget target : plan.targets()) {
-            ProductDraft draft = target.follows() ? plan.draft(target) : target.current();
-            if (draft != null) {
-                long unit = target.record().row().reference(STOCK_UNIT).orElse(0);
+        for (GrocyRow row : rows) {
+            ProductPlan.Planned product = plan.planned(row.id());
+            if (product != null) {
+                long unit = row.reference(STOCK_UNIT).orElse(0);
                 RecordTarget<?> unitTarget = basics.units().target(unit);
-                found.put(target.record().row().id(), stocked(target.id(), draft,
+                found.put(row.id(), stocked(product.id(), product.draft(),
                         unitTarget == null ? null : Long.valueOf(unitTarget.id()), unit, basics.units()::nameOf));
             }
         }
         Map<Long, Place> places = places();
         basics.locations().targets().values().forEach(target -> places.put(target.id(), planned(target)));
-        return new StockReferences(found, names(rows), ids(basics.locations()), places, ids(basics.stores()));
+        return new StockReferences(found, knownProducts(plan::nameOf), names(rows), ids(basics.locations()), places,
+                ids(basics.stores()));
     }
 
     private static Place planned(RecordTarget<LocationDraft> target) {
