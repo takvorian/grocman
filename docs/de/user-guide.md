@@ -146,9 +146,9 @@ Zustandswechsel behält der Satz seine Fälligkeit.
 - **Jemand anderes war schneller.** Beim Umlagern, Trennen, Mischen, bei einem Zustandswechsel und bei einer Korrektur
   wird nur der Satz gebucht, den der Dialog zeigt: Hat er sich inzwischen geändert, zeigt der Dialog ihn zuerst, wie er
   jetzt ist, und Ihre Eingaben bleiben. Verbrauch, Verderb und Öffnen prüfen das nicht, sondern buchen den Satz, wie er
-  in diesem Moment ist. Der ganze Satz heißt dort: alles, was beim Buchen noch darin ist, auch wenn der Dialog eine
-  andere Menge gezeigt hat. Reicht der Bestand nicht mehr, wird nichts gebucht. Ist der Satz aufgebraucht, wählen Sie
-  einen anderen.
+  in diesem Moment ist. Der ganze Satz heißt bei Verderb und Öffnen: alles, was beim Buchen noch darin ist, auch wenn
+  der Dialog eine andere Menge gezeigt hat; „Alles“ beim Verbrauch trägt dagegen eine Menge ein, und genau diese wird
+  gebucht. Reicht der Bestand nicht mehr, wird nichts gebucht. Ist der Satz aufgebraucht, wählen Sie einen anderen.
 - **Der Server antwortet nicht.** Dann weiß niemand, ob gebucht wurde. Buchen Sie dieselbe Eingabe unverändert noch
   einmal, wird sicher nicht doppelt gebucht. Eine geänderte Eingabe wäre eine zusätzliche Buchung; sehen Sie dafür
   zuerst im Bestand nach. Die Seite sagt jeweils, welcher der beiden Fälle vorliegt.
@@ -365,11 +365,13 @@ das Original gelöscht, lässt es sich nicht mehr nachholen.
   der Server die neue genannt hat. Über der Liste stehen „Bestand buchen“ und, solange etwas da ist, „Verbrauchen“. Wird
   für das Lebensmittel kein Bestand geführt oder ist es inaktiv, steht statt „Bestand buchen“ der Grund da; was von
   einem inaktiven noch da ist, lässt sich trotzdem verbrauchen. Bestand über- und untergeordneter Lebensmittel ist nicht
-  dabei; Links führen zu ihm.
+  dabei; Links führen zu ihm. Den Reiter gibt es nur mit dem Recht „Bestand ansehen“.
 - **Preise.** Was das Lebensmittel wann und wo gekostet hat; mehr dazu weiter unten.
 - **Journal.** Die Buchungen dieses Lebensmittels, wie die Seite „Journal“ sie zeigt, mit Summen und Storno (W21). Die
-  Zahl am Reiter zählt ihre Zeilen. „Im Journal öffnen“ führt mit diesem Lebensmittel als Filter zur Seite. Anders als
-  dort merkt sich der Reiter Ihre Filter nicht; das gilt auch für den Reiter „Bestand“.
+  Zahl am Reiter zählt ihre Zeilen. Für den Reiter genügt das Recht „Bestand ansehen“ oder „Journal ansehen“. „Im
+  Journal öffnen“ führt mit diesem Lebensmittel als Filter zur Seite und steht nur da, wenn Sie diese öffnen dürfen,
+  also mit „Journal ansehen“. Anders als dort merkt sich der Reiter Ihre Filter nicht; das gilt auch für den Reiter
+  „Bestand“.
 - **QR-Code.** Der Code, der für dieses Lebensmittel steht, der Kurztext für sein Etikett und eine Vorschau im
   Vorgabeformat. Klicken Sie auf den Stift, um den Text zu ändern: Die Vorschau folgt beim Tippen und sagt, wenn der Text
   gekürzt wird. Ohne Text zeigt das Etikett den Namen. „Etikett drucken“ setzt ein Etikett auf Ihre Druckliste und öffnet
@@ -380,22 +382,24 @@ das Original gelöscht, lässt es sich nicht mehr nachholen.
 Der Kurztext wird für sich gespeichert: Was Sie in den Stammdaten eingegeben und noch nicht gespeichert haben, bleibt.
 Hat jemand anderes den Kurztext inzwischen geändert, wählen Sie zwischen dessen Text und Ihrem.
 
-**Kennzahlen.** Sie stehen im Reiter „Stammdaten“ neben den Feldern, wenn Sie das Recht „Bestand ansehen“ haben. Sie
-gelten für dieses Lebensmittel allein, ohne die untergeordneten. „Einzelne Bestandssätze“ führt zum Reiter „Bestand“.
+**Kennzahlen.** Sie stehen im Reiter „Stammdaten“ unterhalb der Felder, neben dem Bild oder auf schmalen Bildschirmen
+darunter, wenn Sie das Recht „Bestand ansehen“ haben. Sie gelten für dieses Lebensmittel allein, ohne die
+untergeordneten. „Einzelne Bestandssätze“ führt zum Reiter „Bestand“.
 
 - **Bestand** und **Geöffnet.** Wie viel da ist, bei Bedarf je Zustand, und wie viel davon angebrochen ist.
 - **Warenwert.** Darunter steht, wie viele Sätze nur mit dem letzten bekannten Preis zählen und wie viele fehlen, weil
   kein Preis bekannt ist.
 - **Durchschnittspreis.** Der Mittelwert des Preisverlaufs. Der Zeitraum und die Zahl der Preise stehen darunter,
   ebenso, wie viele Preise sich nicht umrechnen ließen und deshalb nicht mitzählen. Sehr kleine Preise stehen je
-  Kilogramm oder Liter da.
+  Kilogramm oder Liter da; die Zahl der nicht umgerechneten fehlt dann.
 - **Letzter Einkauf.** Tag, Menge, Preis und Einkaufsstätte, mit einem Link zur Buchung. Stornierte Einkäufe zählen
   nicht.
 - **Verbrauch** und **Verderb.** Heute und in den 29 Tagen davor; 0 heißt, dass nichts gebucht wurde. Was sich nicht in
   die Bestandseinheit umrechnen lässt, steht getrennt daneben.
 
-Was sich nicht berechnen lässt, steht als Wort da, etwa „nicht bekannt“, nie als 0. Was es bei einem Gericht nicht gibt,
-Warenwert und Durchschnittspreis, fehlt ganz; ein letzter Einkauf erscheint dort nur, wenn es einen gab.
+Was sich nicht berechnen lässt, steht als Wort da, etwa „nicht bekannt“, nie als 0. Bei einem Gericht zeigen die
+Kennzahlen weder Warenwert noch Durchschnittspreis, auch wenn ein gekauftes mit seinem Preis auf der Seite „Bestand“ zum
+Warenwert zählt; ein letzter Einkauf erscheint nur, wenn es einen gab.
 
 **Einheiten & Umrechnungen.** Die erste Tabelle führt die Umrechnungen dieses Lebensmittels auf, zum Beispiel „1 Stück =
 60 g“. „Neue Umrechnung“ legt eine an: Wählen Sie die beiden Einheiten und geben Sie an, wie viele der zweiten eine der
@@ -646,7 +650,8 @@ Zustand“ nicht. Die Tabelle hat eigene Filter, mit denen Sie sie weiter eingre
 - **Vor dem Speichern.** „Prüfen und speichern“ speichert noch nichts, sondern öffnet ein Fenster. Es zeigt für genau
   Ihre Eingaben, was mit jedem Satz geschieht, auch was Sie nicht eingegeben haben, etwa eine neue Fälligkeit durch das
   Einfrieren. Hier wählen Sie auch Schlüssel und Zeitpunkt und bestätigen, was nicht zum Einfrieren vorgesehen ist. Erst
-  „Speichern und buchen“ in diesem Fenster sendet etwas, und erst, wenn das Ergebnis zu Ihren Eingaben dasteht.
+  „Speichern und buchen“ in diesem Fenster sendet etwas, und erst, wenn das Ergebnis zu Ihren Eingaben dasteht. Haben
+  Sie nur Behälterart, Tara oder Notiz geändert, heißt der Knopf „Speichern“.
 - **Höchstens 500 Sätze** werden zusammen gespeichert, alle oder keiner. Haben Sie mehr geändert, sagt das Fenster das
   und speichert die ersten 500; die Änderungen der übrigen bleiben offen, bis Sie erneut speichern.
 - **Bis zu zwei Buchungen.** Neue Lagerorte werden als Umlagerung gebucht, geänderte Datumsangaben als Korrektur. Tragen

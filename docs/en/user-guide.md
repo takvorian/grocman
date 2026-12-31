@@ -138,9 +138,10 @@ keeps its due date.
 - **Not meant for freezing.** If such a food is to go into a freezer, you have to tick "Freeze it anyway".
 - **Someone else was faster.** When moving, splitting, merging, changing a state and correcting, only the entry that the
   dialog shows is booked: if it has changed meanwhile, the dialog first shows it as it is now, and your input stays.
-  Consumption, spoilage and opening do not check this but book the entry as it is at that moment. The whole entry then
-  means everything that is still in it when it is booked, even if the dialog showed another amount. If the stock is no
-  longer enough, nothing is booked. If the entry has been used up, choose another one.
+  Consumption, spoilage and opening do not check this but book the entry as it is at that moment. For spoilage and
+  opening, the whole entry means everything that is still in it when it is booked, even if the dialog showed another
+  amount; "Everything" in a consumption, however, enters an amount, and exactly that amount is booked. If the stock is
+  no longer enough, nothing is booked. If the entry has been used up, choose another one.
 - **The server does not answer.** Then nobody knows whether it was booked. If you book the same input once more
   unchanged, it is certain not to be booked twice. A changed input would be an additional booking; look in the stock
   first. The page says which of the two cases it is.
@@ -346,11 +347,12 @@ If that fails, the page says so and offers to try again; it cannot be made up fo
   server has given the new one. Above the list stand "Book stock" and, as long as there is something, "Consume". If no
   stock is kept for the food or if it is inactive, the reason stands in place of "Book stock"; what is left of an
   inactive one can be consumed all the same. Stock of the parent food and of the foods below it is not included; links
-  lead to it.
+  lead to it. The tab is there only with the permission "View stock".
 - **Prices.** What the food cost, when and where; more on this below.
 - **Journal.** The bookings of this food as the page "Journal" shows them, with sums and reversal (W21). The number
-  beside the tab counts their rows. "Open in the journal" leads to the page with this food as the filter. Unlike there,
-  the tab does not remember your filters; the same is true of the tab "Stock".
+  beside the tab counts their rows. For the tab, the permission "View stock" or "View journal" is enough. "Open in the
+  journal" leads to the page with this food as the filter and is there only if you may open that page, that is with
+  "View journal". Unlike there, the tab does not remember your filters; the same is true of the tab "Stock".
 - **QR code.** The code that stands for this food, the short text for its label and a preview on the default format. Click
   the pencil to change the text: the preview follows as you type and says when the text is shortened. Without a text the
   label shows the name. "Print label" puts one label on your print list and opens "Print QR labels" (W27). While a
@@ -360,20 +362,23 @@ If that fails, the page says so and offers to try again; it cannot be made up fo
 The label text is saved on its own: what you have entered in the master data and not saved yet stays. If someone else
 has changed the label text meanwhile, you choose between their text and yours.
 
-**Key figures.** They stand in the tab "Master data" beside the fields if you have the permission "View stock". They are
-those of this food alone, without the foods below it. "Single entries" leads to the tab "Stock".
+**Key figures.** They stand in the tab "Master data" below the fields, beside the picture or, on narrow screens, under
+it, if you have the permission "View stock". They are those of this food alone, without the foods below it. "Single
+entries" leads to the tab "Stock".
 
 - **Stock** and **opened.** How much there is, by state where there are any, and how much of it has been opened.
 - **Value.** Below it stands how many entries count only with the last known price and how many are missing because no
   price is known.
 - **Average price.** The mean of the price history. The period and the number of prices stand below it, and also how
-  many prices could not be converted and are therefore not counted. Very small prices are given per kilogram or litre.
+  many prices could not be converted and are therefore not counted. Very small prices are given per kilogram or litre;
+  the number of those not converted is then left out.
 - **Last purchase.** Day, amount, price and store, with a link to the booking. Reversed purchases do not count.
 - **Consumption** and **spoilage.** Today and in the 29 days before; 0 means that nothing was booked. What does not
   convert to the stock unit stands separately beside it.
 
-What cannot be computed is said in words, such as "not known", never as 0. What a dish does not have, value and average
-price, is absent; a last purchase appears there only if there was one.
+What cannot be computed is said in words, such as "not known", never as 0. For a dish the key figures show neither value
+nor average price, even though one that was bought counts towards the value on the page "Stock" with its price; a last
+purchase appears only if there was one.
 
 **Units & conversions.** The first table lists the conversions of this food, for example "1 piece = 60 g". "New
 conversion" creates one: choose the two units and say how many of the second make up one of the first. It applies to this
@@ -598,7 +603,7 @@ own to narrow it further.
 - **Before saving.** "Check and save" does not save yet but opens a window. For exactly your input it shows what happens
   to each entry, also what you did not enter, such as a new due date from freezing. Here you also choose key and time
   and confirm what is not meant for freezing. Only "Save and book" in this window sends anything, and only once the
-  result for your input is shown.
+  result for your input is shown. If you have changed only container type, tare or note, the button is called "Save".
 - **At most 500 entries** are saved together, all or none. If you have changed more, the window says so and saves the
   first 500; the changes of the others stay open until you save again.
 - **Up to two bookings.** New locations are booked as a transfer, changed dates as a correction. If you also enter a new
