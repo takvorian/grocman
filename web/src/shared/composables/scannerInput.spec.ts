@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { contentOf, putBack, scannerInput, wouldPress, type InputContent, type ScannerKey } from './scannerInput';
+import { contentOf, keepsContent, putBack, scannerInput, wouldPress, type InputContent, type ScannerKey } from './scannerInput';
 
 /** Sends keys `gap` milliseconds apart; returns what each one was. */
 function listen() {
@@ -57,6 +57,42 @@ describe('what a scan leaves behind (W04.4)', () => {
     putBack(before);
     expect(emptied.mock.calls).toEqual(Array(times).fill(['']));
     expect(told).toHaveBeenCalledTimes(times); // the form follows
+  });
+});
+
+describe('an element whose parts take what is typed in turn (W06.3, W04.4)', () => {
+  function table() {
+    const element = document.createElement('table');
+    element.innerHTML = '<tr><td tabindex="0"></td><td><input></td></tr>';
+    const [cell, editor] = [element.querySelector('td') as HTMLElement, element.querySelector('input') as HTMLInputElement];
+    return { element, cell, editor };
+  }
+
+  it('W06.3: is one target of a scan, once it is marked and has said what it keeps', () => {
+    const { element, cell, editor } = table();
+    const { scanned, send, wait } = listen();
+    send(['4'], 10, {}, cell);
+    send([...'012345', 'Enter'], 10, {}, editor);
+    expect(scanned).not.toHaveBeenCalled(); // two elements
+    element.setAttribute('data-keeps-content', '');
+    wait(1000);
+    send(['4'], 10, {}, cell);
+    expect(send([...'012345', 'Enter'], 10, {}, editor).at(-1)).toBe('scanned');
+    expect(scanned).toHaveBeenCalledWith('4012345', expect.anything());
+  });
+
+  it('W06.3: gives its content back itself; without having said so a field in it is an ordinary one', () => {
+    const { element, cell, editor } = table();
+    element.setAttribute('data-keeps-content', '');
+    expect(contentOf(cell)).toBeUndefined();
+    expect(contentOf(editor)).toEqual({ element: editor, text: '' });
+    const restore = vi.fn();
+    keepsContent(element, () => restore);
+    for (const part of [cell, editor]) {
+      putBack(contentOf(part) as InputContent);
+    }
+    expect(restore).toHaveBeenCalledTimes(2);
+    expect(contentOf(document.createElement('input'))).toMatchObject({ text: '' });
   });
 });
 

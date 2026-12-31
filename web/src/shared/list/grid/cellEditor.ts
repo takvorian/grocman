@@ -1,4 +1,4 @@
-import { onBeforeUnmount, onMounted, type Ref } from 'vue';
+import { inject, onBeforeUnmount, onMounted, type InjectionKey, type Ref } from 'vue';
 import type { CellLanguage } from './cellText';
 import type { GridColumn, GridValue } from './columns';
 import type { EditMove } from './editableTable';
@@ -23,6 +23,17 @@ export interface CellEditorEvents {
   cancel: [];
 }
 
+/** Where the open editor tells the table how to note what it holds: `note()` returns what brings that back. */
+export const OPEN_EDITOR: InjectionKey<{ note?: (() => () => void) | undefined }> = Symbol('open editor');
+
+/** Notes the values of these; they are given back in this order. */
+export const noteOf = (...parts: Ref[]) => (): (() => void) => {
+  const values = parts.map((part) => part.value as unknown);
+  return () => parts.forEach((part, index) => {
+    part.value = values[index];
+  });
+};
+
 /** W06.2: the keys that end the editing of a cell, and where the focus goes from there. */
 function endingMove(event: KeyboardEvent): EditMove | undefined {
   if (event.key === 'Enter') {
@@ -42,12 +53,14 @@ export type CellEnding = 'confirmed' | 'left' | 'interrupted';
 
 /**
  * How the editing of a cell ends, once: Enter and Tab keep the value and move on, Escape drops it, and any other end
- * keeps it as well, so that no input is lost; the table says what it cannot take because the row has left the page.
+ * keeps it as well, so that no input is lost; the table says what it cannot take because the row has left the page. `note`: what
+ * the editor holds, for a scan typed into it (`noteOf`).
  */
 export function useCellEditor(field: Readonly<Ref<HTMLElement | null>>, value: (ending: CellEnding) => GridValue, emit: {
   (event: 'commit', value: GridValue, move: EditMove): void;
   (event: 'cancel'): void;
-}): { commit: (move: EditMove) => void; onKeydown: (event: KeyboardEvent) => void; onFocusout: (event: FocusEvent) => void } {
+}, note: () => () => void): { commit: (move: EditMove) => void; onKeydown: (event: KeyboardEvent) => void; onFocusout: (event: FocusEvent) => void } {
+  const open = inject(OPEN_EDITOR, {});
   let ended = false;
   /** The mouse was pressed outside the editor since the last key: leaving it is the user's doing. */
   let pressed = false;
@@ -64,10 +77,14 @@ export function useCellEditor(field: Readonly<Ref<HTMLElement | null>>, value: (
 
   onMounted(() => {
     field.value?.focus();
+    open.note = note;
     window.addEventListener('pointerdown', onPress, true);
   });
   onBeforeUnmount(() => {
     window.removeEventListener('pointerdown', onPress, true);
+    if (open.note === note) {
+      open.note = undefined;
+    }
     commit('none', 'interrupted');
   });
 

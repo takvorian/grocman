@@ -3,7 +3,7 @@ import { computed, nextTick, ref, useTemplateRef, watch } from 'vue';
 import { useText } from '@/shared/i18n';
 import { UiColorMarker, UiIcon } from '@/shared/ui';
 import { comparisonKey } from '../comparisonKey';
-import { useCellEditor, type CellEditorEvents, type CellEditorProps } from './cellEditor';
+import { noteOf, useCellEditor, type CellEditorEvents, type CellEditorProps } from './cellEditor';
 import type { ColumnOf } from './columns';
 import { showOption, usePopupPlace } from './popupPlace';
 
@@ -26,7 +26,7 @@ if (props.typed !== undefined) {
   find(props.typed);
 }
 
-const editor = useCellEditor(field, () => chosen.value ?? loaded, emit);
+const editor = useCellEditor(field, () => chosen.value ?? loaded, emit, noteOf(chosen, marked));
 const { style } = usePopupPlace(() => field.value?.closest('td'), () => props.place);
 
 function toggle(index: number): void {

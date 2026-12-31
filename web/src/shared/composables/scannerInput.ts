@@ -36,12 +36,31 @@ export function isInput(target: EventTarget | null): target is InputElement {
 
 /** What stands in a field, as typed: also what is no number yet. */
 export interface InputContent {
-  element: InputElement;
+  /** `undefined`: a part of an element that gives its content back itself (`keepsContent`). */
+  element?: InputElement;
   text: string;
+  restore?: () => void;
 }
+
+const KEEPER = '[data-keeps-content]';
+const keepers = new WeakMap<Element, () => () => void>();
+/**
+ * For an element whose parts take what is typed in turn, such as a table whose cell opens an editor with the first character: for
+ * a scan all of it is one target, and `keep` notes what it has and returns what brings that back. The element is marked with
+ * `data-keeps-content`.
+ */
+export function keepsContent(element: Element, keep: () => () => void): void {
+  keepers.set(element, keep);
+}
+const keeperOf = (target: EventTarget | null): Element | null => (target instanceof Element ? target.closest(KEEPER) : null);
 
 /** For `before`: what the field had that a scan was typed into; `undefined` when it was none. */
 export function contentOf(target: EventTarget | null): InputContent | undefined {
+  const keeper = keeperOf(target);
+  const restore = keeper === null ? undefined : keepers.get(keeper)?.();
+  if (restore !== undefined) {
+    return { text: '', restore };
+  }
   return isInput(target) ? { element: target, text: target.value } : undefined;
 }
 
@@ -69,7 +88,11 @@ export function wouldPress(kind: ScannerKey, { key, target }: KeyboardEvent): bo
  * Gives a field back what it had before a scan, as if the user had typed it: the field tells its form. A date that is
  * typed only in part has no value (`badInput`), like an empty one, but is seen.
  */
-export function putBack({ element, text }: InputContent): void {
+export function putBack({ element, text, restore }: InputContent): void {
+  restore?.();
+  if (element === undefined) {
+    return;
+  }
   if (element.value !== text || element.validity.badInput) {
     element.value = text;
     element.dispatchEvent(new Event(element instanceof HTMLSelectElement ? 'change' : 'input', { bubbles: true }));
@@ -84,7 +107,9 @@ export function putBack({ element, text }: InputContent): void {
  *
  * Known limits, accepted: a scanner whose keys come more than `MAX_GAP_MS` apart is not recognised, and its Enter presses like
  * that of a person. A person who types two keys within `MAX_GAP_MS` and shortly after them (each key at most `QUIET_BEFORE_MS`
- * after the one before) Enter or a space, on what is no text field, loses that one key: the next Enter or space presses. A code that begins with a space presses with it: nobody can know yet that more will follow. One with a
+ * after the one before) Enter or a space, on what is no text field, loses that one key: the next Enter or space presses. A scanner that
+ * stalls twice for longer than `MAX_GAP_MS` inside one code, before a space at its end and before the Enter, can press a button once: the
+ * space is held back like that of a person, and the Enter after it is no longer. A code that begins with a space presses with it: nobody can know yet that more will follow. One with a
  * control character (Ctrl+], the separator of GS1) is not taken, because its parts would be read as one number; it presses nothing.
  */
 export function scannerInput<S>({ before, scanned, isBlocked, dropped }: ScannerOptions<S>): (event: KeyboardEvent) => ScannerKey {
@@ -102,7 +127,8 @@ export function scannerInput<S>({ before, scanned, isBlocked, dropped }: Scanner
     if (MODIFIERS.includes(event.key)) {
       return undefined;
     }
-    const { key, target, timeStamp: time } = event;
+    const { key, timeStamp: time } = event;
+    const target = keeperOf(event.target) ?? event.target;
     const pause = time - lastKey;
     lastKey = time;
     const mayBegin = pause > QUIET_BEFORE_MS || isScanOver;
@@ -148,7 +174,7 @@ export function scannerInput<S>({ before, scanned, isBlocked, dropped }: Scanner
     if (running !== undefined) {
       burst = { ...running, code: running.code + key };
     } else if (mayBegin) {
-      burst = { code: key, target, before: before(target) };
+      burst = { code: key, target, before: before(event.target) };
     }
     return kind;
   };

@@ -1,6 +1,6 @@
 import { fireEvent, screen, within } from '@testing-library/vue';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { confirmation, confirmed, discardInput, pressButton, renderStockForBooking, said } from '@/test/booking/bookingPages';
+import { clockMovesOn, confirmation, confirmed, discardInput, pressButton, renderStockForBooking, said } from '@/test/booking/bookingPages';
 import { ENTRIES, loseAnswers, useUp, type BookingState } from '@/test/booking/bookingServer';
 import { entryPath } from '@/test/booking/entryServer';
 import { cell, counted, ENTRY_TABLE, planned, renderEntryTable, ROWS, shown } from '@/test/booking/entryTablePages';
@@ -393,6 +393,29 @@ describe('the way to the table of stock entries (W06.6, W03.1)', () => {
     await pageBecomes(() => expect(names()).toEqual(['Milk 500 ml · Fridge · 12/29/2026']));
     await user.click(within(screen.getByRole('columnheader', { name: /^Location/ })).getByRole('button'));
     await pageBecomes(() => expect(lastQuery(server, ENTRIES)).toMatchObject({ sort: 'location,asc' }));
+  });
+
+  it('W06.6, W06.3, W04.4: a scan into a cell is not used and said; an open editor keeps what the user typed, a cell without one stays', async () => {
+    const { user } = await renderEntryTable();
+    await user.click(cell(ROWS.milk, 'Note'));
+    await user.keyboard('m');
+    await clockMovesOn();
+    await user.keyboard('ine');
+    keys.likeScanner();
+    await user.keyboard('4001234567893{Enter}');
+    await said('The scanned code 4001234567893 was not used');
+    keys.likePerson();
+    expect(within(cell(ROWS.milk, 'Note')).getByRole('textbox')).toHaveValue('mine');
+    await user.keyboard('{Enter}');
+    expect(shown(ROWS.milk, 'Note')).toBe('mine');
+    await counted('Changed cells: 1, entries: 1');
+    await user.click(cell(ROWS.flour, 'Note'));
+    keys.likeScanner();
+    await user.keyboard('4001234567893{Enter}');
+    await settle();
+    expect(within(cell(ROWS.flour, 'Note')).queryByRole('textbox')).toBeNull();
+    expect(cell(ROWS.flour, 'Note')).toHaveFocus();
+    await counted('Changed cells: 1, entries: 1');
   });
 
   it('W00.7, W06.6: leaving with open changes asks; the hand scanner presses nothing', async () => {

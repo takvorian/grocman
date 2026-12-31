@@ -8,8 +8,10 @@ import { problemResponse, type FakeServer } from '@/test/fakeServer';
 import { switchLanguage } from '@/test/languageSwitch';
 import { holdAnswers, plain, sent } from '@/test/pageActions';
 import { button, expectFocusOnPage, READER, renderProducts, type ProductPageOptions } from '@/test/products/productPages';
+import { simulateKeys } from '@/test/products/scannerKeys';
 import { completeProducts, PRODUCTS_PATH, type StoredProduct } from '@/test/products/productsServer';
 
+const keys = simulateKeys();
 const STORES_PATH = '/api/v1/stores';
 const CONTRACT = resolve(process.cwd(), '../backend/openapi/openapi.json');
 
@@ -1412,6 +1414,30 @@ describe('bulk editing of products (W06, FM-P-7)', () => {
     expect(await question()).toHaveTextContent('about the first one only: products 500 of 502.');
     expect(await question()).toHaveTextContent('in the meantime: 0. Cells in this step in which it is not known who saved the value, because the answer to an earlier save was lost: 1 (both together in all steps: 1)');
   }, 60_000);
+
+  it('W06.3, W04.4: a scan into a cell is not used and said; an open editor keeps what the user typed, a cell without one stays', async () => {
+    keys.likePerson();
+    const { user, save, stored } = await renderBulk();
+    await user.click(cell('Milk', 'Short text for the label'));
+    await user.keyboard('MI');
+    keys.likeScanner();
+    await user.keyboard('4001234567893{Enter}');
+    keys.likePerson();
+    await pageHas(() => screen.queryByText('The scanned code was not used: nothing is scanned here at the moment.') ?? undefined);
+    expect(within(cell('Milk', 'Short text for the label')).getByRole('textbox')).toHaveValue('MI');
+    await user.keyboard('LK{Enter}');
+    await user.click(cell('Cheese', 'Default store'));
+    keys.likeScanner();
+    await user.keyboard('4001234567893{Enter}');
+    keys.likePerson();
+    await settle();
+    expect(within(cell('Cheese', 'Default store')).queryByRole('combobox')).toBeNull();
+    expect(cell('Cheese', 'Default store')).toHaveFocus();
+    const store = stored('Cheese').defaultStoreId;
+    await save();
+    expect(stored('Milk').labelText).toBe('MILK');
+    expect(stored('Cheese').defaultStoreId).toBe(store);
+  });
 
   it('FM-P-7: more than 500 changed products are never split without asking', async () => {
     const { user, patches, state } = await renderMany();

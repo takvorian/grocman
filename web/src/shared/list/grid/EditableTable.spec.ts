@@ -854,3 +854,82 @@ describe('the editable table (W06)', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 });
+
+describe('a hand scan in the editable table (W06.3, W04.4, D88)', () => {
+  const CODE = '4001234567893';
+  const NOT_USED = 'The scanned code was not used: nothing is scanned here at the moment.';
+  type User = Awaited<ReturnType<typeof renderGrid>>['user'];
+  async function scan(user: User, code = CODE): Promise<void> {
+    speed.likeScanner();
+    await user.keyboard(`${code}{Enter}`);
+    speed.likePerson();
+    await settle();
+    await pageHas(() => screen.queryByText(NOT_USED) ?? undefined);
+  }
+  const changesOf = (id: number) => Object.fromEntries(demoTable.edits?.stateOf(demoRow(id)).changes ?? []);
+  const editor = () => document.querySelector<HTMLInputElement>('.grid__cell--editing :is(input, ul)') as HTMLInputElement;
+
+  it('W06.3: into an open editor of a text or number: it keeps what was typed, goes on, and the scan is said not to be used', async () => {
+    const { user } = await renderGrid();
+    await user.click(cell('Item 1', QUANTITY));
+    await user.keyboard('12');
+    await scan(user);
+    expect(editor()).toHaveValue('12');
+    expect(editor()).toHaveFocus();
+    await user.keyboard('3{Enter}');
+    expect(changesOf(1)).toEqual({ quantity: '123' });
+  });
+
+  it.each([['Name', 1], ['Quantity', QUANTITY], ['Category', CATEGORY], ['Tags', TAGS], ['Active', ACTIVE]])(
+    'W06.3: onto a cell without an editor (%s): nothing is entered, and the cell keeps the focus', async (_column, column) => {
+      const { user } = await renderGrid();
+      await user.click(cell('Item 2', column));
+      await scan(user, 'vd 12345');
+      expect(editor()).toBeNull();
+      expect(changesOf(2)).toEqual({});
+      expect(cell('Item 2', column)).toHaveFocus();
+      expect(cell('Item 3', column)).not.toHaveFocus();
+    });
+
+  it('W06.3: into an open choice: text, marked option and what counts as touched are as before', async () => {
+    const { user } = await renderGrid();
+    await user.click(cell('Item 1', CATEGORY));
+    await user.keyboard('{F2}');
+    await scan(user, 'dairy 7');
+    expect(editor()).toHaveValue('Bread');
+    expect(within(screen.getByRole('listbox')).getAllByRole('option').length).toBeGreaterThan(2); // not narrowed
+    await user.keyboard('{Enter}');
+    expect(changesOf(1)).toEqual({});
+    await user.click(cell('Item 2', CATEGORY));
+    await user.keyboard('{F2}{ArrowDown}');
+    const marked = () => within(screen.getByRole('listbox')).getByRole('option', { selected: true }).textContent;
+    const before = marked();
+    await scan(user, 'dairy 7');
+    expect(marked()).toBe(before);
+    await user.keyboard('{Enter}');
+    expect(cell('Item 2', CATEGORY)).toHaveTextContent(before);
+  });
+
+  it('W06.3: into an open choice of several: neither what is chosen nor the marked option changes', async () => {
+    const { user } = await renderGrid();
+    await user.click(cell('Item 1', TAGS));
+    await user.keyboard('{F2} '); // the first one is chosen
+    const marked = editor().getAttribute('aria-activedescendant');
+    await scan(user, 'organic 12');
+    expect(editor().getAttribute('aria-activedescendant')).toBe(marked);
+    await user.keyboard('{Enter}');
+    expect(changesOf(1)).toEqual({ tags: ['7'] });
+  });
+
+  it('W06.3: a person who types fast is no scanner: what they typed is entered', async () => {
+    const { user } = await renderGrid();
+    await user.click(cell('Item 1', QUANTITY));
+    await user.keyboard('7');
+    speed.likeScanner();
+    await user.keyboard('5'); // two keys at once
+    speed.goOnLikePerson();
+    await user.keyboard('2500{Enter}');
+    expect(changesOf(1)).toEqual({ quantity: '752500' });
+    expect(screen.queryByText(NOT_USED)).toBeNull();
+  });
+});
