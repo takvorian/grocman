@@ -2,11 +2,17 @@ package de.tiktak.grocman.importing.domain;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.AppenderBase;
 import de.tiktak.grocman.importing.persistence.ImportAnswerRepository;
 import de.tiktak.grocman.importing.persistence.ImportMappingRepository;
 import de.tiktak.grocman.importing.persistence.ImportRunMessageRepository;
@@ -57,16 +63,22 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.hibernate.SessionFactory;
 import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.BeforeEach;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.SmartInitializingSingleton;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -78,6 +90,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.test.util.AopTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
@@ -453,15 +466,92 @@ abstract class ImportTestBase {
 
     /** Of a whole run, without the requests that ask for its progress. */
     long statementsOfRun(ImportBehaviour behaviour, Map<String, String> answers) {
-        Statistics statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
-        statistics.setStatisticsEnabled(true);
-        try {
-            statistics.clear();
+        return statementsOf(() -> {
             runner.start(new ImportRequest(java.util.Set.copyOf(scope), behaviour, answers));
             await().atMost(120, TimeUnit.SECONDS).until(runner::isIdle);
-            return statistics.getPrepareStatementCount();
+        });
+    }
+
+    /**
+     * Without those that fetch the next ids of a sequence: when that is due depends on how many ids every test before
+     * this one has used, so the same run would cost one or two more now and then. They are limited here instead, by
+     * what the action creates ({@link BlocksOfIds#requireInBlocks}).
+     */
+    long statementsOf(Runnable action) {
+        Statistics statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
+        BlocksOfIds blocks = new BlocksOfIds();
+        statistics.setStatisticsEnabled(true);
+        blocks.watch();
+        try {
+            statistics.clear();
+            action.run();
+            blocks.requireInBlocks(statistics);
+            return statistics.getPrepareStatementCount() - blocks.fetched.values().stream().mapToLong(count -> count)
+                    .sum();
         } finally {
+            blocks.unwatch();
             statistics.setStatisticsEnabled(false);
+        }
+    }
+
+    /** Counts the statements that ask a sequence for ids, on every database, in the log of Hibernate. */
+    private static final class BlocksOfIds extends AppenderBase<ILoggingEvent> {
+
+        private static final Pattern NEXT_IDS = Pattern.compile(
+                "select (?:next value for|nextval ?\\()[ '\"`]*(\\w+)[^,]*", Pattern.CASE_INSENSITIVE);
+        /** The increment of every sequence ({@code BaseEntity}). */
+        private static final long IDS_PER_STATEMENT = 50;
+
+        private final Logger sql = (Logger) LoggerFactory.getLogger("org.hibernate.SQL");
+        private final Level level = sql.getLevel();
+        private final boolean additive = sql.isAdditive();
+        /** Statements by the name of the sequence. */
+        private final Map<String, Long> fetched = new ConcurrentHashMap<>();
+
+        private void watch() {
+            setContext(sql.getLoggerContext());
+            start();
+            sql.setAdditive(false);
+            sql.setLevel(Level.DEBUG);
+            sql.addAppender(this);
+        }
+
+        private void unwatch() {
+            sql.detachAppender(this);
+            sql.setLevel(level);
+            sql.setAdditive(additive);
+            stop();
+        }
+
+        /**
+         * Q-NF-1: ids come in blocks, never one by one. However many ids of the block before are left, n new records
+         * of a table need at most n / 50, rounded up, further blocks: with none left exactly that many, else as many or
+         * one less. One more is spare: the first record of a table in this JVM fetches two blocks, because the pooled
+         * ids of Hibernate reach up to the number the second one gives. So the limit holds whatever ran before.
+         */
+        private void requireInBlocks(Statistics statistics) {
+            Map<String, Long> created = Stream.of(statistics.getEntityNames()).collect(Collectors.toMap(
+                    BlocksOfIds::sequenceOf, name -> statistics.getEntityStatistics(name).getInsertCount()));
+            fetched.forEach((sequence, statements) -> {
+                long records = created.getOrDefault(sequence, 0L);
+                long blocks = (records + IDS_PER_STATEMENT - 1) / IDS_PER_STATEMENT;
+                assertThat(statements).as("statements that fetch ids of %s for %s new records", sequence, records)
+                        .isLessThanOrEqualTo(records == 0 ? 0 : blocks + 1);
+            });
+        }
+
+        /** {@code …ImportMapping}: {@code import_mapping_seq}. */
+        private static String sequenceOf(String entityName) {
+            return entityName.substring(entityName.lastIndexOf('.') + 1).replaceAll("(?<=[a-z0-9])(?=[A-Z])", "_")
+                    .toLowerCase(Locale.ROOT) + "_seq";
+        }
+
+        @Override
+        protected void append(ILoggingEvent statement) {
+            Matcher nextIds = NEXT_IDS.matcher(statement.getFormattedMessage().strip());
+            if (nextIds.matches()) {
+                fetched.merge(nextIds.group(1).toLowerCase(Locale.ROOT), 1L, Long::sum);
+            }
         }
     }
 
@@ -490,6 +580,22 @@ abstract class ImportTestBase {
             }
         }
         return found;
+    }
+
+    /** What the messages of one code call the records they are about. */
+    List<String> namedIn(JsonNode run, String code) throws Exception {
+        return log(run.path("id").asLong(), "en").valueStream()
+                .filter(message -> message.path("code").asString().equals(code))
+                .map(message -> message.path("recordName").asString()).toList();
+    }
+
+    /** By hand, after the import has read the products and before it saves them. */
+    void createdMeanwhile(String name) {
+        ProductSync target = AopTestUtils.getUltimateTargetObject(productSync);
+        doAnswer(call -> {
+            CompletableFuture.runAsync(() -> create(name, "Gramm")).join();
+            return call.callRealMethod();
+        }).doCallRealMethod().when(target).save(any(), any(), any());
     }
 
     StoredProduct change(String name, UnaryOperator<ProductDraft> change) {

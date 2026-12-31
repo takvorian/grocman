@@ -266,10 +266,12 @@ class GrocyImportProductsIT extends ImportTestBase {
         assertThat(names()).containsExactly("Tee", "Tee (2)", "Milch", "milch (2)", "MILCH (3)", longName,
                 "x".repeat(96) + " (2)", "Tee (3)");
         assertThat(said(run, "NAME_NUMBERED")).containsExactly(
-                "3: \"Milch\" (No. 2 in Grocy) has the same name for GrocMan; this product is called \"milch (2)\".",
-                "4: \"Milch\" (No. 2 in Grocy) has the same name for GrocMan; this product is called \"MILCH (3)\".",
-                "6: \"" + longName + "\" (No. 5 in Grocy) has the same name for GrocMan; this product is called \""
-                        + "x".repeat(96) + " (2)\".");
+                "3: In Grocy, No. 2 is called \"Milch\", which is the same name for GrocMan; this product is called "
+                        + "\"milch (2)\".",
+                "4: In Grocy, No. 2 is called \"Milch\", which is the same name for GrocMan; this product is called "
+                        + "\"MILCH (3)\".",
+                "6: In Grocy, No. 5 is called \"" + longName + "\", which is the same name for GrocMan; this "
+                        + "product is called \"" + "x".repeat(96) + " (2)\".");
         assertThat(said(run, "NAME_NUMBERED_BESIDE_OTHER")).containsExactly("8: Another product of GrocMan already "
                 + "has the name \"Tee\"; this one is called \"Tee (3)\".");
         requireSecondImportChangesNothing();
@@ -1461,6 +1463,64 @@ class GrocyImportProductsIT extends ImportTestBase {
         }
     }
 
+    @Test // FM-IMP-3, FM-P-2: a parent is named as GrocMan calls it after the import, the one in Grocy as Grocy does
+    void messages_nameAParentWhoseNewNameWasRefused() throws Exception {
+        basicUnits();
+        grocy.product(1, "top", GRAM);
+        grocy.product(2, "old", GRAM).put("active", 0);
+        update();
+        grocy.row(PRODUCTS, 1).put("name", "taken");
+        grocy.product(3, "middle", GRAM).put(PARENT, 1);
+        grocy.product(4, "leaf", GRAM).put(PARENT, 3);
+        grocy.product(5, "child of old", GRAM).put(PARENT, 2);
+        createdMeanwhile("TAKEN");
+
+        JsonNode run = update();
+
+        assertThat(said(run, "PRODUCT_REFUSED")).singleElement().asString().startsWith("1: ");
+        assertThat(parentOf("leaf")).isEqualTo("top");
+        assertThat(said(run, "PARENT_FLATTENED")).singleElement().asString().startsWith("4: ")
+                .contains("\"middle\"", "\"top\"").doesNotContain("taken");
+        assertThat(said(run, "REFERENCE_INACTIVE")).singleElement().asString().startsWith("5: ").contains("\"old\"");
+        grocy.row(PRODUCTS, 1).put("name", "summit");
+        List<String> hints = codesOf(preview(ImportBehaviour.UPDATE).path("hints"));
+        assertThat(hints).contains("PARENT_FLATTENED", "REFERENCE_INACTIVE");
+        assertThat(said(update(), "PARENT_FLATTENED")).as("also of a product that stays as it is").singleElement()
+                .asString().contains("\"summit\"");
+    }
+
+    @Test // FM-IMP-3, FM-P-2: "In Grocy the parent product is ...": there it has no number, whatever GrocMan calls it
+    void parentThatWasNumbered_isNamedAsInGrocy() throws Exception {
+        basicUnits();
+        grocy.product(1, "top", GRAM);
+        grocy.product(2, "nut", GRAM);
+        grocy.product(3, "Nut", GRAM).put(PARENT, 1);
+        grocy.product(4, "leaf", GRAM).put(PARENT, 3);
+
+        JsonNode run = update();
+
+        assertThat(names()).contains("Nut (2)");
+        assertThat(said(run, "PARENT_FLATTENED")).singleElement().asString()
+                .startsWith("4: In Grocy the parent product is \"Nut\", ").contains("\"top\" becomes");
+    }
+
+    @Test // FM-IMP-1, FM-IMP-3: a message never says that a product has a name the rules refused
+    void numberedBesideAProductWhoseNewNameWasRefused() throws Exception {
+        basicUnits();
+        grocy.product(1, "old", GRAM);
+        update();
+        grocy.row(PRODUCTS, 1).put("name", "taken");
+        grocy.product(2, "taken", GRAM);
+        createdMeanwhile("TAKEN");
+
+        JsonNode run = update();
+
+        assertThat(said(run, "PRODUCT_REFUSED")).singleElement().asString().startsWith("1: ");
+        assertThat(names()).contains("old", "taken (2)").doesNotContain("taken");
+        assertThat(said(run, "NAME_NUMBERED")).containsExactly("2: In Grocy, No. 1 is called \"taken\", which is the "
+                + "same name for GrocMan; this product is called \"taken (2)\".");
+    }
+
     // --- What the rules refuse --------------------------------------------------------------------------------------
 
     @Test // FM-IMP-3, FM-P-2: a refused product costs its children the parent and itself its conversions, no more
@@ -1641,23 +1701,23 @@ class GrocyImportProductsIT extends ImportTestBase {
         long few = statementsOfRun(ImportBehaviour.UPDATE, Map.of());
         long fewAgain = statementsOfRun(ImportBehaviour.UPDATE, Map.of());
         LoggerFactory.getLogger(getClass()).info("Statements of a run that changes nothing: {}", fewAgain);
-        // 79, those of the barcodes stage and the one that looks for dated stock included, and a few more when a block of
-        // ids is used up; counting the uses of the gram would take 7 more
-        assertThat(fewAgain).as("nothing changed").isLessThanOrEqualTo(81);
+        // 79, those of the barcodes stage and the one that looks for dated stock included; counting the uses of the
+        // gram would take 7 more
+        assertThat(fewAgain).as("nothing changed").isLessThanOrEqualTo(80);
         grocy.clear(PRODUCTS);
         products(2000, MANY);
 
         long many = statementsOfRun(ImportBehaviour.UPDATE, Map.of());
 
-        // writes go in batches and ids come in blocks of 50; 100 products more
-        assertThat(many - few).isLessThanOrEqualTo(12);
+        // writes go in batches of 50; 100 products more
+        assertThat(many - few).isLessThanOrEqualTo(6);
         assertThat(statementsOfRun(ImportBehaviour.UPDATE, Map.of()) - fewAgain).as("nothing changed")
-                .isLessThanOrEqualTo(4);
+                .isLessThanOrEqualTo(2);
         for (int id = 2000; id < 2000 + MANY; id++) {
             grocy.row(PRODUCTS, id).put("min_stock_amount", 3);
         }
         assertThat(statementsOfRun(ImportBehaviour.UPDATE, Map.of()) - fewAgain).as("all changed")
-                .isLessThanOrEqualTo(30);
+                .isLessThanOrEqualTo(18);
         assertThat(storedProducts()).filteredOn(product -> product.draft().amounts().minStockAmount() != null)
                 .hasSize(MANY);
     }
@@ -1690,10 +1750,10 @@ class GrocyImportProductsIT extends ImportTestBase {
         String all = five + " / " + fifty + " / " + fiveHundred + ", changed and added " + changed;
         LoggerFactory.getLogger(getClass()).info("Statements with a conversion per product: {}", all);
 
-        // ids come in blocks of 50: 2 x 10 more for products and conversions, mappings and batches as many again
-        assertThat(fifty - five).as(all).isLessThanOrEqualTo(15);
-        assertThat(fiveHundred - five).as(all).isLessThanOrEqualTo(90);
-        assertThat(changed - five).as(all).isLessThanOrEqualTo(90);
+        // writes go in batches of 50
+        assertThat(fifty - five).as(all).isLessThanOrEqualTo(6);
+        assertThat(fiveHundred - five).as(all).isLessThanOrEqualTo(15);
+        assertThat(changed - five).as(all).isLessThanOrEqualTo(20);
     }
 
     private long statementsOfChanges(int from, int number, int value) {

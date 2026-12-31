@@ -3,7 +3,6 @@ package de.tiktak.grocman.importing.domain;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.EnumMap;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -25,7 +24,9 @@ final class StageReport {
             ImportMessageCode.STOCK_NEGATIVE_ELSEWHERE.name(), ImportMessageCode.STOCK_NEGATIVE_COUNT);
 
     /** What is true of a record also when nothing about it was changed. */
-    private static final Set<String> STAYS_TRUE = Set.of(ImportMessageCode.PRODUCT_OF_GONE_ROW.name());
+    private static final Set<String> STAYS_TRUE = Set.of(ImportMessageCode.PRODUCT_OF_GONE_ROW.name(),
+            ImportMessageCode.STOCK_NEGATIVE.name(), ImportMessageCode.STOCK_NEGATIVE_NOWHERE.name(),
+            ImportMessageCode.STOCK_NEGATIVE_ELSEWHERE.name());
 
     private final Map<ImportEntity, EntityCounts> counts = new ConcurrentHashMap<>();
     private final List<ImportNotice> notices = new ArrayList<>();
@@ -83,6 +84,11 @@ final class StageReport {
     void sayNotReadable(SourceRef record, GrocyRow row, String column) {
         say(record, ImportMessageCode.VALUE_NOT_READABLE, ImportArgument.text(column),
                 ImportArgument.text(row.asSent(column)));
+    }
+
+    /** Nobody knows what a row is, or what it says at all, because one of its values cannot be read. */
+    void sayLeftOut(SourceRef record, String column, String sent) {
+        say(record, ImportMessageCode.ROW_NOT_READABLE, ImportArgument.text(column), ImportArgument.text(sent));
     }
 
     /** About something only a run can tell: a preview says so. */

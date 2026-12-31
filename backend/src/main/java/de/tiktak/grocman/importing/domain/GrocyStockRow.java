@@ -16,11 +16,13 @@ import tools.jackson.databind.JsonNode;
  * A row of Grocy's table {@code stock} (FM-IMP-3).
  *
  * @param product number of its product, 0 when it names none
- * @param stockId what Grocy keeps when it divides or moves stock; several rows can have the same
+ * @param stockId what Grocy keeps when it divides or moves stock; several rows can have the same; {@code null} when it
+ *     does not say which others are the same stock
  * @param amount can be below 0 after a defect of Grocy; {@code null}: missing, no number, or one of a senseless size
  * @param location number of its location, 0 when it names none
  */
-record GrocyStockRow(long id, long product, String stockId, @Nullable BigDecimal amount, long location, GrocyRow row) {
+record GrocyStockRow(long id, long product, @Nullable String stockId, @Nullable BigDecimal amount, long location,
+        GrocyRow row) {
 
     static final int AMOUNT_SCALE = 4;
     static final String AMOUNT = "amount";
@@ -28,7 +30,7 @@ record GrocyStockRow(long id, long product, String stockId, @Nullable BigDecimal
     static final String OPEN = "open";
     static final String PRICE = "price";
     static final String STORE = "shopping_location_id";
-    private static final String STOCK_ID = "stock_id";
+    static final String STOCK_ID = "stock_id";
     /** Grocy says so of what never expires (D35). */
     private static final LocalDate NEVER = LocalDate.of(2999, 12, 31);
     /** Grocy calculates with floating-point numbers: 0.30000000000000004 is 0.3 (FM-IMP-3). */
@@ -42,17 +44,8 @@ record GrocyStockRow(long id, long product, String stockId, @Nullable BigDecimal
         String stockId = row.text(STOCK_ID);
         BigDecimal amount = row.number(AMOUNT);
         return new GrocyStockRow(row.id(), row.reference("product_id").orElse(0),
-                stockId == null || stockId.isBlank() ? ownStockId(row.id()) : stockId,
+                stockId == null || stockId.isBlank() ? null : stockId,
                 amount == null ? null : withoutNoise(amount), row.reference(LOCATION).orElse(0), row);
-    }
-
-    private static String ownStockId(long id) {
-        return "#" + id;
-    }
-
-    /** Whether Grocy says which other rows are the same stock. */
-    boolean hasStockId() {
-        return !stockId.equals(ownStockId(id));
     }
 
     private static BigDecimal withoutNoise(BigDecimal amount) {
@@ -64,6 +57,11 @@ record GrocyStockRow(long id, long product, String stockId, @Nullable BigDecimal
     static Set<Long> productsWithDueDate(List<GrocyRow> rows) {
         return read(rows).stream().filter(row -> row.date(StockDate.DUE_DATE) != null).map(GrocyStockRow::product)
                 .collect(Collectors.toUnmodifiableSet());
+    }
+
+    /** Whether Grocy says which other rows are the same stock, but not in a way that can be read. */
+    boolean isStockIdUnreadable() {
+        return row.isUnreadableText(STOCK_ID);
     }
 
     /** {@code null}: Grocy does not say it in a way that can be read. */

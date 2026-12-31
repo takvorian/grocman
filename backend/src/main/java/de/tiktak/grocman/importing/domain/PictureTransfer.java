@@ -34,6 +34,9 @@ final class PictureTransfer {
     static final Duration PAUSE = Duration.ofSeconds(2);
     private static final Set<Integer> NO_SUCH_FILE = Set.of(HttpStatus.NOT_FOUND.value(),
             HttpStatus.BAD_REQUEST.value());
+    /** A server, or a proxy before it, that is busy or limits the requests. */
+    private static final Set<Integer> NOT_NOW = Set.of(HttpStatus.REQUEST_TIMEOUT.value(),
+            HttpStatus.TOO_MANY_REQUESTS.value());
     private static final int BYTES_PER_MEBIBYTE = 1024 * 1024;
 
     private final GrocyClient grocy;
@@ -42,6 +45,8 @@ final class PictureTransfer {
     private int timeouts;
     /** Pictures planned that were not asked for yet. */
     private int waiting;
+    /** The latest time a picture could not be fetched, counted over all runs. */
+    private long lastMissedTurn;
 
     /** @param transaction for one picture each */
     record Services(ProductPictureService pictures, ProductService products, ProductSync productSync,
@@ -54,9 +59,11 @@ final class PictureTransfer {
      * @param fileName as Grocy names it; never a path here and never logged
      * @param attached the file it replaces, {@code null} for none
      * @param mappingId where the picture of this product of Grocy is noted, {@code null} for nowhere yet
+     * @param missedTurn when an earlier run last could not fetch this file for a reason that can pass, else
+     *     {@code null}
      */
     record Picture(SourceRef ref, String fileName, long productId, @Nullable Long attached,
-            @Nullable Long mappingId) {
+            @Nullable Long mappingId, @Nullable Long missedTurn) {
     }
 
     PictureTransfer(GrocyClient grocy, Services services) {
@@ -64,9 +71,10 @@ final class PictureTransfer {
         this.services = services;
     }
 
-    /** Announces a picture to be fetched, before the first one is. */
-    void expect() {
-        waiting++;
+    /** Announces the pictures to be fetched, before the first one is. */
+    void expect(int pictures, long lastTurn) {
+        waiting = pictures;
+        lastMissedTurn = lastTurn;
     }
 
     /**
@@ -96,6 +104,9 @@ final class PictureTransfer {
                 return null;
             }
             sayNotRead(picture, failure, report);
+            if (canPass(failure)) {
+                noteMissed(picture); // first of all: asked for the same ones again, Grocy could hang in every run
+            }
             failuresInARow++;
             if (failuresInARow >= MAX_FAILURES_IN_A_ROW) {
                 grocy.systemInfo(); // fails when it is Grocy and not these pictures
@@ -112,6 +123,12 @@ final class PictureTransfer {
         return content;
     }
 
+    private void noteMissed(Picture picture) {
+        lastMissedTurn++;
+        services.transaction().executeWithoutResult(transaction ->
+                services.mappings().saveMissed(picture, lastMissedTurn));
+    }
+
     private void countTimeout(GrocyFailure failure, StageReport report) {
         if (failure.status() != GrocyConnectionStatus.TIMEOUT) {
             return;
@@ -121,6 +138,14 @@ final class PictureTransfer {
             report.say(ImportEntity.PICTURE, ImportMessageCode.PICTURES_NOT_FETCHED, ImportArgument.number(timeouts),
                     ImportArgument.number(waiting));
         }
+    }
+
+    /** Whether the same request can succeed another time: no complete answer, "later", or an error of the server. */
+    private static boolean canPass(GrocyFailure failure) {
+        return failure.status() == GrocyConnectionStatus.TIMEOUT
+                || failure.status() == GrocyConnectionStatus.UNREACHABLE
+                || failure.httpStatus() != null && (NOT_NOW.contains(failure.httpStatus())
+                        || failure.httpStatus() >= HttpStatus.INTERNAL_SERVER_ERROR.value());
     }
 
     /** Whether Grocy has answered, about this file. */
@@ -138,7 +163,9 @@ final class PictureTransfer {
     }
 
     private static void sayNotRead(Picture picture, GrocyFailure failure, StageReport report) {
-        if (failure.httpStatus() == null) {
+        if (failure.status() == GrocyConnectionStatus.TIMEOUT && picture.missedTurn() != null) {
+            report.say(picture.ref(), ImportMessageCode.PICTURE_NOT_IN_TIME_AGAIN);
+        } else if (failure.httpStatus() == null) {
             report.say(picture.ref(), ImportMessageCode.PICTURE_NOT_READ, ImportArgument.label(failure.status()));
         } else {
             report.say(picture.ref(), ImportMessageCode.PICTURE_NOT_DELIVERED,

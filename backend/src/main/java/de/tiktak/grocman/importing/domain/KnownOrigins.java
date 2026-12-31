@@ -4,6 +4,7 @@ import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.function.Predicate;
@@ -32,6 +33,18 @@ final class KnownOrigins {
         return mapping == null ? null : mapping.getInternalId();
     }
 
+    /**
+     * The GrocMan records that are still there, by the numbers of the source, whatever has become of their rows since:
+     * the one answer to what a record is that a stage does not take over this time.
+     *
+     * @param existing all records of GrocMan of this kind
+     */
+    Map<Long, Long> idsAmong(Set<Long> existing) {
+        return byExternalId.values().stream().filter(mapping -> existing.contains(mapping.getInternalId()))
+                .collect(Collectors.toMap(mapping -> Long.valueOf(mapping.getExternalId()),
+                        ImportMapping::getInternalId));
+    }
+
     /** The GrocMan records by the numbers of the source. */
     Map<String, Long> internalIds() {
         return byExternalId.values().stream()
@@ -50,6 +63,12 @@ final class KnownOrigins {
     @Nullable String latestOf(long internalId) {
         return byExternalId.values().stream().filter(mapping -> mapping.getInternalId() == internalId)
                 .max(Comparator.comparing(ImportMapping::getId)).map(ImportMapping::getExternalId).orElse(null);
+    }
+
+    /** The latest time a record of the source could not be fetched, 0 for never. */
+    long lastMissedTurn() {
+        return byExternalId.values().stream().map(ImportMapping::getMissedTurn).filter(Objects::nonNull)
+                .mapToLong(Long::longValue).max().orElse(0);
     }
 
     /** Records of GrocMan that still exist but that none of the source's records is any more. */

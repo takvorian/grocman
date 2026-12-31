@@ -67,6 +67,16 @@ final class NamedRecordPlan<D> {
         return Map.copyOf(byGrocyId);
     }
 
+    /**
+     * The records of GrocMan by the numbers of Grocy after the import, as a later import finds them: also those whose
+     * rows are gone or are left out this time. After {@link #plan}.
+     */
+    Map<Long, Long> idsAfterwards() {
+        Map<Long, Long> ids = new HashMap<>(known.idsAmong(storedById.keySet()));
+        byGrocyId.forEach((number, target) -> ids.put(number, target.id()));
+        return ids;
+    }
+
     /** {@code null} when it is left out. */
     @Nullable GrocyRecord record(long grocyId) {
         return recordsByGrocyId.get(grocyId);

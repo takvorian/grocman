@@ -166,6 +166,13 @@ public class FakeGrocy implements WebRequests {
         }
     }
 
+    /** From now on every number of every table there is by then is sent as a text, those of the rows included. */
+    void sendsNumbersAsText() {
+        tables.values().forEach(rows -> rows.forEach(row -> List.copyOf(row.properties()).stream()
+                .filter(property -> property.getValue().isNumber())
+                .forEach(property -> ((ObjectNode) row).put(property.getKey(), property.getValue().asString()))));
+    }
+
     /**
      * A product like the first recorded one, but one of which nothing is said except its unit.
      *

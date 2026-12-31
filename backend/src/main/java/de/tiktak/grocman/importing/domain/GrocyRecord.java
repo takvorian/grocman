@@ -82,6 +82,8 @@ record GrocyRecord(SourceRef ref, String name, String key, @Nullable String desc
             String description = form.toText().apply(orEmpty(row.text(DESCRIPTION)));
             if (row.holdsKey() || row.holdsKey(description)) {
                 report.say(ref, ImportMessageCode.KEY_IN_TEXT);
+            } else if (row.isUnreadableText(NAME)) {
+                report.sayLeftOut(ref, NAME, row.asSent(NAME));
             } else if (name.length() > NamedRecord.NAME_MAX_LENGTH) {
                 report.say(ref, ImportMessageCode.NAME_TOO_LONG, ImportArgument.number(NamedRecord.NAME_MAX_LENGTH));
             } else if (!isUsableName(name)) {

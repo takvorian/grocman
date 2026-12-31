@@ -10,6 +10,7 @@ final class BarcodeTarget {
     /** Of a message; both together with the text between them fit into a name of the log. */
     private static final int PRODUCT_LENGTH = 150;
     private static final int CODE_LENGTH = 90;
+    static final String CODE = "barcode";
 
     private final GrocyRow row;
     private final ProductTarget product;
@@ -18,7 +19,7 @@ final class BarcodeTarget {
     private boolean ofImport = true;
 
     BarcodeTarget(GrocyRow row, ProductTarget product) {
-        String sent = row.text("barcode");
+        String sent = row.text(CODE);
         this.row = row;
         this.product = product;
         this.code = BarcodeCodes.stored(sent == null ? "" : sent);

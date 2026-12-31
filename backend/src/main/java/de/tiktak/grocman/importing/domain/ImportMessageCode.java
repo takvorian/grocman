@@ -88,6 +88,8 @@ enum ImportMessageCode {
     VALUE_NOT_USABLE(ImportMessageLevel.WARNING),
     /** {0} column of the source, {1} what it has there, which it cannot mean; what GrocMan has stays. */
     VALUE_NOT_READABLE(ImportMessageLevel.WARNING),
+    /** The row is left out: {0} column of the source, {1} what it has there, without which nobody knows what it is. */
+    ROW_NOT_READABLE(ImportMessageLevel.WARNING),
     /** {0} label of the {@link ProductField}: never expires, which GrocMan knows only for the product as a whole. */
     DAYS_NEVER_NOT_POSSIBLE(ImportMessageLevel.WARNING),
     /** {0} the tare in the source, {1} the stock unit it is in there. */
@@ -129,6 +131,8 @@ enum ImportMessageCode {
     BARCODE_CONTENT_DIFFERS(ImportMessageLevel.WARNING),
     /** In place of {@link #BARCODE_CONTENT_DIFFERS} in a preview: {0} number of barcodes. */
     BARCODE_CONTENT_DIFFERS_COUNT(ImportMessageLevel.WARNING),
+    /** It has none: {0} the amount in the source, in the stock unit of the product, which cannot be told there. */
+    BARCODE_CONTENT_WITHOUT_UNIT(ImportMessageLevel.WARNING),
     /** The source states none that can be taken over, GrocMan has one: {0} number of barcodes. */
     BARCODE_CONTENTS_KEPT(ImportMessageLevel.INFO),
     /** The content is kept: {0} its unit, {1} stock unit of the product; nothing leads from one to the other. */
@@ -152,6 +156,8 @@ enum ImportMessageCode {
     PICTURE_EMPTY(ImportMessageLevel.WARNING),
     /** No answer came: {0} label of the {@link GrocyConnectionStatus}. */
     PICTURE_NOT_READ(ImportMessageLevel.WARNING),
+    /** No complete answer came in time, and an earlier run could not fetch it either. */
+    PICTURE_NOT_IN_TIME_AGAIN(ImportMessageLevel.WARNING),
     /** The source answered with something else: {0} the HTTP status. */
     PICTURE_NOT_DELIVERED(ImportMessageLevel.WARNING),
     /** {0} number of pictures without an answer in time, {1} number of those not asked for after them. */
@@ -172,7 +178,7 @@ enum ImportMessageCode {
     STOCK_PRODUCT_NOT_IMPORTED(ImportMessageLevel.WARNING),
     /** The record is the product: {0} number of rows left out. */
     STOCK_PRODUCT_NOT_TRACKED(ImportMessageLevel.WARNING),
-    /** Its stock unit in the source is not in GrocMan: {0} number of rows. */
+    /** Its stock unit in the source is not in GrocMan or cannot be told: {0} number of rows. */
     STOCK_UNIT_NOT_IMPORTED(ImportMessageLevel.WARNING),
     /** The record is the product: {0} its unit in the source, {1} its stock unit, {2} number of rows left out. */
     STOCK_NOT_CONVERTIBLE(ImportMessageLevel.WARNING),
@@ -253,8 +259,8 @@ enum ImportMessageCode {
     /** Entries are not to be changed, and its row is of another product now: {0} amount, {1} unit, {2} that product. */
     STOCK_LEFT_OTHER_PRODUCT(ImportMessageLevel.WARNING),
     /**
-     * About a product: {0} number of entries that are kept although their rows are gone, because not all of its stock
-     * can be read.
+     * About a product: {0} number of entries that are kept although their rows are gone, because nobody knows for
+     * certain how much of it the source has; the messages about its rows say why.
      */
     STOCK_KEPT_UNSURE(ImportMessageLevel.WARNING),
     /** It stays, but the source has set its row off against an amount below 0: {0} amount and {1} unit in GrocMan. */

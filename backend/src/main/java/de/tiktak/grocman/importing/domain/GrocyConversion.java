@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -14,13 +15,21 @@ import org.jspecify.annotations.Nullable;
  *
  * @param from number of the unit in Grocy; 0 when it names none
  * @param factor as Grocy keeps it; {@code null} when it is no number above 0
+ * @param unreadable {@code null} when all of it can be read
  */
-record GrocyConversion(long id, long from, long to, @Nullable BigDecimal factor) {
+record GrocyConversion(long id, long from, long to, @Nullable BigDecimal factor, @Nullable Unreadable unreadable) {
+
+    /** The first value of a row that cannot be read: without it nobody knows what the row says. */
+    record Unreadable(String column, String sent) {
+    }
 
     /** Decimal places and digits before them that GrocMan keeps of a factor ({@code DECIMAL(18,6)}). */
     static final int SCALE = 6;
     private static final int INTEGER_DIGITS = 12;
     private static final String PRODUCT = "product_id";
+    private static final String FROM = "from_qu_id";
+    private static final String TO = "to_qu_id";
+    private static final String FACTOR = "factor";
 
     /** Those that count for every product. */
     static List<GrocyConversion> read(List<GrocyRow> rows) {
@@ -34,15 +43,22 @@ record GrocyConversion(long id, long from, long to, @Nullable BigDecimal factor)
                 Collectors.mapping(GrocyConversion::of, Collectors.toList())));
     }
 
+    /** Also one whose product cannot be read: it does not count for every product. */
     private static boolean isOfProduct(GrocyRow row) {
         String product = row.text(PRODUCT);
-        return product != null && !product.isBlank();
+        return row.isUnreadableText(PRODUCT) || product != null && !product.isBlank();
     }
 
     private static GrocyConversion of(GrocyRow row) {
-        BigDecimal factor = row.number("factor");
-        return new GrocyConversion(row.id(), row.reference("from_qu_id").orElse(0),
-                row.reference("to_qu_id").orElse(0), factor == null || factor.signum() <= 0 ? null : factor);
+        BigDecimal factor = row.number(FACTOR);
+        return new GrocyConversion(row.id(), row.reference(FROM).orElse(0), row.reference(TO).orElse(0),
+                factor == null || factor.signum() <= 0 ? null : factor, unreadable(row));
+    }
+
+    private static @Nullable Unreadable unreadable(GrocyRow row) {
+        return Stream.concat(Stream.of(PRODUCT, FROM, TO).filter(row::isUnreadableReference),
+                Stream.of(FACTOR).filter(row::isUnreadable)).findFirst()
+                .map(column -> new Unreadable(column, row.asSent(column))).orElse(null);
     }
 
     /** The factor as GrocMan stores it; {@code null} when it cannot. */

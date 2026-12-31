@@ -26,6 +26,13 @@ class StockSetOffTest {
         return GrocyStockRow.read(List.of(new GrocyRow(id, row, new SecretMask(null, Map.of())))).getFirst();
     }
 
+    /** Grocy says which stock it is, but not in a way that can be read. */
+    private static GrocyStockRow unreadableStockId(long id, double amount) {
+        GrocyStockRow row = row(id, null, amount, CELLAR);
+        ((ObjectNode) row.row().properties()).putArray("stock_id").add("a");
+        return row;
+    }
+
     /** {@code id:amount} of what is imported, then {@code location:present/missing/imported} of what is said. */
     private static List<String> settled(GrocyStockRow... rows) {
         StockSetOff settled = StockSetOff.of(List.of(rows), Set.of("lost"));
@@ -80,6 +87,33 @@ class StockSetOffTest {
     @Test // FM-IMP-3: rows without stock_id are by themselves, and what is below 0 belongs to nobody knows what
     void withoutStockId_everyRowIsByItself() {
         assertThat(settled(row(1, "", 3, CELLAR), row(2, "", -1, CELLAR))).containsExactly("1:3", "2 unsure");
+    }
+
+    @Test // FM-IMP-3, D86: it can be the counterpart of what is below 0: neither of them is set off, all others count
+    void unreadableStockId_besideStockBelowZero_isUnsure() {
+        assertThat(settled(unreadableStockId(1, 10), row(2, "a", -4, CELLAR), row(3, "a", 6, PANTRY),
+                row(4, "b", 5, CELLAR), row(5, null, 7, CELLAR))).containsExactly("4:5", "5:7", "1 unsure",
+                "2 unsure", "3 unsure");
+        assertThat(settled(unreadableStockId(1, -4), row(2, "a", 10, CELLAR))).containsExactly("2:10", "1 unsure");
+    }
+
+    @Test // FM-IMP-3, D86: an amount that cannot be read could be below 0 as well
+    void unreadableStockId_besideAnUnknownAmount_isUnsure() {
+        GrocyStockRow unknown = row(2, "a", 1, CELLAR);
+        ((ObjectNode) unknown.row().properties()).put("amount", "?");
+        assertThat(settled(unreadableStockId(1, 10), GrocyStockRow.read(List.of(unknown.row())).getFirst()))
+                .containsExactly("1 unsure", "2 unsure");
+    }
+
+    @Test // FM-IMP-3: without anything below 0 nobody needs it
+    void unreadableStockId_alone_isTaken() {
+        assertThat(settled(unreadableStockId(1, 10), row(2, "a", 3, CELLAR))).containsExactly("1:10", "2:3");
+    }
+
+    @Test // FM-IMP-3: whatever a stock_id is called, it never joins a row that has none
+    void stockId_neverMeansARowWithoutOne() {
+        assertThat(settled(row(1, "", 3, CELLAR), row(2, "#1", -1, CELLAR), row(3, null, 4, CELLAR)))
+                .containsExactly("1:3", "3:4", "at 5: 0/-1/0");
     }
 
     @Test // FM-IMP-3: nobody knows what is left of a stock_id of which a row cannot be read

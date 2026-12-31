@@ -37,7 +37,13 @@ final class BarcodeProducts {
         this.imported = Objects.requireNonNull(handover.products(), "the products come first");
         this.preview = handover.isPreview();
         this.stored = products.stream().collect(Collectors.toMap(StoredProduct::id, Function.identity()));
-        imported.plan().targets().forEach(target -> byId.put(target.id(), target));
+        for (ProductTarget target : imported.plan().targets()) {
+            byId.put(target.id(), target);
+            StoredProduct now = stored.get(target.id());
+            if (!preview && now != null) { // the rules can have refused the name that was planned
+                target.named(now.draft().name());
+            }
+        }
     }
 
     /** {@code null} when GrocMan does not have the product after the import. */

@@ -20,6 +20,7 @@ import org.jspecify.annotations.Nullable;
  */
 final class UnitAdapter implements NamedRecordAdapter<UnitDraft> {
 
+    private static final String PLURAL = "name_plural";
     private static final String ABBREVIATION = "abbreviation";
     private static final Pattern DIGITS = Pattern.compile("[0-9]+");
     /** What a household that names a unit of its own has: a tin, a net. What it holds says nothing about its kind. */
@@ -79,7 +80,11 @@ final class UnitAdapter implements NamedRecordAdapter<UnitDraft> {
 
     /** The plural of Grocy; {@code null} when it has none, or none GrocMan can store. */
     private static @Nullable String plural(GrocyRecord record, StageReport report) {
-        String sent = record.row().text("name_plural");
+        if (record.row().isUnreadableText(PLURAL)) {
+            report.sayNotReadable(record.ref(), record.row(), PLURAL);
+            return null;
+        }
+        String sent = record.row().text(PLURAL);
         String plural = sent == null ? "" : UniqueNames.displayName(sent);
         if (plural.isEmpty()) {
             return null;

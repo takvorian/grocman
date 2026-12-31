@@ -594,7 +594,9 @@ switch.
 scales them down and leaves out those it cannot use; the log says why. A picture you have set or removed in GrocMan is never
 replaced. Importing again reads only what is new, and GrocMan recognises that by the file name in Grocy: a picture that was
 replaced in Grocy under the same file name is not noticed. If ten pictures of a run get no complete answer in time, the
-import fetches no more of them; the log says how many are missing, and the next import tries them again.
+import fetches no more of them, and the log says how many it did not ask for. The next import begins with those; pictures
+that did not come in time, or failed because the connection broke or Grocy was busy or had an error, come after all
+others, so a few that never arrive keep none of the others back.
 
 **Importing again** creates nothing twice, because GrocMan remembers which record came from where. New
 records are added in every case; for those an earlier import created you choose:
@@ -606,7 +608,8 @@ records are added in every case; for those an earlier import created you choose:
 Records GrocMan already had before are only linked and never changed, whichever you choose. A record that an import created
 and that you have deleted in GrocMan is created again by the next import. Your answers are remembered and proposed again.
 What is gone in Grocy stays in GrocMan; only stock an import created is used up then, unless something was booked on it in
-GrocMan or you chose "Leave as they are".
+GrocMan, you chose "Leave as they are", or it is not certain how much of the product Grocy has (the log names the product
+and the reason).
 
 **Warning about another address:** GrocMan recognises imported records by their numbers in Grocy. If the address differs from
 that of the last completed import of the master data, the preview and the log warn. Once an import from another

@@ -22,12 +22,22 @@ class ImportMappings {
 
     /** Notes the picture a product has got, in the transaction it is attached in. */
     void savePicture(PictureTransfer.Picture picture, long fileId) {
-        ImportMapping mapping = Optional.ofNullable(picture.mappingId()).flatMap(mappings::findById)
-                .orElseGet(() -> new ImportMapping(ImportSource.GROCY, picture.ref().entity(),
-                        picture.ref().externalId(), fileId, true));
+        ImportMapping mapping = noted(picture);
         mapping.follow(fileId, true);
         mapping.belongsTo(picture.productId(), picture.fileName());
         mappings.save(mapping);
+    }
+
+    /** Notes that a picture could not be fetched, in a transaction of its own. */
+    void saveMissed(PictureTransfer.Picture picture, long turn) {
+        ImportMapping mapping = noted(picture);
+        mapping.missed(picture.fileName(), turn);
+        mappings.save(mapping);
+    }
+
+    private ImportMapping noted(PictureTransfer.Picture picture) {
+        return Optional.ofNullable(picture.mappingId()).flatMap(mappings::findById)
+                .orElseGet(() -> ImportMapping.ofMissed(picture.ref()));
     }
 
     void save(NewOrigins origins) {
