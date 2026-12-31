@@ -43,3 +43,43 @@ describe('closing a message (W00.7, Q-UX-1)', () => {
     expect(screen.getByRole('heading', { name: 'Page' })).toHaveFocus();
   });
 });
+
+describe('a message the page takes away while it has the focus (Q-UX-1, W05.1)', () => {
+  /** `part`: what goes, the message alone or the whole part of the page around it. */
+  function renderReplaced(part: 'message' | 'page') {
+    const shown = ref(true);
+    render(defineComponent(() => () => h('main', [h('h1', 'Page'), h('button', 'Row'), part === 'page' && !shown.value ? []
+      : h('div', [h('section', shown.value ? [h(UiMessage, { key: 'refused', dismissLabel: 'Close' }, () => 'Refused.')] : [h(UiMessage, { key: 'waiting' }, () => 'Waiting.')])])])),
+    { global: { plugins: [{ install: installUiKit }] } });
+    return async () => {
+      shown.value = false;
+      await settle();
+      expect(screen.queryByText('Refused.')).toBeNull();
+    };
+  }
+
+  it('Q-UX-1: the focus returns to where the user came from, else to the heading; never to the body', async () => {
+    const replace = renderReplaced('message');
+    screen.getByRole('button', { name: 'Row' }).focus();
+    screen.getByRole('button', { name: 'Close' }).focus();
+    await replace();
+    expect(screen.getByRole('button', { name: 'Row' })).toHaveFocus();
+    document.body.innerHTML = '';
+    const other = renderReplaced('message');
+    screen.getByRole('button', { name: 'Close' }).focus();
+    await other();
+    expect(screen.getByRole('heading', { name: 'Page' })).toHaveFocus();
+  });
+
+  it('Q-UX-1: a focus elsewhere stays, and a page that goes as a whole is left to whoever swaps it', async () => {
+    const replace = renderReplaced('message');
+    screen.getByRole('button', { name: 'Row' }).focus();
+    await replace();
+    expect(screen.getByRole('button', { name: 'Row' })).toHaveFocus();
+    document.body.innerHTML = '';
+    const swap = renderReplaced('page');
+    screen.getByRole('button', { name: 'Close' }).focus();
+    await swap();
+    expect(document.body).toHaveFocus();
+  });
+});

@@ -579,6 +579,39 @@ describe('a hand scanner in every step (W05.1, W05.5)', () => {
     await pageBecomes(() => expect(said()).toBeNull());
   });
 
+  it('W05.1, Q-UX-1: a scan that replaces the message whose close button has the focus never leaves the focus on the body', async () => {
+    const { user } = await openWithChocolate();
+    const closeOf = (text: RegExp) => within(screen.getByText(text).closest('.ui-message') as HTMLElement).getByRole('button', { name: 'Close message' });
+    const refusal = /^Scanned, but not used: grocman:p:2/;
+    const expectFocusKept = () => {
+      expect(document.body).not.toHaveFocus();
+      expect(document.querySelector('main')).toContainElement(document.activeElement as HTMLElement);
+    };
+    // the same kind of message: its button stays
+    await scan(user, 'grocman:p:2');
+    await onPage(() => screen.queryByText(refusal));
+    closeOf(refusal).focus();
+    await scan(user, 'grocman:p:3');
+    await onPage(() => screen.queryByText(/^Scanned, but not used: grocman:p:3/));
+    expect(closeOf(/^Scanned, but not used: grocman:p:3/)).toHaveFocus();
+    // another kind: the barcode of this product, then a refusal again, then a barcode that waits
+    await scan(user, CHOCOLATE);
+    const repeated = /This is already the barcode of the product being entered\.$/;
+    await onPage(() => screen.queryByText(repeated));
+    await settle();
+    expectFocusKept();
+    closeOf(repeated).focus();
+    await scan(user, 'grocman:p:2');
+    await onPage(() => screen.queryByText(refusal));
+    await settle();
+    expectFocusKept();
+    closeOf(refusal).focus();
+    await scan(user, JUICE);
+    await pageShows(`Scanned: ${JUICE}.`);
+    await settle();
+    expectFocusKept();
+  });
+
   it('W05.1, W00.5: a scan in a booking dialog above the page is none of the page', async () => {
     const { user, server } = await open({ permissions: [...WRITER, 'STOCK_READ', 'STOCK_BOOK'] });
     void openBooking({ kind: 'consumption' });

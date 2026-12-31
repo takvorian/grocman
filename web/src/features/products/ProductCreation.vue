@@ -470,7 +470,7 @@ defineExpose({
 </script>
 
 <template>
-  <form ref="root" class="product-creation" novalidate @submit.prevent="submit(false)"
+  <form ref="root" class="product-creation" tabindex="-1" data-focus-home novalidate @submit.prevent="submit(false)"
     @beforeinput.capture="refuseWhileSaving" @input="stock.proposed.dismissNotice()" @change="stock.proposed.dismissNotice()">
     <CreationNotices :done="done" :earlier="earlier?.product" :uncertain="uncertain"
       :earlier-stock="earlier?.stock === undefined ? undefined : EARLIER_STOCK_TEXTS[earlier.stock.is]"
@@ -524,6 +524,7 @@ defineExpose({
 
 <style scoped>
 .product-creation {
+  outline: none;
   display: flex;
   flex-direction: column;
   gap: var(--app-space-4);
