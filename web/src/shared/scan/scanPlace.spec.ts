@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { defineComponent, h, ref } from 'vue';
 import { FEATURES } from '@/app/features/registry';
 import { bookingDone } from '@/shared/booking';
+import { clearPageNotices, pageNotices } from '@/shared/composables/pageNotices';
 import { contentOf, putBack } from '@/shared/composables/scannerInput';
 import { settle } from '@/test/app';
 import { reversalOf } from '@/test/booking/bookingServer';
@@ -303,5 +304,43 @@ describe('a field of the frame that takes text (Q-UX-1, W04.4)', () => {
     expect(heard.scanned.mock.calls).toEqual([[MILK]]);
     expect(field).toHaveValue('rice');
     expect(heard.entered).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('a place with a password field in it (Q-SEC-9, W04.4)', () => {
+  it('Q-SEC-9, W04.4, FM-BK-6: gets no scan and none that was dropped, but every key by its rules', async () => {
+    const heard = { scanned: vi.fn(), dropped: vi.fn(), key: vi.fn() };
+    let isBlocked = false;
+    const Page = defineComponent({ setup() {
+      const root = ref<HTMLElement | null>(null);
+      usePlaceScanner({ place: () => placeAround(root.value), isBlocked: () => isBlocked, before: contentOf, scanned: heard.scanned, dropped: heard.dropped,
+        keyInPlace: ({ key }, kind) => heard.key(key, kind) });
+      return () => h('main', { ref: root }, [h('input', { 'aria-label': 'Note' }), h('input', { 'type': 'password', 'aria-label': 'Password' })]);
+    } });
+    render(Page);
+    const user = userEvent.setup({ delay: null });
+    const notices = pageNotices();
+    const note = screen.getByRole('textbox', { name: 'Note' });
+    focus(note);
+    keys.likePerson();
+    await user.keyboard('a{Enter}');
+    expect(heard.key.mock.calls).toEqual([['a', undefined], ['Enter', undefined]]);
+    keys.likeScanner();
+    await user.keyboard(`${MILK}{Enter}`);
+    expect(note).toHaveValue('a');
+    expect(notices.value).toHaveLength(1);
+    isBlocked = true;
+    keys.likeScanner();
+    await user.keyboard(`${MILK}{Enter}`);
+    expect(notices.value.map(({ message, revision }) => [message, revision]))
+      .toEqual([[{ key: 'web.login.scanNotUsed', args: [] }, 1]]);
+    expect(heard.scanned).not.toHaveBeenCalled();
+    expect(heard.dropped).not.toHaveBeenCalled();
+    heard.key.mockClear();
+    focus(screen.getByLabelText('Password'));
+    keys.likePerson();
+    await user.keyboard('b');
+    expect(heard.key.mock.calls).toEqual([['b', 'blocked']]);
+    clearPageNotices();
   });
 });

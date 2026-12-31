@@ -99,6 +99,19 @@ describe('a scan that no place takes (W04.4, Q-UX-1)', () => {
     expect(close).toHaveFocus();
   });
 
+  it('W00.8, Q-UX-1: of a person who has typed two keys at once only the first Enter on "Undo" is lost', async () => {
+    const { user, server, undo } = await stockWithUndo();
+    focus(undo);
+    keys.likeScanner();
+    await user.keyboard('or');
+    keys.goOnLikePerson();
+    await user.keyboard('{Enter}');
+    await settle();
+    expect(server.requestsTo('POST', reversalOf(501))).toHaveLength(0);
+    await user.keyboard('{Enter}');
+    await pageBecomes(() => expect(server.requestsTo('POST', reversalOf(501))).toHaveLength(1));
+  });
+
   it('W00.8, Q-UX-5: Enter pressed by a person on "Undo" still undoes', async () => {
     const { user, server, undo } = await stockWithUndo();
     focus(undo);
@@ -210,6 +223,22 @@ describe('scans on the page of the sign-in (W01, W04.4)', () => {
     expect(document.body).not.toHaveTextContent(PASSWORD);
   });
 
+  it('W01.1, W04.4: an event without a key, as browsers send it when they fill in a field, disturbs nothing', async () => {
+    const { user } = await openLogin();
+    const failed = vi.fn((event: Event) => event.preventDefault());
+    window.addEventListener('error', failed);
+    const field = screen.getByLabelText('User name');
+    focus(field);
+    field.dispatchEvent(new Event('keydown', { bubbles: true }));
+    keys.likeScanner();
+    await user.keyboard(MILK.slice(0, 6));
+    field.dispatchEvent(new Event('keydown', { bubbles: true }));
+    await user.keyboard(`${MILK.slice(6)}{Enter}`);
+    await saidOnce(NOT_USED);
+    window.removeEventListener('error', failed);
+    expect(failed).not.toHaveBeenCalled();
+  });
+
   it('W01.1, Q-SEC-9: a password that a program types beside its field is neither shown nor read out, and sends nothing', async () => {
     const { user, server } = await openLogin();
     focus(screen.getByLabelText('Password'));
@@ -236,6 +265,11 @@ describe('a password typed as fast as a scan, beside its field (Q-SEC-9, W04.4)'
     await scan(user, PASSWORD);
     await expectSecret();
     expect(server.requestsTo('GET', SCAN_PATH)).toHaveLength(0);
+    focus(field);
+    await scan(user, 'Other2Horses'); // into its field: a password like any other
+    await settle();
+    expect(field).toHaveValue('Other2Horses');
+    expect(document.documentElement.outerHTML).not.toContain('Other2Horses');
     field.remove();
     await scan(user, MILK);
     await pageBecomes(() => expect(screen.getByRole('main')).toHaveTextContent(/Added: Milk|“4001234567893” was not used/));

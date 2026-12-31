@@ -18,10 +18,20 @@ export const placeAround = (element: HTMLElement | null): HTMLElement | null =>
 
 const PASSWORD_FIELD = 'input[type="password"]';
 /**
- * Q-SEC-9: while a password can be entered, what is typed as fast as a scan may be one, wherever it arrives. No place gets it
- * then, because places name the code they were given; the frame says without it that nothing was used (`useFrameScanGuard`).
+ * Q-SEC-9: while a password can be entered beside what is in a place, what is typed as fast as a scan may be one, wherever it
+ * arrives. The place does not get it then, because places name the code they were given; its keys keep their rules. A field below
+ * the dialog of the place cannot be reached and does not count.
  */
-const asksForPassword = (): boolean => document.querySelector(PASSWORD_FIELD) !== null;
+const asksForPassword = (belowQuestions: boolean): boolean =>
+  [...document.querySelectorAll<HTMLElement>(PASSWORD_FIELD)].some((field) => !isCovered(field, belowQuestions));
+
+/** The scan is not used: the field it was typed into gets back what it had, and the notice area says so without the code. */
+function refuse(content: InputContent | undefined): void {
+  if (content !== undefined) {
+    putBack(content);
+  }
+  sayNotUsed();
+}
 
 /** The places there are, each with whether the keys go to it now. */
 const places = new Set<() => boolean>();
@@ -46,22 +56,32 @@ function pressNothing(event: KeyboardEvent): void {
  */
 export function usePlaceScanner<S>({ place, keyInPlace, belowQuestions = false, before, scanned, isBlocked, dropped }: PlaceScannerOptions<S>): void {
   let isBeside = false;
-  const noticeScan = scannerInput<{ state: S; wasBlocked: boolean }>({
-    isBlocked: () => !isBeside && isBlocked(),
-    before: (target) => ({ state: before(target), wasBlocked: isBlocked() }),
-    scanned(code, { state, wasBlocked }) {
-      if (wasBlocked || isBlocked()) { // begun beside the place, where no key is refused
-        dropped?.(code);
+  const isRefused = (): boolean => !isBeside && isBlocked();
+  function drop(code: string): void {
+    if (asksForPassword(belowQuestions)) {
+      sayNotUsed();
+    } else {
+      dropped?.(code);
+    }
+  }
+  const noticeScan = scannerInput<{ state: S; content: InputContent | undefined; wasBlocked: boolean }>({
+    isBlocked: isRefused,
+    before: (target) => ({ state: before(target), content: contentOf(target), wasBlocked: isBlocked() }),
+    scanned(code, { state, content, wasBlocked }) {
+      if (asksForPassword(belowQuestions)) {
+        refuse(content);
+      } else if (wasBlocked || isBlocked()) { // begun beside the place, where no key is refused
+        drop(code);
       } else {
         scanned(code, state);
       }
     },
-    ...(dropped === undefined ? {} : { dropped }),
+    dropped: drop,
   });
 
   const takenHere = (): HTMLElement | undefined => {
     const element = place();
-    return element === null || isCovered(element, belowQuestions) || asksForPassword() ? undefined : element;
+    return element === null || isCovered(element, belowQuestions) ? undefined : element;
   };
   const isTaken = (): boolean => takenHere() !== undefined;
   onMounted(() => places.add(isTaken));
@@ -74,7 +94,8 @@ export function usePlaceScanner<S>({ place, keyInPlace, belowQuestions = false, 
       return;
     }
     isBeside = target !== document.body && !(target instanceof Node && element.contains(target));
-    const kind = noticeScan(event);
+    // a password is no scan, however fast a program types it
+    const kind = target instanceof Element && target.matches(PASSWORD_FIELD) ? (isRefused() ? 'blocked' : undefined) : noticeScan(event);
     if (wouldPress(kind, event)) {
       pressNothing(event);
     } else if (!isBeside) {
@@ -104,10 +125,7 @@ export function useFrameScanGuard(): void {
       if (isTaken()) {
         return;
       }
-      if (before !== undefined) {
-        putBack(before);
-      }
-      sayNotUsed();
+      refuse(before);
     },
   });
 
