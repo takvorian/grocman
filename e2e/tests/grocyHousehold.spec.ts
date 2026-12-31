@@ -2,7 +2,7 @@ import { IMPORT_WAITS_MILLISECONDS, withImportsAlone } from '../support/exclusiv
 import { QUICK_AMOUNT_IN_GROCY } from '../grocy/household';
 import { GROCY_KEY } from '../support/grocy';
 import { goneIn, Household, ownRecords, valuesOf, type ImportedProduct, type Situation } from '../support/household';
-import { expectCounted, ImportPage } from '../support/importPage';
+import { ImportPage } from '../support/importPage';
 import { expect, test } from '../support/test';
 import { uniqueMark } from '../support/unique';
 
@@ -39,11 +39,7 @@ test('Q-QA-5 W26.2 W26.4 FM-IMP-1 FM-IMP-3 FM-IMP-5 D84: another import after Gr
 
   await withImportsAlone(async () => {
     const goneBefore = await test.step('import the household as it is at first', async () => {
-      const present = await grocy.present();
-      const { preview, run } = await grocy.import(first);
-      for (const { stages } of [preview, run]) {
-        expectCounted(stages, first.counts({ behaviour: 'UPDATE', present, recognised }));
-      }
+      const { preview } = await grocy.import(first, { behaviour: 'UPDATE', ...await grocy.before(), recognised });
       await expectProducts({ [renamed.name]: QUICK_AMOUNT_IN_GROCY, [steady.name]: QUICK_AMOUNT_IN_GROCY,
         [known.name]: QUICK_AMOUNT_BEFORE, [gone.name]: QUICK_AMOUNT_IN_GROCY });
       const { id } = (await administrator.getAll<ImportedProduct>('/products', { q: mark }))
@@ -53,15 +49,15 @@ test('Q-QA-5 W26.2 W26.4 FM-IMP-1 FM-IMP-3 FM-IMP-5 D84: another import after Gr
     });
 
     // The product deleted in Grocy.
-    const goneNow = goneBefore + 1;
+    const goneNow = { ...goneBefore, PRODUCT: (goneBefore['PRODUCT'] ?? 0) + 1 };
 
     const importPage = await ImportPage.open(app, grocy);
 
     await test.step('"leave as they are" adds what is new and changes nothing (W26.2)', async () => {
       await importPage.connect(later.address, GROCY_KEY);
       await importPage.choose('SKIP');
-      const situation: Situation = { behaviour: 'SKIP', present: await grocy.present(), recognised,
-        changed: [renamed.laterName], addressChanged: true, gone: goneNow };
+      const situation: Situation = { behaviour: 'SKIP', ...await grocy.before(), recognised,
+        changed: [renamed.laterName], lastAddress: first.address, gone: goneNow };
       await importPage.readPreview(later, situation);
       await importPage.start(later, situation);
       await expectProducts({ [renamed.name]: QUICK_AMOUNT_IN_GROCY, [steady.name]: QUICK_AMOUNT_OF_USER,
@@ -70,8 +66,8 @@ test('Q-QA-5 W26.2 W26.4 FM-IMP-1 FM-IMP-3 FM-IMP-5 D84: another import after Gr
 
     await test.step('"update" takes the new name and the values of Grocy, and creates nothing twice', async () => {
       await importPage.choose('UPDATE');
-      const situation: Situation = { behaviour: 'UPDATE', present: await grocy.present(), recognised,
-        changed: [renamed.laterName, steady.name], gone: goneNow };
+      const situation: Situation = { behaviour: 'UPDATE', ...await grocy.before(), recognised,
+        changed: [renamed.laterName, steady.name], lastAddress: later.address, gone: goneNow };
       await importPage.readPreview(later, situation);
       await importPage.start(later, situation);
       await expectProducts({ [renamed.laterName]: QUICK_AMOUNT_IN_GROCY, [steady.name]: QUICK_AMOUNT_IN_GROCY,
@@ -79,6 +75,7 @@ test('Q-QA-5 W26.2 W26.4 FM-IMP-1 FM-IMP-3 FM-IMP-5 D84: another import after Gr
       const values = (await administrator.getAll<ImportedProduct>('/products', { q: mark })).map(valuesOf);
       expect(values).toContainEqual(later.product(renamed.id));
       expect(values).toContainEqual(later.product(added.id));
+      expect(values).toContainEqual(later.product(steady.id));
     });
   });
 

@@ -37,7 +37,8 @@ test('Q-QA-5 FM-QR-7 FM-QR-2 W19.4 W27.1: labels printed by Grocy still lead to 
   await users.signedIn({ permissions: ['STOCK_READ', 'STOCK_BOOK', 'MASTERDATA_READ'] });
   const household = Household.recorded;
   const [lentils, syrup] = [LENTILS, SYRUP].map((id) => household.product(id).name) as [string, string];
-  await withImportsAlone(() => grocy.import(household));
+  await withImportsAlone(async () =>
+    grocy.import(household, { behaviour: 'UPDATE', ...await grocy.before() }));
   const unknown = `grcy:p:${NEVER_IN_GROCY}`;
   const refusal = t('server.error.LABEL_NOT_FOUND');
 

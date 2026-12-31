@@ -4,7 +4,7 @@ import { once } from 'node:events';
 import { request } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { after, before, test } from 'node:test';
-import { ownRecords, pathOf } from './household.ts';
+import { GRAM, ownRecords, pathOf } from './household.ts';
 import { readIndex, readTables, recordedFile, RECORDINGS, type GrocyRow } from './recordings.ts';
 import { GROCY_KEY, grocyServer } from './server.ts';
 
@@ -123,7 +123,10 @@ test('a household of a test has records of its own beside the recorded ones, and
   const listed = (...products: { id: number; name: string }[]) => products.map(({ id, name }) => [id, name]);
   assert.deepEqual(await namesOf('first'), listed(renamed, steady, known, gone));
   assert.deepEqual(await namesOf('later'), listed({ ...renamed, name: renamed.laterName }, steady, known, added));
-  for (const table of ['quantity_units', 'locations', 'shopping_locations', 'product_groups']) {
+  const units = await rowsOf(`${pathOf(MARK, 'first')}/api/objects/quantity_units`);
+  assert.deepEqual(units.slice(-2).map(({ name }) => name), [own.unit.name, GRAM.name]);
+  assert.deepEqual((await rowsOf(`${pathOf(MARK, 'later')}/api/objects/quantity_units`)).slice(-2), units.slice(-2));
+  for (const table of ['locations', 'shopping_locations', 'product_groups']) {
     const added = (await rowsOf(`${pathOf(MARK, 'first')}/api/objects/${table}`)).at(-1);
     assert.match(String(added?.['name']), new RegExp(`${MARK}$`));
     assert.deepEqual((await rowsOf(`${pathOf(MARK, 'later')}/api/objects/${table}`)).at(-1), added);

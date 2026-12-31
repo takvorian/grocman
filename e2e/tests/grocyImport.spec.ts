@@ -1,7 +1,7 @@
 import { IMPORT_WAITS_MILLISECONDS, withImportsAlone } from '../support/exclusive';
 import { dateIn, dateTimeIn, numberIn } from '../support/formats';
 import { GROCY_KEY } from '../support/grocy';
-import { Household, ownRecords, type Situation } from '../support/household';
+import { goneIn, Household, ownRecords, type Situation } from '../support/household';
 import { expectReport, ImportPage } from '../support/importPage';
 import { ProductPage } from '../support/productPage';
 import { expect, test } from '../support/test';
@@ -33,8 +33,7 @@ test('Q-QA-5 W26.1 W26.2 W26.3 W26.4 FM-IMP-1 FM-IMP-2 FM-IMP-3 FM-IMP-5 D84: th
     const importPage = await ImportPage.open(app, grocy);
     const earlier = await grocy.runs();
     // The recorded records are there already if another flow, or a run before this one, has imported them.
-    const before: Situation = { behaviour: 'UPDATE', present: await grocy.present(),
-      addressChanged: earlier.length > 0 };
+    const before: Situation = { behaviour: 'UPDATE', ...await grocy.before() };
 
     await test.step('with a wrong key the page says so, and nothing is imported (W26.1)', async () => {
       await importPage.connect(household.address, WRONG_KEY);
@@ -49,7 +48,7 @@ test('Q-QA-5 W26.1 W26.2 W26.3 W26.4 FM-IMP-1 FM-IMP-2 FM-IMP-3 FM-IMP-5 D84: th
         { version: GROCY_VERSION, releaseDate: dateIn('en', RELEASED_ON), timeZone: TIME_ZONE });
     });
 
-    await test.step('the preview counts, hints and asks; an answer is kept (W26.2, W26.3)', async () => {
+    const gone = await test.step('the preview counts, hints and asks; an answer is kept (W26.2, W26.3)', async () => {
       await importPage.choose('UPDATE');
       await importPage.readPreview(household, before);
       await expect(importPage.question(unit.name, 'UNIT_ABBREVIATION')).toHaveValue(unit.name);
@@ -59,19 +58,20 @@ test('Q-QA-5 W26.1 W26.2 W26.3 W26.4 FM-IMP-1 FM-IMP-2 FM-IMP-3 FM-IMP-5 D84: th
       await importPage.question(location.name, 'LOCATION_TYPE')
         .selectOption({ label: t('common.enum.LocationType.COOLING') });
 
-      await importPage.readPreview(household, before);
+      const { hints } = await importPage.readPreview(household, before);
       await expect(importPage.question(unit.name, 'UNIT_ABBREVIATION')).toHaveValue(abbreviation);
       await expect(importPage.question(location.name, 'LOCATION_TYPE').getByRole('option', { selected: true }))
         .toHaveText(t('common.enum.LocationType.COOLING'));
+      return goneIn(hints);
     });
 
     await test.step('the import is followed to its report, and everything is there (W26.4, FM-IMP-3)', async () => {
-      await importPage.start(household, before);
+      await importPage.start(household, { ...before, gone });
       await household.expectImported(administrator);
     });
 
     return await test.step('a second import has nothing to ask, to create or to change (W26.2, FM-IMP-3)', async () => {
-      const again: Situation = { behaviour: 'UPDATE', present: await grocy.present() };
+      const again: Situation = { behaviour: 'UPDATE', ...await grocy.before(), gone };
       const preview = await importPage.readPreview(household, again);
       expect(preview.questions.filter(({ answeredBefore }) => !answeredBefore)).toEqual([]);
       const run = await importPage.start(household, again);
@@ -103,6 +103,9 @@ test('Q-QA-5 W26.1 W26.2 W26.3 W26.4 FM-IMP-1 FM-IMP-2 FM-IMP-3 FM-IMP-5 D84: th
     expect(content).not.toEqual([]);
     expect(content).toHaveLength(run.warnings);
     const messages = app.region('web.import.messages.title');
+    // A list shows 25 at once, and a kept stack has more: one for each kind of record that other households had.
+    await app.field('web.import.messages.level', messages)
+      .selectOption({ label: t('common.enum.ImportMessageLevel.WARNING') });
     for (const { text } of content) {
       await expect(messages.getByRole('cell', { name: text, exact: true }).first()).toBeVisible();
     }

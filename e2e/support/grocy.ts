@@ -2,9 +2,10 @@ import { expect } from '@playwright/test';
 import { GROCY_KEY } from '../grocy/server.ts';
 import type { Api } from './api';
 import { IMPORT_MILLISECONDS, withNotificationsAlone, withProductGroupsAlone } from './exclusive';
-import { presentIn, type Behaviour, type Counts, type Hint, type Household, type Present } from './household';
+import { goneIn, presentIn, type Hint, type Household, type Situation, type Stage } from './household';
 import type { NamedRecord, Unit } from './masterData';
 import type { Stock } from './stock';
+import type { Translate } from './texts';
 
 export { GROCY_KEY };
 
@@ -13,11 +14,6 @@ const ADDRESS_SETTING = 'import.grocyAddress';
 const FAR_OFF = '2099-12-31';
 /** Less than any minimum stock of a household. */
 const TOO_LITTLE = 1;
-
-export interface Stage {
-  stage: string;
-  counts: Counts[];
-}
 
 export interface Question {
   key: string;
@@ -53,9 +49,28 @@ interface StoredProduct extends NamedRecord {
   defaultLocation?: NamedRecord;
 }
 
+/**
+ * `last` also after a failure of `action`: what an import brings must not stay in the way of other tests because a
+ * check has failed. The failure of the action is what the test reports.
+ */
+async function always<T>(action: () => Promise<T>, last: () => Promise<void>): Promise<T> {
+  let result: T;
+  try {
+    result = await action();
+  } catch (failure) {
+    await last().catch((another: unknown) => {
+      throw new AggregateError([failure, another], `${String(failure)}\nand afterwards ${String(another)}`);
+    });
+    throw failure;
+  }
+  await last();
+  return result;
+}
+
 /** The import through the API, for a test that needs its result and is not about the page of the import. */
 export class GrocyImports {
-  constructor(private readonly api: Api, private readonly stock: Stock) {}
+  constructor(private readonly api: Api, private readonly stock: Stock,
+    private readonly t: Translate) {}
 
   /** Saves the address and the key of the stand-in (W26.1). */
   async connect({ address }: Household): Promise<void> {
@@ -71,13 +86,15 @@ export class GrocyImports {
     return (await this.settings()).find(({ key }) => key === ADDRESS_SETTING)?.value;
   }
 
-  /** What there is before an import. */
-  present(): Promise<Present> {
-    return presentIn(this.api);
+  /** What the next import finds, as far as GrocMan can tell. */
+  async before(): Promise<Pick<Situation, 'present' | 'lastAddress' | 'gone'>> {
+    const [last] = await this.runs();
+    return { present: await presentIn(this.api), lastAddress: last?.sourceAddress,
+      gone: last === undefined ? {} : undefined };
   }
 
   /** The newest first. */
-  runs(): Promise<Pick<Run, 'id' | 'startedAt'>[]> {
+  runs(): Promise<Pick<Run, 'id' | 'status' | 'startedAt' | 'sourceAddress'>[]> {
     return this.api.getAll('/imports/runs', { sort: 'startedAt,desc' });
   }
 
@@ -85,11 +102,20 @@ export class GrocyImports {
     return this.api.get(`/imports/runs/${id}`);
   }
 
-  /** Imports the household with the proposed answers, inside `withImportsAlone`. */
-  async import(household: Household, behaviour: Behaviour = 'UPDATE'): Promise<{ preview: Preview; run: Run }> {
+  /** Everything a run has said (FM-IMP-5). */
+  messages(id: number): Promise<Hint[]> {
+    return this.api.getAll(`/imports/runs/${id}/messages`);
+  }
+
+  /**
+   * Imports the household with the proposed answers, inside `withImportsAlone`. Preview and run do and say what follows
+   * from the household and the situation.
+   */
+  async import(household: Household, situation: Situation): Promise<{ preview: Preview; run: Run }> {
     await this.connect(household);
-    const request = { scope: ['MASTER_DATA'], behaviour };
+    const request = { scope: ['MASTER_DATA'], behaviour: situation.behaviour };
     const preview = await this.api.post<Preview>('/imports/grocy/preview', request);
+    household.expectPreview(preview, situation, this.t);
     const answers = preview.questions.flatMap(({ key, proposal }) =>
       (proposal === undefined ? [] : [{ key, answer: proposal }]));
     return await this.alone(household, async () => {
@@ -98,6 +124,7 @@ export class GrocyImports {
         { message: `import ${id} has ended`, timeout: IMPORT_MILLISECONDS }).not.toBe('RUNNING');
       const run = await this.run(id);
       expect(run, `import ${id}`).toMatchObject({ errors: 0, status: expect.stringMatching(/^COMPLETED/) });
+      household.expectRun(run, await this.messages(id), { ...situation, gone: goneIn(preview.hints) }, this.t);
       return { preview, run };
     });
   }
@@ -106,14 +133,18 @@ export class GrocyImports {
    * One run, from its start until nothing of it can come up in another test: it creates product groups, and products
    * with a minimum stock. The comparison of the whole stock, a minute after the start of the application and then every
    * hour, would report them as below it at a moment nobody knows, and push what another test expects out of the bell
-   * (W00.5). So they get enough stock before the notifications belong to somebody else again.
+   * (W00.5). So they get enough stock before the notifications belong to somebody else again,
+   * also when a check has failed since the start; an import still under way has ended by then.
    */
   async alone<T>(household: Household, run: () => Promise<T>): Promise<T> {
-    return await withNotificationsAlone(async () => {
-      const result = await withProductGroupsAlone(run);
-      await this.fillUp(household);
-      return result;
-    });
+    return await withNotificationsAlone(() => always(
+      () => withProductGroupsAlone(() => always(run, () => this.ended())),
+      () => this.fillUp(household)));
+  }
+
+  private async ended(): Promise<void> {
+    await expect.poll(async () => (await this.runs())[0]?.status,
+      { message: 'no import is under way', timeout: IMPORT_MILLISECONDS }).not.toBe('RUNNING');
   }
 
   /**

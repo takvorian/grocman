@@ -136,7 +136,7 @@ Worker und Wiederholungen müssen nirgends eingetragen werden.
 | `texts` | Die Texte aller Sprachen, auch die Meldungen des Servers (`server.…`) |
 | `masterData` | Einheiten, Umrechnungen, Lagerorte, Produktgruppen, Einkaufsstätten, Lebensmittel und Barcodes, über die API angelegt; `shippedUnit('GRAM')` findet eine Einheit der Installation |
 | `stock` | Bestand, über die API gebucht: `purchase`, `consume`, `spoil` |
-| `grocy` | Der Import vom Ersatzdienst über die API: `import(household)`, `runs()`, `run(id)` |
+| `grocy` | Der Import vom Ersatzdienst über die API: `import(household, situation)`, `runs()`, `run(id)`, `messages(id)` |
 | `mails` | Die abgefangenen Mails: `mailsTo(user)` mit Absender, Betreff, Zeilen; auf eine warten mit `expect.poll` |
 | `mailRecipients` | `add(user)` macht Benutzer des Tests bis zu seinem Ende zu Empfängern von Mails |
 | `clock` | Tag und Uhrzeit in der Zeitzone der Installation, die der Server nennt: `today()`, `at(instant)` |
@@ -163,8 +163,9 @@ Worker und Wiederholungen müssen nirgends eingetragen werden.
   (`e2e/support/importPage.ts`) und das Fixture `grocy`, immer in dieser Reihenfolge. Das Zeitlimit eines solchen Tests
   lässt Platz für `IMPORT_WAITS_MILLISECONDS`. Erwartete Werte, Zähler und Hinweise kommen aus `Household`
   (`e2e/support/household.ts`), das die Aufzeichnungen liest, und aus dem, was GrocMan vorher hatte
-  (`grocy.present()`). Auf einem behaltenen Stack sind die aufgezeichneten Datensätze schon da: Wer neue braucht, nimmt
-  `Household.of(mark)`.
+  (`grocy.before()`). Jeder Hinweis einer Vorschau und jede Meldung eines Laufs wird verglichen: Eine, die der Haushalt
+  nicht erklärt, lässt den Test scheitern. Auf einem behaltenen Stack sind die aufgezeichneten Datensätze schon da: Wer
+  neue braucht, nimmt `Household.of(mark)`.
 - Den Inhalt eines PDFs liest `readPdf` (`e2e/support/pdf.ts`): Seiten mit ihrer Größe, Texte und gezeichnete Formen mit
   ihrem Ort. `labelSheet.spec.ts` misst Größe und Ort jedes Textes und QR-Codes auf dem Bogen an den Zahlen des Formats
   (Höhen innerhalb eines Etiketts an der Vorschau) und prüft, dass Etiketten eines Lebensmittels denselben Code tragen und

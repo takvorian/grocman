@@ -130,7 +130,7 @@ reruns need no registration.
 | `texts` | The texts of all languages, also the messages of the server (`server.…`) |
 | `masterData` | Units, conversions, locations, product groups, stores, products and barcodes, created through the API; `shippedUnit('GRAM')` finds a unit of the installation |
 | `stock` | Stock booked through the API: `purchase`, `consume`, `spoil` |
-| `grocy` | The import from the stand-in through the API: `import(household)`, `runs()`, `run(id)` |
+| `grocy` | The import from the stand-in through the API: `import(household, situation)`, `runs()`, `run(id)`, `messages(id)` |
 | `mails` | The mails caught: `mailsTo(user)` with sender, subject and lines; wait for one with `expect.poll` |
 | `mailRecipients` | `add(user)` makes users of the test recipients of mails until its end |
 | `clock` | Day and time in the time zone of the installation, which the server names: `today()`, `at(instant)` |
@@ -155,7 +155,8 @@ reruns need no registration.
   `withNotificationsAlone` and `withProductGroupsAlone`; `ImportPage` (`e2e/support/importPage.ts`) and the fixture
   `grocy` see to that, always in this order. The time limit of such a test leaves room for `IMPORT_WAITS_MILLISECONDS`.
   Expected values, counts and hints come from `Household` (`e2e/support/household.ts`), which reads the recordings, and
-  from what GrocMan had before (`grocy.present()`). On a kept stack the recorded records are there already: whoever
+  from what GrocMan had before (`grocy.before()`). Every hint of a preview and every message of a run is compared: one
+  the household does not explain fails the test. On a kept stack the recorded records are there already: whoever
   needs new ones takes `Household.of(mark)`.
 - The contents of a PDF are read with `readPdf` (`e2e/support/pdf.ts`): pages with their size, texts and drawn shapes with
   their place. `labelSheet.spec.ts` measures size and place of every text and QR code on the sheet against the numbers of

@@ -1,10 +1,11 @@
 import { expect } from '@playwright/test';
-import { ownRecords, pathOf, tablesOf, type State } from '../grocy/household.ts';
+import { GRAM, ownRecords, pathOf, tablesOf, type State } from '../grocy/household.ts';
 import { readTables, RECORDINGS, type GrocyRow, type Tables } from '../grocy/recordings.ts';
 import { PORT } from '../grocy/server.ts';
 import type { Api } from './api';
 import type { NamedRecord } from './masterData';
 import type { KnownProduct } from './productPage';
+import type { Translate } from './texts';
 
 export { ownRecords };
 
@@ -22,6 +23,12 @@ export interface Counts {
 }
 type Outcome = 'created' | 'updated' | 'unchanged' | 'skipped';
 
+export interface Stage {
+  stage: string;
+  counts: Counts[];
+}
+
+/** A hint of a preview or a message of a run. */
 export interface Hint {
   level: string;
   code: string;
@@ -45,6 +52,8 @@ const TABLES = Object.keys(LISTS) as Table[];
 /** What GrocMan has: the names in its lists, and its conversions by {@link pairOf}. */
 export type Present = Record<Table | 'conversions', ReadonlySet<string>>;
 
+export type Gone = Readonly<Record<string, number>>;
+
 /** What an import finds in GrocMan, from which follows what it does with each record of a household. */
 export interface Situation {
   behaviour: Behaviour;
@@ -53,10 +62,13 @@ export interface Situation {
   changed?: readonly string[];
   /** Products GrocMan had before any import: found by their name and left as they are (FM-IMP-1). */
   recognised?: readonly string[];
-  /** Whether the last import came from another address. */
-  addressChanged?: boolean;
-  /** How many products of all earlier imports this household does not have; not compared where it is not known. */
-  gone?: number;
+  /** Where the import before this one read from. */
+  lastAddress?: string | undefined;
+  /**
+   * How many records of all earlier imports this household does not have, by their kind. Nobody can tell before the
+   * first preview of a test when other tests have imported households of their own: then it is not compared.
+   */
+  gone?: Gone | undefined;
 }
 
 /** What an import knows of a conversion: 1 `from` = `factor` `to`; without a product for all of them. */
@@ -67,12 +79,14 @@ interface Conversion {
   factor: number;
 }
 
-/** What an import makes of a row of Grocy (FM-IMP-3), apart from its description, whose HTML becomes plain text. */
+/** What an import makes of a row of Grocy (FM-IMP-3). */
 type ProductValues = KnownProduct & {
+  description: string | undefined;
   active: boolean;
   consumeUnit: string | undefined;
   consumeLocation: string | undefined;
   quickConsumeAmount: number | undefined;
+  /** In grams (FM-CT-2). */
   tareWeight: number | undefined;
   dueType: string;
   neverExpires: boolean;
@@ -92,7 +106,7 @@ type ProductValues = KnownProduct & {
 export interface ImportedProduct extends NamedRecord,
   Pick<ProductValues, 'active' | 'dueType' | 'neverExpires' | 'openedCountsAsMissing' | 'moveOnOpen' | 'freezable'
     | 'checkStockInRecipes'>,
-  Partial<Pick<ProductValues, 'minStockAmount' | 'quickConsumeAmount' | 'tareWeight' | 'defaultDueDays'
+  Partial<Pick<ProductValues, 'description' | 'minStockAmount' | 'quickConsumeAmount' | 'tareWeight' | 'defaultDueDays'
     | 'dueDaysAfterOpen' | 'dueDaysAfterFreezing' | 'dueDaysAfterThawing'>> {
   stockUnit: NamedRecord;
   purchaseUnit?: NamedRecord;
@@ -117,12 +131,18 @@ const RECORDED = readTables(RECORDINGS);
 const NEVER = -1;
 const USE_BY = 2;
 const DUE_DAYS = 'default_best_before_days';
-/** The hints that follow from what a household holds; {@link Household.hints} names all of them or none. */
-const KNOWN_HINTS = ['REFERENCE_MISSING', 'PARENT_FLATTENED', 'NEVER_EXPIRES_NOT_POSSIBLE', 'VALUE_NOT_USABLE',
-  'NO_WAY_FROM_PURCHASE_UNIT', 'CONVERSION_NOT_CONFIRMED', 'RECOGNISED_COUNT', 'SOURCE_ADDRESS_CHANGED',
-  'GONE_IN_SOURCE'];
-/** Those that give a number about all products and name none. */
-const COUNTING_HINTS = ['RECOGNISED_COUNT', 'GONE_IN_SOURCE'];
+const AFTER_FREEZING = '_after_freezing';
+/** GrocMan stores amounts with 4 decimals. */
+const AMOUNT_SCALE = 10_000;
+/** Grocy keeps the descriptions of products as HTML; what is left of the recorded one (FM-IMP-3). */
+const PLAIN_TEXTS = new Map([['<p>Zieht <b>8 Minuten</b>.</p><ul><li>Rand & Etikett aufheben</li></ul>',
+  'Zieht 8 Minuten.\nRand & Etikett aufheben']]);
+/** Columns GrocMan has nothing for, with what Grocy writes there by itself: anything else is said, once a column. */
+const WITHOUT_COUNTERPART: Readonly<Record<string, (row: GrocyRow) => unknown>> = {
+  qu_id_price: (row) => row['qu_id_purchase'], no_own_stock: () => 0, disable_open: () => 0,
+  cumulate_min_stock_amount_of_sub_products: () => 0, hide_on_stock_overview: () => 0, quick_open_amount: () => 1,
+  default_purchase_price_type: () => 1, default_stock_label_type: () => 0, auto_reprint_stock_label: () => 0 };
+const GONE = 'GONE_IN_SOURCE';
 
 /** A household the stand-in for Grocy serves (e2e/grocy): where it is, what it holds, what an import makes of it. */
 export class Household {
@@ -166,6 +186,7 @@ export class Household {
     const days = (moment: string): number | undefined => aboveZero(row[DUE_DAYS + moment]);
     return {
       name: trimmed(row),
+      description: plainTextOf(row),
       active: row['active'] === 1,
       stockUnit: this.nameOf('quantity_units', row['qu_id_stock']),
       purchaseUnit: this.nameOf('quantity_units', row['qu_id_purchase']),
@@ -177,12 +198,12 @@ export class Household {
       defaultStore: optional('shopping_locations', 'shopping_location_id'),
       minStockAmount: aboveZero(row['min_stock_amount']),
       quickConsumeAmount: aboveZero(row['quick_consume_amount']),
-      tareWeight: row['enable_tare_weight_handling'] === 1 ? Number(row['tare_weight']) : undefined,
+      tareWeight: this.tareOf(row),
       dueType: row['due_type'] === USE_BY ? 'USE_BY' : 'BEST_BEFORE',
       neverExpires: isNever(row) && !hasOtherDays(row),
       defaultDueDays: days(''),
       dueDaysAfterOpen: days('_after_open'),
-      dueDaysAfterFreezing: days('_after_freezing'),
+      dueDaysAfterFreezing: days(AFTER_FREEZING),
       dueDaysAfterThawing: days('_after_thawing'),
       energyKcal: row['calories'] === null ? undefined : Number(row['calories']),
       openedCountsAsMissing: row['treat_opened_as_out_of_stock'] === 1,
@@ -208,6 +229,9 @@ export class Household {
       if (table === 'products' && changed.includes(name)) {
         return behaviour === 'SKIP' ? 'skipped' : 'updated';
       }
+      if (table === 'quantity_units' && name === GRAM.name) {
+        return 'unchanged'; // recognised: it is not from an import
+      }
       return present[table].has(name) ? known : 'created';
     });
     const ofConversions = (areOfProducts: boolean) => this.conversions
@@ -224,31 +248,69 @@ export class Household {
       counted('PRODUCT_CONVERSION', ofConversions(true))];
   }
 
-  /** The hints of the preview that follow from the household and the situation ({@link KNOWN_HINTS}), as texts. */
-  hints(situation: Situation): string[] {
-    const { behaviour, present, recognised = [], addressChanged = false, gone = 0 } = situation;
+  /** The preview says exactly what follows from the household and the situation, and nothing else. */
+  expectPreview({ stages, hints }: { stages: readonly Stage[]; hints: readonly Hint[] }, situation: Situation,
+    t: Translate): void {
+    this.expectCounted(stages, situation);
+    const { recognised = [] } = situation;
+    const about = { PRODUCT: recognised.length, UNIT: this.names('quantity_units').includes(GRAM.name) ? 1 : 0 };
+    expect(saidIn(hints, situation), 'the hints of the preview').toEqual([...this.said(situation, t),
+      ...Object.entries(about).filter(([, number]) => number > 0)
+        .map(([entity, number]) => messageOf('INFO', entity, 'RECOGNISED_COUNT', String(number)))].toSorted());
+  }
+
+  /** The run has done, and said, exactly what follows from the household and the situation it was started in. */
+  expectRun({ stages }: { stages: readonly Stage[] }, messages: readonly Hint[], situation: Situation,
+    t: Translate): void {
+    this.expectCounted(stages, situation);
+    const { recognised = [] } = situation;
+    expect(saidIn(messages, situation), 'the messages of the run').toEqual([...this.said(situation, t),
+      // Those a test creates before its import are in a unit of the test.
+      ...recognised.map((name) => messageOf('INFO', 'PRODUCT', 'RECOGNISED_OTHER_UNIT', name)),
+      ...this.names('quantity_units').filter((name) => name === GRAM.name)
+        .map((name) => messageOf('INFO', 'UNIT', 'RECOGNISED', name))].toSorted());
+  }
+
+  /** Exactly the counts that follow, one for each kind of record, whatever stages they belong to. */
+  private expectCounted(stages: readonly Stage[], situation: Situation): void {
+    expect(stages.flatMap(({ counts }) => counts)).toEqual(this.counts(situation));
+  }
+
+  /** What an import says before it, as hints, and after it, as messages; what it has recognised, both say otherwise. */
+  private said(situation: Situation, t: Translate): string[] {
+    const { behaviour, present, recognised = [], lastAddress = this.address, gone = {} } = situation;
     const following = this.rows('products').filter((row) => !recognised.includes(trimmed(row))
       && (behaviour === 'UPDATE' || !present.products.has(trimmed(row)))
       && !(behaviour === 'SKIP' && (situation.changed ?? []).includes(trimmed(row))));
-    const about = (code: string, level: string, applies: (row: GrocyRow) => boolean): string[] =>
-      following.filter(applies).map((row) => hintOf(level, 'PRODUCT', code, trimmed(row)));
+    const about = (code: string, applies: (row: GrocyRow) => boolean): string[] =>
+      following.filter(applies).map((row) => messageOf('WARNING', 'PRODUCT', code, trimmed(row)));
     const names = following.map(trimmed);
+    const opened = following.filter((row) => row['treat_opened_as_out_of_stock'] === 1).length;
+    const dropped = Object.entries(WITHOUT_COUNTERPART).map(([column, byItself]) => ({ column,
+      number: this.rows('products').filter((row) => row[column] !== byItself(row)).length }));
     return [
-      ...about('REFERENCE_MISSING', 'WARNING', (row) =>
+      ...about('REFERENCE_MISSING', (row) =>
         Number(row['product_group_id'] ?? 0) !== 0 && !this.has('product_groups', row['product_group_id'])),
-      ...about('PARENT_FLATTENED', 'WARNING', (row) => row['parent_product_id'] !== null
+      ...about('PARENT_FLATTENED', (row) => row['parent_product_id'] !== null
         && this.entry('products', row['parent_product_id'])['parent_product_id'] !== null),
-      ...about('NEVER_EXPIRES_NOT_POSSIBLE', 'WARNING', (row) => isNever(row) && hasOtherDays(row)),
-      ...about('VALUE_NOT_USABLE', 'WARNING', (row) =>
-        !isNever(row) && otherDays(row).some((days) => days === NEVER)),
-      ...about('NO_WAY_FROM_PURCHASE_UNIT', 'WARNING', (row) => !this.isPurchaseConverted(row)),
+      ...about('NEVER_EXPIRES_NOT_POSSIBLE', (row) => isNever(row) && hasOtherDays(row)),
+      // Only after freezing: after opening and thawing, -1 is nothing in Grocy.
+      ...about('DAYS_NEVER_NOT_POSSIBLE', (row) => row[DUE_DAYS + AFTER_FREEZING] === NEVER
+        && !(isNever(row) && !hasOtherDays(row))),
+      ...about('TARE_WITHOUT_WAY', (row) => hasTare(row) && this.tareOf(row) === undefined),
+      ...about('NO_WAY_FROM_PURCHASE_UNIT', (row) =>
+        this.factorFor(row, 'qu_id_purchase', this.nameOf('quantity_units', row['qu_id_stock'])) === undefined),
       ...this.conversions.filter((conversion) => isUnconfirmed(conversion)
         && names.includes(conversion.product ?? '')).map(({ product = '', from, to }) =>
-        hintOf('INFO', 'PRODUCT_CONVERSION', 'CONVERSION_NOT_CONFIRMED', `${product}: ${from} → ${to}`)),
-      ...(recognised.length === 0 ? [] : [hintOf('INFO', 'PRODUCT', 'RECOGNISED_COUNT', String(recognised.length))]),
-      ...(gone === 0 ? [] : [hintOf('INFO', 'PRODUCT', 'GONE_IN_SOURCE', String(gone))]),
-      ...(addressChanged ? [hintOf('WARNING', '', 'SOURCE_ADDRESS_CHANGED', '')] : []),
-    ].toSorted();
+        messageOf('INFO', 'PRODUCT_CONVERSION', 'CONVERSION_NOT_CONFIRMED', `${product}: ${from} → ${to}`)),
+      ...(opened === 0 ? [] : [messageOf('INFO', 'PRODUCT', 'OPENED_COUNTS_AS_MISSING', String(opened))]),
+      ...dropped.filter(({ number }) => number > 0).map(({ column, number }) => messageOf('INFO', 'PRODUCT',
+        'FIELD_DROPPED', t(`server.import.droppedField.${column.toUpperCase()}`), String(number))),
+      ...Object.entries(gone).filter(([, number]) => number > 0)
+        .map(([entity, number]) => messageOf('INFO', entity, GONE, String(number))),
+      ...(lastAddress === this.address ? []
+        : [messageOf('WARNING', '', 'SOURCE_ADDRESS_CHANGED', this.address, lastAddress)]),
+    ];
   }
 
   /** Everything an import takes over is in GrocMan as this household has it, each record once (FM-IMP-3). */
@@ -257,9 +319,9 @@ export class Household {
     const names = this.names('products');
     const units = this.names('quantity_units');
     const imported = {
-      units: (await api.getAll<NamedRecord & { namePlural: string; active: boolean }>('/units'))
+      units: (await api.getAll<NamedRecord & { namePlural: string; active: boolean; description?: string }>('/units'))
         .filter(({ name }) => units.includes(name))
-        .map(({ name, namePlural, active }) => ({ name, namePlural, active })),
+        .map(({ name, namePlural, active, description }) => ({ name, namePlural, active, description })),
       conversions: (await conversionsIn(api)).filter(({ product, from, to }) => (product === undefined
         ? units.includes(from) && units.includes(to) : names.includes(product))),
       products: (await api.getAll<ImportedProduct>('/products')).filter(({ name }) => names.includes(name))
@@ -268,7 +330,7 @@ export class Household {
     const expected = {
       units: this.rows('quantity_units').map((row) => ({ name: trimmed(row), active: row['active'] === 1,
         // Asked for when Grocy has none; the proposal is the name.
-        namePlural: String(row['name_plural'] ?? row['name']).trim() })),
+        namePlural: String(row['name_plural'] ?? row['name']).trim(), description: plainTextOf(row) })),
       conversions: this.conversions.filter((conversion) => !isUnconfirmed(conversion)),
       products: this.products,
     };
@@ -309,11 +371,27 @@ export class Household {
     return [...pairs.values()];
   }
 
-  private isPurchaseConverted(row: GrocyRow): boolean {
-    const { qu_id_purchase: purchase, qu_id_stock: stock } = row;
-    const pair = { from: this.nameOf('quantity_units', purchase), to: this.nameOf('quantity_units', stock) };
-    return purchase === stock || this.conversions.some((conversion) => !isUnconfirmed(conversion)
-      && [trimmed(row), undefined].some((product) => pairOf(conversion) === pairOf({ ...pair, product })));
+  /** In Grocy a tare is in the stock unit, in GrocMan in grams; without a way there it stays empty (FM-CT-2). */
+  private tareOf(row: GrocyRow): number | undefined {
+    const factor = hasTare(row) ? this.factorFor(row, 'qu_id_stock', GRAM.name) : undefined;
+    return factor === undefined ? undefined
+      : Math.round(Number(row['tare_weight']) * factor * AMOUNT_SCALE) / AMOUNT_SCALE;
+  }
+
+  /**
+   * What 1 of a unit of a product is in another one (FM-U-3): by a conversion of the product, else by one for all. No
+   * household has a product that needs the way over a third unit, or that of its parent.
+   */
+  private factorFor(row: GrocyRow, column: 'qu_id_purchase' | 'qu_id_stock', to: string): number | undefined {
+    const from = this.nameOf('quantity_units', row[column]);
+    if (from === to) {
+      return 1;
+    }
+    const usable = this.conversions.filter((conversion) => !isUnconfirmed(conversion));
+    const found = [trimmed(row), undefined].map((product) =>
+      usable.find((conversion) => pairOf(conversion) === pairOf({ product, from, to })))
+      .find((conversion) => conversion !== undefined);
+    return found === undefined || found.from === from ? found?.factor : 1 / found.factor;
   }
 
   private rows(table: Table): readonly GrocyRow[] {
@@ -351,31 +429,30 @@ export async function presentIn(api: Api): Promise<Present> {
     products: await namesIn('products'), conversions: new Set((await conversionsIn(api)).map(pairOf)) };
 }
 
-/** The hints of an answer in the words of {@link Household.hints}. */
-export function knownHintsOf(hints: readonly Hint[], { gone }: Situation): string[] {
-  return hints.filter(({ code, entity }) => KNOWN_HINTS.includes(code)
-    // The records other tests have imported are gone in this household as well.
-    && (code !== 'GONE_IN_SOURCE' || (entity === 'PRODUCT' && gone !== undefined)))
-    .map(({ level, entity = '', code, recordName = '', arguments: [number = ''] }) =>
-      hintOf(level, entity, code, COUNTING_HINTS.includes(code) ? number : recordName)).toSorted();
+/** Everything an answer says, in the words of {@link messageOf}: nothing is left out but what nobody can tell. */
+function saidIn(hints: readonly Hint[], { gone }: Situation): string[] {
+  return hints.filter(({ code }) => code !== GONE || gone !== undefined)
+    .map(({ level, entity = '', code, recordName, arguments: values }) =>
+      messageOf(level, entity, code, ...(recordName === undefined ? values : [recordName]))).toSorted();
 }
 
-/** How many products of earlier imports the household of this answer does not have. */
-export function goneIn(hints: readonly Hint[]): number {
-  return Number(hints.find(({ code, entity }) => code === 'GONE_IN_SOURCE' && entity === 'PRODUCT')?.arguments[0] ?? 0);
+/** How many records of earlier imports the household of this answer does not have. */
+export function goneIn(hints: readonly Hint[]): Gone {
+  return Object.fromEntries(hints.filter(({ code }) => code === GONE)
+    .map(({ entity = '', arguments: [number] }) => [entity, Number(number)]));
 }
 
 /** A product of the API in the words of {@link Household.product}. */
 export function valuesOf(product: ImportedProduct): ProductValues {
-  const { name, active, minStockAmount, quickConsumeAmount, tareWeight, dueType, neverExpires, defaultDueDays,
-    dueDaysAfterOpen,
-    dueDaysAfterFreezing, dueDaysAfterThawing, openedCountsAsMissing, moveOnOpen, freezable, checkStockInRecipes,
+  const { name, description, active, minStockAmount, quickConsumeAmount, tareWeight, dueType, neverExpires,
+    defaultDueDays, dueDaysAfterOpen, dueDaysAfterFreezing, dueDaysAfterThawing,
+    openedCountsAsMissing, moveOnOpen, freezable, checkStockInRecipes,
     nutrition } = product;
   // The energy says something only together with what it is for.
   const isOfStockUnit = nutrition?.refAmount === 1 && nutrition.refUnit.id === product.stockUnit.id;
-  return { name, active, minStockAmount, quickConsumeAmount, tareWeight, dueType, neverExpires, defaultDueDays,
-    dueDaysAfterOpen,
-    dueDaysAfterFreezing, dueDaysAfterThawing, openedCountsAsMissing, moveOnOpen, freezable, checkStockInRecipes,
+  return { name, description, active, minStockAmount, quickConsumeAmount, tareWeight, dueType, neverExpires,
+    defaultDueDays, dueDaysAfterOpen, dueDaysAfterFreezing, dueDaysAfterThawing,
+    openedCountsAsMissing, moveOnOpen, freezable, checkStockInRecipes,
     stockUnit: product.stockUnit.name, purchaseUnit: product.purchaseUnit?.name, consumeUnit: product.consumeUnit?.name,
     productGroup: product.productGroup?.name, parentProduct: product.parentProduct?.name,
     defaultLocation: product.defaultLocation?.name, consumeLocation: product.consumeLocation?.name,
@@ -403,20 +480,31 @@ function counted(entity: string, outcomes: readonly Outcome[]): Counts {
     skipped: of('skipped'), failed: 0 };
 }
 
-function hintOf(level: string, entity: string, code: string, about: string): string {
-  return [level, entity, code, about].join(' | ');
+/** @param about the record, or what the message names when it is about none */
+function messageOf(level: string, entity: string, code: string, ...about: string[]): string {
+  return [level, entity, code, ...about].join(' | ');
+}
+
+function plainTextOf(row: GrocyRow): string | undefined {
+  const { description } = row;
+  const sent = typeof description === 'string' ? description.trim() : '';
+  const plain = PLAIN_TEXTS.get(sent) ?? sent;
+  if (plain.includes('<')) {
+    throw new Error(`Nobody has said what is left of ${sent} without HTML`);
+  }
+  return plain === '' ? undefined : plain;
+}
+
+function hasTare(row: GrocyRow): boolean {
+  return row['enable_tare_weight_handling'] === 1;
 }
 
 function isNever(row: GrocyRow): boolean {
   return row[DUE_DAYS] === NEVER;
 }
 
-function otherDays(row: GrocyRow): number[] {
-  return ['_after_open', '_after_freezing', '_after_thawing'].map((moment) => Number(row[DUE_DAYS + moment]));
-}
-
 function hasOtherDays(row: GrocyRow): boolean {
-  return otherDays(row).some((days) => days > 0);
+  return ['_after_open', AFTER_FREEZING, '_after_thawing'].some((moment) => Number(row[DUE_DAYS + moment]) > 0);
 }
 
 /** In Grocy 0 says that nothing is set. */

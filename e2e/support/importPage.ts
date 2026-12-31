@@ -2,8 +2,8 @@ import { expect, type Locator } from '@playwright/test';
 import type { App } from './app';
 import { IMPORT_MILLISECONDS } from './exclusive';
 import { numberIn } from './formats';
-import type { GrocyImports, Preview, Run, Stage } from './grocy';
-import { knownHintsOf, type Behaviour, type Counts, type Household, type Situation } from './household';
+import type { GrocyImports, Preview, Run } from './grocy';
+import type { Behaviour, Counts, Household, Situation, Stage } from './household';
 import { beginningWith } from './patterns';
 
 const PREVIEW = '/api/v1/imports/grocy/preview';
@@ -12,11 +12,6 @@ const START = '/api/v1/imports/grocy/run';
 const PROGRESS = '**/api/v1/imports/runs/*';
 /** In the order of the columns. */
 const COUNTERS = ['read', 'created', 'updated', 'unchanged', 'skipped', 'failed'] as const;
-
-/** Exactly these counts, one for each kind of record, whatever stages they belong to. */
-export function expectCounted(stages: readonly Stage[], expected: readonly Counts[]): void {
-  expect(stages.flatMap(({ counts }) => counts)).toEqual(expected);
-}
 
 /** What the page says a stage did, or would do: one row for each kind of record. */
 async function expectCounts(app: App, caption: string, { stage, counts: answered }: Stage,
@@ -34,7 +29,6 @@ async function expectCounts(app: App, caption: string, { stage, counts: answered
 
 /** The report of a run (W26.4), on the page of the import and in the log, with exactly these counts. */
 export async function expectReport(app: App, run: Run, counts: readonly Counts[]): Promise<void> {
-  expectCounted(run.stages, counts);
   const ended = run.status === 'COMPLETED' ? 'completed' : 'completedWithWarnings';
   await expect(app.page.getByRole('status').filter({ hasText: app.t(`web.import.result.${ended}`) }))
     .toContainText(app.t('web.import.result.numbers', [run.warnings, run.errors]));
@@ -107,19 +101,18 @@ export class ImportPage {
     await expect(this.step(2, 'preview').getByText(
       app.t('web.import.preview.source', [preview.sourceAddress, preview.sourceVersion]), { exact: true }))
       .toBeVisible();
+    household.expectPreview(preview, situation, app.t);
     const counts = household.counts(situation);
-    expectCounted(preview.stages, counts);
     for (const stage of preview.stages) {
       await expectCounts(app, 'plannedCaption', stage, counts);
     }
-    expect(knownHintsOf(preview.hints, situation)).toEqual(household.hints(situation));
     await this.expectHints(preview);
     return preview;
   }
 
   /**
    * Every hint of the answer is on the page: one about records of a kind in the group of its level and kind, with the
-   * record it is about, one about the whole import by itself. Which hints there have to be: {@link Household.hints}.
+   * record it is about, one about the whole import by itself.
    */
   private async expectHints({ hints }: Preview): Promise<void> {
     const { t } = this.app;
@@ -145,8 +138,8 @@ export class ImportPage {
 
   /**
    * W26.4: starts the import, sees it under way and waits for its report. The page asks every two seconds how far it
-   * is; its first question is held back until the page has said that an import runs, however fast it is. Its report has
-   * the counts that follow from the household and what GrocMan had before.
+   * is; its first question is held back until the page has said that an import runs, however fast it is. What
+   * it has done and said follows from the household and what GrocMan had before, and the page shows it.
    */
   async start(household: Household, situation: Situation): Promise<Run> {
     return await this.imports.alone(household, async () => {
@@ -174,6 +167,7 @@ export class ImportPage {
       await page.unroute(PROGRESS);
       const run = await this.imports.run(id);
       expect(run).toMatchObject({ errors: 0, sourceAddress: household.address });
+      household.expectRun(run, await this.imports.messages(id), situation, app.t);
       await expectReport(app, run, household.counts(situation));
       return run;
     });
