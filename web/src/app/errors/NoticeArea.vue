@@ -6,6 +6,7 @@ import { dismissPageNotice, pageNotices, type PageMessage } from '@/shared/compo
 import { useStoredArguments } from '@/shared/form/storedArguments';
 import { leaveWaitsForSave } from '@/shared/form/unsavedChanges';
 import { useText } from '@/shared/i18n';
+import { useFrameScanGuard } from '@/shared/scan/scanPlace';
 import {
   keepFocusInModal, LAYER, NOTICE_AREA_HEIGHT, OUTSIDE_MODALS, returnFocusToModal, UiMessage,
 } from '@/shared/ui';
@@ -19,7 +20,7 @@ import {
  * and dismissing it puts the focus back into the modal; a click on its text does not take the focus out of it. While leaving waits for a running save (M1-W0 (5)) the area
  * says so, without a dismiss button and politely (a status, it reports a state and must not interrupt the screen
  * reader): the message goes once the save has its answer. A page the user has left says here what was refused after
- * that (`pageNotices`), and politely what went well. What was booked is confirmed here with "undo" (W00.8).
+ * that (`pageNotices`), and politely what went well; a scan that was not used is named here, too (`useFrameScanGuard`). What was booked is confirmed here with "undo" (W00.8).
  */
 const { t, locale } = useText();
 const notices = useNoticeStore();
@@ -29,9 +30,13 @@ const booked = bookedNotices();
 const BookedNotices = defineAsyncComponent(() => import('./BookedNotices.vue'));
 const written = useStoredArguments();
 
-function leftText({ key, args, server }: PageMessage): string {
-  return server !== undefined && server.language !== locale.value ? t(server.foreign) : t(key, written(args));
+function leftText(message: PageMessage): string {
+  if (message.server !== undefined && message.server.language !== locale.value) {
+    return t(message.server.foreign);
+  }
+  return 'key' in message ? t(message.key, written(message.args)) : message.text;
 }
+useFrameScanGuard();
 const area = ref<HTMLElement | null>(null);
 let observer: ResizeObserver | undefined;
 
@@ -84,7 +89,7 @@ onUnmounted(() => {
           <UiMessage :tone="notice.kind === 'failure' ? 'error' : 'info'"
             :politeness="notice.kind === 'failure' ? 'assertive' : 'polite'" :dismiss-label="t('web.login.system.dismiss')"
             @dismiss="dismiss(() => dismissPageNotice(notice.id))">
-            {{ leftText(notice.message) }}
+            <span :key="notice.revision">{{ leftText(notice.message) }}</span>
           </UiMessage>
         </div>
         <BookedNotices v-if="booked.length > 0" :dismiss="dismiss" />

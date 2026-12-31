@@ -19,6 +19,7 @@ const onKeydown = useModal({
   open: () => props.open,
   root,
   panel,
+  isFrame: true,
   fallbackFocusId: () => props.fallbackFocusId,
   close: () => emit('close'),
 });

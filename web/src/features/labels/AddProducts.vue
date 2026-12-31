@@ -1,14 +1,14 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue';
+import { computed, ref, shallowRef } from 'vue';
 import { isApiError, type ProductResponse } from '@/api';
 import { keepingFocus } from '@/shared/composables/focusReturn';
 import { isAnswerLost } from '@/shared/composables/lostAnswer';
-import { contentOf, putBack, scannerInput, wouldPress, type InputContent } from '@/shared/composables/scannerInput';
-import { TRY_AGAIN, useStoredMessages, type StoredText } from '@/shared/form';
+import { contentOf, putBack, type InputContent } from '@/shared/composables/scannerInput';
+import { pageMessageOf, TRY_AGAIN, useStoredMessages, type StoredText } from '@/shared/form';
 import { useFormat } from '@/shared/format';
 import { textKey, useText } from '@/shared/i18n';
 import { reasonOf } from '@/shared/labels';
-import { anyCode, CameraScan, takesKeys } from '@/shared/scan';
+import { anyCode, CameraScan, saidAnew, usePlaceScanner, useSaidAboveDrawer } from '@/shared/scan';
 import { UiButton, UiMessage, UiTextField } from '@/shared/ui';
 import { findScanned } from './labelsApi';
 import type { PrintList } from './printList';
@@ -16,8 +16,8 @@ import { SEARCH_SIZE, searchProducts } from './productsToAdd';
 
 /**
  * W27.1, FM-QR-2: puts products on the print list: the field takes a name, a barcode or the code of a label. A code adds
- * its product at once; a name shows the products found. A hand scanner may be used wherever the focus is on the page,
- * also many times in quick succession: a field it types into gets back what it had (`scannerInput`).
+ * its product at once; a name shows the products found. A hand scanner may be used wherever the focus is,
+ * also many times in quick succession: a field it types into gets back what it had (`usePlaceScanner`).
  */
 const props = defineProps<{ list: PrintList;
   /** The page a scan is taken on: not in a dialog above it. */
@@ -44,8 +44,18 @@ interface Failure {
 /** As many as the page names; the others are counted. */
 const SHOWN_FAILURES = 5;
 /** The newest first. They stay until they are closed or the code is added, or a quick next scan would hide them. */
-const failures = shallowRef<readonly Failure[]>([]);
+const failures = shallowRef<readonly (Failure & { count: number })[]>([]);
 const shownFailures = computed(() => failures.value.slice(0, SHOWN_FAILURES));
+useSaidAboveDrawer(() => props.page, () => added.value && pageMessageOf(added.value));
+useSaidAboveDrawer(() => props.page, () => {
+  const [last] = failures.value;
+  if (last === undefined) {
+    return undefined;
+  }
+  const { code, reason } = last;
+  return { key: textKey('web.labels.add.failed'), args: [code, 'key' in reason ? { key: reason.key, args: reason.args } : reason.text],
+    ...(reason.language === undefined ? {} : { server: { language: reason.language, foreign: TRY_AGAIN } }) };
+});
 const furtherFailures = computed(() => failures.value.length - shownFailures.value.length);
 
 function forget(code: string): void {
@@ -53,7 +63,7 @@ function forget(code: string): void {
 }
 function failed(failure: Failure): void {
   forget(failure.code);
-  failures.value = [failure, ...failures.value];
+  failures.value = [saidAnew(failure), ...failures.value];
 }
 /** Nobody knows whether it was added; the error itself goes on to the global handler. */
 function lost(code: string, typed: boolean, error: unknown): void {
@@ -147,7 +157,8 @@ function closeResults(): void {
 /** A whole scan, of a hand scanner or the camera. */
 const takeScan = (code: string): void => void addByCode(code, false);
 
-const noticeScan = scannerInput<InputContent | undefined>({
+usePlaceScanner<InputContent | undefined>({
+  place: () => props.page,
   isBlocked: () => false,
   before: contentOf,
   scanned(code, before) {
@@ -157,16 +168,6 @@ const noticeScan = scannerInput<InputContent | undefined>({
     takeScan(code);
   },
 });
-
-/** Before the field or button with the focus gets the key: the keys of a scan must not press or save anything. */
-function keyPressed(event: KeyboardEvent): void {
-  if (takesKeys(props.page, event.target) && wouldPress(noticeScan(event), event)) {
-    event.preventDefault();
-    event.stopPropagation();
-  }
-}
-onMounted(() => document.addEventListener('keydown', keyPressed, true));
-onBeforeUnmount(() => document.removeEventListener('keydown', keyPressed, true));
 </script>
 
 <template>
@@ -185,7 +186,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', keyPressed, true))
     <UiMessage v-if="failures.length > 0" politeness="polite" :dismiss-label="t('web.list.dismiss')"
       @dismiss="failures = []">
       <span class="add-products__failures" role="list">
-        <span v-for="failure in shownFailures" :key="failure.code" role="listitem">
+        <span v-for="failure in shownFailures" :key="failure.count" role="listitem">
           {{ t('web.labels.add.failed', [failure.code, messages.text(failure.reason, TRY_AGAIN)]) }}
         </span>
         <span v-if="furtherFailures > 0" role="listitem">

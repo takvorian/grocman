@@ -59,19 +59,13 @@ const KEYS_OF_DIALOG: readonly string[] = ['Escape', 'Tab'];
 
 /** Before the page behind sees the key: it may listen for scans everywhere. */
 function keyPressed(event: KeyboardEvent): void {
-  const { key, target } = event;
   if (!isTopModal(content.value)) {
     return; // the key belongs to the question above
-  }
-  const isHere = target === document.body
-    || (target instanceof Node && content.value?.closest('[role="dialog"]')?.contains(target) === true);
-  if (!isHere) {
-    return;
   }
   if (wouldPress(noticeScan(event), event)) {
     event.preventDefault();
   }
-  if (!KEYS_OF_DIALOG.includes(key)) {
+  if (!KEYS_OF_DIALOG.includes(event.key)) {
     event.stopPropagation();
   }
 }

@@ -4,7 +4,7 @@ import { newIdempotencyKey } from '@/shared/booking/idempotency';
 import { FakeServer, withPermissions } from '@/test/fakeServer';
 import { household, installLabelsServer, SCAN_PATH } from '@/test/labels/labelsServer';
 import { completeProducts } from '@/test/products/productsServer';
-import { COOKED, GRAM, stockedEntry, stockHousehold } from '@/test/stock/stockServer';
+import { COOKED, GRAM, MILLILITRE, stockedEntry, stockHousehold } from '@/test/stock/stockServer';
 import { bookingHousehold, CONSUMPTIONS, installBookingServer, PACK, reversalOf,
   type BookingState } from './bookingServer';
 
@@ -61,6 +61,20 @@ describe('the test server of bookings', () => {
     expect(await stock('SALT-1')).toMatchObject({ stockAmount: { amount: 0 }, amountsByState: [] });
     server.user = withPermissions('STOCK_BOOK');
     expect(await stock('4001234567893')).toBeUndefined();
+  });
+
+  // BarcodeConversions: a content in the unit of the package has no conversion; the answer names it as it is
+  it('FM-P-4, D40: a scan answers the content of the package as the barcode has it, also in the purchase unit, or none', async () => {
+    state.barcodes.push({ id: 13, productId: 1, code: 'TRAY', inPurchaseUnit: { amount: 12, unit: PACK } }, { id: 14, productId: 1, code: 'BARE' });
+    const content = async (code: string) => (await get<ScanResponse>(`${SCAN_PATH}?code=${code}`)).body.packageContent;
+    expect(await content('4001234567893')).toEqual({ barcodeId: 11, amount: 1000, unit: MILLILITRE });
+    expect(await content('TRAY')).toEqual({ barcodeId: 13, amount: 12, unit: PACK });
+    expect(await content('BARE')).toEqual({ barcodeId: 14 });
+    const units = async (barcode: number) => (await get<UnitRef[]>(`/api/v1/products/1/units?productBarcodeId=${barcode}`)).body.map(({ id }) => id);
+    expect(await units(13)).toEqual([MILLILITRE.id, PACK.id]); // by the conversion of the product
+    Object.assign(state.details[2] ?? {}, { purchaseUnit: PACK });
+    state.barcodes.push({ id: 15, productId: 2, code: 'TRAY-2', inPurchaseUnit: { amount: 12, unit: PACK } });
+    expect((await get<UnitRef[]>('/api/v1/products/2/units?productBarcodeId=15')).body.map(({ id }) => id)).toEqual([GRAM.id]);
   });
 
   it('FM-BK-3: reversals and reversed bookings block nothing; a reversal answers transaction and entries and puts back what was used up', async () => {

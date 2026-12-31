@@ -1,10 +1,10 @@
 <script setup lang="ts" generic="V extends BookingHeadValues">
 import { computed, nextTick, onBeforeUnmount, onMounted, shallowRef, useTemplateRef, watch } from 'vue';
 import { showPageNotice } from '@/shared/composables/pageNotices';
-import { contentOf, putBack, scannerInput, wouldPress, type InputContent } from '@/shared/composables/scannerInput';
-import { FormActions, FormStatus, TRY_AGAIN, useStoredMessages, type StoredText } from '@/shared/form';
+import { contentOf, putBack, type InputContent } from '@/shared/composables/scannerInput';
+import { FormActions, FormStatus, pageMessageOf, TRY_AGAIN, useStoredMessages, type StoredText } from '@/shared/form';
 import { textKey, useText, type TextKey } from '@/shared/i18n';
-import { takesKeys } from '@/shared/scan';
+import { placeAround, saidAnew, usePlaceScanner, useSaidAboveDrawer } from '@/shared/scan';
 import { UiMessage } from '@/shared/ui';
 import type { BookingForm, BookingNotice } from './bookingForm';
 import type { BookingHeadValues } from './bookingHead';
@@ -45,7 +45,11 @@ const { t } = useText();
 const root = useTemplateRef<HTMLElement>('root');
 const messages = useStoredMessages();
 /** What is said about the last scan. */
-const notice = shallowRef<StoredText>();
+const notice = shallowRef<StoredText & { count: number }>();
+function tell(text: StoredText | undefined): void {
+  notice.value = text && saidAnew(text);
+}
+useSaidAboveDrawer(() => root.value, () => notice.value && pageMessageOf(notice.value));
 /** The code scanned while the last booking was sent, until the user goes on: the end of that booking does not take the message away. */
 let dropped: string | undefined;
 // it was about the booking that is done or given up by now
@@ -66,11 +70,12 @@ function noticeRead(): void {
 /** Keys that lead out of a field or the dialog; every other one can change what a select has chosen. */
 const KEYS_TO_LEAVE: readonly string[] = ['Tab', 'Escape'];
 
-const noticeScan = scannerInput<{ content: InputContent | undefined; hadInput: boolean }>({
+usePlaceScanner<{ content: InputContent | undefined; hadInput: boolean }>({
+  place: () => placeAround(root.value),
   isBlocked: () => props.booking.form.busy.value,
   dropped(code) {
     dropped = code;
-    notice.value = { key: textKey('web.booking.form.scanWhileSending'), args: [code] };
+    tell({ key: textKey('web.booking.form.scanWhileSending'), args: [code] });
   },
   before: (target) => ({ content: contentOf(target), hadInput: props.booking.form.dirty.value }),
   scanned(code, { content, hadInput }) {
@@ -84,9 +89,17 @@ const noticeScan = scannerInput<{ content: InputContent | undefined; hadInput: b
     }
     const reason = hadInput ? textKey('web.booking.form.scanNotUsed')
       : props.given ? textKey('web.booking.form.scanNotUsedGiven') : undefined;
-    notice.value = reason === undefined ? undefined : { key: reason, args: [code] };
+    tell(reason === undefined ? undefined : { key: reason, args: [code] });
     if (reason === undefined) {
       emit('scan', code);
+    }
+  },
+  keyInPlace(event, kind) {
+    if (kind === 'blocked' && wouldAct(event)) {
+      event.preventDefault();
+      event.stopPropagation();
+    } else if (kind !== 'blocked' && event.key === 'Enter' && event.target instanceof HTMLInputElement) {
+      event.preventDefault(); // or the browser would send the form; the field itself still hears it
     }
   },
 });
@@ -97,7 +110,7 @@ let scans: Promise<unknown> = Promise.resolve();
 function takeScan(code: string): Promise<void> {
   const isUnsent = props.booking.mark();
   const taken = scans.then(async () => {
-    notice.value = isUnsent() ? await props.furtherScan?.(code) : { key: textKey('web.booking.form.scanNotUsed'), args: [code] };
+    tell(isUnsent() ? await props.furtherScan?.(code) : { key: textKey('web.booking.form.scanNotUsed'), args: [code] });
   });
   scans = taken.catch(() => undefined); // told to the global handler once; the next scan still counts
   return taken;
@@ -105,30 +118,12 @@ function takeScan(code: string): Promise<void> {
 defineExpose({
   takeScan,
   /** Says what became of a scan that came another way: the one the product was chosen with. */
-  say(text: StoredText): void {
-    notice.value = text;
-  },
+  say: tell,
 });
 
 /** Whether a key pressed while a booking is sent would change a field or press a button. */
 const wouldAct = ({ key, ctrlKey, metaKey, target }: KeyboardEvent): boolean => key === 'Enter'
   || (key.length === 1 && !ctrlKey && !metaKey) || (target instanceof HTMLSelectElement && !KEYS_TO_LEAVE.includes(key));
-
-function keyPressed(event: KeyboardEvent): void {
-  const place = root.value?.closest<HTMLElement>('[role="dialog"], main') ?? null;
-  if (!takesKeys(place, event.target)) {
-    return;
-  }
-  const kind = noticeScan(event);
-  if (kind === 'blocked' ? wouldAct(event) : wouldPress(kind, event)) {
-    event.preventDefault();
-    event.stopPropagation();
-  } else if (event.key === 'Enter' && event.target instanceof HTMLInputElement) {
-    event.preventDefault(); // or the browser would send the form; the field itself still hears it
-  }
-}
-onMounted(() => document.addEventListener('keydown', keyPressed, true));
-onBeforeUnmount(() => document.removeEventListener('keydown', keyPressed, true));
 
 type Control = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
 const isChecked = (control: Control): boolean | undefined => (control instanceof HTMLInputElement ? control.checked : undefined);
@@ -222,7 +217,7 @@ const warning = computed(() => {
   <form :id="booking.frameId" ref="root" class="booking-fields" tabindex="-1" data-focus-home novalidate @submit.prevent="booking.submit()">
     <UiMessage v-if="notice !== undefined" tone="info" politeness="polite" :dismiss-label="t('web.list.dismiss')"
       @dismiss="noticeRead">
-      {{ messages.text(notice, TRY_AGAIN) }}
+      <span :key="notice.count">{{ messages.text(notice, TRY_AGAIN) }}</span>
     </UiMessage>
     <div ref="input" class="booking-fields__input">
       <slot />
