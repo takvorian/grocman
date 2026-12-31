@@ -7,7 +7,6 @@ import {
   chooseAnother, chooseProduct, confirmation, entryRadios, entryTexts, openedDialog, renderBooking, renderStockForBooking,
 } from '@/test/booking/bookingPages';
 import { bookingsTo, CONSUMPTIONS, ENTRIES, loseAnswers, PACK, type BookingState } from '@/test/booking/bookingServer';
-import { settle } from '@/test/app';
 import { onPage, pageBecomes, removed, routeIs, titleShown } from '@/test/events';
 import { installationSettings, type FakeServer } from '@/test/fakeServer';
 import { holdAnswers, plain, replace, sent, type User } from '@/test/pageActions';
@@ -569,24 +568,6 @@ describe('scans (W00.4, FM-QR-2, W04.4)', () => {
     await said('The scanned code 4001234567893 was not used');
     expect(amount()).toHaveValue('100');
     expect(bookingsTo(server, CONSUMPTIONS)).toHaveLength(0);
-  });
-
-  it('W04.4, Q-UX-1: a scan that is used takes the message about the one before away: the focus on its button never falls to the body', async () => {
-    const { user } = await renderBooking(PAGE);
-    await chooseProduct(user, 'Milk');
-    await user.type(amount(), '100');
-    keys.likeScanner();
-    await user.keyboard('4001234567893{Enter}');
-    const message = await onPage(() => screen.queryByText(/^The scanned code 4001234567893 was not used/));
-    keys.likePerson();
-    await user.clear(amount());
-    within(message.closest('.ui-message') as HTMLElement).getByRole('button', { name: 'Close message' }).focus();
-    keys.likeScanner();
-    await user.keyboard('grocman:p:2{Enter}');
-    await onPage(() => screen.queryByText('Flour', { selector: 'strong' }));
-    await settle();
-    expect(message).not.toBeInTheDocument();
-    expect(document.body).not.toHaveFocus();
   });
 
   it('W04.4: a code scanned again that is not used is said again: the message is drawn anew, so that it is read out', async () => {

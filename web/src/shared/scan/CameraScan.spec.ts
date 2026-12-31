@@ -132,6 +132,16 @@ describe('reading a code with the camera (W04.4, FM-QR-2)', () => {
     await patiently(() => expect(read).toHaveBeenCalledWith('grocman:p:7'));
   });
 
+  it('W04.4, FM-QR-2: a refused code the camera goes on seeing is said once; another one is said', async () => {
+    const { camera } = await open({}, (device) => device.sees([ADDRESS]));
+    const before = await inDialog().findByText(/^Read, but not used/);
+    await readTimes(camera, camera.detect.mock.calls.length + 4);
+    expect(inDialog().getByText(/^Read, but not used/)).toBe(before); // drawn anew it would be read out again
+    camera.sees([`${ADDRESS}/2`]);
+    await patiently(() => expect(inDialog().getByText(/^Read, but not used/)).toHaveTextContent(`${ADDRESS}/2`));
+    expect(before).not.toBeInTheDocument();
+  });
+
   it('W04.4: a code that was refused is no longer named once the camera starts anew', async () => {
     const { camera } = await open({}, (device) => device.sees([ADDRESS]));
     await inDialog().findByText(/^Read, but not used/);

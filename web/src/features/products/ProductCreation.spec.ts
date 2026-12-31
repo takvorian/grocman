@@ -583,10 +583,7 @@ describe('a hand scanner in every step (W05.1, W05.5)', () => {
     const { user } = await openWithChocolate();
     const closeOf = (text: RegExp) => within(screen.getByText(text).closest('.ui-message') as HTMLElement).getByRole('button', { name: 'Close message' });
     const refusal = /^Scanned, but not used: grocman:p:2/;
-    const expectFocusKept = () => {
-      expect(document.body).not.toHaveFocus();
-      expect(document.querySelector('main')).toContainElement(document.activeElement as HTMLElement);
-    };
+    const expectFocusKept = () => expect(document.querySelector('form.product-creation')).toHaveFocus(); // the part around it
     // the same kind of message: its button stays
     await scan(user, 'grocman:p:2');
     await onPage(() => screen.queryByText(refusal));

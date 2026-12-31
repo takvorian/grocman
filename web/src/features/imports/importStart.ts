@@ -161,7 +161,8 @@ export function useImportStart({ preview, followed, lastRun, isSaving, focusOnRu
 
   /**
    * What became of the start that was refused (409: a run was under way, and after a lost start it may be the user's), or
-   * whose answer was lost.
+   * whose answer was lost. A first reading of the runs that failed leaves no run to compare with: after a lost start the preview may
+   * then be called out of date without cause, which is the safe side.
    */
   async function findRun(isRefused: boolean): Promise<void> {
     const known = lastRun.value?.id;

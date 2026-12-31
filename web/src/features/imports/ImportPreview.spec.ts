@@ -206,6 +206,20 @@ describe('import, step 2: the preview (W26.3)', () => {
     expect(abbreviation('Glass')).toHaveValue('new');
   });
 
+  it('W26.3: a field back at its proposal is as if nobody had touched it: empty later, for want of a proposal, it takes the next', async () => {
+    const page = await openImports();
+    await readPreview(page.user);
+    await page.user.type(abbreviation('Can'), 's{Backspace}');
+    const isCan = (asked: Asked) => asked.externalId === '3' && asked.code === 'UNIT_ABBREVIATION';
+    await readAgain(page, (asked) => {
+      const { proposal, ...unanswered } = asked;
+      return isCan(asked) && proposal !== undefined ? unanswered : asked;
+    });
+    expect(abbreviation('Can')).toHaveValue('');
+    await readAgain(page, (asked) => (isCan(asked) ? { ...asked, proposal: 'new' } : asked));
+    expect(abbreviation('Can')).toHaveValue('new');
+  });
+
   it('W26.3: an emptied field ends with its question, and is no answer that was removed', async () => {
     const page = await openImports();
     await readPreview(page.user);
