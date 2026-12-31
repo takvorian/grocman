@@ -3,7 +3,7 @@ import { shallowRef, useTemplateRef } from 'vue';
 import { contentOf, putBack, type InputContent } from '@/shared/composables/scannerInput';
 import { useText, type TextKey } from '@/shared/i18n';
 import { UiMessage } from '@/shared/ui';
-import { useSaidAboveDrawer } from './scanNotice';
+import { saidAnew, useSaidAboveDrawer } from './scanNotice';
 import { placeAround, usePlaceScanner } from './scanPlace';
 
 /**
@@ -19,9 +19,7 @@ const props = defineProps<{
 const { t } = useText();
 const root = useTemplateRef<HTMLElement>('root');
 
-/** The last scan; `count` tells it from the one before, which may have had the same code: every scan is said. */
 const ignored = shallowRef<{ code: string; count: number }>();
-let count = 0;
 useSaidAboveDrawer(() => root.value, () => (ignored.value === undefined ? undefined : { key: props.text, args: [ignored.value.code] }));
 usePlaceScanner<InputContent | undefined>({
   place: () => placeAround(root.value),
@@ -31,8 +29,7 @@ usePlaceScanner<InputContent | undefined>({
     if (before !== undefined) {
       putBack(before);
     }
-    count += 1;
-    ignored.value = { code, count };
+    ignored.value = saidAnew({ code });
   },
   keyInPlace(event) {
     if (event.key === 'Enter' && event.target instanceof HTMLInputElement && event.target.form !== null) {

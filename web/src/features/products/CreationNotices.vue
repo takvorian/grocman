@@ -47,15 +47,19 @@ const hasNotices = computed(() => props.done !== undefined || props.earlier !== 
 </script>
 
 <template>
-  <div v-if="scans.waiting.value.length > 0 || scans.refused.value !== undefined"
+  <div v-if="scans.waiting.value.length > 0 || scans.refused.value !== undefined || scans.repeated.value !== undefined"
     class="creation-notices creation-notices--waiting">
     <UiMessage v-if="scans.refused.value !== undefined" :dismiss-label="t('web.list.dismiss')"
       @dismiss="scans.dismissRefused()">
-      {{ t('web.lookup.refused', [scans.refused.value.code, messages.text(scans.refused.value.reason)]) }}
+      <span :key="scans.refused.value.count">{{ t('web.lookup.refused', [scans.refused.value.code, messages.text(scans.refused.value.reason)]) }}</span>
+    </UiMessage>
+    <UiMessage v-if="scans.repeated.value !== undefined" tone="info" politeness="polite" :dismiss-label="t('web.list.dismiss')"
+      @dismiss="scans.dismissRepeated()">
+      <span :key="scans.repeated.value.count">{{ t('web.lookup.repeated', [scans.repeated.value.code]) }}</span>
     </UiMessage>
     <UiMessage v-if="scans.waiting.value.length > 0" tone="info">
       <span class="creation-notices__row">
-        <span>{{ scans.isReplaceable.value || called ? t('web.lookup.waiting.ready', [scans.waiting.value.join(', ')])
+        <span :key="scans.waitingCount.value">{{ scans.isReplaceable.value || called ? t('web.lookup.waiting.ready', [scans.waiting.value.join(', ')])
           : t('web.lookup.waiting.entering', [scans.waiting.value.join(', ')]) }}</span>
         <UiButton v-if="scans.isReplaceable.value" variant="secondary" :label="t('web.lookup.waiting.search')"
           :blocked="busy" @click="scans.next()" />

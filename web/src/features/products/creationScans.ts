@@ -1,9 +1,9 @@
-import { computed, nextTick, onScopeDispose, readonly, shallowRef, type ComputedRef, type ShallowRef } from 'vue';
+import { computed, nextTick, onScopeDispose, readonly, shallowRef, watch, type ComputedRef, type ShallowRef } from 'vue';
 import { openConfirmation } from '@/shared/composables/confirmation';
 import { contentOf, putBack, type InputContent } from '@/shared/composables/scannerInput';
 import { trackUnsavedChanges, type ValidationMessage } from '@/shared/form';
 import { textKey } from '@/shared/i18n';
-import { placeAround, usePlaceScanner, useSaidAboveDrawer } from '@/shared/scan';
+import { placeAround, saidAnew, usePlaceScanner, useSaidAboveDrawer } from '@/shared/scan';
 import { barcodeCheck, barcodeOf, isSameBarcode } from './barcodeCodes';
 
 /** Keys that lead out of a select; every other one can change what it has chosen. */
@@ -32,14 +32,23 @@ export interface RefusedScan {
   readonly reason: ValidationMessage;
 }
 
+interface Said {
+  readonly count: number;
+}
+
 export interface CreationScans {
   /** A code read for the field of the barcode, by the camera: as if a hand scanner had typed it there. */
   scannedIntoCode(code: string): void;
   /** The last scan, if it could not be taken; until the next one. */
-  readonly refused: Readonly<ShallowRef<RefusedScan | undefined>>;
+  readonly refused: Readonly<ShallowRef<RefusedScan & Said | undefined>>;
   dismissRefused(): void;
+  /** The last scan, if it was the barcode of the product being entered once more; until the next one. */
+  readonly repeated: Readonly<ShallowRef<{ readonly code: string } & Said | undefined>>;
+  dismissRepeated(): void;
   /** The barcodes scanned while another product was being entered, the oldest first. */
-  readonly waiting: Readonly<ShallowRef<readonly string[]>>;
+  readonly waiting: ComputedRef<readonly string[]>;
+  /** Another one with every scan that waits, also of a barcode that waits already (`saidAnew`). */
+  readonly waitingCount: ComputedRef<number>;
   /** The next one can be taken in without anything being lost, unless a save runs. */
   readonly isReplaceable: ComputedRef<boolean>;
   /** Takes the next waiting barcode, if there is one. */
@@ -57,12 +66,19 @@ export interface CreationScans {
  * What is no barcode is refused at once with its reason.
  */
 export function useCreationScans(options: CreationScansOptions): CreationScans {
-  const waiting = shallowRef<readonly string[]>([]);
-  const refused = shallowRef<RefusedScan>();
+  const queue = shallowRef<{ codes: readonly string[]; count: number }>({ codes: [], count: 0 });
+  const waiting = computed(() => queue.value.codes);
+  const refused = shallowRef<RefusedScan & Said>();
+  const repeated = shallowRef<{ code: string } & Said>();
   useSaidAboveDrawer(() => options.root.value, () => (refused.value === undefined ? undefined
     : { key: textKey('web.lookup.refused'), args: [refused.value.code, { key: refused.value.reason.key, args: refused.value.reason.args }] }));
-  useSaidAboveDrawer(() => options.root.value, () => (waiting.value.length === 0 ? undefined
-    : { key: textKey('web.lookup.waiting.ready'), args: [waiting.value.join(', ')] }));
+  useSaidAboveDrawer(() => options.root.value, () => (repeated.value === undefined ? undefined
+    : { key: textKey('web.lookup.repeated'), args: [repeated.value.code] }));
+  useSaidAboveDrawer(() => options.root.value, () => (queue.value.codes.length === 0 ? undefined
+    : { key: textKey('web.lookup.waiting.ready'), args: [queue.value.codes.join(', ')] }));
+  watch(options.code, () => {
+    repeated.value = undefined; // it was about the barcode of before
+  });
   const question = openConfirmation();
   const isReplaceable = computed(() => options.code() === '' || !options.hasInput());
   onScopeDispose(trackUnsavedChanges(() => waiting.value.length > 0));
@@ -73,7 +89,8 @@ export function useCreationScans(options: CreationScansOptions): CreationScans {
     }
     const code = barcodeOf(text);
     const reason = barcodeCheck(code);
-    refused.value = reason === undefined ? undefined : { code, reason };
+    refused.value = reason === undefined ? undefined : saidAnew({ code, reason });
+    repeated.value = undefined;
     if (reason !== undefined) {
       return;
     }
@@ -81,8 +98,11 @@ export function useCreationScans(options: CreationScansOptions): CreationScans {
     const isMeantHere = before?.element === options.codeInput() || !options.hasInput();
     if (!options.isSaving() && isReplaceable.value && isMeantHere && question.value === null) {
       void nextTick(() => options.take(code)); // once the page shows what was given back, or it would miss the change
-    } else if (![options.code(), ...waiting.value].some((known) => isSameBarcode(known, code))) {
-      waiting.value = [...waiting.value, code];
+    } else if (isSameBarcode(options.code(), code)) {
+      repeated.value = saidAnew({ code });
+    } else {
+      const isKnown = waiting.value.some((known) => isSameBarcode(known, code));
+      queue.value = saidAnew({ codes: isKnown ? waiting.value : [...waiting.value, code] });
     }
   }
 
@@ -112,15 +132,20 @@ export function useCreationScans(options: CreationScansOptions): CreationScans {
     place: () => placeAround(options.root.value), belowQuestions: true, isBlocked: () => false, before: contentOf, scanned, keyInPlace });
 
   function forget(): void {
-    waiting.value = waiting.value.slice(1);
+    queue.value = { ...queue.value, codes: waiting.value.slice(1) };
   }
 
   return {
     scannedIntoCode: (code) => scanned(code, contentOf(options.codeInput())),
-    waiting: readonly(waiting),
+    waiting,
+    waitingCount: computed(() => queue.value.count),
     refused: readonly(refused),
     dismissRefused() {
       refused.value = undefined;
+    },
+    repeated: readonly(repeated),
+    dismissRepeated() {
+      repeated.value = undefined;
     },
     isReplaceable,
     next() {
@@ -133,7 +158,7 @@ export function useCreationScans(options: CreationScansOptions): CreationScans {
     forget,
     removeAll() {
       const all = waiting.value;
-      waiting.value = [];
+      queue.value = { ...queue.value, codes: [] };
       return all;
     },
   };

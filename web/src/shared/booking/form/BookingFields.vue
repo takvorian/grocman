@@ -4,7 +4,7 @@ import { showPageNotice } from '@/shared/composables/pageNotices';
 import { contentOf, putBack, type InputContent } from '@/shared/composables/scannerInput';
 import { FormActions, FormStatus, pageMessageOf, TRY_AGAIN, useStoredMessages, type StoredText } from '@/shared/form';
 import { textKey, useText, type TextKey } from '@/shared/i18n';
-import { placeAround, usePlaceScanner, useSaidAboveDrawer } from '@/shared/scan';
+import { placeAround, saidAnew, usePlaceScanner, useSaidAboveDrawer } from '@/shared/scan';
 import { UiMessage } from '@/shared/ui';
 import type { BookingForm, BookingNotice } from './bookingForm';
 import type { BookingHeadValues } from './bookingHead';
@@ -45,7 +45,10 @@ const { t } = useText();
 const root = useTemplateRef<HTMLElement>('root');
 const messages = useStoredMessages();
 /** What is said about the last scan. */
-const notice = shallowRef<StoredText>();
+const notice = shallowRef<StoredText & { count: number }>();
+function tell(text: StoredText | undefined): void {
+  notice.value = text && saidAnew(text);
+}
 useSaidAboveDrawer(() => root.value, () => notice.value && pageMessageOf(notice.value));
 /** The code scanned while the last booking was sent, until the user goes on: the end of that booking does not take the message away. */
 let dropped: string | undefined;
@@ -72,7 +75,7 @@ usePlaceScanner<{ content: InputContent | undefined; hadInput: boolean }>({
   isBlocked: () => props.booking.form.busy.value,
   dropped(code) {
     dropped = code;
-    notice.value = { key: textKey('web.booking.form.scanWhileSending'), args: [code] };
+    tell({ key: textKey('web.booking.form.scanWhileSending'), args: [code] });
   },
   before: (target) => ({ content: contentOf(target), hadInput: props.booking.form.dirty.value }),
   scanned(code, { content, hadInput }) {
@@ -86,7 +89,7 @@ usePlaceScanner<{ content: InputContent | undefined; hadInput: boolean }>({
     }
     const reason = hadInput ? textKey('web.booking.form.scanNotUsed')
       : props.given ? textKey('web.booking.form.scanNotUsedGiven') : undefined;
-    notice.value = reason === undefined ? undefined : { key: reason, args: [code] };
+    tell(reason === undefined ? undefined : { key: reason, args: [code] });
     if (reason === undefined) {
       emit('scan', code);
     }
@@ -107,7 +110,7 @@ let scans: Promise<unknown> = Promise.resolve();
 function takeScan(code: string): Promise<void> {
   const isUnsent = props.booking.mark();
   const taken = scans.then(async () => {
-    notice.value = isUnsent() ? await props.furtherScan?.(code) : { key: textKey('web.booking.form.scanNotUsed'), args: [code] };
+    tell(isUnsent() ? await props.furtherScan?.(code) : { key: textKey('web.booking.form.scanNotUsed'), args: [code] });
   });
   scans = taken.catch(() => undefined); // told to the global handler once; the next scan still counts
   return taken;
@@ -115,9 +118,7 @@ function takeScan(code: string): Promise<void> {
 defineExpose({
   takeScan,
   /** Says what became of a scan that came another way: the one the product was chosen with. */
-  say(text: StoredText): void {
-    notice.value = text;
-  },
+  say: tell,
 });
 
 /** Whether a key pressed while a booking is sent would change a field or press a button. */
@@ -216,7 +217,7 @@ const warning = computed(() => {
   <form :id="booking.frameId" ref="root" class="booking-fields" tabindex="-1" data-focus-home novalidate @submit.prevent="booking.submit()">
     <UiMessage v-if="notice !== undefined" tone="info" politeness="polite" :dismiss-label="t('web.list.dismiss')"
       @dismiss="noticeRead">
-      {{ messages.text(notice, TRY_AGAIN) }}
+      <span :key="notice.count">{{ messages.text(notice, TRY_AGAIN) }}</span>
     </UiMessage>
     <div ref="input" class="booking-fields__input">
       <slot />

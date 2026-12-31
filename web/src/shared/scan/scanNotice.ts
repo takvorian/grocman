@@ -2,6 +2,16 @@ import { watch } from 'vue';
 import { showPageNotice, type PageMessage } from '@/shared/composables/pageNotices';
 import { textKey } from '@/shared/i18n';
 
+let scans = 0;
+/**
+ * W04.4: every scan is said, also of the same code again. What is said of one gets a `count` of its own: the page draws the text
+ * anew with it as `key`, so that it is read again, and it is a new message for `useSaidAboveDrawer`.
+ */
+export function saidAnew<T extends object>(what: T): T & { readonly count: number } {
+  scans += 1;
+  return { ...what, count: scans };
+}
+
 /** Of all that is said here of scans only the last is shown. */
 const TOPIC = 'scan';
 const say = (message: PageMessage): void => showPageNotice(message, 'information', TOPIC);

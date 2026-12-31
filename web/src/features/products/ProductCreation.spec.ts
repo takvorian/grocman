@@ -2,7 +2,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/vue';
 import { describe, expect, it } from 'vitest';
 import { openBooking } from '@/shared/booking';
 import { settle } from '@/test/app';
-import { arrivalAt, onPage, pageHas } from '@/test/events';
+import { arrivalAt, onPage, pageBecomes, pageHas } from '@/test/events';
 import { problem } from '@/test/masterData/masterDataServer';
 import { expectBusyWithFocus, holdAnswers, plain, replace, sent } from '@/test/pageActions';
 import {
@@ -537,6 +537,36 @@ describe('a hand scanner in every step (W05.1, W05.5)', () => {
     await scan(user, JUICE);
     await onPage(() => area.queryByText(`Scanned: ${JUICE}.`));
     expect(area.queryByText(/^Scanned, but not used/)).toBeNull();
+  });
+
+  it('W05.1, W04.4: a barcode that waits already, scanned again, is said again, also above the drawer', async () => {
+    const { user } = await openWithChocolate();
+    const said = (within: ParentNode) => [...within.querySelectorAll('span')].find(({ textContent }) => textContent.startsWith(`Scanned: ${JUICE}.`) && !textContent.includes('Forget'));
+    const page = screen.getByRole('main');
+    await scan(user, JUICE);
+    const before = await onPage(() => said(page.querySelector('.creation-notices__row') ?? page) ?? null);
+    await scan(user, JUICE);
+    await pageBecomes(() => expect(said(page.querySelector('.creation-notices__row') as HTMLElement)).not.toBe(before));
+    await user.click(button('Open navigation'));
+    await onPage(() => screen.queryByRole('dialog', { name: 'Navigation' }));
+    const area = within(document.querySelector<HTMLElement>('.notice-area') as HTMLElement);
+    expect(area.queryByText(/^Scanned/)).toBeNull();
+    await scan(user, JUICE);
+    await onPage(() => area.queryByText(`Scanned: ${JUICE}.`));
+  });
+
+  it('W05.1, W04.4: the barcode of the product being entered, scanned again, is said each time, until it is another one', async () => {
+    const { user, server } = await openWithChocolate();
+    const said = () => screen.queryByText(`Scanned: ${CHOCOLATE}. This is already the barcode of the product being entered.`);
+    await scan(user, CHOCOLATE);
+    const before = await onPage(said);
+    expect(before.closest('[role="status"]')).not.toBeNull();
+    await scan(user, CHOCOLATE);
+    await pageBecomes(() => expect(said()).not.toBe(before));
+    expect(said()).toBeInTheDocument();
+    expect(lookupsOf(server, CHOCOLATE)).toHaveLength(1);
+    await replace(user, code(), JUICE);
+    await pageBecomes(() => expect(said()).toBeNull());
   });
 
   it('W05.1, W00.5: a scan in a booking dialog above the page is none of the page', async () => {

@@ -8,7 +8,7 @@ import { pageMessageOf, TRY_AGAIN, useStoredMessages, type StoredText } from '@/
 import { useFormat } from '@/shared/format';
 import { textKey, useText } from '@/shared/i18n';
 import { reasonOf } from '@/shared/labels';
-import { anyCode, CameraScan, usePlaceScanner, useSaidAboveDrawer } from '@/shared/scan';
+import { anyCode, CameraScan, saidAnew, usePlaceScanner, useSaidAboveDrawer } from '@/shared/scan';
 import { UiButton, UiMessage, UiTextField } from '@/shared/ui';
 import { findScanned } from './labelsApi';
 import type { PrintList } from './printList';
@@ -44,7 +44,7 @@ interface Failure {
 /** As many as the page names; the others are counted. */
 const SHOWN_FAILURES = 5;
 /** The newest first. They stay until they are closed or the code is added, or a quick next scan would hide them. */
-const failures = shallowRef<readonly Failure[]>([]);
+const failures = shallowRef<readonly (Failure & { count: number })[]>([]);
 const shownFailures = computed(() => failures.value.slice(0, SHOWN_FAILURES));
 useSaidAboveDrawer(() => props.page, () => added.value && pageMessageOf(added.value));
 useSaidAboveDrawer(() => props.page, () => {
@@ -63,7 +63,7 @@ function forget(code: string): void {
 }
 function failed(failure: Failure): void {
   forget(failure.code);
-  failures.value = [failure, ...failures.value];
+  failures.value = [saidAnew(failure), ...failures.value];
 }
 /** Nobody knows whether it was added; the error itself goes on to the global handler. */
 function lost(code: string, typed: boolean, error: unknown): void {
@@ -186,7 +186,7 @@ usePlaceScanner<InputContent | undefined>({
     <UiMessage v-if="failures.length > 0" politeness="polite" :dismiss-label="t('web.list.dismiss')"
       @dismiss="failures = []">
       <span class="add-products__failures" role="list">
-        <span v-for="failure in shownFailures" :key="failure.code" role="listitem">
+        <span v-for="failure in shownFailures" :key="failure.count" role="listitem">
           {{ t('web.labels.add.failed', [failure.code, messages.text(failure.reason, TRY_AGAIN)]) }}
         </span>
         <span v-if="furtherFailures > 0" role="listitem">
