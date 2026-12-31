@@ -14,6 +14,7 @@ import { enableUploads } from '@/test/uploads';
 import { FILE_COLUMNS } from '@/test/products/importServer';
 import { button, expectFocusOnPage, renderProducts, type ProductPageOptions } from '@/test/products/productPages';
 import { completeProducts, PRODUCTS_PATH, type StoredProduct } from '@/test/products/productsServer';
+import { simulateKeys } from '@/test/products/scannerKeys';
 import { headerOf } from './bulkTransfer';
 import { COLUMN_SETS } from './bulkProducts';
 
@@ -24,7 +25,10 @@ const IMPORT_PATH = `${PRODUCTS_PATH}/import`;
 const CONTRACT = resolve(process.cwd(), '../backend/openapi/openapi.json');
 const HEAD = ['name', 'tareWeight'];
 
+/** The keys here are those of a person: as fast as a test sends them they would be a scan (W04.4). */
+const keys = simulateKeys();
 beforeEach(() => {
+  keys.likePerson();
   vi.mocked(downloadBlob).mockClear();
 });
 
