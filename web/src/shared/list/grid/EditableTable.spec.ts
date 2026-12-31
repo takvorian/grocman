@@ -855,6 +855,19 @@ describe('the editable table (W06)', () => {
   });
 });
 
+describe('the table without rows (W06.1, W00.6)', () => {
+  it('W00.6, W06.1: says why where its region stands, however wide the columns are, by the same means as a list', async () => {
+    const { user } = await renderGrid();
+    const region = () => grid().closest('[data-focus-home]') as HTMLElement;
+    expect(region()).not.toHaveClass('list-state-region');
+    await user.type(screen.getByRole('searchbox'), 'zz');
+    const text = await pageHas(() => screen.queryByText(/^No entries match/) ?? undefined);
+    expect(text.closest('.list-state')).not.toBeNull();
+    expect(region()).toHaveClass('list-state-region');
+    expect(region()).toContainElement(text);
+  });
+});
+
 describe('a hand scan in the editable table (W06.3, W04.4, D88)', () => {
   const CODE = '4001234567893';
   const NOT_USED = 'The scanned code was not used: nothing is scanned here at the moment.';
@@ -928,6 +941,53 @@ describe('a hand scan in the editable table (W06.3, W04.4, D88)', () => {
     expect(editor().getAttribute('aria-activedescendant')).toBe(marked);
     await user.keyboard('{Enter}');
     expect(changesOf(1)).toEqual({ tags: ['7'] });
+  });
+
+  it('W06.3: a code whose second character is a space, onto a closed choice of several: what the space chose is taken back too', async () => {
+    const { user } = await renderGrid();
+    await user.click(cell('Item 2', TAGS));
+    await scan(user, 'o 12345');
+    expect(editor()).toBeNull();
+    expect(changesOf(2)).toEqual({});
+    expect(cell('Item 2', TAGS)).toHaveFocus();
+  });
+
+  it('W06.3, W06.1: two letters 40 ms apart that find a choice, then the space: it is chosen', async () => {
+    const { user } = await renderGrid();
+    await user.click(cell('Item 1', TAGS));
+    await speed.withGaps(user, [['o', 0], ['r', 40], [' ', 200], ['{Enter}', 200]]);
+    expect(changesOf(1)).toEqual({ tags: ['8'] }); // "Organic"
+    expect(editor()).toBeNull();
+  });
+
+  it('W06.3, W06.1: two letters 40 ms apart that find a choice, then Enter: the editor closes', async () => {
+    const { user } = await renderGrid();
+    await user.click(cell('Item 1', TAGS));
+    await speed.withGaps(user, [['o', 0], ['r', 40], ['{Enter}', 200]]);
+    expect(editor()).toBeNull();
+    expect(cell('Item 2', TAGS)).toHaveFocus();
+  });
+
+  it('W06.3, W06.2: two digits and Enter 40 ms apart, then Enter: two rows down', async () => {
+    const { user } = await renderGrid();
+    await user.click(cell('Item 1', QUANTITY));
+    await speed.withGaps(user, [['1', 0], ['2', 40], ['{Enter}', 40], ['{Enter}', 200]]);
+    expect(changesOf(1)).toEqual({ quantity: '12' });
+    expect(cell('Item 3', QUANTITY)).toHaveFocus();
+  });
+
+  it.each<[string, readonly number[], boolean]>([
+    ['all gaps 45 ms: a scan', [45, 45, 45, 45, 45, 45, 45], true],
+    ['uneven gaps, some longer than 50 ms: typed', [30, 60, 40, 80, 35, 50, 70], false],
+    ['Enter 60 ms after characters 40 ms apart: typed', [40, 40, 40, 40, 40, 40, 60], false],
+  ])('W06.3, W04.4: seven characters and Enter in a cell opened by typing, %s', async (_name, gaps, isScan) => {
+    const { user } = await renderGrid();
+    await user.click(cell('Item 2', 1));
+    await speed.withGaps(user, [['B', 0], ...['u', 't', 't', 'e', 'r', 's', '{Enter}'].map((key, index) => [key, gaps[index] as number] as const)]);
+    await settle();
+    expect(changesOf(2)).toEqual(isScan ? {} : { name: 'Butters' });
+    expect(editor()).toBeNull();
+    expect(screen.queryAllByText(NOT_USED)).toHaveLength(isScan ? 1 : 0);
   });
 
   it('W06.3: a person who types fast is no scanner: what they typed is entered', async () => {

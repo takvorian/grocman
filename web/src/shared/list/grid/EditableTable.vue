@@ -37,6 +37,8 @@ const { list, selection, ready } = props.grid; // the same for the life of the t
 const element = props.grid.element;
 const announcer = useLoadAnnouncer(list);
 
+/** The rows are not there, or there are none: the table says why in their place. */
+const isStateShown = computed(() => !ready.value || props.grid.rows.value.length === 0);
 const columnCount = computed(() => props.grid.columns.value.length + 1);
 /** The rows need only the part of the grid that knows nothing of the filters. */
 const rowGrid = computed(() => props.grid);
@@ -213,7 +215,7 @@ function headTabindex(column: number): 0 | -1 {
     <p class="grid__note" role="status">
       {{ grid.note.value === undefined ? '' : messages.text(grid.note.value) }}
     </p>
-    <div class="grid__region" tabindex="-1" data-focus-home :style="headOffset">
+    <div class="grid__region" :class="{ 'list-state-region': isStateShown }" tabindex="-1" data-focus-home :style="headOffset">
       <table ref="element" data-keeps-content role="grid" :aria-multiselectable="true" class="grid__table"
         :aria-label="t(list.options.title)" :aria-describedby="`${id}-keys`"
         :aria-busy="list.loading.value ? 'true' : 'false'" @mousedown="onMousedown" @click="onClick"
@@ -252,7 +254,7 @@ function headTabindex(column: number): 0 | -1 {
               :selected="selection.ids.value.has(grid.keyOf(row))" :locked="grid.locked.value"
               :described-by="hintId" />
           </template>
-          <tr v-if="!ready || grid.rows.value.length === 0" role="row">
+          <tr v-if="isStateShown" role="row">
             <td role="gridcell" class="grid__state" :colspan="columnCount"><ListState :list="list" /></td>
           </tr>
         </tbody>
