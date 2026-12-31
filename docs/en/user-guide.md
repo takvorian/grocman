@@ -33,19 +33,241 @@ To be written with milestone M0 (scan quick actions: M8).
 
 ### W03 Stock overview
 
-To be written with milestone M2.
+"Stock" shows what is in the house: every food with its amount, its place and its due date. Behind each line stand stock
+entries. A stock entry is stock that is alike in every way: same location, same due date, same state, bought together.
+Three packages from two purchases are therefore at least two entries. Viewing needs the permission "View stock";
+everything that changes the stock needs "Book stock" and is absent from the page without it.
+
+**The list.** Under "Show" you choose the arrangement: "By product" has one line per food, which you unfold to its
+entries; "Single entries" shows every entry on a line of its own.
+
+- **Amount.** The second unit stands in brackets if the food has one. Below it you see how much of it is in a state such
+  as "cooked" and, when a filter leaves only a part, how much there is in all.
+- **Due date** and **Chill from.** For a food, the earliest day of its entries counts. Without a date, stock never
+  expires. "chilled" stands at an entry that already lies in a cooling location or a freezer.
+- **Value.** What the stock has cost.
+- **Further columns**, such as product group, state, store and "Purchased on", are hidden at first.
+
+**Status.** The column says what you should look after:
+
+- **Expiring soon.** The due date is near. How many days before it this begins is in the settings under "Stock & shelf
+  life", separately for best-before and use-by dates.
+- **Expired.** The day has passed; beside it stands which date it was: "Best before" or "Use by". After a use-by date,
+  "Throw away" stands there as well. What has expired no longer counts as "Expiring soon".
+- **To chill.** The day from which it is to be chilled has come or is near, and the entry lies in a location of the type
+  "Normal". As soon as it lies in a cooling location or a freezer, the status disappears.
+- **Opened.** The entry has been opened.
+- **Below minimum stock.** There is less than the minimum given for the food; the line names the minimum and what is
+  missing. Stock of the foods below it counts as well, stock past its use-by date does not.
+- **Out of stock.** There is nothing at all. Stock to be thrown away is still stock. Dishes never get this status.
+
+**Searching and filtering.** The search finds names and barcodes. For "State", "Tags" and "Status" you can choose
+several values; what has any of them is shown. Fresh food is found under "Without state". The number after a status says
+how often it occurs under the other filters, whichever status you have chosen. Foods without stock appear only when you
+filter by "Out of stock" or "Below minimum stock", and never together with a filter that is about entries (location,
+location type, state, store). When another page opens the list with filters of its own, a note says so, and "Show with
+my filters" leads back to yours.
+
+**Sums.** Below the list stand the number of foods and of stock entries and the "Value" of everything the filters leave,
+on the other pages too. Entries without a price of their own count with the last known price of their food; if none is
+known either, they are not in the value. Both are said below it with the number of entries, so that you see how far you
+can trust the value.
+
+**Booking.** "Book stock" above the list books a purchase. The other bookings start in the line (their dialogs are
+described in W19 and W20):
+
+- **On a food:** "Consume", if there is stock, and with the permission "View master data" also "Details", which opens
+  its page (W04).
+- **On an entry:** "Consume", "Open" (only while it is unopened), "Spoiled", "Move" and "Split".
+- **In the menu of an entry:** under "Change state" exactly the actions maintained for this food in its present state
+  (W09), and under "Change details" the amount, the due date, "chill from", container and tare, and the note.
+- **For several lines:** Mark them. "Print labels" puts one label for each food on your print list and opens it (W27).
+  "Merge" appears as soon as at least two entries of the same food in the same state are marked.
+
+**Changing many entries at once.** "Edit as table" opens the stock entries as a table that you use like the one of the
+foods (W06). Of the filters, the location and a single state come along, the search text does not. Before saving, it
+shows what would be booked.
+
+**Stock from Grocy.** An imported entry is exactly what Grocy says; GrocMan proposes nothing in addition. You book with
+it as with any other. The booking of the import itself cannot be undone: if an amount is wrong, correct the entry with
+"Correct amount". A further import leaves alone the entries on which you have booked something since. Past bookings and
+prices are not taken over from Grocy.
 
 ### W19 Dialogs consume, spoil, open
 
-To be written with milestone M2.
+Every change of the stock is a booking. You open a booking dialog in the line on the page "Stock", where food and entry
+are already chosen, or through "Bookings" in the navigation; there the page stays after booking, ready for the next one.
+The permission "Book stock" is needed. This section describes what holds for all bookings, and then consumption,
+spoilage, opening, purchase and the correction of an entry; the others are in W20.
+
+**Choosing the food.** Enter a name or barcode and press "Search", or scan a package or a label of your own: with the
+hand scanner, wherever the focus is, or with the camera (see "Scanning with the camera"). A single match is chosen at
+once, otherwise you choose from the list. Only foods for which stock is kept are offered. If nothing is found, the page
+offers "Create product" if you may edit master data; not when merging or changing a state. A scan never books, and it
+replaces nothing you have already entered: if it is not used, the page says so.
+
+**Amount and unit.** You can choose the units that convert to the stock unit of the food, for an entry also those of its
+package. If one is missing, its conversion is missing (W07).
+
+**Key, note, time.** The key says why something is booked; for spoilage and corrections the field is called "Reason". A
+key set as the default is already chosen. For spoilage and corrections it is required as shipped. An empty time means
+now; enter an earlier one when you add something afterwards. It must not lie in the future.
+
+**What the dialog shows beforehand.** While you enter something, the dialog shows what the booking would change. Fields
+marked "Proposed" were filled in by GrocMan: they follow your input until you change them yourself. What is booked is
+always what you saw when you clicked. If a proposal has changed just then, the click books nothing, the page names the
+fields that changed, and you click again once you have checked them. What it means to empty a proposed date stands at
+the field: with a purchase the stock then never expires; when opening, moving or changing a state the entry keeps its
+due date.
+
+**When something gets in the way.**
+
+- **Not enough there.** The dialog says what is available and what is missing; "Use the available amount" enters what
+  there is. If there is stock in other states, it says that too.
+- **Not meant for freezing.** If such a food is to go into a freezer, you have to tick "Freeze it anyway".
+- **Someone else was faster.** If the entry has changed meanwhile, the dialog shows it as it is now; your input stays.
+  If it has been used up, choose another one.
+- **The server does not answer.** Then nobody knows whether it was booked. If you book the same input once more
+  unchanged, it is certain not to be booked twice. A changed input would be an additional booking; look in the stock
+  first. The page says which of the two cases it is.
+
+**Undo.** After booking, what was booked stands at the bottom for 10 seconds, longer while the pointer or the focus is
+on it. "Undo" takes the booking back; this needs the permission "Reverse bookings". Later you can do so in the journal
+(W21).
+
+**Consume.** Enter the amount or take one of the quick choices: the quick amount of the food, a package or "Everything".
+If you choose no entry, the order "use first" applies: opened stock first, then the earliest due date, then the oldest
+purchase, whatever the location. At each entry the dialog shows how much is taken and how much stays.
+
+- **Fresh food only.** Stock in a state such as "cooked" is not touched this way. Choose the entry to use it.
+- **A certain entry.** If it is not enough, the rest is taken from the next entry in the same state, as long as that is
+  ticked.
+- **Expired stock.** It is taken too, but the dialog warns you: after a best-before date you should check it, after a
+  use-by date you should not eat it any more.
+
+**Spoilage.** What you throw away is booked here and not as consumption: the two are counted separately, and the dialog
+shows what the loss is worth. A booking is about exactly one entry; "The whole entry" is ticked, and without the tick
+you enter an amount.
+
+**Open.** You can choose unopened entries. If you open only a part, it becomes an entry of its own, and the rest stays
+unopened.
+
+- **Due date.** If the food has "Days after opening", the day that follows from it is proposed, but never a later one
+  than before. In a freezer, opening does not change it.
+- **Moving.** If the food has a consume location, the entry can go there at the same time; whether that is ticked is set
+  at the food. Otherwise you can choose another location.
+
+**Purchase.** "Book stock" on the page "Stock" and "Book purchase" under "Bookings" take stock of one food into the
+house. If packages differ, for example in their due date, add another one with "Another entry". Store and purchase date
+apply to all of them.
+
+- **Amount.** Below it stands how much goes into the stock and what one unit of it costs.
+- **Price.** This is the price of the whole amount. The proposal comes from earlier prices, first those of the same
+  store, and the field says from where. The booked price appears in the tab "Prices" of the food (W04) and disappears
+  there when the purchase is reversed. Dishes have none.
+- **Location and due date** are proposed from what is set at the food. A date that you empty is booked empty.
+- **Already opened, container type, tare and note** are optional.
+- **Scanning.** A scanned package fills an entry with one package; the same one again adds one more, another package of
+  the same food becomes another entry. Once you have changed the amount yourself or entered a price, nothing is added
+  any more. "Not this package" detaches the entry from it again.
+
+**Correcting an entry.** If the stock does not match the shelf, choose "Correct amount" in the menu of the entry and
+enter what you have counted, not the difference. At 0 the entry is used up and leaves the stock. "Change due date" and
+the entry below it for "chill from" correct a date; empty means that the entry never expires, or is not to be chilled
+from any day.
+
+- **More than entered.** If the correction changes something else as well, for example "chill from" together with the
+  due date, the dialog shows it before it books.
+- **Container type, tare and note** are simply saved. This is no booking: it does not stand in the journal and cannot be
+  taken back with "Undo".
+- **Price, purchase date and store** cannot be changed this way. Reverse the purchase in the journal and book it again.
 
 ### W20 Dialogs move, split, mix, change state
 
-To be written with milestone M2.
+These bookings change where stock lies, how it is divided or which state it is in. They start in the line on the page
+"Stock" or under "Bookings". How to choose the food, what "Proposed" means and what to do when no answer arrives is in
+W19. Here too: whoever takes only a part of an entry makes it an entry of its own; the rest stays as it was.
+
+**Move.** Under "Bookings" the page is called "Transfer". Choose the entry and, under "New location", where it goes.
+"Move the whole entry" is ticked; without the tick you enter an amount.
+
+- **Into a freezer or out of it.** When freezing and when thawing, a new due date is proposed if the food says how many
+  days it keeps afterwards.
+- **Chilling.** The dialog says whether the entry is chilled in the new place, or from when it is to be chilled there.
+- **The same stock already there.** It stays an entry of its own. You can put the two together with "Merge".
+
+**Split.** One entry is divided, for example a large package into portions for different containers. You name only what
+comes out: for each part the amount, location, due date, whether it is opened, container type and tare. "Another part"
+adds one, and "What stays" shows the rest. Something has to stay: if you want all of it elsewhere, move it. Unlike when
+moving, an empty due date here means that the part never expires.
+
+**Merge.** At least two entries of the same food in the same state become one, for example when you pour the rest of a
+package into the tin with the new one. An entry that does not fit says why. Under "Into this container" you choose the
+entry that stays, at first the one with the largest amount; the others leave the stock. The dialog shows what comes of
+it:
+
+- **Container, tare and note** are those of the chosen entry. The notes of the others are lost.
+- **Location.** That of the chosen entry is proposed.
+- **Due date.** "The earliest" is chosen; "The latest" and "Another date" are possible too. If only some of the entries
+  have a date, the one that exists counts.
+- **Opened.** If one of the entries is opened, so is the result. Otherwise you can tick it.
+- **Purchase date.** The earliest one counts.
+- **Store and barcode** stay only if all entries agree on them; otherwise they are emptied.
+- **Price.** The result gets the mean by amount. If one entry has no price, the result has none; the dialog names these
+  entries so that you can take them out.
+
+**Change state.** Here you book what happens to a food: cooking, freezing, thawing. Under "Action" stand only the state
+changes maintained for this food in its present state. If one is missing, "Maintain state changes" leads to where you
+create it (W09). An action that is not possible because it or its state is inactive stays visible with this reason.
+
+- **Resulting amount.** The amount afterwards, proposed from the amount factor of the state change. Enter what it has
+  really become.
+- **Location, due date and "chill from"** are proposed from the state change. Its days take precedence over those the
+  food has for freezing and thawing. If its target location is inactive, the stock stays where it is unless you choose
+  another one.
+- **Value.** It stays the same. If an amount becomes less, a unit of it costs more accordingly.
+- **Opened.** The result counts as unopened.
 
 ### W21 Stock journal
 
-To be written with milestone M2.
+"Journal" shows every booking: what was changed, when, how and by whom. It answers where something has gone and how much
+you have used or thrown away in a period. Viewing needs the permission "View journal". The bookings of a single food
+also stand on its page in the tab "Journal".
+
+**The rows.** The latest booking stands at the top. A booking that is about several entries has several rows; at each of
+them you can unfold the others.
+
+- **Time.** When it happened. If it was entered only later, the time it was recorded stands below.
+- **Amount.** What has changed, in the unit it was entered in, and below it the entry before and after. A correction
+  shows the amount counted, a state change how much went in.
+- **Reference.** What else has changed: due date, "chill from", and also the value and the note.
+- **User.** Below it the source, such as "Web" or "Import of the stock".
+
+**Filters.** Period, booking type (several are possible), product, key, location, user, source and reversals. A transfer
+is found under both locations. "Hide reversed bookings and reversals" leaves only what still counts.
+
+**Sums.** Below the list stand value and amounts of everything the filters leave, on all pages together:
+
+- **Receipts:** purchases, and stock that was added by a correction or as initial stock.
+- **Consumption** and **spoilage**, separately.
+- **Corrections upwards** and **downwards:** what was more or less than recorded when counting.
+
+Not counted are reversed bookings and their reversals, bookings that only move, open, split or merge stock or change its
+state, and the stock taken over from Grocy, because nothing came into the house on the day of the import. Rows without a
+price are missing from the value, not from the amount; their number is given.
+
+**Reversing.** "Reverse" on the row takes the whole booking back with all its rows; the stock is then again as it was
+before. The booking stays there, struck through, and booking and reversal refer to each other. The permission "Reverse
+bookings" is needed. In these cases it is not possible:
+
+- **Later bookings have changed the same stock.** The dialog names them with links; reverse these first, the latest one
+  first.
+- **A reversal** cannot be reversed. Book anew.
+- **Stock taken over from Grocy.** Put it right with a correction (W19).
+- **The stock unit of the food is another one by now.** The old amount then no longer fits the entry.
+
+**Exporting.** "Export CSV" gives you all rows the filters leave, at most 10,000. If there are more, choose a shorter
+period. The times in it are in the time zone of the installation and, beside that, in UTC.
 
 ### A05 Open and move
 
@@ -318,11 +540,87 @@ or entries that were ruled out are still listed.
 
 ### W07 Units and conversions
 
-To be written with milestone M1.
+"Master data" → "Units" holds the units in which you enter amounts, and how they are converted into each other. Click a
+unit to see and edit it beside the list; below it stand its conversions and the global ones of all units. Changing them
+needs the permission "Edit master data".
+
+**A unit** has a name, a plural and an abbreviation such as "g" or "kg". Each name and each abbreviation exists only
+once; upper and lower case and accents make no difference. An abbreviation must not consist of digits only. The "Decimal
+places" are saved, but the web interface does not go by them: amounts are shown as exactly as they were recorded.
+
+**The kind** decides how the unit is calculated with:
+
+- **Weight, volume and kitchen measure** are measures. Conversions between them, such as from kilograms to grams, apply
+  everywhere and give way only to one for exactly the same pair of units.
+- **Count and package** are piece, package, tin or jar: what is in them depends on the food and on the package. Such a
+  purchase unit therefore gets its conversion from the content of the barcode (W04).
+
+**Conversions.** "New conversion" at a unit and "New global conversion" create one that applies to all foods. The factor
+says how many of the second unit make up one of the first, for example 1000 from kilograms to grams. It applies in both
+directions; that is why there is only one global conversion for two units. What is true of one food only, such as the
+weight of a piece, belongs on its page or at its barcode (W04). Here these conversions are only shown; the column
+"Scope" says where they come from.
+
+**Which one applies.** The search goes to the barcode first, then to the food, then to its parent food, and last to the
+global ones; the more specific one takes precedence. If none leads there directly, several are linked, for example from
+the package through grams to kilograms. If there is no way, GrocMan does not go on with an assumption but says that the
+conversion is missing. Amounts already booked do not change when you change or delete a conversion.
+
+**In which units you can enter an amount.** In the stock unit and in all active units that convert to it for this food.
+If a unit is missing in a dialog, create the conversion.
+
+**Changing the stock unit of a food.** You do this on its page in the master data:
+
+- **Stock.** What is still there is converted when you save; its value stays. If an entry cannot be converted, nothing
+  is saved, and you create the conversion first.
+- **Minimum stock and quick consumption.** The page converts them where possible and otherwise asks for the new amount.
+- **Past bookings** and used-up entries keep the old unit. Such bookings can no longer be reversed.
+- **Packages.** The unit for which the barcodes give their content has to stay as the purchase unit, or nobody would
+  know any more what is in a package. For the same reason another purchase unit is refused while stock, bookings or
+  prices are recorded in the present one and no conversion gives the same content.
+
+**No longer needed.** A unit in use cannot be deleted; a conversion is already a use. Take away the tick at "Active"
+instead: it is then no longer offered for anything new, except for foods that use it themselves. Its conversions still
+apply.
 
 ### W08 Storage locations and container types
 
-To be written with milestone M1.
+"Master data" → "Locations & containers" holds the locations at the top and the container types below them, both with
+the chosen one beside the list. Changing them needs the permission "Edit master data".
+
+**Locations.** What matters most is the type, because the bookings go by it:
+
+- **Normal.** A larder or a cellar. Only here the status "To chill" appears.
+- **Cooling.** A fridge. What lies here counts as chilled and as leftovers to use up.
+- **Freezer.** Booking something into it or out of it freezes or thaws it: a new due date is proposed if the food has
+  days for that, and what is not meant for freezing has to be confirmed (W19).
+
+If you change the type of a location, the page says what that means. The due dates of stock already there stay in any
+case. The list shows how many stock entries lie in a location and for how many foods it is the consume location, the
+place where opened stock goes.
+
+**Container types.** A container type stands for all containers of the same make, such as a storage jar. Its "Empty
+weight (g)", the tare, is proposed when you choose the container type for a stock entry. When weighing, it gives you the
+amount: gross weight minus empty weight; the inventory with scales comes later. The capacity is optional and needs an
+amount and a unit.
+
+**A changed empty weight.** If stock entries still have the old one, the page asks when saving "Change stock entries
+too?" and says how many there are:
+
+- **Change entries too** gives them the new empty weight. Entries with an empty weight of their own, or without one,
+  stay as they are.
+- **Leave entries unchanged** changes only the container type.
+- **Cancel** saves nothing.
+
+Only those who also have the permission "Book stock" are asked; otherwise the entries keep their empty weight. An entry
+that is booked at this very moment can keep the old one.
+
+**Order.** "Change order" shows, in place of the table, all entries to be moved: drag them by the handle, press the
+arrow buttons or use the keyboard. It is saved as soon as you drop an entry; "Done" leads back to the table.
+
+**No longer needed.** A location with stock, or one that foods use, and a container type in use cannot be deleted. The
+menu of the row then offers only "Deactivate": it stays wherever it is used but is no longer offered as a choice.
+"Activate" brings it back.
 
 ### W09 Actions, states, state changes
 
@@ -349,7 +647,36 @@ often each is used; one in use can be deactivated, but not deleted. Changing nee
 
 ### W10 Shops and product groups
 
-To be written with milestone M1.
+"Master data" → "Stores" holds the shops where you buy, and below them the product groups that your foods are sorted
+into. "Product groups" in the navigation leads straight to the second part of the same page. Changing them needs the
+permission "Edit master data".
+
+**Stores.** You choose a store for purchases, barcodes and prices.
+
+- **Colour.** Without a logo the store appears as its name on this colour. Enter it as # with six digits or pick one.
+- **Receipt text.** A line at the top of the receipts by which a receipt is assigned to its store. Reading receipts
+  comes later.
+- **Change order** puts the stores in order as for the locations (W08).
+
+**Logo.** You can upload it once the store has been created: as PNG, JPEG or GIF of at most 10 MiB. The file is saved as
+soon as you choose it, not with the form, and scaled down to at most 256 pixels. "Replace the logo" and "Remove logo"
+take effect at once too; before removing it the page asks.
+
+**Product groups** always stand in their order and can be moved right in the list. Click one to change its name and
+description; beside it stands how many foods belong to it. Create a new one with "New product group".
+
+**An order of its own for each store.** The order is meant for the shopping lists, which come later: it should match
+your way through the shop.
+
+- **Default order.** It applies to every store that has none of its own.
+- **Creating an own one.** Choose the store under "Order for" and move a product group. From then on this store has its
+  own order and no longer follows the default order.
+- **Not placed yet** stands at a product group that has no place in the own order so far, for example because it is new.
+  As soon as you move something again, it gets the one where it stands.
+- **Back to the default order** deletes the own order after asking.
+
+**No longer needed.** A store or product group in use can only be deactivated, not deleted; the menu of the row offers
+both where possible.
 
 ### W27 Print QR labels
 
