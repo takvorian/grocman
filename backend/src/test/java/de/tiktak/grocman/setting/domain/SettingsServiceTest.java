@@ -56,7 +56,7 @@ class SettingsServiceTest {
         doReturn(List.of(TOKYO)).when(repository).findAllStored(anyString());
         settings.loadAtStart();
         TransactionSynchronizationManager.initSynchronization();
-        settings.reloadAfterCommit();
+        settings.changed();
         doThrow(new DataAccessResourceFailureException("down")).when(repository).findAllStored(anyString());
 
         assertThatNoException().isThrownBy(() -> TransactionSynchronizationManager.getSynchronizations()
