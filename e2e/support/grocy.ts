@@ -197,17 +197,25 @@ export class GrocyImports {
    * from the household and the situation.
    */
   async import(household: Household, situation: Situation): Promise<{ preview: Preview; run: Run }> {
-    await this.connect(household);
     const request = { scope: situation.scopes ?? ['MASTER_DATA'], behaviour: situation.behaviour };
-    const preview = await this.api.post<Preview>('/imports/grocy/preview', request);
+    const preview = await this.preview(household, request);
     household.expectPreview(preview, situation, this.t);
     return await this.alone(household, async () => {
       const run = await this.carryOut(request, preview);
       expect(run, `import ${run.id}`)
-        .toMatchObject({ errors: 0, status: expect.stringMatching(/^COMPLETED/) });
+        .toMatchObject({ errors: 0, status: expect.stringMatching(/^COMPLETED/), sourceAddress: household.address });
       household.expectRun(run, await this.messages(run.id), situation, this.t);
       return { preview, run };
     });
+  }
+
+  /** Of this household: another address in the answer than the one just saved is said as that, not as wrong counts. */
+  private async preview(household: Household, request: object): Promise<Preview> {
+    await this.connect(household);
+    const preview = await this.api.post<Preview>('/imports/grocy/preview', request);
+    expect(preview.sourceAddress, 'the address the preview has read, after another one was saved')
+      .toBe(household.address);
+    return preview;
   }
 
   /** With the proposed answers. */
@@ -275,9 +283,8 @@ export class GrocyImports {
     if (mark === undefined || (await importedStock(this.api)).size === 0) {
       return;
     }
-    await this.connect(Household.of(mark, 'empty'));
     const request = { scope: ['STOCK'], behaviour: 'UPDATE' };
-    await this.carryOut(request, await this.api.post<Preview>('/imports/grocy/preview', request));
+    await this.carryOut(request, await this.preview(Household.of(mark, 'empty'), request));
     const left = (await this.api.getAll<{ id: number; externalRef?: string }>('/stock-entries', { open: true }))
       .filter(({ externalRef }) => externalRef !== undefined);
     for (const entry of left) {
