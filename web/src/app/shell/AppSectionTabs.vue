@@ -10,7 +10,8 @@ import { useText } from '@/shared/i18n';
  * tabs, so that the tab pages themselves only draw their own page header and content. A navigation landmark of real
  * links: the tab of the page (also of its sub-pages) is marked with `aria-current`; switching tabs is a route change,
  * so a page with unsaved changes asks first. On narrow screens the bar scrolls sideways and keeps the selected tab
- * in view: when it opens, after a change of the tab or the language, and when the window changes its size.
+ * in view: when it opens, after a change of the tab or the language, and when it
+ * gets another width. A resize that leaves the width alone (the bars of a phone's browser) leaves a bar scrolled by hand alone.
  */
 const { t } = useText();
 const route = useRoute();
@@ -32,8 +33,13 @@ function currentOf(tabRoute: string): 'page' | 'true' | undefined {
 /** What stays beside the selected tab, in pixels: free of the shade at the edge, and a part of the next tab shows that there is one. */
 const BESIDE = 40;
 
+/** The width of the bar when the selected tab was last brought into view. */
+let width: number | undefined;
+const widthNow = (): number | undefined => list.value?.getBoundingClientRect().width;
+
 /** Scrolls the bar, never the page, until the selected tab is in view. */
 function revealSelected(): void {
+  width = widthNow();
   const selected = list.value?.querySelector('[aria-current]');
   if (list.value !== null && selected instanceof Element) {
     const [bar, tab] = [list.value.getBoundingClientRect(), selected.getBoundingClientRect()];
@@ -41,13 +47,19 @@ function revealSelected(): void {
   }
 }
 
+function resized(): void {
+  if (widthNow() !== width) {
+    revealSelected();
+  }
+}
+
 // the texts of another language are of other widths
 watch(() => [located.value?.tab.route, ...tabs.value.map(({ key }) => t(key))].join(), revealSelected, { flush: 'post' });
 onMounted(() => {
   revealSelected();
-  window.addEventListener('resize', revealSelected);
+  window.addEventListener('resize', resized);
 });
-onBeforeUnmount(() => window.removeEventListener('resize', revealSelected));
+onBeforeUnmount(() => window.removeEventListener('resize', resized));
 </script>
 
 <template>
