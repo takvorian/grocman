@@ -595,8 +595,8 @@ scales them down and leaves out those it cannot use; the log says why. A picture
 replaced. Importing again reads only what is new, and GrocMan recognises that by the file name in Grocy: a picture that was
 replaced in Grocy under the same file name is not noticed. If ten pictures of a run get no complete answer in time, the
 import fetches no more of them, and the log says how many it did not ask for. The next import begins with those; pictures
-that did not come in time, or failed because the connection broke or Grocy had an error, come after all others, so a few
-that never arrive keep none of the others back.
+that did not come in time, or failed because the connection broke or Grocy was busy or had an error, come after all
+others, so a few that never arrive keep none of the others back.
 
 **Importing again** creates nothing twice, because GrocMan remembers which record came from where. New
 records are added in every case; for those an earlier import created you choose:

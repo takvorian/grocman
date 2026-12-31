@@ -792,6 +792,26 @@ class GrocyImportPicturesIT extends ImportTestBase {
         assertThat(withPicture()).containsExactlyInAnyOrder("F", "G");
     }
 
+    @ParameterizedTest // FM-P-9: a server or a proxy that says "not now" may answer the next time
+    @ValueSource(ints = {408, 429})
+    void picturesRefusedForNow_areNotTheFirstOnesAgain(int status) throws Exception {
+        products(8);
+        IntStream.rangeClosed(1, 5).forEach(id -> grocy.answers(FakeGrocy.pictureOf("p" + id + ".png"), status, "{}"));
+        grocy.answers(FakeGrocy.pictureOf("p6.png"), 403, "{}");
+        grocy.beforeAnswer(path -> {
+            if (path.equals(FakeGrocy.pictureOf("p5.png"))) {
+                grocy.answers(FakeGrocy.INFO, status, "{}");
+            }
+        });
+
+        assertThat(update().path("status").asString()).isEqualTo("FAILED");
+        grocy.hasVersion("4.5.0");
+        assertThat(askedBy(ImportBehaviour.UPDATE)).as("what is refused for good keeps its place")
+                .isEqualTo(numbers(numbers(6, 8), numbers(1, 5)));
+
+        assertThat(withPicture()).containsExactlyInAnyOrder("G", "H");
+    }
+
     @Test // FM-P-9: a picture that comes costs the same number of statements each, one that does not costs less
     void statementsPerPicture() throws Exception {
         products(12);

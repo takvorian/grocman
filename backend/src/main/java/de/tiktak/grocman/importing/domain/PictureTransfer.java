@@ -34,6 +34,9 @@ final class PictureTransfer {
     static final Duration PAUSE = Duration.ofSeconds(2);
     private static final Set<Integer> NO_SUCH_FILE = Set.of(HttpStatus.NOT_FOUND.value(),
             HttpStatus.BAD_REQUEST.value());
+    /** A server, or a proxy before it, that is busy or limits the requests. */
+    private static final Set<Integer> NOT_NOW = Set.of(HttpStatus.REQUEST_TIMEOUT.value(),
+            HttpStatus.TOO_MANY_REQUESTS.value());
     private static final int BYTES_PER_MEBIBYTE = 1024 * 1024;
 
     private final GrocyClient grocy;
@@ -137,11 +140,12 @@ final class PictureTransfer {
         }
     }
 
-    /** Whether the same request can succeed another time: no complete answer, or an error of the server. */
+    /** Whether the same request can succeed another time: no complete answer, "later", or an error of the server. */
     private static boolean canPass(GrocyFailure failure) {
         return failure.status() == GrocyConnectionStatus.TIMEOUT
                 || failure.status() == GrocyConnectionStatus.UNREACHABLE
-                || failure.httpStatus() != null && failure.httpStatus() >= HttpStatus.INTERNAL_SERVER_ERROR.value();
+                || failure.httpStatus() != null && (NOT_NOW.contains(failure.httpStatus())
+                        || failure.httpStatus() >= HttpStatus.INTERNAL_SERVER_ERROR.value());
     }
 
     /** Whether Grocy has answered, about this file. */
