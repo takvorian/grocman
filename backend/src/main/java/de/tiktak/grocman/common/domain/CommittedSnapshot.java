@@ -6,6 +6,7 @@ import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.slf4j.event.Level;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
@@ -23,7 +24,21 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
  *       and keeps it for the rest of it. That is the view of this transaction, which may be older than the change or
  *       contain changes that are never committed, so nobody else gets it.</li>
  * </ul>
- * A load that fails is logged and made up for by the next read. Until then reads get the previous values; before the
+ * Whether a change was committed is not always known: when the connection breaks during the commit, the database may
+ * have stored the change although the transaction is reported as rolled back. A change therefore outdates the copy as
+ * soon as its commit was attempted, whatever became of it. That counts some transactions the database never
+ * committed (the flush failed, or a joined transaction had marked it for rollback); the one load too many is harmless.
+ * A transaction rolled back without such an attempt outdates nothing. Not covered: a database that finishes
+ * the commit of a broken connection only after the next read has loaded the data; that change shows with the change
+ * after it.
+ *
+ * <p>The data is no transactional data for its readers. A transaction may see two values of it: also one of isolation
+ * {@code REPEATABLE_READ} gets the new value once the copy was loaded again, although it has read the old one before.
+ * What a transaction sees of its own changes depends on the copy: while it is current, the values before the change;
+ * when it is outdated, the view of the first read, with the change if that read came after it. Whoever needs what it
+ * has just written reads the tables; values that belong together come from one {@link #get()}.
+ *
+ * <p>A load that fails is logged and made up for by the next read. Until then reads get the previous values; before the
  * first successful load there are none, and the failure is thrown. A failed read inside a transaction usually costs
  * that transaction, as every failed statement does.
  *
@@ -37,9 +52,10 @@ public final class CommittedSnapshot<T> {
     public enum Refresh {
         /**
          * Also right after the commit, of the change or of a transaction that found the copy outdated, on the
-         * connection of that transaction, which is in auto-commit then. Only for a loader that reads projections in
-         * one statement: entities would come from the persistence context of the finished transaction, which may be
-         * older than the changes of others.
+         * connection of that transaction, which is in auto-commit then; not when the answer to the commit was lost or
+         * another synchronization failed before: the next read sees to it then. Only for a loader that reads
+         * projections in one statement: entities would come from the persistence context of the finished transaction,
+         * which may be older than the changes of others.
          */
         AFTER_COMMIT,
         /** Not before: for data that is read outside a transaction all the time. */
@@ -81,7 +97,7 @@ public final class CommittedSnapshot<T> {
     }
 
     /**
-     * Loads the shared copy now, whether it is outdated or not: at the start, and for tests that change tables directly.
+     * Loads the shared copy now, outdated or not: at the start, and for tests that change tables directly.
      *
      * @throws IllegalStateException inside a transaction, whose view is not for everybody
      */
@@ -98,28 +114,16 @@ public final class CommittedSnapshot<T> {
     }
 
     /**
-     * The data is changed by the current transaction: outdated after its commit, not after its rollback, and to be on
-     * the safe side when nobody knows how it ended. Without transaction the change counts as committed.
+     * The data is changed by the current transaction: outdated once its commit was attempted (see the class), not after
+     * a rollback. Call it before the commit begins, not in a synchronization. Without transaction the change counts as
+     * committed.
      */
     public void changed() {
         if (!TransactionSynchronizationManager.isSynchronizationActive()) {
             committedChanges.incrementAndGet();
             return;
         }
-        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-            @Override
-            public void afterCommit() {
-                committedChanges.incrementAndGet();
-                refreshAfterCommit();
-            }
-
-            @Override
-            public void afterCompletion(int status) {
-                if (status == STATUS_UNKNOWN) {
-                    committedChanges.incrementAndGet();
-                }
-            }
-        });
+        TransactionSynchronizationManager.registerSynchronization(new Change());
     }
 
     private boolean isCurrent(@Nullable Loaded<T> copy) {
@@ -141,8 +145,10 @@ public final class CommittedSnapshot<T> {
     /**
      * Never waits for another load: this thread still holds a connection, which that load may be waiting for. If the
      * other one began too early to include the change, the copy stays outdated and the next read sees to it.
+     *
+     * @param failureLevel how a failed load is logged
      */
-    private void refreshAfterCommit() {
+    private void refreshAfterCommit(Level failureLevel) {
         if (refresh != Refresh.AFTER_COMMIT || !loading.tryLock()) {
             return;
         }
@@ -151,7 +157,8 @@ public final class CommittedSnapshot<T> {
                 loadShared();
             }
         } catch (RuntimeException failed) { // the transaction is committed whatever happens here
-            LOG.warn("Loading the {} after a commit failed; the next read tries again", name, failed);
+            LOG.atLevel(failureLevel).setCause(failed)
+                    .log("Loading the {} after a commit failed; the next read tries again", name);
         } finally {
             loading.unlock();
         }
@@ -202,6 +209,40 @@ public final class CommittedSnapshot<T> {
         return (T) TransactionSynchronizationManager.getResource(this);
     }
 
+    /** Counts a change once, as soon as it may be committed. */
+    private final class Change implements TransactionSynchronization {
+
+        private boolean commitAttempted;
+        private boolean counted;
+
+        @Override
+        public void beforeCommit(boolean readOnly) {
+            commitAttempted = true;
+        }
+
+        @Override
+        public void afterCommit() {
+            count();
+            refreshAfterCommit(Level.ERROR);
+        }
+
+        /**
+         * Also called when {@link #afterCommit} was not: the answer to the commit was lost, or another synchronization
+         * failed after it. The connection may be broken then, so the load is left to the next read.
+         */
+        @Override
+        public void afterCompletion(int status) {
+            if (!counted && (commitAttempted || status != STATUS_ROLLED_BACK)) {
+                count();
+            }
+        }
+
+        private void count() {
+            counted = true;
+            committedChanges.incrementAndGet();
+        }
+    }
+
     /** Binds what a transaction has read to exactly this transaction, not to one that runs while it is suspended. */
     private final class OwnView implements TransactionSynchronization {
 
@@ -223,7 +264,7 @@ public final class CommittedSnapshot<T> {
 
         @Override
         public void afterCommit() {
-            refreshAfterCommit();
+            refreshAfterCommit(Level.WARN); // one more attempt; the first failure was the error
         }
 
         @Override

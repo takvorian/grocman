@@ -3,7 +3,11 @@ package de.tiktak.grocman.common.domain;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import de.tiktak.grocman.common.domain.CommittedSnapshot.Refresh;
+import java.util.List;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.FutureTask;
@@ -11,11 +15,15 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.TransactionSystemException;
 import org.springframework.transaction.support.AbstractPlatformTransactionManager;
 import org.springframework.transaction.support.DefaultTransactionStatus;
+import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -92,6 +100,75 @@ class CommittedSnapshotTest {
         assertThatThrownBy(() -> change(eager, "new")).isInstanceOf(TransactionSystemException.class);
 
         assertThat(eager.get()).isEqualTo("new");
+    }
+
+    @Test // FM-SET: a rollback that fails leaves the outcome open too
+    void failedRollback_isLookedUp() {
+        eager.load();
+        manager.rollbackFails = true;
+
+        assertThatThrownBy(() -> transactions.executeWithoutResult(status -> {
+            stored = "new";
+            eager.changed();
+            status.setRollbackOnly();
+        })).isInstanceOf(TransactionSystemException.class);
+
+        assertThat(eager.get()).isEqualTo("new");
+    }
+
+    @Test // FM-SET, W25.5: another failure after the commit costs only the load at once; the next read sees to it
+    void otherFailureAfterTheCommit_leavesTheLoadToTheNextRead() {
+        eager.load();
+
+        assertThatThrownBy(() -> transactions.executeWithoutResult(status -> {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    throw new IllegalStateException("other");
+                }
+            });
+            stored = "new";
+            eager.changed();
+        })).hasMessage("other");
+
+        assertThat(loads).hasValue(1);
+        assertThat(eager.get()).isEqualTo("new");
+        assertThat(loads).hasValue(2);
+    }
+
+    @Test // FM-SET: a commit counts once, so nothing is loaded a second time
+    void afterCommit_countsOnce() {
+        lazy.load();
+
+        change(lazy, "new");
+        assertThat(lazy.get()).isEqualTo("new");
+        change(eager, "newer");
+        assertThat(eager.get()).isEqualTo("newer");
+
+        assertThat(loads).hasValue(3);
+    }
+
+    @ParameterizedTest // FM-SET: a failed load after a change is an error, a failed further attempt a warning
+    @CsvSource({"true, ERROR", "false, WARN"})
+    void failedLoadAfterACommit_isLogged(boolean change, String level) {
+        eager.load();
+        failToLoadAfter("new");
+        List<ILoggingEvent> events = logged(() -> {
+            if (change) {
+                failToLoadAfter("newer");
+            } else {
+                transactions.executeWithoutResult(status -> {
+                    eager.get();
+                    down = true;
+                });
+            }
+        });
+
+        assertThat(events).singleElement().satisfies(event -> {
+            assertThat(event.getLevel()).hasToString(level);
+            assertThat(event.getFormattedMessage()).startsWith("Loading the values after a commit failed");
+            assertThat(event.getThrowableProxy()).isNotNull();
+        });
     }
 
     @Test // FM-SET: what a transaction has read for itself stays its own and the same until it ends
@@ -202,6 +279,19 @@ class CommittedSnapshotTest {
         });
     }
 
+    private static List<ILoggingEvent> logged(Runnable action) {
+        Logger logger = (Logger) LoggerFactory.getLogger(CommittedSnapshot.class);
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        logger.addAppender(appender);
+        try {
+            action.run();
+        } finally {
+            logger.detachAppender(appender);
+        }
+        return appender.list;
+    }
+
     /** A change is committed, and the load after it has failed: the copy is outdated. */
     private void failToLoadAfter(String value) {
         down = true;
@@ -234,6 +324,7 @@ class CommittedSnapshotTest {
         private static final long serialVersionUID = 1L;
         private final transient ThreadLocal<@Nullable Object> current = new ThreadLocal<>();
         private boolean commitFails;
+        private boolean rollbackFails;
 
         @Override
         protected Object doGetTransaction() {
@@ -271,7 +362,9 @@ class CommittedSnapshotTest {
 
         @Override
         protected void doRollback(DefaultTransactionStatus status) {
-            // nothing to take back
+            if (rollbackFails) {
+                throw new TransactionSystemException("the connection was lost during the rollback");
+            }
         }
 
         @Override
