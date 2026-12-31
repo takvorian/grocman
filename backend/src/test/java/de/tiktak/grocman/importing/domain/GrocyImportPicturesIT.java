@@ -480,7 +480,7 @@ class GrocyImportPicturesIT extends ImportTestBase {
         assertThat(codesOf(preview(ImportBehaviour.UPDATE).path("hints"))).contains("SOURCE_ADDRESS_CHANGED");
     }
 
-    // --- Records of two addresses (FM-IMP-1, D84 r) ------------------------------------------------------------------
+    // --- Records of two addresses (FM-IMP-1, D84 s) ------------------------------------------------------------------
 
     /** Its first stage saves a store, its last one fails. */
     private JsonNode failedRunWithNewStore(long id) throws Exception {
@@ -494,7 +494,7 @@ class GrocyImportPicturesIT extends ImportTestBase {
         return run;
     }
 
-    @Test // FM-IMP-1, D84 r: back at the old address, the records of the other one are still there
+    @Test // FM-IMP-1, D84 s: back at the old address, the records of the other one are still there
     void recordsOfTwoAddresses_areAWarningEverywhere() throws Exception {
         products(1);
         scope = List.of(ImportScope.MASTER_DATA);
@@ -519,7 +519,7 @@ class GrocyImportPicturesIT extends ImportTestBase {
         assertThat(previewed()).containsExactly(CHANGED);
     }
 
-    @Test // FM-IMP-1, D84 r: completed there, the records are those of the other address
+    @Test // FM-IMP-1, D84 s: completed there, the records are those of the other address
     void completedRunElsewhere_makesTheOldAddressTheOtherOne() throws Exception {
         products(1);
         scope = List.of(ImportScope.MASTER_DATA);
@@ -535,7 +535,7 @@ class GrocyImportPicturesIT extends ImportTestBase {
         assertThat(logged(update())).containsExactly(CHANGED);
     }
 
-    @Test // FM-IMP-1, D84 r: a failed run at the known address adds nothing of another one
+    @Test // FM-IMP-1, D84 s: a failed run at the known address adds nothing of another one
     void failedRunAtTheKnownAddress_isNoWarning() throws Exception {
         products(1);
         scope = List.of(ImportScope.MASTER_DATA);
@@ -548,7 +548,7 @@ class GrocyImportPicturesIT extends ImportTestBase {
         assertThat(previewed()).containsExactly(CHANGED);
     }
 
-    @Test // FM-IMP-1, D84 r: a completed run that found nothing leaves no records another address could add to
+    @Test // FM-IMP-1, D84 s: a completed run that found nothing leaves no records another address could add to
     void firstRecordsAfterAnEmptyRun_areThoseOfTheirAddress() throws Exception {
         onlyTables();
         scope = List.of(ImportScope.MASTER_DATA);
