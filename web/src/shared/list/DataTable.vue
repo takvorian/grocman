@@ -143,7 +143,7 @@ function cellClass(column: ListColumn<Row, S>): string | undefined {
           @click="keepingFocus(() => list.marks.clear())" />
       </template>
     </div>
-    <div class="data-table__region" role="region" :aria-labelledby="captionId" tabindex="0" data-focus-home>
+    <div class="data-table__region" :class="{ 'data-table__region--state': status !== 'ready' || empty }" role="region" :aria-labelledby="captionId" tabindex="0" data-focus-home>
       <table class="data-table__table" :class="{ 'data-table__table--compact': list.options.compact }"
         :aria-busy="list.loading.value ? 'true' : 'false'">
         <caption :id="captionId" class="visually-hidden">{{ t(list.options.title) }}</caption>
@@ -221,7 +221,7 @@ function cellClass(column: ListColumn<Row, S>): string | undefined {
           </template>
           <tr v-if="status !== 'ready' || empty" class="data-table__state">
             <td :colspan="columnCount">
-              <ListState :list="list" />
+              <div class="data-table__state-text"><ListState :list="list" /></div>
             </td>
           </tr>
         </tbody>
@@ -475,6 +475,18 @@ tr > .data-table__lead:first-child {
   max-width: none;
   border-right: 0;
   color: var(--app-text-muted);
+}
+
+/* Loading, a failure and an empty list are read where the region stands, however wide the heads of the columns are. */
+.data-table__region--state {
+  container-type: inline-size;
+}
+
+.data-table__state-text {
+  position: sticky;
+  left: var(--app-space-3);
+  box-sizing: border-box;
+  width: calc(100cqi - 2 * var(--app-space-3));
 }
 
 .data-table__state td {

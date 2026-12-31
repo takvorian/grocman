@@ -232,6 +232,8 @@ describe('list building block (W00.6, Q-UX-2)', () => {
         ? problemResponse(500, 'INTERNAL', 'Boom') : jsonResponse({ content: [], page: 0, size: 25, totalElements: 0 }))),
     });
     expect(screen.getByText('There are no entries yet.')).toBeInTheDocument();
+    // it stands where the region does, however wide the heads of the columns are
+    expect(screen.getByText('There are no entries yet.').closest('.data-table__region--state .data-table__state-text')).not.toBeNull();
     await user.type(screen.getByRole('searchbox', { name: 'Search items' }), 'zz');
     expect(await screen.findByRole('alert', {}, WAIT)).toHaveTextContent('The list could not be loaded.');
     failing = false;
