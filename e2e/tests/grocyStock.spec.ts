@@ -26,7 +26,12 @@ test.beforeEach(() => { leaveTimeForImports(OWN_TIME_MILLISECONDS); });
 /** Every booking an import has ever made. */
 async function bookings(api: Api): Promise<number[]> {
   const rows = await api.getAll<{ transactionId: number }>('/stock-transactions', { source: 'IMPORT_STOCK' });
-  return rows.map(({ transactionId }) => transactionId).toSorted((one, other) => one - other);
+  return [...new Set(rows.map(({ transactionId }) => transactionId))].toSorted((one, other) => one - other);
+}
+
+/** D86 (a): everything an import does with the stock is one booking. */
+async function expectOneMore(api: Api, before: readonly number[]): Promise<void> {
+  expect((await bookings(api)).filter((id) => !before.includes(id)), 'the bookings of one import').toHaveLength(1);
 }
 
 test('Q-QA-5 FM-IMP-3 FM-IMP-5 D86 W03.2 W04.1 W21.2 W21.3 W26.4: the stock comes from Grocy once, follows its '
@@ -55,7 +60,9 @@ test('Q-QA-5 FM-IMP-3 FM-IMP-5 D86 W03.2 W04.1 W21.2 W21.3 W26.4: the stock come
         await importPage.choose('UPDATE', ['MASTER_DATA', 'STOCK']);
         const now = await situation();
         await importPage.readPreview(first, now);
+        const before = await bookings(administrator);
         await importPage.start(first, now);
+        await expectOneMore(administrator, before);
         await first.expectStock(administrator);
       });
 
@@ -89,11 +96,11 @@ test('Q-QA-5 FM-IMP-3 FM-IMP-5 D86 W03.2 W04.1 W21.2 W21.3 W26.4: the stock come
         await first.expectStock(administrator);
       });
 
-      const renamed = await named(administrator, '/products', own.renamed.name);
-      await stock.consume(steady, CONSUMED, piece);
-      await stock.consume(renamed, CONSUMED, piece);
-
-      await test.step('the journal has the import as one booking that cannot be reversed (W21.2, W21.3)', async () => {
+      await test.step('the journal has the import, which cannot be reversed (W21.2, W21.3, D86)', async () => {
+        // Before anything is taken from what was imported: a booking with later ones about its entries has no button
+        // either. The purchase makes an entry of its own.
+        const { entry } = await stock.purchase(steady, { amount: 1, unit: piece, location: larder,
+          dueDate: '2031-12-31' });
         await page.goto(`/journal?productId=${steady.id}`);
         const journal = new JournalPage(app, 'en');
         await journal.expectRows('INVENTORY', steady, [
@@ -103,10 +110,15 @@ test('Q-QA-5 FM-IMP-3 FM-IMP-5 D86 W03.2 W04.1 W21.2 W21.3 W26.4: the stock come
             value: followed.amount * closed.priceOfOne }]);
         // The name of the button goes on with that of the line.
         const reverse = { name: beginningWith(t('web.journal.reversal.action')) };
-        // The consumption can be, by the same user in the same list.
-        await expect(journal.rows('CONSUME', steady).getByRole('button', reverse)).toBeVisible();
+        // The purchase can be, by the same user in the same list.
+        await expect(journal.rows('PURCHASE', steady).getByRole('button', reverse)).toBeVisible();
         await expect(journal.rows('INVENTORY', steady).getByRole('button', reverse)).toHaveCount(0);
+        await stock.useUp(entry);
       });
+
+      const renamed = await named(administrator, '/products', own.renamed.name);
+      await stock.consume(steady, CONSUMED, piece);
+      await stock.consume(renamed, CONSUMED, piece);
 
       await test.step('after changes on both sides it follows Grocy where nobody has booked (D86)', async () => {
         const again = await ImportPage.open(app, grocy);
@@ -117,7 +129,9 @@ test('Q-QA-5 FM-IMP-3 FM-IMP-5 D86 W03.2 W04.1 W21.2 W21.3 W26.4: the stock come
           [drawn.id]: { left: drawn.amount - CONSUMED, imported: drawn.amount },
           [kept.id]: { left: kept.amount - CONSUMED, imported: kept.amount } } } };
         await again.readPreview(later, now);
+        const booked = await bookings(administrator);
         const { id } = await again.start(later, now);
+        await expectOneMore(administrator, booked);
         await later.expectStock(administrator, [drawn, kept, unreadable, missing].map((entry) => entry.id));
         await expectSaid(id);
       });

@@ -72,15 +72,30 @@ async function always<T>(action: () => Promise<T>, last: () => Promise<void>): P
 }
 
 /**
- * Waits for something the installation needs before another test goes on. Unlike `expect.poll` it does not end with the
- * time of the test, which is no reason to leave a mess: a limit of its own ends it. It asks again as soon as it has an
- * answer, one request at a time.
+ * Asks with the pauses of `expect.poll`, which also ends with the time of the test.
+ */
+async function poll(what: string, ask: () => Promise<boolean>): Promise<void> {
+  await expect.poll(ask, { message: what, timeout: IMPORT_MILLISECONDS }).toBe(true);
+}
+
+/**
+ * Waits for something the installation needs before another test goes on. The end of the test's time is no reason to
+ * leave a mess: then it is asked anew, with the time the clean-up of the test has, until a limit of its own ends it.
  */
 async function until(what: string, isSo: () => Promise<boolean>): Promise<void> {
   const deadline = Date.now() + IMPORT_MILLISECONDS;
   while (!await isSo()) {
     if (Date.now() > deadline) {
       throw new Error(`After ${IMPORT_MILLISECONDS} ms it is still not so: ${what}`);
+    }
+    let failure: unknown;
+    const ask = (): Promise<boolean> => isSo().catch((error: unknown) => {
+      failure = error;
+      throw error;
+    });
+    await poll(what, ask).catch(() => undefined);
+    if (failure !== undefined) {
+      throw new Error(`Nobody knows whether ${what}`, { cause: failure });
     }
   }
 }
@@ -94,6 +109,11 @@ function lastOriginsOf(newestFirst: readonly Run[]): LastOrigins | undefined {
     const address = run.sourceAddress;
     if (run.scope.includes('MASTER_DATA') && run.status.startsWith('COMPLETED')) {
       return { address, areMixed: false };
+    }
+    // Unlike every other stage it saves each record by itself: nobody can tell from its status what it has saved.
+    if (run.stages.some(({ stage, status = '' }) =>
+      stage === 'PICTURES' && ['FAILED', 'INTERRUPTED'].includes(status))) {
+      throw new Error(`Nobody has said where the records come from after import ${run.id} ended among its pictures`);
     }
     const hasSaved = run.stages.some(({ status, counts }) => status === 'COMPLETED'
       && counts.some(({ created }) => created > 0));
@@ -140,7 +160,12 @@ export class GrocyImports {
       stage === 'STOCK' && status === 'COMPLETED' && counts.some(({ created }) => created > 0)));
     const inStock = (await this.api.getAll<{ product: NamedRecord }>('/stock-entries', { open: true }))
       .map(({ product }) => product.name);
-    return { present: await importedStock(this.api), ...(hasImported ? {} : { alreadyThere: new Set(inStock) }) };
+    // The newest last: what it says of an entry counts.
+    const prices = new Map(runs.toReversed()
+      .filter(({ stages }) => stages.some(({ stage, status }) => stage === 'STOCK' && status === 'COMPLETED'))
+      .flatMap(({ sourceAddress }) => Household.at(sourceAddress).stock.map(({ id, price }) => [id, price] as const)));
+    return { present: await importedStock(this.api), prices,
+      ...(hasImported ? {} : { alreadyThere: new Set(inStock) }) };
   }
 
   /** The newest first; the list says nothing about their stages. */

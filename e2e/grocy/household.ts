@@ -29,6 +29,8 @@ const RECORDED_PICTURE = 'k3vq0honig.png';
 /** No picture has this name: the recorded error answers a request for it. */
 const MISSING_PICTURE = 'gibt-es-nicht.png';
 const PLAIN_PRODUCT = 26;
+/** When Grocy has recorded the rows that are made here. */
+const RECORDED_AT = '2026-05-04 08:15:00';
 
 export const PIECES_PER_CRATE = 4;
 export const CRATES_PER_TRAY = 2;
@@ -121,8 +123,8 @@ function ownStock(mark: string, state: State): GrocyRow[] {
     product: number, due: string, others: Record<string, unknown> = {}): GrocyRow => ({ id: row.id,
     product_id: product, amount: isLater && row.later !== undefined ? row.later.amount : row.amount,
     best_before_date: isLater ? row.later?.due ?? due : due, purchased_date: '2026-05-04',
-    stock_id: `${mark}-${row.id}`, price: null, open: 0, opened_date: null, location_id: location.id,
-    shopping_location_id: null, note: null, ...others });
+    stock_id: `${mark}-${row.id}`, price: null, open: 0, opened_date: null, row_created_timestamp: RECORDED_AT,
+    location_id: location.id, shopping_location_id: null, note: null, ...others });
   const always = [
     entry(followed, steady.id, '2031-05-31', { price: 0.5, shopping_location_id: store.id,
       ...(isLater ? { location_id: CELLAR } : {}) }),
@@ -139,8 +141,8 @@ function ownBarcodes(mark: string): GrocyRow[] {
   const { crate, tray, unsized, refused } = barcodes;
   const barcode = ({ id, code, note = null }: { id: number; code: string; note?: string | null },
     amount: number | null, of: number | null, others: Record<string, unknown> = {}): GrocyRow => ({ id,
-    product_id: steady.id, barcode: code, qu_id: of, amount, shopping_location_id: null, last_price: null, note,
-    ...others });
+    product_id: steady.id, barcode: code, qu_id: of, amount, shopping_location_id: null, last_price: null,
+    row_created_timestamp: RECORDED_AT, note, ...others });
   return [barcode(crate, PIECES_PER_CRATE, PIECE, { shopping_location_id: store.id }),
     barcode(tray, CRATES_PER_TRAY, unit.id), barcode(unsized, null, null), barcode(refused, 1, unit.id)];
 }

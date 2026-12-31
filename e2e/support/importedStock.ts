@@ -42,6 +42,8 @@ export type Drawn = Readonly<Record<number, { left: number; imported: number }>>
 export interface StockSituation {
   /** What earlier imports brought and is still there, by its number in Grocy. */
   present: ReadonlyMap<number, StockValues>;
+  /** What one stock unit of them cost in Grocy, by the same number: GrocMan shows prices only rounded. */
+  prices: ReadonlyMap<number, number>;
   drawn?: Drawn;
   /** Before the very first import of stock: the products that have some in GrocMan. */
   alreadyThere?: ReadonlySet<string> | undefined;
@@ -95,9 +97,14 @@ interface Contradiction {
   missing: number;
 }
 
+function firstBelowZero(rows: readonly SourceStock[]): number {
+  return Math.min(...rows.filter(({ values }) => values.amount < 0).map(({ id }) => id));
+}
+
 /**
- * FM-IMP-3: rows of one purchase at one location of which some are below 0 become one entry, that of the lowest number,
- * with what remains. No household has less than nothing left.
+ * FM-IMP-3, D86 (f): rows of one purchase at one location of which some are below 0 become one entry with what remains
+ * and with everything else of the first row below 0, which is the one that should have stayed. No household has less
+ * than nothing left.
  */
 function setOff(rows: readonly SourceStock[]): { taken: SourceStock[]; contradictions: Contradiction[] } {
   const taken: SourceStock[] = [];
@@ -110,7 +117,7 @@ function setOff(rows: readonly SourceStock[]): { taken: SourceStock[]; contradic
     const [present, missing] = [sumOf(false), sumOf(true)];
     if (missing === 0) {
       taken.push(row);
-    } else if (row.id === Math.min(...together.map(({ id }) => id))) {
+    } else if (row.id === firstBelowZero(together)) {
       if (present + missing <= 0) {
         throw new Error(`Nobody has said what an import makes of row ${row.id}, of which nothing is left`);
       }
@@ -134,8 +141,9 @@ const about = (level: Saying['level'], code: string, ...words: string[]): Saying
   ({ level, entity: 'STOCK_ENTRY', code, about: words });
 
 /** What an import that updates does with the stock, and says of it, one after the other (D86). */
-export function planStock(rows: readonly SourceStock[], { present, drawn = {}, alreadyThere }: StockSituation,
+export function planStock(rows: readonly SourceStock[], situation: StockSituation,
   moment: 'preview' | 'run'): { outcomes: StockOutcome[]; said: Saying[] } {
+  const { present, prices, drawn = {}, alreadyThere } = situation;
   const said: Saying[] = [];
   const unreadable = rows.filter((row) => row.unreadable !== undefined);
   const { taken, contradictions } = setOff(rows.filter((row) => row.unreadable === undefined));
@@ -145,6 +153,13 @@ export function planStock(rows: readonly SourceStock[], { present, drawn = {}, a
   const count = (what: keyof typeof worth, value: number): void => {
     worth[what] += value;
     number[what] += 1;
+  };
+  const worthBefore = (id: number, { product, amount, pricePerUnit }: StockValues): number => {
+    const price = pricePerUnit === undefined ? 0 : prices.get(id);
+    if (price === undefined) {
+      throw new Error(`Nobody has said what entry ${id} of "${product}" cost before it was rounded`);
+    }
+    return price * amount;
   };
 
   said.push(...unreadable.map(({ values, unreadable: sent = '' }) =>
@@ -175,7 +190,7 @@ export function planStock(rows: readonly SourceStock[], { present, drawn = {}, a
     if (before === undefined) {
       count('created', price * values.amount);
     } else if (!isSame(values, before)) {
-      count('updated', price * values.amount - (before.pricePerUnit ?? 0) * before.amount);
+      count('updated', price * values.amount - worthBefore(id, before));
     }
     if (missingLocation !== undefined) {
       said.push(about('WARNING', 'STOCK_LOCATION_REPLACED', values.product, String(missingLocation), values.location));
@@ -185,12 +200,13 @@ export function planStock(rows: readonly SourceStock[], { present, drawn = {}, a
   const numbers = new Set(rows.map(({ id }) => id));
   const unsure = new Set(unreadable.map(({ values }) => values.product));
   const kept = new Map<string, number>();
-  for (const [, { product, amount, pricePerUnit = 0 }] of [...present].filter(([id]) => !numbers.has(id))) {
+  for (const [id, before] of [...present].filter(([known]) => !numbers.has(known))) {
+    const { product } = before;
     if (unsure.has(product)) { // D86 (m)
       kept.set(product, (kept.get(product) ?? 0) + 1);
     } else {
       outcomes.push('updated');
-      count('closed', pricePerUnit * amount);
+      count('closed', worthBefore(id, before));
     }
   }
   said.push(...[...kept].map(([product, entries]): Saying =>

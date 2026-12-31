@@ -64,9 +64,9 @@ the picture, and Grocy's answers to a wrong key or an unknown table. A request i
 `e2e/grocy/household.ts` makes the last three in memory. The test's own records include barcodes (one with a character
 GrocMan refuses), stock (later one amount is no number) and products with a picture, one of them a picture Grocy does not
 have. To GrocMan every household is a Grocy of its own, which is how the flow about another address works. None of them
-lets a request go unanswered: GrocMan waits up to 30 seconds for a picture, so only the backend's tests check that; no recording is ever changed. `docker logs grocman-e2e-grocy` lists
-what it was asked, never the key. After a change in `e2e/grocy/` restart the container of a kept stack
-(`docker restart grocman-e2e-grocy`).
+lets a request go unanswered: GrocMan waits up to 30 seconds for a picture, so only the backend's tests check that; no
+recording is ever changed. `docker logs grocman-e2e-grocy` lists what it was asked, never the key. After a change in
+`e2e/grocy/` restart the container of a kept stack (`docker restart grocman-e2e-grocy`).
 
 Mails go to the mail catcher `grocman-e2e-mailpit` in the same network (`GROCMAN_SMTP_HOST`); it shows them at
 http://127.0.0.1:18091 and passes none on: no server to relay or forward to is configured, a recipient outside
@@ -159,9 +159,10 @@ reruns need no registration.
 - Whoever imports does it in `withImportsAlone` (`e2e/support/exclusive.ts`), from saving the address until its last
   import has ended: one import runs at a time, and the address is one setting. Each run is also in
   `withNotificationsAlone` and `withProductGroupsAlone`; `ImportPage` (`e2e/support/importPage.ts`) and the fixture
-  `grocy` see to that, always in this order. Such a test calls `leaveTimeForImports` in `test.beforeEach`: it waits at most 10 minutes for the imports of others,
-  with `--repeat-each <n>` n times as long, because who waits is not served in turn. The waits for the notifications
-  (5 minutes) and the product groups (2 minutes) do not grow: repeat the import flows, not the whole suite.
+  `grocy` see to that, always in this order. Such a test calls `leaveTimeForImports` in `test.beforeEach`: it waits at
+  most 10 minutes for the imports of others, with `--repeat-each <n>` n times as long, because who waits is not served
+  in turn. The waits for the notifications (5 minutes) and the product groups (2 minutes) do not grow: repeat the import
+  flows, not the whole suite.
   Expected values, counts and hints come from `Household` (`e2e/support/household.ts`), which reads the recordings, and
   from what GrocMan had before (`grocy.before()`), where the addresses of the earlier runs say which records Grocy no
   longer has. Every hint of a preview and every message of a run is compared with its record and its arguments: one the

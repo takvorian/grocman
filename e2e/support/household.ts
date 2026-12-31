@@ -188,6 +188,7 @@ const DUE_DAYS = 'default_best_before_days';
 const AFTER_FREEZING = '_after_freezing';
 /** GrocMan stores amounts with 4 decimals. */
 const AMOUNT_SCALE = 10_000;
+const FACTOR_DECIMALS = 6;
 /** Grocy keeps the descriptions of products as HTML; what is left of the recorded one (FM-IMP-3). */
 const PLAIN_TEXTS = new Map([['<p>Zieht <b>8 Minuten</b>.</p><ul><li>Rand & Etikett aufheben</li></ul>',
   'Zieht 8 Minuten.\nRand & Etikett aufheben']]);
@@ -665,18 +666,24 @@ export class Household {
     return this.rows('products').map(({ id }) => this.product(id));
   }
 
-  /** Each pair of units once, in the direction Grocy has it first. */
+  /** Each pair of units once: of the rows of Grocy the first one whose factor GrocMan can keep as it is (D84 g). */
   private get conversions(): Conversion[] {
-    const pairs = new Map<string, Conversion>();
+    const pairs = new Map<string, Conversion[]>();
     for (const row of this.tables.get('quantity_unit_conversions') ?? []) {
       const conversion = {
         product: row['product_id'] === null ? undefined : this.nameOf('products', row['product_id']),
         from: this.nameOf('quantity_units', row['from_qu_id']), to: this.nameOf('quantity_units', row['to_qu_id']),
         factor: Number(row['factor']) };
       const pair = pairOf(conversion);
-      pairs.set(pair, pairs.get(pair) ?? conversion);
+      pairs.set(pair, [...pairs.get(pair) ?? [], conversion]);
     }
-    return [...pairs.values()];
+    return [...pairs].map(([pair, rows]) => {
+      const taken = rows.find(({ factor }) => roundedFactor(factor) === factor);
+      if (taken === undefined || !rows.every((row) => isTheSame(taken, row))) {
+        throw new Error(`Nobody has said what an import makes of factors that are rounded or contradict: ${pair}`);
+      }
+      return taken;
+    });
   }
 
   /** In Grocy a tare is in the stock unit, in GrocMan in grams; without a way there only 0 is known (FM-CT-2). */
@@ -690,8 +697,8 @@ export class Household {
   }
 
   /**
-   * What 1 of a unit of a product is in another one (FM-U-3): by a conversion of the product, else by one for all. No
-   * household has a product that needs the way over a third unit, or that of its parent.
+   * What 1 of a unit of a product is in another one (FM-U-3): by a conversion of the product, else by one for all.
+   * GrocMan also knows ways over a third unit and those of the parent; where one could count, nothing is claimed here.
    */
   private factorFor(row: GrocyRow, unit: unknown, to: string): number | undefined {
     const from = this.nameOf('quantity_units', unit);
@@ -702,6 +709,10 @@ export class Household {
     const found = [trimmed(row), undefined].map((product) =>
       usable.find((conversion) => pairOf(conversion) === pairOf({ product, from, to })))
       .find((conversion) => conversion !== undefined);
+    if (found?.product === undefined && isWay(usable.filter((conversion) => conversion !== found
+      && [trimmed(row), this.parentOf(row), undefined].includes(conversion.product)), from, to)) {
+      throw new Error(`Nobody has said what 1 ${from} of "${trimmed(row)}" is in ${to}: other units lead there`);
+    }
     return found === undefined || found.from === from ? found?.factor : 1 / found.factor;
   }
 
@@ -777,6 +788,29 @@ async function conversionsIn(api: Api): Promise<Conversion[]> {
 /** The same for both directions. */
 function pairOf({ product = '', from, to }: Omit<Conversion, 'factor'>): string {
   return JSON.stringify([product, ...[from, to].toSorted()]);
+}
+
+/** GrocMan keeps 6 decimals of a factor. */
+function roundedFactor(factor: number): number {
+  return Number(factor.toFixed(FACTOR_DECIMALS));
+}
+
+/** Whether two rows about the same units say the same, in whatever direction, apart from what is rounded. */
+function isTheSame(one: Conversion, other: Conversion): boolean {
+  return one.from === other.from ? roundedFactor(one.factor) === roundedFactor(other.factor)
+    : roundedFactor(1 / one.factor) === roundedFactor(other.factor)
+      || roundedFactor(1 / other.factor) === roundedFactor(one.factor);
+}
+
+/** Whether these conversions lead from one unit to another, over however many. */
+function isWay(conversions: readonly Conversion[], from: string, to: string): boolean {
+  const reached = new Set([from]);
+  // A set also goes through what is added meanwhile.
+  for (const unit of reached) {
+    conversions.filter((conversion) => conversion.from === unit || conversion.to === unit)
+      .forEach((conversion) => reached.add(conversion.from).add(conversion.to));
+  }
+  return reached.has(to);
 }
 
 /** With factor 1, which Grocy adds by itself: left out until somebody confirms it (FM-IMP-3). */
