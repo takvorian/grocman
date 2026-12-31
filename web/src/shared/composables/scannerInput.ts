@@ -46,8 +46,9 @@ const KEEPER = '[data-keeps-content]';
 const keepers = new WeakMap<Element, () => () => void>();
 /**
  * For an element whose parts take what is typed in turn, such as a table whose cell opens an editor with the first character: for
- * a scan all of it is one target, and `keep` notes what it has and returns what brings that back. The element is marked with
- * `data-keeps-content`.
+ * a scan all of it is one target, and `keep` notes what it has and returns what brings that back. What is held back from a person
+ * who types fast goes by the part itself, as everywhere: the character that opens an editor and the one after it are two elements.
+ * The element is marked with `data-keeps-content`.
  */
 export function keepsContent(element: Element, keep: () => () => void): void {
   keepers.set(element, keep);
@@ -113,7 +114,8 @@ export function putBack({ element, text, restore }: InputContent): void {
  * control character (Ctrl+], the separator of GS1) is not taken, because its parts would be read as one number; it presses nothing.
  */
 export function scannerInput<S>({ before, scanned, isBlocked, dropped }: ScannerOptions<S>): (event: KeyboardEvent) => ScannerKey {
-  let burst: { code: string; target: EventTarget | null; before: S } | undefined;
+  /** What may be a scan; `place`: where it is typed, for the parts of a `keepsContent` element that element. */
+  let burst: { code: string; place: EventTarget | null; before: S } | undefined;
   /** What came of a scan that does not count. */
   let ignored = '';
   let lastKey = Number.NEGATIVE_INFINITY;
@@ -127,14 +129,14 @@ export function scannerInput<S>({ before, scanned, isBlocked, dropped }: Scanner
     if (MODIFIERS.includes(event.key)) {
       return undefined;
     }
-    const { key, timeStamp: time } = event;
-    const target = keeperOf(event.target) ?? event.target;
+    const { key, target, timeStamp: time } = event;
+    const place = keeperOf(target) ?? target;
     const pause = time - lastKey;
     lastKey = time;
     const mayBegin = pause > QUIET_BEFORE_MS || isScanOver;
     isScanOver &&= key === 'Enter';
     wasBlocked = isBlocked() || (wasBlocked && pause <= MAX_GAP_MS);
-    const running = !wasBlocked && !event.repeat && pause <= MAX_GAP_MS && burst?.target === target ? burst : undefined;
+    const running = !wasBlocked && !event.repeat && pause <= MAX_GAP_MS && burst?.place === place ? burst : undefined;
     const begun = burst?.code ?? '';
     burst = undefined;
     if (wasBlocked) {
@@ -174,7 +176,7 @@ export function scannerInput<S>({ before, scanned, isBlocked, dropped }: Scanner
     if (running !== undefined) {
       burst = { ...running, code: running.code + key };
     } else if (mayBegin) {
-      burst = { code: key, target, before: before(event.target) };
+      burst = { code: key, place, before: before(target) };
     }
     return kind;
   };

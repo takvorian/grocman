@@ -81,6 +81,18 @@ describe('an element whose parts take what is typed in turn (W06.3, W04.4)', () 
     expect(scanned).toHaveBeenCalledWith('4012345', expect.anything());
   });
 
+  it('W06.3, Q-UX-1: for what is held back from a person every part of it is an element of its own', () => {
+    const { element, cell, editor } = table();
+    element.setAttribute('data-keeps-content', '');
+    const { send, wait } = listen();
+    send(['o'], 10, {}, cell);
+    expect(send(['r'], 40, {}, editor)).toEqual([undefined]);
+    expect(send([' ', 'Enter'], 200, {}, editor)).toEqual([undefined, undefined]);
+    wait(1000);
+    expect(send(['a', 'b'], 40, {}, editor)).toEqual([undefined, 'following']); // two keys in the same one
+    expect(send([' '], 200, {}, editor)).toEqual(['following']);
+  });
+
   it('W06.3: gives its content back itself; without having said so a field in it is an ordinary one', () => {
     const { element, cell, editor } = table();
     element.setAttribute('data-keeps-content', '');

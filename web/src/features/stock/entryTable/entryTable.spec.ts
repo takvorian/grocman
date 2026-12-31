@@ -418,6 +418,42 @@ describe('the way to the table of stock entries (W06.6, W03.1)', () => {
     await counted('Changed cells: 1, entries: 1');
   });
 
+  it('W06.6, W06.3: a hand scan onto a closed or an open cell of a date or a choice is taken back whole and said once', async () => {
+    const { user } = await renderEntryTable();
+    const scan = [...'4001234567893', '{Enter}'].map((key) => [key, 10] as const);
+    for (const column of ['Due date', 'Location', 'Tare (g)']) {
+      const before = shown(ROWS.milk, column);
+      const field = () => cell(ROWS.milk, column).querySelector<HTMLInputElement>('input');
+      await user.click(cell(ROWS.milk, column));
+      await keys.withGaps(user, scan, clockMovesOn);
+      await settle();
+      expect([column, field(), shown(ROWS.milk, column)]).toEqual([column, null, before]);
+      expect(cell(ROWS.milk, column)).toHaveFocus();
+      await user.keyboard('{F2}');
+      await clockMovesOn();
+      const held = field()?.value;
+      await keys.withGaps(user, scan, clockMovesOn);
+      await settle();
+      expect([column, field()?.value]).toEqual([column, held]);
+      expect(field()).toHaveFocus();
+      expect(screen.getAllByText(/^The scanned code 4001234567893 was not used/)).toHaveLength(1);
+      await user.keyboard('{Escape}');
+    }
+    await counted('Changed cells: 0, entries: 0');
+  });
+
+  it('W06.6, W06.3: two keys 40 ms apart, then Enter: a choice closes, and the second Enter after an amount goes on', async () => {
+    const { user } = await renderEntryTable();
+    await user.click(cell(ROWS.milk, 'Location'));
+    await keys.withGaps(user, [['f', 0], ['r', 40], ['{Enter}', 200]], clockMovesOn);
+    expect(within(cell(ROWS.milk, 'Location')).queryByRole('combobox')).toBeNull();
+    expect(cell(ROWS.cooked, 'Location')).toHaveFocus(); // the row below
+    await user.click(cell(ROWS.milk, 'Tare (g)'));
+    await keys.withGaps(user, [['1', 0], ['2', 40], ['{Enter}', 40], ['{Enter}', 200]], clockMovesOn);
+    expect(shown(ROWS.milk, 'Tare (g)')).toBe('12');
+    expect(cell(ROWS.cheesePantry, 'Tare (g)')).toHaveFocus(); // two rows below
+  });
+
   it('W00.7, W06.6: leaving with open changes asks; the hand scanner presses nothing', async () => {
     const { user, enter, router, review } = await renderEntryTable();
     await enter(ROWS.milk, 'Note', 'mine');
