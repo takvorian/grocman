@@ -7,7 +7,7 @@ import { useText, type TextArgument, type TextKey } from '@/shared/i18n';
  * in every language. This module names no text (the question host uses it on every page, H10).
  */
 export type StoredArgument = TextArgument | { readonly number: number } | { readonly date: string }
-  | { readonly key: TextKey };
+  | { readonly key: TextKey; readonly args?: readonly StoredArgument[] | undefined };
 
 /** Writes stored arguments in the language of the page; reactive when called in a template or a `computed`. */
 export function useStoredArguments(): (args: readonly StoredArgument[]) => TextArgument[] {
@@ -21,7 +21,7 @@ export function useStoredArguments(): (args: readonly StoredArgument[]) => TextA
     if ('number' in value) {
       return format.number(value.number);
     }
-    return 'date' in value ? format.date(value.date) : t(value.key);
+    return 'date' in value ? format.date(value.date) : t(value.key, value.args?.map(written));
   }
 
   return (args) => args.map(written);

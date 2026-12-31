@@ -44,6 +44,9 @@ public class ImportRun extends BaseEntity {
     @Column(nullable = false)
     private boolean originsCurrent;
 
+    @Column(nullable = false)
+    private boolean originsMixed;
+
     @Column(nullable = false, updatable = false)
     private Instant startedAt;
 
@@ -98,9 +101,19 @@ public class ImportRun extends BaseEntity {
         return sourceAddress;
     }
 
-    /** The numbers of the records known are those of its address: it has noted some, or was completed. */
+    /** The numbers of the records known are those of its address. */
     void setOriginsCurrent() {
         originsCurrent = true;
+        originsMixed = false;
+    }
+
+    /** It adds records of its address to those known from another one. */
+    void setOriginsMixed() {
+        originsMixed = true;
+    }
+
+    boolean isOriginsMixed() {
+        return originsMixed;
     }
 
     Instant getStartedAt() {
@@ -127,9 +140,14 @@ public class ImportRun extends BaseEntity {
         }
     }
 
-    /** Completed or failed, by what its stages became. */
+    /**
+     * Completed or failed, by what its stages became. Only the master data look at every record again, so only with
+     * them a completed run says that the records known are those of its address (FM-IMP-1).
+     */
     void finish(boolean failed, Instant now) {
-        originsCurrent |= !failed;
+        if (!failed && getScopes().contains(ImportScope.MASTER_DATA)) {
+            setOriginsCurrent();
+        }
         end(failed ? ImportRunStatus.FAILED
                 : warnings > 0 ? ImportRunStatus.COMPLETED_WITH_WARNINGS : ImportRunStatus.COMPLETED, now);
     }

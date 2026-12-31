@@ -8,6 +8,8 @@ export type ImportBehaviour = ImportPreviewRequest['behaviour'];
 /** W26.2: what each scope covers; the types fail when the contract gains one without a text here. */
 export const SCOPE_TEXTS: Readonly<Record<ImportScope, TextKey>> = {
   MASTER_DATA: textKey('web.import.scope.masterData'),
+  STOCK: textKey('web.import.scope.stock'),
+  PICTURES: textKey('web.import.scope.pictures'),
 };
 
 /** W26.2, D84 (f): what each behaviour means for records that were imported before. */

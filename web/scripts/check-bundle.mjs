@@ -10,6 +10,8 @@
  * operations in the entry (the SDK not split) give only 396.1 kB (+9.4 kB today, growing with the API) and stay
  * within it: not the budget but tools/apiOperationModules.spec.ts guards that split (the split itself, and that
  * vite.config.ts builds with it). Raise the budget only for code the start really needs.
+ * 430 kB instead of 425 kB since M3-W2: the guard against scans must hold from the first key on every page (W04.4), or a scan,
+ * or a password typed right after the load, would press something.
  */
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { extname, join, relative } from 'node:path';
@@ -19,7 +21,7 @@ const FORBIDDEN_FONTS = new Set(['.ttf', '.otf', '.eot', '.woff']);
 const TEXT_FILES = new Set(['.html', '.js', '.css', '.svg', '.json']);
 const URL = /\bhttps?:\/\/[^\s"'`)<>\\]+/g;
 const ALLOWED_URL = /^https?:\/\/(www\.w3\.org\/|vuejs\.org\/error-reference\/)/;
-const START_UP_BUDGET_BYTES = 425 * 1000;
+const START_UP_BUDGET_BYTES = 430 * 1000;
 const ENTRY_SCRIPT = /<script type="module"[^>]*\ssrc="\/([^"]+\.js)"/;
 const STATIC_IMPORT = /(?:\bfrom|\bimport)\s*["']\.\/([\w.-]+\.js)["']/g;
 

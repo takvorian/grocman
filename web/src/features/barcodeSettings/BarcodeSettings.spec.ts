@@ -13,6 +13,9 @@ import { invalid, problem } from '@/test/masterData/masterDataServer';
 import {
   answerDeletion, chooseAction, expectReady, holdAnswers, openMenu, plain, replace, sent, type User,
 } from '@/test/pageActions';
+import { simulateKeys } from '@/test/products/scannerKeys';
+
+const keys = simulateKeys();
 
 const PATH = '/settings/barcode';
 const ADMINISTRATOR: Permission[] = ['SETTINGS_ADMIN'];
@@ -122,6 +125,7 @@ describe('barcode services (W23.3)', () => {
   it('W23.3, Q-UX-1: the order is changed with the keyboard and sent whole, with versions', async () => {
     const { server, user } = await renderPage();
     screen.getByRole('button', { name: 'Move “Village shop”' }).focus();
+    keys.likePerson();
     await user.keyboard(' {ArrowUp}{ArrowUp} ');
     await sentTo(server, 'PUT', SERVICES_ORDER_PATH);
     expect(await lastSent(server, 'PUT', SERVICES_ORDER_PATH)).toEqual({ providers: [

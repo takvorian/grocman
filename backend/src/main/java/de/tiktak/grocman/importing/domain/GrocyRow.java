@@ -3,6 +3,7 @@ package de.tiktak.grocman.importing.domain;
 import de.tiktak.grocman.barcode.domain.SecretMask;
 import java.math.BigDecimal;
 import java.util.Map;
+import java.util.Objects;
 import java.util.OptionalLong;
 import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
@@ -87,6 +88,11 @@ record GrocyRow(long id, JsonNode properties, SecretMask mask) {
     boolean isUnreadableText(String property) {
         JsonNode value = properties.path(property);
         return !value.isMissingNode() && !value.isValueNode();
+    }
+
+    /** What the row has there, for a message about something unreadable. */
+    String asSent(String property) {
+        return Objects.requireNonNullElse(text(property), "?");
     }
 
     /** The number of another row; Grocy does not check that it exists. */

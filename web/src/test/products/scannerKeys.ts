@@ -19,5 +19,10 @@ export function simulateKeys() {
     time = Math.max(time, new Event('now').timeStamp) + PAUSE; // after the keys pressed before
     vi.spyOn(Event.prototype, 'timeStamp', 'get').mockImplementation(() => (time += gap));
   }
-  return { likeScanner: () => every(SCANNER_GAP), likePerson: () => every(PERSON_GAP) };
+  /** The same without a pause before: a person goes on right after the keys before. */
+  function goOnLikePerson(): void {
+    gap = PERSON_GAP;
+    vi.spyOn(Event.prototype, 'timeStamp', 'get').mockImplementation(() => (time += gap));
+  }
+  return { goOnLikePerson, likeScanner: () => every(SCANNER_GAP), likePerson: () => every(PERSON_GAP) };
 }

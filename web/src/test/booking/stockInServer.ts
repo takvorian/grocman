@@ -128,6 +128,15 @@ export function converted(amount: number, unit: UnitRef, product: Product, field
   return inStock;
 }
 
+/** BarcodePrices.Content: what one package is in the stock unit; without a content one of the unit of the package: BarcodeConversions.packageUnit. */
+function packageSize(product: Product, { content, inPurchaseUnit }: Barcode): number | undefined {
+  const { purchaseUnit, stockUnit } = product;
+  const isPackage = purchaseUnit === undefined ? stockUnit.kind === 'PACKAGE' : ['COUNT', 'PACKAGE'].includes(purchaseUnit.kind);
+  const own = inPurchaseUnit ?? (isPackage ? { amount: 1, unit: purchaseUnit ?? stockUnit } : undefined);
+  const factor = own === undefined ? undefined : factorIn(product, own.unit);
+  return content ?? (own === undefined || factor === undefined ? undefined : own.amount * factor);
+}
+
 /** PriceProposals.propose: never for a dish; the last price of a barcode without a store only for whole packages. */
 function priceProposal(state: BookingState, product: Product, line: PurchaseLineRequest, stockAmount: number, barcode: Barcode | undefined):
   PurchasePreviewLineResponse['priceProposal'] {
@@ -139,7 +148,8 @@ function priceProposal(state: BookingState, product: Product, line: PurchaseLine
   if (product.kind === 'DISH') {
     return undefined;
   }
-  const [whole] = barcode !== undefined && Number.isInteger(stockAmount / barcode.content) ? ofBarcode : [];
+  const size = barcode === undefined ? undefined : packageSize(product, barcode);
+  const [whole] = size !== undefined && Number.isInteger(stockAmount / size) ? ofBarcode : [];
   return dated(ofBarcode.find(({ store }) => at(store))) ?? dated(prices.find(({ store }) => at(store)))
     ?? (whole === undefined ? undefined : { price: round(whole.perUnit * stockAmount) }) ?? dated(prices[0]);
 }

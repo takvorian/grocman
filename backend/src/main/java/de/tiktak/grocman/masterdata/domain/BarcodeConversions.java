@@ -68,10 +68,15 @@ class BarcodeConversions {
 
     /** Likewise for a product with these units. */
     static @Nullable Unit packageUnit(@Nullable Unit purchaseUnit, Unit stockUnit) {
+        return packageUnit(purchaseUnit, stockUnit, Unit::getKind);
+    }
+
+    /** Likewise for units in whatever form. */
+    static <U> @Nullable U packageUnit(@Nullable U purchaseUnit, U stockUnit, Function<U, UnitKind> kindOf) {
         if (purchaseUnit != null) {
-            return purchaseUnit.getKind().isMeasure() ? null : purchaseUnit;
+            return kindOf.apply(purchaseUnit).isMeasure() ? null : purchaseUnit;
         }
-        return stockUnit.getKind() == UnitKind.PACKAGE ? stockUnit : null;
+        return kindOf.apply(stockUnit) == UnitKind.PACKAGE ? stockUnit : null;
     }
 
     private Map<Long, UnitConversion> existing(Collection<ProductBarcode> barcodes) {

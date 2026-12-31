@@ -11,10 +11,6 @@ const props = withDefaults(defineProps<{
   /** In place of "Save". */
   saveLabel?: string;
 }>(), { saveLabel: undefined });
-const emit = defineEmits<{
-  /** A key pressed anywhere in the dialog, before its target gets it. */
-  key: [event: KeyboardEvent];
-}>();
 defineSlots<{ default: () => unknown }>();
 const { t } = useText();
 
@@ -27,8 +23,7 @@ function refuseWhileSaving(event: Event): void {
 </script>
 
 <template>
-  <UiDialog open :title="title" :close-label="t('web.dialog.close')" @close="dialog.close()"
-    @key="emit('key', $event)">
+  <UiDialog open :title="title" :close-label="t('web.dialog.close')" @close="dialog.close()">
     <form class="record-dialog" novalidate @beforeinput.capture="refuseWhileSaving"
       @submit.prevent="dialog.submit()">
       <slot />

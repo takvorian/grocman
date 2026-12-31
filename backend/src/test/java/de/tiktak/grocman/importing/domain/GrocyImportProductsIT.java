@@ -30,10 +30,6 @@ import de.tiktak.grocman.masterdata.domain.StoredProduct;
 import de.tiktak.grocman.masterdata.domain.UnitService;
 import de.tiktak.grocman.security.domain.Permission;
 import de.tiktak.grocman.stock.api.StockClient;
-import de.tiktak.grocman.stock.persistence.IdempotencyRecordRepository;
-import de.tiktak.grocman.stock.persistence.StockBookingRepository;
-import de.tiktak.grocman.stock.persistence.StockEntryRepository;
-import de.tiktak.grocman.stock.persistence.StockTransactionRepository;
 import de.tiktak.grocman.testsupport.TestUsers;
 import java.math.BigDecimal;
 import java.util.ArrayList;
@@ -41,7 +37,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
-import java.util.function.UnaryOperator;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -56,37 +51,14 @@ import tools.jackson.databind.node.ObjectNode;
 /** The import of the products and their conversions from Grocy (FM-IMP-1, FM-IMP-3), and its labels (FM-QR-7). */
 class GrocyImportProductsIT extends ImportTestBase {
 
-    /** Numbers of {@link #basicUnits} in Grocy. */
-    private static final long GRAM = 1;
-    private static final long PACK = 2;
-    private static final long PIECE = 3;
-    private static final long KILO = 4;
     private static final int FEW = 5;
     private static final int MANY = 105;
     private static final String PARENT = "parent_product_id";
 
     @Autowired
-    private StockBookingRepository stockBookings;
-    @Autowired
-    private StockEntryRepository stockEntries;
-    @Autowired
-    private StockTransactionRepository stockTransactions;
-    @Autowired
-    private IdempotencyRecordRepository answeredBookings;
-    @Autowired
     private ImportedProductNumbers grocyNumbers;
 
     // --- What the tests look at --------------------------------------------------------------------------------------
-
-    /** Four units GrocMan ships, so that nothing is asked. */
-    private void basicUnits() {
-        units("Gramm", "Packung", "Stück", "Kilogramm");
-    }
-
-    private StoredProduct product(String name) {
-        return storedProducts().stream().filter(product -> product.draft().name().equals(name)).findFirst()
-                .orElseThrow(() -> new AssertionError(name));
-    }
 
     private List<String> names() {
         return storedProducts().stream().map(product -> product.draft().name()).toList();
@@ -108,21 +80,6 @@ class GrocyImportProductsIT extends ImportTestBase {
                 + " = " + view.factor().stripTrailingZeros().toPlainString() + " " + view.toUnit().name()).toList();
     }
 
-    private JsonNode update() throws Exception {
-        return imported(ImportBehaviour.UPDATE, Map.of());
-    }
-
-    /** The messages of one code: the number of the record and its text. */
-    private List<String> said(JsonNode run, String code) throws Exception {
-        List<String> found = new ArrayList<>();
-        for (JsonNode message : log(run.path("id").asLong(), "en")) {
-            if (message.path("code").asString().equals(code)) {
-                found.add(message.path("externalId").asString("-") + ": " + message.path("text").asString());
-            }
-        }
-        return found;
-    }
-
     private List<Object> everyProduct() {
         return List.of(storedProducts(), productConversions());
     }
@@ -138,25 +95,6 @@ class GrocyImportProductsIT extends ImportTestBase {
         assertThat(mappings.count()).isEqualTo(mapped);
     }
 
-    private StoredProduct change(String name, UnaryOperator<ProductDraft> change) {
-        StoredProduct product = product(name);
-        ProductDraft draft = change.apply(product.draft());
-        productService.update(product.id(), product.version(), draft);
-        return product(draft.name());
-    }
-
-    private long create(String name, String unit) {
-        ProductLinks links = new ProductLinks(null, null, unit(unit).id(), null, null, null, null, null, null);
-        return productService.create(new ProductDraft(name, "mine", ProductKind.FOOD, null, true, links,
-                ProductBehaviour.DEFAULT, new ProductAmounts(null, null, null), new ShelfLife(DueType.BEST_BEFORE,
-                        false, null, null, null, null, ChillMode.NONE, null), null, List.of()), false).id();
-    }
-
-    private static ProductDraft withLinks(ProductDraft draft, ProductLinks links) {
-        return new ProductDraft(draft.name(), draft.description(), draft.kind(), draft.labelText(), draft.active(),
-                links, draft.behaviour(), draft.amounts(), draft.shelfLife(), draft.nutrition(), draft.keyIds());
-    }
-
     private static ProductDraft withParent(ProductDraft draft, long parentId) {
         ProductLinks links = draft.links();
         return withLinks(draft, new ProductLinks(links.productGroupId(), parentId, links.stockUnitId(),
@@ -167,10 +105,6 @@ class GrocyImportProductsIT extends ImportTestBase {
     private static ProductDraft withNutrition(ProductDraft draft, NutritionDraft nutrition) {
         return new ProductDraft(draft.name(), draft.description(), draft.kind(), draft.labelText(), draft.active(),
                 draft.links(), draft.behaviour(), draft.amounts(), draft.shelfLife(), nutrition, draft.keyIds());
-    }
-
-    private static void requireAmount(BigDecimal amount, String expected) {
-        assertThat(amount).isEqualByComparingTo(expected);
     }
 
     // --- The recorded household -------------------------------------------------------------------------------------
@@ -185,7 +119,7 @@ class GrocyImportProductsIT extends ImportTestBase {
     void preview_ofTheHousehold() throws Exception {
         JsonNode preview = preview(ImportBehaviour.UPDATE);
 
-        assertThat(preview.path("stages")).hasSize(2);
+        assertThat(preview.path("stages")).hasSize(3);
         assertThat(preview.path("stages").get(1).path("stage").asString()).isEqualTo("PRODUCTS");
         assertThat(counts(preview, ImportEntity.PRODUCT)).isEqualTo("34 34 0 0 0 0");
         assertThat(counts(preview, ImportEntity.PRODUCT_CONVERSION)).isEqualTo("11 9 0 0 2 0"); // 2 are 1:1
@@ -223,7 +157,7 @@ class GrocyImportProductsIT extends ImportTestBase {
         assertThat(said(first, "DAYS_NEVER_NOT_POSSIBLE")).singleElement().asString().startsWith("14: ");
         assertThat(said(first, "OPENED_COUNTS_AS_MISSING")).singleElement().asString().endsWith(": 33.");
         assertThat(said(first, "FIELD_DROPPED")).hasSize(9);
-        assertThat(mappings.count()).isEqualTo(14 + 3 + 6 + 5 + 9 + 34 + 10);
+        assertThat(mappings.count()).isEqualTo(14 + 3 + 6 + 5 + 9 + 34 + 10 + 12);
 
         List<Object> before = everyProduct();
         assertThat(preview(ImportBehaviour.UPDATE).path("questions").valueStream()
@@ -1119,11 +1053,6 @@ class GrocyImportProductsIT extends ImportTestBase {
 
     // --- Conversions of products (FM-U-1, FM-U-3) -------------------------------------------------------------------
 
-    private void productConversion(long id, long product, long from, long to, String factor) {
-        grocy.add(CONVERSIONS, id, "{\"from_qu_id\":" + from + ",\"to_qu_id\":" + to + ",\"factor\":" + factor
-                + ",\"product_id\":" + product + "}");
-    }
-
     @Test // FM-U-1, FM-IMP-3: the rules of the global conversions, for each product by itself
     void conversionsOfProducts() throws Exception {
         basicUnits();
@@ -1395,13 +1324,6 @@ class GrocyImportProductsIT extends ImportTestBase {
         } finally {
             deleteStock();
         }
-    }
-
-    private void deleteStock() {
-        stockBookings.deleteAll();
-        stockTransactions.deleteAll();
-        stockEntries.deleteAll();
-        answeredBookings.deleteAll();
     }
 
     private void buy(String... names) throws Exception {
@@ -1719,8 +1641,9 @@ class GrocyImportProductsIT extends ImportTestBase {
         long few = statementsOfRun(ImportBehaviour.UPDATE, Map.of());
         long fewAgain = statementsOfRun(ImportBehaviour.UPDATE, Map.of());
         LoggerFactory.getLogger(getClass()).info("Statements of a run that changes nothing: {}", fewAgain);
-        // 66, and a few more when a block of ids is used up; counting the uses of the gram would take 7 more
-        assertThat(fewAgain).as("nothing changed").isLessThanOrEqualTo(69);
+        // 79, those of the barcodes stage and the one that looks for dated stock included, and a few more when a block of
+        // ids is used up; counting the uses of the gram would take 7 more
+        assertThat(fewAgain).as("nothing changed").isLessThanOrEqualTo(81);
         grocy.clear(PRODUCTS);
         products(2000, MANY);
 

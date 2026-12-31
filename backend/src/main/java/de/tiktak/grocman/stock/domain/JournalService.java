@@ -152,8 +152,8 @@ public class JournalService {
                 .collect(Collectors.toMap(StockTransaction::getId, StockTransaction::getOccurredAt));
         return rows.stream().map(row -> new JournalRow(row, counts.get(row.id()),
                 row.reversedByTransactionId() == null ? null : reversals.get(row.reversedByTransactionId()),
-                row.type() != BookingType.REVERSAL && row.reversedByTransactionId() == null
-                        && !blocked.contains(row.id()))).toList();
+                row.type() != BookingType.REVERSAL && !row.source().isImport()
+                        && row.reversedByTransactionId() == null && !blocked.contains(row.id()))).toList();
     }
 
     private static JournalTotals.Total total(List<JournalSum> sums, JournalPart part, Map<Long, UnitSummary> units) {

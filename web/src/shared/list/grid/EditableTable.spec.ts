@@ -11,6 +11,11 @@ import { pageHas } from '@/test/events';
 import { testUser } from '@/test/fakeServer';
 import { LAYER } from '@/shared/ui';
 import { flushViewSaves } from '../viewMemory';
+import { simulateKeys } from '@/test/products/scannerKeys';
+
+/** The keys here are those of a person: as fast as a test sends them they would be a scan (W04.4). */
+const speed = simulateKeys();
+beforeEach(() => speed.likePerson());
 
 const VIEW = 'demo.grid';
 

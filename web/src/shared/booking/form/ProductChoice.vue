@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import { computed, ref, shallowRef, watch } from 'vue';
+import { computed, ref, shallowRef, useTemplateRef, watch } from 'vue';
 import { createProductInDialog } from '@/shared/composables/productCreation';
 import { keepingFocus } from '@/shared/composables/focusReturn';
-import { TRY_AGAIN, useStoredMessages } from '@/shared/form';
-import { useText } from '@/shared/i18n';
-import { anyCode, CameraScan } from '@/shared/scan';
+import { pageMessageOf, TRY_AGAIN, useStoredMessages } from '@/shared/form';
+import { textKey, useText } from '@/shared/i18n';
+import { anyCode, CameraScan, useSaidAboveDrawer } from '@/shared/scan';
 import { UiButton, UiMessage, UiTextField } from '@/shared/ui';
 import { useFormat } from '@/shared/format';
 import { useStockRevision } from '../stockRevision';
@@ -60,6 +60,11 @@ const inStock = computed(() => {
         [texts.single(stockAmount), state?.name ?? t('web.booking.product.withoutState')])).join(', ')]);
 });
 
+const root = useTemplateRef<HTMLElement>('root');
+useSaidAboveDrawer(() => root.value, () => search.message.value && pageMessageOf(search.message.value));
+useSaidAboveDrawer(() => root.value, () => (search.unknown.value?.isBarcode !== true ? undefined
+  : { key: textKey('web.booking.product.unknownBarcode'), args: [search.unknown.value.text] }));
+
 function find(): void {
   const typed = text.value.trim();
   if (typed !== '' && !props.blocked) {
@@ -100,7 +105,7 @@ defineExpose({ takeScan });
 </script>
 
 <template>
-  <div class="product-choice">
+  <div ref="root" class="product-choice">
     <div v-if="chosen !== undefined" class="product-choice__chosen">
       <div class="product-choice__product">
         <span class="product-choice__label">{{ t('web.booking.product.label') }}</span>

@@ -11,6 +11,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -142,6 +143,16 @@ public class ProductSync {
             }
             next = next.next();
         }
+    }
+
+    /** Which picture every product has, if any (FM-P-9). */
+    public List<ProductPicture> findPictures() {
+        return products.findPictures();
+    }
+
+    /** The same for one product as it is now; empty when it does not exist (any more). */
+    public Optional<ProductPicture> findPicture(long id) {
+        return products.findPicture(id);
     }
 
     /** What a new product gets when nothing is said about it (FM-P-1); it has no name. */

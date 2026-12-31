@@ -63,9 +63,10 @@ public class StockTransactionController {
             description = "Books a REVERSAL that puts every entry back as it was; an entry the transaction created is "
                     + "closed with the amount 0. A container type or tare changed without a booking since stays. 422 "
                     + "REVERSAL_BLOCKED: later transactions changed the same entries, blockedBy lists them, oldest "
-                    + "first; reverse them first. 422 REVERSAL_NOT_REVERSIBLE (a reversal), REVERSAL_UNIT_CHANGED "
-                    + "(the product has another stock unit now). 409 ALREADY_REVERSED. 400 on keyId as for every "
-                    + "booking." + StockApi.CONFLICT_RULE)
+                    + "first; reverse them first. 422 REVERSAL_IMPORTED (an import booked it: correct the stock "
+                    + "instead), REVERSAL_NOT_REVERSIBLE (a reversal), REVERSAL_UNIT_CHANGED (the product has another "
+                    + "stock unit now). 409 ALREADY_REVERSED. 400 on keyId as for every booking."
+                    + StockApi.CONFLICT_RULE)
     @ApiResponse(responseCode = StockApi.OK, description = StockApi.BOOKED,
             content = @Content(schema = @Schema(implementation = BookingResponse.class)))
     public BookingAnswer<BookingResponse> reverse(@PathVariable long id, @Valid @RequestBody ReversalRequest request,

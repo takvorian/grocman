@@ -3,6 +3,9 @@ package de.tiktak.grocman.importing.domain;
 import de.tiktak.grocman.common.text.MessageNumbers;
 import de.tiktak.grocman.common.text.MessageResolver;
 import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.time.format.FormatStyle;
 import java.util.List;
 import java.util.Locale;
 import org.springframework.stereotype.Component;
@@ -32,6 +35,8 @@ public class ImportTexts {
         return switch (argument.kind()) {
             case TEXT -> argument.text();
             case NUMBER -> MessageNumbers.localize(new BigDecimal(argument.text()), language).toString();
+            case DATE -> DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(language)
+                    .format(LocalDate.parse(argument.text()));
             case KEY -> resolve(argument.text(), argument.arguments(), language);
         };
     }

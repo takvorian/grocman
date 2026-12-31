@@ -5,8 +5,8 @@ import java.math.BigDecimal;
 import org.jspecify.annotations.Nullable;
 
 /**
- * The rows of one booking type in one stock unit and with one barcode that count alike, added up by the database
- * (FM-BK-18); where, says {@link JournalPart}.
+ * The rows of one booking type and of the {@link JournalPart#countedSources} in one stock unit and with one barcode
+ * that count alike, added up by the database (FM-BK-18); where, says {@link JournalPart}.
  *
  * @param entryCreated whether the rows created their entries
  * @param sign of the amount of every row: -1, 0 or 1

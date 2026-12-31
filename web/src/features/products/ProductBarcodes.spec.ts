@@ -1,8 +1,10 @@
 import { screen, within } from '@testing-library/vue';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { showPageNotice } from '@/shared/composables/pageNotices';
+import { textKey } from '@/shared/i18n';
 import { settle } from '@/test/app';
 import type { FakeServer } from '@/test/fakeServer';
-import { appeared, attributeSet, onPage, pageBecomes, pageHas, titleShown } from '@/test/events';
+import { appeared, attributeSet, onPage, pageBecomes, pageHas, removed, titleShown } from '@/test/events';
 import { answerDeletion, chooseAction, holdAnswers, plain, replace, rowsOf, sent, type User } from '@/test/pageActions';
 import {
   button, choice, expectFocusOnPage, listPart, READER, renderProduct, type ProductPageOptions,
@@ -159,6 +161,23 @@ describe('the barcodes of a product (W04.4, FM-P-4)', () => {
     await settle();
     expect(code).toHaveValue('40000002');
     expect(dialog.getByRole('textbox', { name: 'Amount' })).toHaveValue('1000');
+    expect(changesSent(server)).toHaveLength(0);
+  });
+
+  it.each<[string, () => void]>([
+    ['nothing', () => (document.activeElement as HTMLElement).blur()],
+    ['the button of a notice beside the dialog', () => within(document.querySelector<HTMLElement>('.notice-area') as HTMLElement).getByRole('button').focus()],
+  ])('W04.4, Q-UX-1: a scan with the focus on %s goes to the code and presses nothing', async (_place, leave) => {
+    keysEvery(SCANNER);
+    const { user, server } = await open(2, 'Flour');
+    const { code } = await openNew(user, 'Flour');
+    showPageNotice({ key: textKey('web.labels.add.lost'), args: [] }, 'information');
+    const notice = await onPage(() => screen.queryByText(/^The server did not answer/));
+    leave();
+    await user.keyboard('4000000000020{Enter}');
+    await pageBecomes(() => expect(code).toHaveValue('4000000000020'));
+    expect(code).toHaveFocus();
+    expect(notice).toBeInTheDocument();
     expect(changesSent(server)).toHaveLength(0);
   });
 
@@ -346,6 +365,21 @@ describe('the barcodes of a product (W04.4, FM-P-4)', () => {
       await user.keyboard('ok');
       expect(contents()).toEqual([...FILLED.slice(0, NOTE_FIELD), 'ok']);
     });
+
+  it('W04.4: a scan made while the barcode is saved is said to be unused, also once the dialog has closed', async () => {
+    const answers = holdAnswers('POST', barcodesOf(2));
+    const { user, server, element, field, save } = await openFilled({ arrange: (_state, before) => answers.before(before) });
+    await save();
+    field('Note').focus();
+    pause(PAUSE);
+    keysEvery(SCANNER);
+    await user.keyboard('40000009{Enter}');
+    const notice = await onPage(() => screen.queryByText('The scanned code was not used: nothing is scanned here at the moment.'));
+    answers.open();
+    await removed(element);
+    expect(notice).toBeInTheDocument();
+    expect(changesSent(server)).toHaveLength(1);
+  });
 
   it('W04.4: Enter typed by hand saves from no field, the button does', async () => {
     keysEvery(PERSON);

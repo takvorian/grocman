@@ -570,6 +570,20 @@ describe('scans (W00.4, FM-QR-2, W04.4)', () => {
     expect(bookingsTo(server, CONSUMPTIONS)).toHaveLength(0);
   });
 
+  it('W04.4: a code scanned again that is not used is said again: the message is drawn anew, so that it is read out', async () => {
+    const { user } = await renderBooking(PAGE);
+    await chooseProduct(user, 'Milk');
+    await user.type(amount(), '100');
+    const message = () => screen.queryByText(/^The scanned code 4001234567893 was not used/);
+    keys.likeScanner();
+    await user.keyboard('4001234567893{Enter}');
+    const before = await onPage(message);
+    keys.likeScanner();
+    await user.keyboard('4001234567893{Enter}');
+    await pageBecomes(() => expect(message()).not.toBe(before));
+    expect(message()).toBeInTheDocument();
+  });
+
   it('W00.4, W05: an unknown barcode is said; creating the product is offered only with the permission', async () => {
     const { user } = await renderBooking(PAGE);
     keys.likeScanner();

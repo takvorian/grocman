@@ -2974,7 +2974,7 @@ export const getStockTransaction = <ThrowOnError extends boolean = false>(option
 /**
  * Undo a stock transaction
  *
- * Books a REVERSAL that puts every entry back as it was; an entry the transaction created is closed with the amount 0. A container type or tare changed without a booking since stays. 422 REVERSAL_BLOCKED: later transactions changed the same entries, blockedBy lists them, oldest first; reverse them first. 422 REVERSAL_NOT_REVERSIBLE (a reversal), REVERSAL_UNIT_CHANGED (the product has another stock unit now). 409 ALREADY_REVERSED. 400 on keyId as for every booking. 409 CONCURRENT_MODIFICATION when a record involved was changed or deleted meanwhile.
+ * Books a REVERSAL that puts every entry back as it was; an entry the transaction created is closed with the amount 0. A container type or tare changed without a booking since stays. 422 REVERSAL_BLOCKED: later transactions changed the same entries, blockedBy lists them, oldest first; reverse them first. 422 REVERSAL_IMPORTED (an import booked it: correct the stock instead), REVERSAL_NOT_REVERSIBLE (a reversal), REVERSAL_UNIT_CHANGED (the product has another stock unit now). 409 ALREADY_REVERSED. 400 on keyId as for every booking. 409 CONCURRENT_MODIFICATION when a record involved was changed or deleted meanwhile.
  */
 export const reverseStockTransaction = <ThrowOnError extends boolean = false>(options: Options<ReverseStockTransactionData, ThrowOnError>): RequestResult<ReverseStockTransactionResponses, ReverseStockTransactionErrors, ThrowOnError> => (options.client ?? client).post<ReverseStockTransactionResponses, ReverseStockTransactionErrors, ThrowOnError>({
     security: [

@@ -760,6 +760,17 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   address ends it (`origins_current`). Tests use `FakeGrocy`, `ImportRunFixture` and a database of their own
   (`grocman_importing`, `GrocyImportIT`); the only real Grocy is the local test container of `deploy/grocy-test`
   (`grocy.sh`), never a system of the owner.
+- Products in the import (`importing`, FM-IMP-3, D84): products and their conversions are planned together and saved
+  by `masterdata.domain.ProductSync.save`, which loads the keys of the locked products before the first flush; a mapped
+  product is never given to another row. A record that is refused after part of its stage was saved makes the stage
+  roll back and run again without it (`StageRepetition`: nothing of the abandoned attempt stays, counts and messages
+  start anew), so a stage must be repeatable. The messages about a refused record are withdrawn with
+  `StageReport.nothingChanged(ref)`, except the codes in `STAYS_TRUE`, which say something about Grocy that holds
+  anyway. A value of Grocy that cannot be read is said and leaves what is there (`GrocyRow.isUnreadableReference` for
+  a reference), never taken as empty or 0. A conversion that is only planned is judged by
+  `UnitConversionResolver.resolvePlanned`, the same rules as `resolve`. Grocy's tare is in the stock unit and becomes
+  grams through `TareWeights`. The preview cannot know a refusal of the run, so its counts may differ for the records
+  that depend on a refused one. `GrocyImportProductsIT` pins the statements of a run: none per product.
 - No test asks a name server or an outside address: connections go to a loopback address or `localhost`, other names
   appear only as stored values, and validation never resolves a name. Liquibase's usage analytics stay off
   (`spring.liquibase.analytics-enabled: false`); a new library is checked for calls home before it is added.
@@ -1165,13 +1176,31 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   (`messageId` returns its id; the element has `tabindex="-1"` and scrolls into view), else back on the control, else on
   the enclosing element with `data-focus-home` and a `tabindex` (list, panel, section), else on the page's `h1`. The way
   back never scrolls. A popup that a control unfolds beside itself closes through `usePopupClosing({ root, isOpen,
-  close, opener })` from `@/shared/ui`: Escape, a press beside it, the focus moving to a control outside. A dialog that
-  a hand scanner feeds (W04.4): Enter in a field never saves, only the button does; a scan is recognised by
-  `scannerInput` (`@/shared/composables/scannerInput`), which takes the whole scan or nothing, wherever the focus is,
-  and gives a field back what it had (`contentOf`, `putBack`); no key of a scan presses anything: the page prevents
-  every key for which `wouldPress(kind, event)` says so (Enter anywhere, a space on a button, link, check box or date).
-  Right after the Enter of a whole scan the next one may follow at once. A page or dialog that takes no scans but has
-  controls a scan could press wraps them in `<ScanGuard>` from `@/shared/scan`, which says that the scan was not used.
+  close, opener })` from `@/shared/ui`: Escape, a press beside it, the focus moving to a control outside. Scans of a
+  hand scanner are the next bullet.
+- Hand scanner (W04.4, D88): a scan presses nothing anywhere and never saves, and in a place that takes scans Enter in
+  a field never saves either, only the button does. `scannerInput` (`@/shared/composables/scannerInput`) is the only
+  rule for what a scan is: a key at most 50 ms after the character before it, or shortly after such a key, belongs to
+  a possible scan, control combinations at that speed too; at a person's speed Escape, arrows and shortcuts end it, and
+  an Enter or a space is held back once at most; an event without `key` is no key of a scan. It takes the whole scan
+  or nothing, wherever the focus is, and a field gets back what it had (`contentOf`, `putBack`); `wouldPress(kind,
+  event)` says which keys would press something. A page or dialog that takes scans is a place: `usePlaceScanner({
+  place: () => placeAround(element), keyInPlace, … })` from `@/shared/scan`. Every key that no place takes goes to the
+  guard of the frame (`useFrameScanGuard`, called by `NoticeArea.vue` alone; never a second one): on a page without a
+  place, before sign-in, in a question or dialog above a place. It says once per scan that the scan was not used and
+  never names the code (`sayNotUsed`): a program that fills in passwords types as fast as a scanner. A dialog or page
+  that takes no scan beside one that does, and says so in words of its own, wraps its controls in `<ScanGuard>`.
+  Fields of their own are search fields, password fields (Enter submits there) and fields marked `data-takes-scans`.
+  While a password field can be reached in the layer of a place (`asksForPassword` in `scanPlace.ts`; a field below
+  the dialog of the place does not count), the place neither takes nor names a scan; its key rules (`keyInPlace`) keep
+  holding. Every scan is said, the same one again too: `saidAnew(…)` gives what is said a `count`, used as `key`;
+  `useSaidAboveDrawer(place, message)` says it in the notice area while the drawer covers the page; a scan that came
+  while keys were blocked is reported through `dropped`. `showPageNotice(message, kind, topic)` replaces the notice of
+  the same topic in place. A new kind of control goes into the table "what presses the button with the focus" of
+  `scannerInput.spec.ts`; tests type scans with `simulateKeys` and call its `likePerson()` before a person types. In a
+  purchase one scanned package is proposed by `onePackage` (`features/bookings/purchasePackages.ts`, W19.4, D40): one
+  purchase unit of kind COUNT or PACKAGE if it can be entered, else the content of the barcode; a content in the
+  purchase unit itself stays that amount, and the same package scanned again adds one (`onePackageMore`).
 - Buttons while an action runs (Q-UX-1): a button whose own action runs is `:busy` (`aria-busy`, `aria-disabled`; it
   takes no press, stays in the Tab order and keeps the focus), never `:disabled`: a disabled button loses the focus to
   the page. A button beside it that may have the focus when the other action starts (a shortcut such as Ctrl+Enter) is

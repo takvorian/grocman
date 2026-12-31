@@ -20,8 +20,8 @@ public record JournalRowResponse(@Schema(description = "Id of the row.") Long id
         @Schema(description = "The transaction a REVERSAL undid.") @Nullable Long reversesTransactionId,
         @Schema(description = "The REVERSAL that undid this transaction.") @Nullable Long reversedByTransactionId,
         @Schema(description = "The time of that reversal.") @Nullable Instant reversedAt,
-        @Schema(description = "Whether the transaction could be reversed when this was read: it is no reversal, not "
-                + "reversed, no later booking that still counts changed one of its entries, and no change of the stock "
-                + "unit left another amount than it did.") Boolean reversible,
+        @Schema(description = "Whether the transaction could be reversed when this was read: it is no reversal, was "
+                + "not booked by an import, is not reversed, no later booking that still counts changed one of its "
+                + "entries, and no change of the stock unit left another amount than it did.") Boolean reversible,
         StockBookingResponse booking) {
 }

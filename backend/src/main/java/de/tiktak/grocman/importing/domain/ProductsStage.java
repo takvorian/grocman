@@ -5,10 +5,12 @@ import de.tiktak.grocman.masterdata.domain.ProductSync;
 import de.tiktak.grocman.masterdata.domain.ShippedUnit;
 import de.tiktak.grocman.masterdata.domain.UnitConversionService;
 import de.tiktak.grocman.masterdata.domain.UnitService;
+import de.tiktak.grocman.stock.domain.StockSync;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 
@@ -25,10 +27,12 @@ class ProductsStage implements ImportStage {
     private final UnitConversionService conversions;
     private final UnitService units;
     private final ImportMappings mappings;
+    private final StockSync stock;
 
     ProductsStage(ProductSync products, UnitConversionService conversions, UnitService units,
-            ImportMappings mappings) {
+            ImportMappings mappings, StockSync stock) {
         this.products = products;
+        this.stock = stock;
         this.conversions = conversions;
         this.units = units;
         this.mappings = mappings;
@@ -50,19 +54,22 @@ class ProductsStage implements ImportStage {
     }
 
     @Override
-    public StageData read(GrocyClient grocy, StageReport report) {
+    public StageData read(GrocyClient grocy, StageReport report, StageHandover handover) {
         boolean energyInKilojoules = grocy.measuresEnergyInKilojoules();
-        GrocyRecord.Table table = GrocyRecord.readProducts(grocy.rows("products"), report);
+        GrocyRecord.Table table = GrocyRecord.readProducts(handover.rows(grocy, "products"), report);
         Map<Long, List<GrocyConversion>> rows = GrocyConversion
                 .readOfProducts(grocy.rows("quantity_unit_conversions"));
+        Set<Long> dated = GrocyStockRow.productsWithDueDate(handover.rows(grocy, "stock"));
         Map<Long, List<FieldViolation>> refused = new HashMap<>(); // found out by an attempt that was taken back
         return context -> {
             ProductPlan plan = new ProductPlan(products, mappings, context, table);
             ProductConversions planned = new ProductConversions(conversions, mappings, context, plan);
             planned.plan(rows);
             plan.plan(table, energyInKilojoules, new TareWeights(planned,
-                    units.findShippedId(ShippedUnit.GRAM).orElse(null), context));
+                    units.findShippedId(ShippedUnit.GRAM).orElse(null), context),
+                    new DatedStock(dated, stock.findProductsWithDueDate()));
             planned.sayWithoutWay();
+            context.handover().leave(new ImportedProducts(plan, planned));
             Runnable save = once(() -> {
                 products.lock(plan.versionsToLock(planned.toSave()));
                 try {

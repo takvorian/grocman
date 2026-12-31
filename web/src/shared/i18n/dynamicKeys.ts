@@ -41,7 +41,7 @@ const everyBookingTypeListed: [MissingBookingType] extends [never] ? true : neve
 void everyBookingTypeListed;
 
 /** FM-BK-5: where a booking comes from, in the order of the contract; the type check fails when it changes. */
-export const BOOKING_SOURCES = ['WEB', 'ANDROID', 'API', 'IMPORT', 'SYSTEM'] as const satisfies
+export const BOOKING_SOURCES = ['WEB', 'ANDROID', 'API', 'IMPORT', 'IMPORT_STOCK', 'SYSTEM'] as const satisfies
   readonly JournalRowResponse['source'][];
 type MissingBookingSource = Exclude<JournalRowResponse['source'], (typeof BOOKING_SOURCES)[number]>;
 const everyBookingSourceListed: [MissingBookingSource] extends [never] ? true : never = true;
@@ -207,7 +207,8 @@ const everyStockStatusListed: [MissingStockStatus] extends [never] ? true : neve
 void everyStockStatusListed;
 
 /** W26.2: what can be imported from Grocy, all of it offered; the type check fails when the contract gains or loses one. */
-export const IMPORT_SCOPES = ['MASTER_DATA'] as const satisfies readonly ImportRunRequest['scope'][number][];
+export const IMPORT_SCOPES = ['MASTER_DATA', 'STOCK', 'PICTURES'] as const satisfies
+  readonly ImportRunRequest['scope'][number][];
 type MissingImportScope = Exclude<ImportRunRequest['scope'][number], (typeof IMPORT_SCOPES)[number]>;
 const everyImportScopeListed: [MissingImportScope] extends [never] ? true : never = true;
 void everyImportScopeListed;
@@ -220,7 +221,7 @@ void everyImportBehaviourListed;
 
 /** W26.3, FM-IMP-5: the kinds of records an import counts; the type check fails when the contract changes. */
 export const IMPORT_ENTITIES = ['UNIT', 'UNIT_CONVERSION', 'LOCATION', 'STORE', 'PRODUCT_GROUP', 'PRODUCT',
-  'PRODUCT_CONVERSION'] as const satisfies
+  'PRODUCT_CONVERSION', 'BARCODE', 'STOCK_ENTRY', 'PICTURE'] as const satisfies
   readonly ImportCountsResponse['entity'][];
 type MissingImportEntity = Exclude<ImportCountsResponse['entity'], (typeof IMPORT_ENTITIES)[number]>;
 const everyImportEntityListed: [MissingImportEntity] extends [never] ? true : never = true;
@@ -234,7 +235,8 @@ const everyImportMessageLevelListed: [MissingImportMessageLevel] extends [never]
 void everyImportMessageLevelListed;
 
 /** W26.4: the stages of an import and how they and the run stand; the type check fails when the contract changes. */
-const IMPORT_STAGES = ['BASIC_MASTER_DATA', 'PRODUCTS'] as const satisfies readonly ImportStageResponse['stage'][];
+const IMPORT_STAGES = ['BASIC_MASTER_DATA', 'PRODUCTS', 'BARCODES', 'STOCK', 'PICTURES'] as const satisfies
+  readonly ImportStageResponse['stage'][];
 type MissingImportStage = Exclude<ImportStageResponse['stage'], (typeof IMPORT_STAGES)[number]>;
 const everyImportStageListed: [MissingImportStage] extends [never] ? true : never = true;
 void everyImportStageListed;
