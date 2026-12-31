@@ -9,25 +9,178 @@ app). Each section is written together with the milestone that delivers the dial
 
 ### W00 Common frame of the web UI
 
-To be written with milestone M0.
+Every page has the navigation on the left and a header at the top with the path to the page, the bell, the choice of
+language and the user menu. What is said here holds everywhere; the other sections do not repeat it.
+
+**Navigation.** It shows only what you may open. If you open the address of a page you lack the permission for, it says
+"No access". In a window narrower than 1,024 pixels the navigation is behind the button "Open navigation". Stocktaking,
+shopping, recipes and the meal plan come in later versions, and so does a search across all pages.
+
+**Language and colour scheme.** The choice of language in the header changes all texts, numbers and dates at once. In the
+user menu, which carries your name, you choose the colour scheme: "Light", "Dark" or "System", which follows your device.
+Both are stored with your user and apply in other browsers too. "Profile" (W23) and "Sign out" are there as well.
+
+**Lists.** All larger tables behave alike:
+
+- **Sorting.** A click on the head of a column sorts, a second one reverses the direction. Not every column can be
+  sorted.
+- **Filtering.** Filters and search take effect at once. "Reset filters" appears as soon as something narrows the list.
+- **Columns.** "Columns" shows and hides columns. The column that names the entry always stays.
+- **Pages.** Below the list are the number of entries, "Entries per page" and the buttons for turning pages.
+- **Row menu.** The menu at the end of a row holds what you can do with this entry.
+- **"Export CSV"** downloads all entries that match search and filters, from all pages and with the visible columns, at
+  most 10,000. If there are more, narrow the list. In German a semicolon separates the cells and numbers have a decimal
+  comma, in English it is a comma and a decimal point. Where an export contains more or something else, the section of
+  that page says so.
+- **What is remembered.** Every user finds sorting, entries per page, columns and filters again at the next visit, but not
+  the page number and the search text. Some lists do not remember filters, such as the messages of an import. If you open
+  a list through a link with filters of its own, for example from the start page, your remembered filters stay as they
+  are.
+
+On a narrow screen the table can be moved sideways; its first column stays in place.
+
+**Forms.** A field is checked when you leave it, and all of them when you save. The error stands at the field.
+
+- **Unsaved changes.** If you leave the page, sign out or close the dialog, GrocMan asks "Discard changes?". "Keep editing"
+  leaves everything as it is. When you reload or close the tab, the browser asks. While something is being saved, the page
+  changes only when that is finished.
+- **Someone else was faster.** If someone has changed the entry since you opened it, your change is not saved, so that
+  nothing is overwritten. "Reload" shows the current state; what you entered is lost. Note down first what you still need.
+- **The server does not answer.** What you entered stays; try again.
+
+**Questions and notices.** Before deleting, GrocMan asks with the name of the entry. What is in use can usually not be
+deleted, only deactivated; the page then says why. Notices that belong to no field stand at the bottom of the window.
+
+**After a booking** the bottom of the window says what was booked, with the button "Undo". It is shown for 10 seconds, and
+longer while the mouse pointer or the keyboard focus is on the notice. "Undo" reverses the booking and needs the permission
+"Reverse bookings".
+
+- **Keyboard.** Alt+Z leads to the button but does not press it. On a Mac this does not work while you are in a text field.
+- **A reason is required.** If your household demands a key for reversals (W22), "Undo" takes the default. If none is set,
+  nothing is reversed; reverse the booking in the journal then (W21).
+- **Later bookings.** If the same stock has been booked on since, undoing is refused, and the notice names the later
+  bookings.
+- **No answer.** Press again: it is reversed only once.
+
+**The bell** is there if you have the permission "View stock". Its number says how many notifications are unread: stock
+that is to be chilled, expires soon or has expired, and food below its minimum stock. A click shows the newest 8, the rest is
+on the start page (W02). What the bell has shown counts as read. A notification disappears when its reason is gone.
+
+- **"Show in stock"** opens the stock reported, the name opens the food.
+- **Deal with it at once.** With the permission "Book stock" a notification has a button. For "To chill" it names the
+  location, such as "To Fridge", and moves the whole stock entry there at once, without a dialog. If no target is known, the
+  dialog for a transfer opens. For expired stock it opens the dialog for spoilage, for stock expiring soon the one for
+  consumption. What is below its minimum stock has none yet; it comes with the shopping list.
+- **Up to date.** The bell is read again after every change of the stock, when you return to the tab and every 5 minutes.
+
+Which events are reported in the web UI is decided in the settings; you unsubscribe from single ones in your profile (W23).
+
+**Keyboard.** Every page can be used without a mouse. The first press of the Tab key on a page leads to "Skip to content"
+and so past the navigation. Escape closes menus and dialogs. Lists with an order of their own are arranged with the space bar
+on the handle of an entry, the arrow keys and the space bar again; Escape cancels.
+
+**Hand scanner.** A scan never presses a button and never saves, even if the scanner sends Enter at the end. A code of 6
+characters or more counts as a scan; a shorter one is not recognised.
+
+- **Where scans are taken:** in the dialog for the barcodes of a food (W04), when creating a food (W05), on the page
+  "Labels" (W27), when choosing the food in the bookings, and in the window of the camera. The cursor does not have to be
+  in a field.
+- **Everywhere else** all stays as it was: a field the scanner typed into gets its content back, and the bottom of the
+  window says "The scanned code was not used: nothing is scanned here at the moment." The notice does not name the code.
+  If a booking cannot take a scan just now, for example because it is already filled in, it says so itself.
+- **Exceptions.** In search fields and in password fields a scan works as if typed, with Enter. While a page or a dialog
+  has a password field to fill in, no scan is taken there.
+- **Set the delay between characters of the scanner to the minimum.** GrocMan recognises a scan by at most 50 milliseconds
+  between the characters. A slower scanner counts as a person: its Enter can press the button that has the focus. A
+  scanner that stalls twice within one code can do so once as well.
+- **Very fast typing aids.** If two keys come that fast after each other, and right after them Enter or the space bar on a
+  button, this one key press is lost. Press it again.
 
 ### A00 Common elements of the app
 
-To be written with milestone M0.
+The app for Android has only its framework so far: sign-in, unlocking, a start screen and its settings. Stock, cooking,
+shopping, stocktaking, notifications and the scanner follow in later versions.
+
+- **Navigation.** "Start" and "More" are at the bottom, in landscape at the left edge. "More" leads to the "Settings".
+  Further entries appear with their functions, and only if you have the permission for them.
+- **Language.** German and English are built in; when the server can be reached, its other active languages are added. The
+  choice takes effect at once and is stored in your profile. If that fails, it applies on this device only, and the app
+  says so. Texts changed on the server (W25) are taken over by the app from there.
+- **Colour scheme.** "Like the system", "Light" or "Dark"; the choice applies on this device only.
+- **Server.** The settings show which server you are signed in to and as whom. To change the server, sign out.
+- **Connection.** The app talks only to your own server. If its certificate comes from a certificate authority of your own,
+  install the certificate of that authority on the device; the app then trusts it. Without https it sends everything
+  unencrypted.
+
+How to install and update the app is in the [operations guide](operations.md#web-ui-and-app).
 
 ## Login and start
 
 ### W01 Login
 
-To be written with milestone M0.
+You sign in with "User name" and "Password". Then the page opens that you had asked for, otherwise the start page. The
+language can be chosen here already; the browser remembers it.
+
+- **"Stay signed in".** With the check mark you stay signed in in this browser until you have not used GrocMan for 30 days.
+  Without it the sign-in ends when you close the browser, at the latest after 12 hours without use. Set the check mark
+  only on a device of your own.
+- **Wrong input.** The message is the same whether the name or the password was wrong. After 5 failed attempts shortly
+  after each other, signing in with this name is locked for 5 minutes; the page says when you can go on. Whoever is signed in
+  already stays so.
+- **Password forgotten?** Someone with the permission "Manage users" sets a new one for you (W24).
+- **The app.** "Download the Android app" loads the app from your server; you do not have to be signed in for that.
+
+**The first password.** A password that someone else has set for you must be replaced when you sign in. Until then GrocMan
+shows only the page "Choose a new password". The new password needs at least 8 characters and at most 72 bytes; umlauts and
+emojis count as more than one byte. It must be neither your user name nor the current password. Later you change it in your
+profile (W23).
 
 ### W02 Start
 
-To be written with milestone M2.
+The start page shows what needs attention in the household. What you see depends on your permissions: numbers,
+notifications and leftovers need "View stock".
+
+- **Quick access.** At the top right are "Consume", "Purchase" and "Create product". They open the dialog without your
+  leaving the start page, and appear only with the permission they need.
+- **Tiles.** "Expired", "Expiring soon", "To chill" and "Below minimum stock" with their numbers. A click opens the stock
+  overview with this filter (W03).
+- **"Notifications".** The same as in the bell (W00), with the same buttons. At first there are 6; "Show all" shows the
+  others, at most the newest 100. Opening the start page marks nothing as read; "Mark all as read" does.
+- **"Use up leftovers".** What lies in the cooled locations and is due first, 5 entries. The link below shows everything in
+  cooled locations.
+- **"Latest bookings".** The newest 5. "To the journal" leads to all of them (W21) and needs the permission "View journal".
+
+If there is no stock yet, the page names the first steps: create locations, create food, book the first purchase.
+
+The page reads its numbers again after every booking and every 5 minutes. If that fails, what is there stays, and a note says
+that it may be out of date. The shopping list and the meal of the day are added in later versions.
 
 ### A01 Login, unlock, start, scan quick actions
 
-To be written with milestone M0 (scan quick actions: M8).
+**Signing in.** Enter "Server address", "User name" and "Password", the address as you open GrocMan in the browser, such as
+`https://grocman.example.org`. If you leave out `https://`, the app adds it. For an address with `http://` it warns you: name
+and password then travel unencrypted. Use this only in your own home network. Failed attempts lock the sign-in as on the
+web (W01), and a first password must be replaced here too.
+
+The password is not stored. The device gets an access token of its own and keeps it encrypted; you stay signed in until you
+sign out or someone revokes the token (W24). In your profile on the web it is listed under the name of the device. If you
+lose the phone, revoke it there.
+
+**Unlocking with fingerprint or face.** If the device can do it, the app offers it after signing in. "Not now" skips it;
+later you switch it on and off under "More" → "Settings". Without this protection the app opens without asking.
+
+- **When it locks.** "Lock after leaving the app": "Immediately" or after 1, 5 or 15 minutes; 5 is preset.
+- **Screen lock.** From Android 11 on, the screen lock of the device works in place of fingerprint or face. On older devices
+  you sign in with the password instead.
+- **Unlocking does not work?** "Sign in with password instead" leads to the sign-in.
+- **New fingerprint.** When a fingerprint is added on the device or the screen lock is removed, the app asks for the
+  password once, for safety.
+
+**Signing out.** "More" → "Settings" → "Sign out" revokes the token on the server. If the server cannot be reached, you are
+signed out on the device only; the app names the token, which you then revoke in your profile on the web.
+
+**Start.** So far the start screen only welcomes you. Tiles, scan quick actions and signing in with the QR code of the web
+profile come in later versions.
 
 ## Stock
 
@@ -436,20 +589,252 @@ To be written with milestone M7.
 
 ### W22 Keys
 
-To be written with milestone M0.
+Keys say why or for what something happened: a purchase was the weekly shopping, a yoghurt went mouldy. You choose one when
+booking, and the journal shows it. A second kind are the tags, coloured marks on food such as "Basic supply" or "Organic".
+
+"Master data" → "Keys" shows the key types on the left. A click on one shows its keys beside it. Everybody may look at them;
+changing them needs the permission "Edit keys".
+
+**Key types.** A key type is used for bookings or for food. For bookings you decide which booking types it belongs to; every
+booking type has at most one. These are shipped:
+
+| Key type | Used for | Required |
+|---|---|---|
+| Purchase kind | Purchase | no |
+| Consumption reason | Consumption | no |
+| Spoilage reason | Spoilage | yes |
+| Stocktaking reason | Stocktaking, also corrections | yes |
+| Transfer reason | Transfer, Split, Merge, Opening | no |
+| State change reason | State change | no |
+| Reversal reason | Reversal | no |
+| Tags | Food | no |
+
+Transfer reason and State change reason have no keys at first. All of them can be renamed; of these only "Tags" can be
+deleted.
+
+- **"New key type".** Only booking types that belong to none yet are offered. Otherwise take the booking type away from the
+  other key type first.
+- **"A key is required when booking"** works only once the key type has an active key. So create one first.
+
+**Keys.** "New key" creates one, with a name and a colour; the menu of a row edits, deactivates or deletes it. A name exists
+only once in a key type; upper and lower case do not count.
+
+- **Default.** The default is chosen beforehand in the bookings. A key type has at most one; none is shipped.
+- **Order.** Drag a key by its handle or use the keyboard (W00). The order is saved at once.
+- **Delete or deactivate.** The page shows in how many bookings or foods a key occurs. A used one can only be deactivated: it
+  is not offered any more but stays where it is.
+- **The last active key** of a required key type can be neither deactivated nor deleted, or no booking would be possible any
+  more.
 
 ### W23 Settings
 
-To be written with milestone M0.
+"Settings" has one tab for each subject. You see only the tabs you may open: "Users & roles" needs the permission "Manage
+users", all others "Settings, texts and import". What concerns only yourself is in your profile, see below.
+
+- **General.** "Time zone", "Currency", "First day of the week" and "Default colour scheme". Another currency does not
+  convert stored prices. The default language is under "Languages & texts".
+- **Stock & shelf life.** How many days ahead stock counts as "expiring soon" or "to chill", separately for best-before and
+  use-by dates, and the unit and location for new food.
+- **Notifications** and **Barcode lookup:** see below.
+- **Labels.** The default format and the label formats (W27).
+- **Users & roles** (W24), **Languages & texts** (W25) and **Import** (W26).
+- **System.** Version, database and server time. "Copy as text" sums them up for a support request; secret details are not
+  included. "Show import logs" leads to the logs of the imports.
+
+The tabs for shopping and cooking come in later versions.
+
+**How a page with settings behaves.** Nothing takes effect before you press "Save".
+
+- **"Reset to default"** takes the shipped value; this too takes effect only after saving.
+- **Passwords and keys** are never shown by GrocMan, only "Stored" or "Not stored". "Change" replaces them, "Delete" removes
+  them at once, after a question. If you change where such a value is sent, such as the mail server, you must enter it
+  again: otherwise it would go to a server it was not meant for.
+- **Someone else has changed the same.** The page shows the current value at the setting and saves nothing; your other
+  changes stay. Check and save again.
+
+**Notifications.** At the top are the mail server and the sender, below them the events. For each one you decide where it is
+reported: "Web" is the bell and the start page. "App" has no effect yet, because the app does not show notifications yet, and
+"Ingredients without product" reports something only once there are recipes. What to enter for the mail server and when mails
+are sent is in the [operations guide](operations.md#mails).
+
+- **Delivery.** The daily mail comes at the time you set, and only when there is something new. "To chill" can be reported at
+  once as well.
+- **Recipients.** Only those get mails who are chosen here, are active and have an e-mail address. At first nobody is
+  chosen.
+- **"Send test mail"** sends a mail to your own address and names the reason if that fails.
+- **"Preview the daily mail"** shows what the next one to you would say, or why you would get none. Nothing is sent.
+
+Test mail and preview use the saved settings. So save first.
+
+**Barcode lookup.** The services GrocMan asks when you create a food with an unknown barcode (W05), in the order in
+which they are asked. If none is active, nothing is sent to the internet. Shipped services can be deactivated but not
+deleted; "Add service" creates one of your own. "Test with barcode" asks a service with its saved settings, even if it
+is inactive, and shows its answer. The details, also what a service learns, are in the [operations
+guide](operations.md#barcode-lookup).
+
+**Your profile.** The user menu at the top right leads to "Profile". It needs no special permission.
+
+- **"Personal data".** Display name and e-mail address.
+- **"Language and display".** The same as in the header (W00).
+- **"Notifications".** Deselect what you do not want to be told; this applies to bell and mail. "Mails to you" says for each
+  event whether mails about it are sent to you, and if not, the first reason.
+- **"Password".** A new password signs you out in your other browsers. The app and scripts keep their access.
+- **"Access tokens" and "Sign in to the app":** see W24.
 
 ### W24 Users and roles
 
-To be written with milestone M0.
+"Settings" → "Users & roles" needs the permission "Manage users". What someone may do is decided by their roles; with several
+roles they may do what any of them allows.
+
+**This permission is worth as much as all of them.** Whoever manages users can give themselves any role and set any password.
+Give it only to those you trust with the whole installation.
+
+**Creating a user.** "New user" needs a user name, a display name and at least one role. The user name has 3 to 50 characters
+and cannot be changed later.
+
+- **"Initial password".** Tell it to the person; they must replace it at the first sign-in (W01).
+- **Without a password** you get a technical user, for a script for example. It cannot sign in on the web and works with
+  access tokens only. In the list it has "No" under "Web sign-in".
+
+**Changing a user.** A click on the user name opens it.
+
+- **"Set password"** helps when someone has forgotten theirs. It must be replaced at the next sign-in.
+- **"Remove password"** makes it a technical user.
+- **"Active".** Without the check mark the person cannot sign in any more, and their access tokens are not accepted either.
+  Someone who is away only for a while is better deactivated than deleted.
+- **What happens at once.** Setting or removing a password and deactivating end all web sessions of the person. With a new
+  password, access tokens stay valid: revoke them one by one if the phone or a script is to lose its access too.
+- **Your own user.** Before you would sign yourself out, delete yourself or give up the user administration, the page asks.
+  Better change your own password in your profile; there you stay signed in.
+
+**The last administrator stays.** GrocMan refuses every change after which there would be no active user with a password and
+the role Administrator. Give the role to someone else first.
+
+**Roles.** Four are shipped:
+
+- **Administrator** always has all permissions and cannot be changed.
+- **Household** may do everything except edit master data, change settings and manage users.
+- **Read only** may look at everything and change nothing.
+- **API client** is for scripts: look at things, book stock, edit shopping lists, recipes and the meal plan.
+
+"New role" creates one of your own. The permissions are in a table by area and kind; some belong to areas that only come in
+later versions. A change takes effect with the next action of the users. Shipped roles cannot be deleted, your own only when
+nobody has them any more.
+
+**Access tokens.** With an access token the app and scripts work without a password. It may do what its user may do. Your own
+are in your profile, those of others on the page of the user.
+
+- **"Create token".** Give it a label and, if you like, a last day. Copy it at once: it is shown only this one time, and
+  afterwards GrocMan does not know it either.
+- **"Revoke"** takes effect at once and cannot be undone.
+- **"Last used"** helps to see which one nobody needs any more.
+- **Users and roles are changed on the web only.** With an access token they can be looked at at most, and it cannot create
+  further access tokens. So a lost token leaves no access behind once it is revoked.
+
+**Signing in to the app with a QR code.** "Show QR code" in your profile creates a code with which the app can sign in
+without a password. It works once and for 5 minutes. Show it to nobody: whoever scans it is signed in as you. The app
+cannot read it yet, that comes in a later version; until then sign in there with address and password (A01).
 
 ### W25 Languages and texts
 
-To be written with milestone M0.
+You can change every text of the web UI and the app and translate them into further languages. "Settings" → "Languages &
+texts" needs the permission "Settings, texts and import" and has two parts: "Texts" and "Languages".
+
+**Changing texts.** The table has a row for each text and a column for each language. Search for a word you see on a page, or
+filter by "Surface", "Area", "Missing texts" and "Changed texts".
+
+- **Editing.** The pencil opens the text in the table; "Save" or Ctrl+Enter saves, Escape cancels. Each text is saved on its
+  own.
+- **Placeholders.** `{0}` stands for something GrocMan fills in, such as a name. Every placeholder must occur in the new
+  text; other curly braces are not allowed.
+- **Text only.** There is no formatting; what you write appears on the page exactly like that.
+- **Resetting.** The arrow at a changed text brings the shipped one back.
+- **If a translation is missing,** the English text applies.
+- **Someone else was faster.** You see both texts and choose "Use the current text" or "Keep my text and save again".
+
+In your browser a changed text takes effect at once. Others see it when their texts are loaded the next time, for
+example after signing in or when they reload the page.
+
+**Many texts at once.** "Export" downloads all texts of a language as a file, as Properties or JSON; what is missing is empty
+in it. "Import" reads such a file of at most 2 MiB again.
+
+- **All or nothing.** If one text of the file is wrong, nothing is taken over, and the page names the wrong ones.
+- **Overwritten** is every text of the language that is in the file, also one that someone has just changed. Empty texts are
+  skipped, unknown keys ignored.
+
+**Adding a language.**
+
+1. Under "Languages" press "Add language" and enter the code, for example `fr`, and the name.
+2. Under "Texts" export the new language, translate the file and import it again. "Translated" in the list of languages
+   shows how far you are.
+
+An active language can be chosen by everybody. Take "Active" away until the translation is finished if that is a
+nuisance. The default language applies to everybody who has chosen none; "Make default language" in the row menu changes
+it. English and the default language always stay active. German and English cannot be deleted. If you delete a language
+of your own, all its translations are lost.
+
+**With an update of GrocMan** texts you have changed stay as they are; the others follow the new version, and new texts
+are added. Texts that no longer exist in the new version are deleted, changed ones too. Languages of your own therefore
+often have gaps after an update: the filter "Missing texts" finds them.
 
 ### W26 Import from Grocy (and Cookbook)
 
-To be written with milestone M3 (Cookbook: M6).
+"Settings" → "Import" takes over what you have recorded in Grocy. Grocy is only read. What you should do before, what exactly
+is taken over and what a second import does is in the [operations guide](operations.md#import-from-grocy); this section
+explains the page. The import from Cookbook comes in a later version.
+
+You need the permission "Settings, texts and import" and only this one: whoever imports changes master data and stock even
+without the permissions for them.
+
+The page leads through four steps. Each says what it still needs.
+
+**1. Connection.** Enter "Address of Grocy" and "API key of Grocy" and save. "Check connection" says whether GrocMan may read
+there, and if not, why; this can take up to 20 seconds. What is saved is what is checked.
+
+- **"What is imported".** "Master data", "Stock" and "Product pictures". Stock and pictures need the products from the
+  same or an earlier import.
+- **"Records imported before".** "Update" gives them the values Grocy has now, "Leave as they are" does not touch them.
+  Update applies to every field Grocy knows: if you have changed the energy value of one stock unit of an imported
+  product, for example, it follows Grocy again. If you have entered nutrition values for another amount, such as 100 g,
+  they stay, and the log says so.
+
+**2. Preview.** "Read preview" reads everything from Grocy and shows what an import would do. Nothing is changed. This
+can take a few minutes.
+
+- **Numbers.** For every kind of record, how many would be created or changed, how many are the same already and how many are
+  left out.
+- **"Hints"** say what is not taken over, or differently. Read the warnings before you start.
+- **"Questions"** are about what Grocy does not know: whether a location is cooled, what kind of unit something is and
+  what its abbreviation is, or whether 1 of one unit really is the same amount as 1 of another. Usually the field
+  already holds a proposal; it applies if you do not change it. "Answers still needed" counts what you still have to
+  fill in.
+- **Answers stay.** If you read the preview again, your answers are still there. A later import proposes them again, with
+  the note "Your answer from an earlier import."
+
+If you change the connection or the choice, the preview is out of date and must be read again.
+
+**Preview and import can differ.** Some things are refused by GrocMan only during the import. What depends on them is
+still counted by the preview: if a parent product is refused, its child may have been counted as changed. Why a product
+was not taken over is only in the log. What the log says is what counts.
+
+**3. Import.** "Start import" asks once more and names the numbers. An import cannot be undone. It goes on on the server
+when you leave the page; when you come back, the page shows the progress. Only one runs at a time. If the start gets no
+answer, the page looks whether the import has begun. If it cannot tell, it says so; check the logs then before you start
+again.
+
+**4. Log.** What the import did, with warnings and errors. Filter the messages by importance and kind of record. "All import
+logs", also through "Settings" → "System", lists all imports so far with their messages.
+
+**After the first import of the stock** the bell and the daily mail report everything that is true of this stock:
+expired, expiring soon, to chill, below minimum stock. That can be many reports at once; they are not suppressed.
+Bookings of an import cannot be reversed and do not count in the sums of the journal.
+
+**If stock in Grocy cannot be read.** If a product has a row in Grocy with an unreadable value or an amount below 0, GrocMan
+does not know what happened to the rest of the stock of this product. Entries that Grocy no longer has then stay in GrocMan
+instead of counting as used up. The log says it once for each product: "Not all of the stock of this product in Grocy can be
+read." A part may then be counted twice; check it, correct the row in Grocy and import again. Two cases are not protected by
+this:
+
+- If not even the product a new row belongs to can be read, only the row is reported.
+- If a row is left out for a known reason, for example because a conversion is missing, stock of the same product that has
+  vanished still counts as used up.
