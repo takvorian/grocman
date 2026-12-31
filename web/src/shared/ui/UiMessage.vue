@@ -39,13 +39,17 @@ function dismiss(): void {
   void restoreFocus();
 }
 
-/** What the message stands in, up to its dialog or the content of the page. */
-function surroundings(message: HTMLElement): HTMLElement[] {
-  const around: HTMLElement[] = [];
-  for (let element = message.parentElement; element !== null && !element.matches('main, [role="dialog"]'); element = element.parentElement) {
+/**
+ * What the message stands in, up to its dialog or the content of the page. One that stands in the content of the page itself has
+ * nothing around it but the page, which is known by its heading.
+ */
+function surroundings(message: HTMLElement): Element[] {
+  const around: Element[] = [];
+  let element = message.closest('.ui-message')?.parentElement ?? null;
+  for (; element !== null && !element.matches('main, [role="dialog"]'); element = element.parentElement) {
     around.push(element);
   }
-  return around;
+  return around.length > 0 ? around : [...element?.querySelectorAll('h1') ?? []];
 }
 
 onBeforeUnmount(() => {

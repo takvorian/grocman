@@ -70,6 +70,18 @@ describe('a message the page takes away while it has the focus (Q-UX-1, W05.1)',
     expect(screen.getByRole('heading', { name: 'Page' })).toHaveFocus();
   });
 
+  it.each([['stays', false], ['goes as a whole', true]])('Q-UX-1: directly in the content of a page that %s', async (_name, pageGoes) => {
+    const shown = ref(true);
+    render(defineComponent(() => () => h('main', shown.value
+      ? [h('h1', { key: 1 }, 'Page'), h(UiMessage, { key: 'refused', dismissLabel: 'Close' }, () => 'Refused.')]
+      : [h('h1', { key: pageGoes ? 2 : 1 }, 'Page')])), { global: { plugins: [{ install: installUiKit }] } });
+    screen.getByRole('button', { name: 'Close' }).focus();
+    shown.value = false;
+    await settle();
+    expect(screen.queryByText('Refused.')).toBeNull();
+    expect(pageGoes ? document.body : screen.getByRole('heading', { name: 'Page' })).toHaveFocus();
+  });
+
   it('Q-UX-1: a focus elsewhere stays, and a page that goes as a whole is left to whoever swaps it', async () => {
     const replace = renderReplaced('message');
     screen.getByRole('button', { name: 'Row' }).focus();
