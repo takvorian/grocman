@@ -31,7 +31,6 @@ import de.tiktak.grocman.stock.domain.StockTransaction;
 import de.tiktak.grocman.testsupport.HeldTransactions;
 import jakarta.persistence.LockModeType;
 import java.math.BigDecimal;
-import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
@@ -856,7 +855,7 @@ class GrocyImportStockIT extends ImportTestBase {
     @EnumSource(ImportBehaviour.class)
     void unreadableAmount_ofAProductWithoutItsUnit(ImportBehaviour behaviour) throws Exception {
         unreadableBesideMoved("?");
-        stockUnit(99);
+        stockUnit(FLOUR, 99);
 
         List<String> hints = codesOf(preview(behaviour).path("hints"));
         assertThat(hints).contains("STOCK_KEPT_UNSURE", "STOCK_AMOUNT_NOT_READABLE", "STOCK_UNIT_NOT_IMPORTED")
@@ -885,7 +884,7 @@ class GrocyImportStockIT extends ImportTestBase {
     @Test // FM-IMP-3, D86 n: known limit: rows left out for a reason that is known make nothing unsure
     void readableAmounts_ofAProductWithoutItsUnit() throws Exception {
         unreadableBesideMoved(100);
-        stockUnit(99);
+        stockUnit(FLOUR, 99);
 
         JsonNode run = update();
 
@@ -947,7 +946,7 @@ class GrocyImportStockIT extends ImportTestBase {
     @Test // FM-IMP-3: of a row that is left out nothing else is claimed: no "imported as unopened"
     void valuesOfStockThatIsLeftOut_areNotSaid() throws Exception {
         basics();
-        stockUnit(PACK);
+        stockUnit(FLOUR, PACK);
         stockRow(1, FLOUR, 1).put("open", "?").put("price", 0).put("shopping_location_id", 77);
         stockRow(2, RICE, 0.00001).put("open", "?").put("price", 0).put("shopping_location_id", 77);
         stockRow(3, RICE, 5).put("price", 0);
@@ -1227,13 +1226,13 @@ class GrocyImportStockIT extends ImportTestBase {
                 + ",\"factor\":300,\"product_id\":" + FLOUR + "}");
         stockRow(1, FLOUR, 100).put("price", 0.01);
         update();
-        stockUnit(PACK);
+        stockUnit(FLOUR, PACK);
         grocy.row(STOCK, 1).put("amount", 0.3333333333).put("price", 3);
         assertThat(stockCounts(preview(ImportBehaviour.UPDATE))).startsWith("1 0 ");
         update();
         assertThat(amounts()).containsExactly("1: 0.3333");
         requireSecondImportChangesNothing();
-        stockUnit(GRAM);
+        stockUnit(FLOUR, GRAM);
         grocy.row(STOCK, 1).put("amount", 100).put("price", 0.01);
         newTransactions();
         update();
@@ -1309,7 +1308,7 @@ class GrocyImportStockIT extends ImportTestBase {
         update();
         StoredProduct refused = product("Mehl");
         grocy.row(CONVERSIONS, 77).put("factor", 950);
-        stockUnit(PACK); // no way from g
+        stockUnit(FLOUR, PACK); // no way from g
         grocy.row(STOCK, 1).put("amount", 7);
         stockRow(3, FLOUR, 5);
         grocy.row(STOCK, 2).put("amount", 190);
@@ -1384,7 +1383,7 @@ class GrocyImportStockIT extends ImportTestBase {
         scope = List.of(ImportScope.MASTER_DATA, ImportScope.STOCK);
         stockRow(1, FLOUR, 100);
         update();
-        stockUnit(99);
+        stockUnit(FLOUR, 99);
 
         JsonNode run = update();
 
@@ -1434,6 +1433,30 @@ class GrocyImportStockIT extends ImportTestBase {
         assertThat(said(run, "STOCK_NOT_CONVERTIBLE")).singleElement().asString().startsWith("9: ");
     }
 
+    /**
+     * FM-IMP-3, FM-U-3: Grocy gives rice a parent with a way from packages to grams, but the rules refuse rice, so it
+     * has neither parent nor way. What was planned for it must not be said of a run: nothing is planned any more.
+     */
+    @Test
+    void wayPlannedForARefusedProduct_isNoWayInARun() throws Exception {
+        basics();
+        scope = List.of(ImportScope.MASTER_DATA, ImportScope.STOCK);
+        conversion(70, PACK, GRAM, "500");
+        grocy.row(CONVERSIONS, 70).put("product_id", FLOUR);
+        grocy.row(PRODUCTS, RICE).put("name", "taken").put("parent_product_id", FLOUR);
+        stockUnit(RICE, PACK);
+        stockRow(1, RICE, 2);
+        createdMeanwhile("TAKEN");
+
+        JsonNode run = update();
+
+        assertThat(namedIn(run, "PRODUCT_REFUSED")).hasSize(1);
+        assertThat(codes(run)).doesNotContain("STOCK_WAY_PLANNED");
+        assertThat(said(run, "STOCK_NOT_CONVERTIBLE")).containsExactly("2: The stock of this product is left out: "
+                + "GrocMan knows no conversion from Packung (Grocy) to its stock unit Gramm. Rows: 1.");
+        assertThat(amounts()).isEmpty();
+    }
+
     /** The only one with this code. */
     private static JsonNode hint(JsonNode hints, String code) {
         List<JsonNode> found = hints.valueStream().filter(hint -> hint.path("code").asString().equals(code)).toList();
@@ -1441,9 +1464,9 @@ class GrocyImportStockIT extends ImportTestBase {
         return found.getFirst();
     }
 
-    private void stockUnit(long unit) {
+    private void stockUnit(long product, long unit) {
         List.of("qu_id_stock", "qu_id_purchase", "qu_id_consume", "qu_id_price")
-                .forEach(column -> grocy.row(PRODUCTS, FLOUR).put(column, unit));
+                .forEach(column -> grocy.row(PRODUCTS, product).put(column, unit));
     }
 
     // --- Never expires (D35) ----------------------------------------------------------------------------------------
