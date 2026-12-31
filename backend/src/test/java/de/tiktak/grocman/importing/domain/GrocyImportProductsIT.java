@@ -43,6 +43,8 @@ import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.UnaryOperator;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.util.AopTestUtils;
@@ -813,8 +815,25 @@ class GrocyImportProductsIT extends ImportTestBase {
         requireDays(3, false, 3, 1, 2, 4);
         requireDays(4, false, 3, 1, 2, 4);
         requireDays(5, false, 3, null, null, null);
-        assertThat(said(run, "DAYS_NEVER_NOT_POSSIBLE")).hasSize(3).allMatch(text -> text.startsWith("5: "));
+        assertThat(said(run, "DAYS_NEVER_NOT_POSSIBLE")).singleElement().asString()
+                .startsWith("5: Due days after freezing ");
         assertThat(said(run, "VALUE_NOT_USABLE")).hasSize(8);
+        requireSecondImportChangesNothing();
+    }
+
+    @ParameterizedTest // FM-IMP-3: Grocy acts after opening and thawing only on days above 0: -1 is nothing, like 0
+    @ValueSource(strings = {"_after_open", "_after_thawing"})
+    void daysBelowNothing_areNone(String column) throws Exception {
+        basicUnits();
+        days(1, 3, 1, 2, 4);
+        update();
+        grocy.row(PRODUCTS, 1).put("default_best_before_days" + column, -1);
+
+        JsonNode run = update();
+
+        boolean open = column.equals("_after_open");
+        requireDays(1, false, 3, open ? null : 1, 2, open ? 4 : null);
+        assertThat(codes(run)).doesNotContain("DAYS_NEVER_NOT_POSSIBLE", "VALUE_NOT_USABLE");
         requireSecondImportChangesNothing();
     }
 
@@ -885,7 +904,7 @@ class GrocyImportProductsIT extends ImportTestBase {
     void tare_withoutGram() throws Exception {
         basicUnits();
         doReturn(Optional.empty()).when(AopTestUtils.<UnitService>getTargetObject(units))
-                .findShipped(ShippedUnit.GRAM);
+                .findShippedId(ShippedUnit.GRAM);
         tare(1, KILO, "0.45");
 
         JsonNode run = update();
@@ -1250,6 +1269,32 @@ class GrocyImportProductsIT extends ImportTestBase {
         grocy.product(3, "Milk", GRAM).put("min_stock_amount", 77);
         assertThat(said(update(), "PRODUCT_OF_GONE_ROW")).singleElement().asString().startsWith("3: ")
                 .contains("No. 2 in Grocy"); // the last one
+    }
+
+    @Test // FM-IMP-1, FM-IMP-5: the product belongs to the new row also when GrocMan refuses what that row says
+    void productOfAGoneRow_isNamedAlsoWhenItIsRefused() throws Exception {
+        basicUnits();
+        grocy.add(LOCATIONS, 1, "{\"name\":\"L\",\"active\":1,\"is_freezer\":0}");
+        grocy.product(1, "Milk", GRAM).put("location_id", 1);
+        update();
+        try {
+            buy("Milk");
+            StoredProduct before = product("Milk");
+            grocy.remove(PRODUCTS, 1);
+            grocy.product(2, "Milk", PACK).put("location_id", 1).put("calories", "?"); // no way from g
+
+            JsonNode run = update();
+
+            assertThat(counts(run, ImportEntity.PRODUCT)).isEqualTo("1 0 0 0 1 0");
+            assertThat(product("Milk")).isEqualTo(before);
+            assertThat(said(run, "PRODUCT_REFUSED")).singleElement().asString().startsWith("2: ");
+            assertThat(codes(run)).doesNotContain("VALUE_NOT_READABLE");
+            assertThat(said(run, "PRODUCT_OF_GONE_ROW")).singleElement().asString().startsWith("2: ")
+                    .contains("No. 1 in Grocy");
+            assertThat(mappingOf(ImportEntity.PRODUCT, 2).getInternalId()).isEqualTo(before.id());
+        } finally {
+            deleteStock();
+        }
     }
 
     @Test // FM-P-2, FM-IMP-3: a parent whose row is left out stays the parent; only Grocy takes it away
@@ -1673,6 +1718,9 @@ class GrocyImportProductsIT extends ImportTestBase {
         products(1000, FEW);
         long few = statementsOfRun(ImportBehaviour.UPDATE, Map.of());
         long fewAgain = statementsOfRun(ImportBehaviour.UPDATE, Map.of());
+        LoggerFactory.getLogger(getClass()).info("Statements of a run that changes nothing: {}", fewAgain);
+        // 66, and a few more when a block of ids is used up; counting the uses of the gram would take 7 more
+        assertThat(fewAgain).as("nothing changed").isLessThanOrEqualTo(69);
         grocy.clear(PRODUCTS);
         products(2000, MANY);
 
