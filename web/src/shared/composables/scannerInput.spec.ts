@@ -235,6 +235,7 @@ describe('a hand scanner (W04.4, FM-P-4)', () => {
     ['a space, an arrow within 40 ms, then a space twice (an order by keyboard)', [[' ', 5], ['\t', 40], ['  ', 200]], [' ', ' '], []],
     // what a scanner sends within 50 ms after the key held back still belongs to it
     ['a stall of 300 ms before two Enters', [[CODE, 5], ['\n', 300], ['\n', 5]], [], []],
+    ['a stall of 70 ms before the last character and before Enter', [['400123', 5], ['4', 70], ['\n', 70]], [], []],
     ['a stall of 70 ms before a space', [['A1', 5], [' ', 70], ['234567', 5], ['\n', 5]], [], []],
     ['two spaces as the first characters', [['  1234567', 5], ['\n', 5]], [' '], ['  1234567']],
     // a person

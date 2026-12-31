@@ -555,6 +555,16 @@ describe('a hand scanner in every step (W05.1, W05.5)', () => {
     await onPage(() => area.queryByText(`Scanned: ${JUICE}.`));
   });
 
+  it('W05.1, W04.4: a label that is refused, scanned again, is said again: the text is drawn anew', async () => {
+    const { user } = await openWithChocolate();
+    const said = () => screen.queryByText(/^Scanned, but not used: grocman:p:2/);
+    await scan(user, 'grocman:p:2');
+    const before = await onPage(said);
+    await scan(user, 'grocman:p:2');
+    await pageBecomes(() => expect(said()).not.toBe(before));
+    expect(said()).toBeInTheDocument();
+  });
+
   it('W05.1, W04.4: the barcode of the product being entered, scanned again, is said each time, until it is another one', async () => {
     const { user, server } = await openWithChocolate();
     const said = () => screen.queryByText(`Scanned: ${CHOCOLATE}. This is already the barcode of the product being entered.`);
