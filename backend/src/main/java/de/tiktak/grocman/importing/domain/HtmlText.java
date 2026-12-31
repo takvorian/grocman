@@ -27,7 +27,7 @@ final class HtmlText {
     private static final Pattern LINE_END = Pattern.compile("\\R");
     private static final String COMMENT = "<!--";
     private static final String COMMENT_END = "-->";
-    /** Longest tag whose quotes are looked at; a longer one (a picture inside the text) ends with the next {@code >}. */
+    /** Longest tag whose quotes are looked at; a longer one (a picture in the text) ends with the next {@code >}. */
     private static final int MAX_QUOTED_TAG = 10_000;
     private static final int HEXADECIMAL = 16;
     private static final int REPLACEMENT = 0xFFFD;
@@ -119,8 +119,9 @@ final class HtmlText {
 
     /** Up to the end tag; without one there is nothing but the content that is no text. */
     private void skipContent(String name) {
-        Matcher end = Pattern.compile("</" + name + "[^>]*>", Pattern.CASE_INSENSITIVE).matcher(html);
-        position = end.find(position) ? end.end() : html.length();
+        Matcher end = Pattern.compile("</" + name, Pattern.CASE_INSENSITIVE).matcher(html);
+        int close = end.find(position) ? html.indexOf('>', end.end()) : -1;
+        position = close < 0 ? html.length() : close + 1;
     }
 
     private static String decoded(String part) {

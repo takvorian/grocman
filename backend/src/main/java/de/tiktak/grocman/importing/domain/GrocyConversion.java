@@ -24,14 +24,19 @@ record GrocyConversion(long id, long from, long to, @Nullable BigDecimal factor)
 
     /** Those that count for every product. */
     static List<GrocyConversion> read(List<GrocyRow> rows) {
-        return rows.stream().filter(row -> row.text(PRODUCT) == null).map(GrocyConversion::of).toList();
+        return rows.stream().filter(row -> !isOfProduct(row)).map(GrocyConversion::of).toList();
     }
 
     /** Those of single products, by the number of the product; 0 when that is none. */
     static Map<Long, List<GrocyConversion>> readOfProducts(List<GrocyRow> rows) {
-        return rows.stream().filter(row -> row.text(PRODUCT) != null).collect(Collectors.groupingBy(
+        return rows.stream().filter(GrocyConversion::isOfProduct).collect(Collectors.groupingBy(
                 row -> row.reference(PRODUCT).orElse(0), TreeMap::new,
                 Collectors.mapping(GrocyConversion::of, Collectors.toList())));
+    }
+
+    private static boolean isOfProduct(GrocyRow row) {
+        String product = row.text(PRODUCT);
+        return product != null && !product.isBlank();
     }
 
     private static GrocyConversion of(GrocyRow row) {

@@ -158,7 +158,8 @@ public class FakeGrocy implements WebRequests {
                 .put("default_best_before_days_after_open", 0);
         List.of("product_group_id", "location_id", "shopping_location_id", "default_consume_location_id", "calories")
                 .forEach(row::putNull);
-        List.of("qu_id_stock", "qu_id_purchase", "qu_id_consume", "qu_id_price").forEach(unitOf -> row.put(unitOf, unit));
+        List.of("qu_id_stock", "qu_id_purchase", "qu_id_consume", "qu_id_price")
+                .forEach(unitOf -> row.put(unitOf, unit));
         tables.get("products").add(row);
         return row;
     }

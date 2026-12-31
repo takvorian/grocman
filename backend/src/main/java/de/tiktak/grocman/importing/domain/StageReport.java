@@ -17,8 +17,12 @@ final class StageReport {
     private static final Set<String> RECOGNISED = Set.of(ImportMessageCode.RECOGNISED.name(),
             ImportMessageCode.RECOGNISED_OTHER_UNIT.name());
 
+    /** What is true of a record also when nothing about it was changed. */
+    private static final Set<String> STAYS_TRUE = Set.of(ImportMessageCode.PRODUCT_OF_GONE_ROW.name());
+
     private final Map<ImportEntity, EntityCounts> counts = new ConcurrentHashMap<>();
     private final List<ImportNotice> notices = new ArrayList<>();
+    private final List<ImportNotice> previewOnly = new ArrayList<>();
     private final List<ImportQuestion> questions = new ArrayList<>();
 
     StageReport(Collection<ImportEntity> entities) {
@@ -33,6 +37,28 @@ final class StageReport {
         counts.computeIfPresent(entity, (key, count) -> count.plus(outcome));
     }
 
+    /** What was counted, said and asked up to a moment. */
+    record State(Map<ImportEntity, EntityCounts> counts, List<ImportNotice> notices, List<ImportNotice> previewOnly,
+            List<ImportQuestion> questions) {
+    }
+
+    State state() {
+        return new State(counts(), List.copyOf(notices), List.copyOf(previewOnly), List.copyOf(questions));
+    }
+
+    /** Forgets everything since then: it was rolled back. */
+    void backTo(State earlier) {
+        counts.putAll(earlier.counts());
+        replace(notices, earlier.notices());
+        replace(previewOnly, earlier.previewOnly());
+        replace(questions, earlier.questions());
+    }
+
+    private static <T> void replace(List<T> present, List<T> earlier) {
+        present.clear();
+        present.addAll(earlier);
+    }
+
     /** About the whole stage. */
     void say(ImportMessageCode code, ImportArgument... arguments) {
         notices.add(ImportNotice.of(code, arguments));
@@ -44,6 +70,17 @@ final class StageReport {
 
     void say(SourceRef record, ImportMessageCode code, ImportArgument... arguments) {
         notices.add(ImportNotice.of(record, null, code, arguments));
+    }
+
+    /** About something only a run can tell: a preview says so. */
+    void sayInPreview(SourceRef record, ImportMessageCode code, ImportArgument... arguments) {
+        previewOnly.add(ImportNotice.of(record, null, code, arguments));
+    }
+
+    /** Takes back what was said would change about a record: it stays as it is. */
+    void nothingChanged(SourceRef record) {
+        notices.removeIf(notice -> notice.entity() == record.entity()
+                && record.externalId().equals(notice.externalId()) && !STAYS_TRUE.contains(notice.code()));
     }
 
     /** About the answer to a question. */
@@ -86,6 +123,7 @@ final class StageReport {
                 hints.add(notice);
             }
         }
+        hints.addAll(previewOnly);
         recognised.forEach((entity, records) -> hints.add(ImportNotice.of(entity, ImportMessageCode.RECOGNISED_COUNT,
                 ImportArgument.number(records))));
         return hints;

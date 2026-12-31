@@ -9,6 +9,7 @@ import de.tiktak.grocman.masterdata.persistence.UnitConversionRepository;
 import de.tiktak.grocman.masterdata.persistence.UnitRepository;
 import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -113,6 +114,16 @@ public class UnitConversionResolver {
         Map<ConversionContext, UnitConverter> converters = converters(contexts);
         return resolutions(queries, IntStream.range(0, queries.size())
                 .mapToObj(index -> converted(queries.get(index), converters.get(contexts.get(index)))).toList());
+    }
+
+    /**
+     * Likewise over conversions that are not saved yet (FM-IMP-3: an amount of a product that is imported together with
+     * its conversions).
+     *
+     * @param planned every conversion that will count for the amount, each with its level
+     */
+    public static ConversionOutcome resolvePlanned(ConversionQuery query, Collection<CandidateConversion> planned) {
+        return converted(query, UnitConverter.over(planned));
     }
 
     private static ConversionOutcome converted(ConversionQuery query, UnitConverter converter) {

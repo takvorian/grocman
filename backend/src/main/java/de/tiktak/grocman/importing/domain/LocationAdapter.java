@@ -34,10 +34,12 @@ class LocationAdapter implements NamedRecordAdapter<LocationDraft> {
 
     @Override
     public LocationDraft merged(LocationDraft current, GrocyRecord record, StageContext context) {
-        LocationType type = isFreezer(record) ? LocationType.FREEZER
+        LocationType type = record.row().isUnreadable(GrocyRecord.FREEZER) ? current.type()
+                : isFreezer(record) ? LocationType.FREEZER
                 : current.type() == LocationType.FREEZER ? LocationType.NORMAL : current.type();
         return new LocationDraft(record.name(),
-                record.description() == null ? current.description() : record.description(), type, record.active());
+                record.descriptionOr(current.description()), type,
+                record.activeOr(current.active()));
     }
 
     @Override
@@ -55,7 +57,7 @@ class LocationAdapter implements NamedRecordAdapter<LocationDraft> {
     }
 
     private static boolean isFreezer(GrocyRecord record) {
-        return record.row().flag("is_freezer", false);
+        return record.row().flag(GrocyRecord.FREEZER, false);
     }
 
     @Override

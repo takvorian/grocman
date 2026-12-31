@@ -16,24 +16,37 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * FM-IMP-1: which product of GrocMan each product of Grocy is. First the one it became before, then one of the same
- * name, else a new one. Unlike units or stores two products never share one: each has a stock of its own.
+ * name, else a new one. Unlike units or stores two products never share one: each has a stock of its own. The product
+ * of a row Grocy still has is therefore not free, also while that row cannot be taken over. The product of a row that
+ * is gone is: it stays the import's, and a new row of its name is its counterpart now ({@link KnownOrigins}).
  */
 final class ProductAssignment {
 
     private final Map<Long, StoredProduct> stored;
     private final Map<Long, ProductTarget> byGrocyId = new TreeMap<>();
     private final Map<Long, ProductTarget> byId = new HashMap<>();
+    /** What rows that are left out became before, by their numbers in Grocy. */
+    private final Map<Long, StoredProduct> ofLeftOutRows = new HashMap<>();
 
-    ProductAssignment(List<GrocyRecord> records, Collection<StoredProduct> products, KnownOrigins known,
-            ImportBehaviour behaviour) {
+    ProductAssignment(GrocyRecord.Table table, Collection<StoredProduct> products, KnownOrigins known,
+            StageContext context) {
+        ImportBehaviour behaviour = context.behaviour();
         stored = products.stream().collect(Collectors.toMap(StoredProduct::id, Function.identity()));
         Map<String, StoredProduct> byName = products.stream().collect(Collectors.toMap(
                 product -> UniqueNames.comparisonKey(product.draft().name()), Function.identity()));
-        Set<Long> taken = new HashSet<>();
+        Set<Long> readable = table.records().stream().map(record -> record.row().id()).collect(Collectors.toSet());
+        for (GrocyRow row : table.rows()) {
+            StoredProduct product = readable.contains(row.id()) ? null
+                    : productOf(SourceRef.of(ImportEntity.PRODUCT, row.id(), ""), known);
+            if (product != null) {
+                ofLeftOutRows.put(row.id(), product);
+            }
+        }
+        Set<Long> taken = ofLeftOutRows.values().stream().map(StoredProduct::id)
+                .collect(Collectors.toCollection(HashSet::new));
         List<GrocyRecord> others = new ArrayList<>();
-        for (GrocyRecord record : records) {
-            ImportMapping mapping = known.of(record.ref());
-            StoredProduct product = mapping == null ? null : stored.get(mapping.getInternalId());
+        for (GrocyRecord record : table.records()) {
+            StoredProduct product = productOf(record.ref(), known);
             if (product != null && taken.add(product.id())) {
                 assign(record, product, known, behaviour);
             } else {
@@ -42,8 +55,32 @@ final class ProductAssignment {
         }
         for (GrocyRecord record : others) {
             StoredProduct sameName = byName.get(record.key());
-            assign(record, sameName != null && taken.add(sameName.id()) ? sameName : null, known, behaviour);
+            boolean free = sameName != null && taken.add(sameName.id());
+            assign(record, free ? sameName : null, known, behaviour);
+            if (free) {
+                sayRowGone(record, sameName, known, context.report());
+            }
         }
+    }
+
+    /** Once: from now on the product is known as that of the new row. */
+    private static void sayRowGone(GrocyRecord record, StoredProduct product, KnownOrigins known,
+            StageReport report) {
+        String gone = known.latestOf(product.id());
+        if (gone != null) {
+            report.say(record.ref(), ImportMessageCode.PRODUCT_OF_GONE_ROW, ImportArgument.text(gone),
+                    ImportArgument.text(record.ref().externalId()));
+        }
+    }
+
+    private @Nullable StoredProduct productOf(SourceRef record, KnownOrigins known) {
+        ImportMapping mapping = known.of(record);
+        return mapping == null ? null : stored.get(mapping.getInternalId());
+    }
+
+    /** The product a row became that Grocy still has but that cannot be taken over this time. */
+    @Nullable StoredProduct ofLeftOutRow(long grocyId) {
+        return ofLeftOutRows.get(grocyId);
     }
 
     private void assign(GrocyRecord record, @Nullable StoredProduct product, KnownOrigins known,
