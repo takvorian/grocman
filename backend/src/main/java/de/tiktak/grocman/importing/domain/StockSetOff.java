@@ -46,7 +46,16 @@ record StockSetOff(List<Taken> taken, List<Contradiction> contradictions, List<G
     record Contradiction(GrocyStockRow row, BigDecimal present, BigDecimal missing, BigDecimal imported) {
     }
 
-    private record Group(long product, String stockId) {
+    /**
+     * Rows that are the same stock.
+     *
+     * @param single the row that is by itself, because it has no {@code stock_id}; else 0
+     */
+    private record Group(long product, @Nullable String stockId, long single) {
+
+        private static Group of(GrocyStockRow row) {
+            return new Group(row.product(), row.stockId(), row.stockId() == null ? row.id() : 0);
+        }
     }
 
     /** @param unsureStock the {@code stock_id} of rows that are missing here, because their product cannot be read */
@@ -55,10 +64,9 @@ record StockSetOff(List<Taken> taken, List<Contradiction> contradictions, List<G
         List<Contradiction> contradictions = new ArrayList<>();
         List<GrocyStockRow> unsure = new ArrayList<>();
         rows.stream().sorted(Comparator.comparingLong(GrocyStockRow::id))
-                .collect(Collectors.groupingBy(row -> new Group(row.product(), row.stockId()), LinkedHashMap::new,
-                        Collectors.toList()))
+                .collect(Collectors.groupingBy(Group::of, LinkedHashMap::new, Collectors.toList()))
                 .values().forEach(group -> {
-                    if (unsureStock.contains(group.getFirst().stockId()) || isUnsure(group)) {
+                    if (isOf(group, unsureStock) || isUnsure(group)) {
                         unsure.addAll(group);
                     } else if (firstBelowZero(group) == null) {
                         group.forEach(row -> taken.add(new Taken(row, row.amount())));
@@ -70,6 +78,11 @@ record StockSetOff(List<Taken> taken, List<Contradiction> contradictions, List<G
         return new StockSetOff(taken, contradictions, unsure);
     }
 
+    private static boolean isOf(List<GrocyStockRow> group, Set<String> unsureStock) {
+        String stockId = group.getFirst().stockId();
+        return stockId != null && unsureStock.contains(stockId);
+    }
+
     /**
      * Without the amount of one row nobody knows what is left of the others; below 0 it also has to be known what else
      * is the same stock, and which of it is at the same location.
@@ -78,7 +91,7 @@ record StockSetOff(List<Taken> taken, List<Contradiction> contradictions, List<G
         if (group.stream().anyMatch(row -> row.amount() == null)) {
             return true;
         }
-        return firstBelowZero(group) != null && (!group.getFirst().hasStockId()
+        return firstBelowZero(group) != null && (group.getFirst().stockId() == null
                 || group.stream().anyMatch(row -> row.location() == 0)
                         && group.stream().anyMatch(row -> row.location() != 0));
     }

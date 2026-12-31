@@ -33,8 +33,12 @@ record StockReferences(Map<Long, StockedProduct> products, Map<Long, String> nam
     record Place(long id, String key, String name, boolean active, boolean freezer) {
     }
 
-    /** What a product is called where nothing else is known about it. */
+    /** As GrocMan calls it, else as Grocy does: that is all there is of one that was not imported. */
     String nameOf(long product) {
+        StockedProduct imported = products.get(product);
+        if (imported != null) {
+            return imported.name();
+        }
         String name = names.get(product);
         return name == null || name.isEmpty() ? Long.toString(product) : name;
     }

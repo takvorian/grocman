@@ -82,6 +82,12 @@ class StockSetOffTest {
         assertThat(settled(row(1, "", 3, CELLAR), row(2, "", -1, CELLAR))).containsExactly("1:3", "2 unsure");
     }
 
+    @Test // FM-IMP-3: whatever a stock_id is called, it never joins a row that has none
+    void stockId_neverMeansARowWithoutOne() {
+        assertThat(settled(row(1, "", 3, CELLAR), row(2, "#1", -1, CELLAR), row(3, null, 4, CELLAR)))
+                .containsExactly("1:3", "3:4", "at 5: 0/-1/0");
+    }
+
     @Test // FM-IMP-3: nobody knows what is left of a stock_id of which a row cannot be read
     void unreadableRow_makesItsStockIdUnsure() {
         GrocyStockRow unreadable = new GrocyStockRow(2, 1, "a", null, CELLAR, row(2, "a", 1, CELLAR).row());

@@ -9,6 +9,7 @@ import de.tiktak.grocman.stock.domain.StockDecision;
 import de.tiktak.grocman.stock.domain.StockSync;
 import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -27,6 +28,10 @@ import org.jspecify.annotations.Nullable;
 final class StockPlan {
 
     private static final ImportEntity ENTITY = ImportEntity.STOCK_ENTRY;
+    private static final String UNKNOWN_UNIT = "server.import.unknownUnit";
+    /** Nothing becomes of a row with one of these. */
+    private static final Set<StockDecision.Kind> LEFT_OUT = EnumSet.of(StockDecision.Kind.NOT_CONVERTIBLE,
+            StockDecision.Kind.AMOUNT_NOT_STORABLE, StockDecision.Kind.TOO_SMALL);
     private final StockSync stock;
     private final KnownOrigins known;
     private final StageContext context;
@@ -75,12 +80,14 @@ final class StockPlan {
 
     List<PlannedChange> plan(List<GrocyStockRow> rows) {
         Set<String> unsure = rows.stream().filter(row -> row.product() == 0).map(GrocyStockRow::stockId)
-                .collect(Collectors.toSet());
-        StockSetOff settled = StockSetOff.of(withProduct(rows), unsure);
+                .filter(Objects::nonNull).collect(Collectors.toSet());
+        StockSetOff settled = StockSetOff.of(rows.stream().filter(row -> row.product() != 0).toList(), unsure);
         settled.unsure().forEach(this::leaveUnsure);
-        settled.contradictions().forEach(this::sayContradiction);
-        skip(rows.size() - changes.size() - settled.taken().size());
-        List<Item> items = settled.taken().stream().map(this::item).toList();
+        leaveOutWithoutProduct(rows, Set.copyOf(settled.unsure()));
+        settled.contradictions().stream().filter(found -> isUsable(found.row())).forEach(this::sayContradiction);
+        List<StockSetOff.Taken> taken = settled.taken().stream().filter(part -> isUsable(part.row())).toList();
+        skip(rows.size() - changes.size() - taken.size());
+        List<Item> items = taken.stream().map(this::item).toList();
         decide(sources(items));
         findGone(rows);
         saySums();
@@ -104,35 +111,57 @@ final class StockPlan {
         skip(1);
     }
 
-    /** What cannot be read neither closes nor changes what is there (FM-IMP-3). */
+    /**
+     * What cannot be read neither closes nor changes what is there (FM-IMP-3). This comes before everything else that
+     * keeps a row out: whatever that is, nobody knows how much of the product there is (D86).
+     */
     private void leaveUnsure(GrocyStockRow row) {
         StockedProduct product = references.products().get(row.product());
-        SourceRef ref = SourceRef.of(ENTITY, row.id(), product.name());
+        KnownStock entry = entryOf(row);
+        SourceRef ref = SourceRef.of(ENTITY, row.id(), product == null && entry != null ? entry.productName()
+                : references.nameOf(row.product()));
         BigDecimal amount = row.amount();
-        if (amount != null) {
-            report.say(ref, amount.signum() < 0 && !row.hasStockId() ? ImportMessageCode.STOCK_NEGATIVE_OF_UNKNOWN
-                    : ImportMessageCode.STOCK_UNSURE, ImportArgument.number(amount),
-                    ImportArgument.text(product.unit()));
+        if (amount != null) { // without stock_id only an amount below 0 is unsure
+            report.say(ref, row.stockId() == null ? ImportMessageCode.STOCK_NEGATIVE_OF_UNKNOWN
+                    : ImportMessageCode.STOCK_UNSURE, ImportArgument.number(amount), unitOf(product));
         } else if (row.isAbsent(GrocyStockRow.AMOUNT)) {
             report.say(ref, ImportMessageCode.STOCK_AMOUNT_ABSENT);
         } else {
             report.say(ref, ImportMessageCode.STOCK_AMOUNT_NOT_READABLE,
                     ImportArgument.text(row.sent(GrocyStockRow.AMOUNT)));
         }
-        unsureProducts.add(product.id());
+        if (product != null) {
+            unsureProducts.add(product.id());
+        } else if (entry != null) {
+            unsureProducts.add(entry.productId());
+        }
         leaveOut(row);
     }
 
-    private List<GrocyStockRow> withProduct(List<GrocyStockRow> rows) {
+    private @Nullable KnownStock entryOf(GrocyStockRow row) {
+        Long id = known.idOf(row.id());
+        return id == null ? null : entries.get(id);
+    }
+
+    private static ImportArgument unitOf(@Nullable StockedProduct product) {
+        return product != null && product.unitId() != null ? ImportArgument.text(product.unit())
+                : ImportArgument.key(UNKNOWN_UNIT);
+    }
+
+    private boolean isUsable(GrocyStockRow row) {
+        StockedProduct product = references.products().get(row.product());
+        return product != null && product.tracked() && product.unitId() != null;
+    }
+
+    /** @param unsure those among them that are left out already; they count here as well */
+    private void leaveOutWithoutProduct(List<GrocyStockRow> rows, Set<GrocyStockRow> unsure) {
         Map<Long, List<GrocyStockRow>> without = new LinkedHashMap<>();
-        List<GrocyStockRow> usable = new ArrayList<>();
         for (GrocyStockRow row : rows) {
-            StockedProduct product = references.products().get(row.product());
-            if (product != null && product.tracked() && product.unitId() != null) {
-                usable.add(row);
-            } else {
-                leaveOut(row);
+            if (!isUsable(row)) {
                 without.computeIfAbsent(row.product(), _ -> new ArrayList<>()).add(row);
+                if (!unsure.contains(row)) {
+                    leaveOut(row);
+                }
             }
         }
         if (references.products().isEmpty() && !rows.isEmpty()) {
@@ -142,7 +171,6 @@ final class StockPlan {
             without.remove(0L);
             without.forEach((product, left) -> sayLeftOut(product, ImportArgument.number(left.size())));
         }
-        return usable;
     }
 
     private void sayLeftOut(long number, ImportArgument rows) {
@@ -157,8 +185,7 @@ final class StockPlan {
     }
 
     private void sayWithoutProduct(GrocyStockRow row) {
-        Long id = known.idOf(row.id());
-        KnownStock entry = id == null ? null : entries.get(id);
+        KnownStock entry = entryOf(row);
         if (entry != null) {
             unsureProducts.add(entry.productId());
         }
@@ -216,8 +243,7 @@ final class StockPlan {
 
     private Item item(StockSetOff.Taken taken) {
         StockedProduct product = references.products().get(taken.row().product());
-        Long id = known.idOf(taken.row().id());
-        KnownStock entry = id == null ? null : entries.get(id);
+        KnownStock entry = entryOf(taken.row());
         return new Item(taken.row(), taken.amount(), product, entry != null && isOf(entry, product) ? entry : null);
     }
 
@@ -265,7 +291,7 @@ final class StockPlan {
         return new SourceStock(item.entry(), item.product().id(), item.amount(), unit(item),
                 item.product().stockUnitId(), location, fields.dueDate(item), opened, fields.openedOn(item, opened),
                 fields.date(item, StockDate.PURCHASED_ON), fields.price(item), !fields.isPriceUsable(item.row()),
-                fields.store(item), fields.note(item.row(), item.ref(), item.entry() == null),
+                fields.store(item), fields.note(item),
                 Long.toString(item.row().id()));
     }
 
@@ -296,6 +322,11 @@ final class StockPlan {
                 skip(1);
                 continue;
             }
+            boolean wayPlanned = decision.kind() == StockDecision.Kind.NOT_CONVERTIBLE && isWayPlanned(item);
+            if (LEFT_OUT.contains(decision.kind()) && !wayPlanned) { // what was said about its values is not true then
+                report.nothingChanged(item.ref());
+                fields.leftOut(item);
+            }
             switch (decision.kind()) {
                 case CREATE, CHANGE -> {
                     changes.add(booking(item));
@@ -312,7 +343,7 @@ final class StockPlan {
                 }
                 case LEFT_ALONE -> skip(1);
                 case NOT_CONVERTIBLE -> {
-                    if (isWayPlanned(item)) {
+                    if (wayPlanned) {
                         planned++;
                     } else {
                         withoutWay.add(item);

@@ -5,6 +5,8 @@ import de.tiktak.grocman.stock.domain.KnownStock;
 import de.tiktak.grocman.stock.domain.StockEntry;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 
@@ -14,10 +16,12 @@ import org.jspecify.annotations.Nullable;
  */
 final class StockFields {
 
+    private static final String NOTE = "note";
+
     private final StageReport report;
     private final StockReferences references;
-    private int withoutPrice;
-    private int withoutStore;
+    private final Set<Long> withoutPrice = new HashSet<>();
+    private final Set<Long> withoutStore = new HashSet<>();
 
     StockFields(StageReport report, StockReferences references) {
         this.report = report;
@@ -85,7 +89,7 @@ final class StockFields {
             return null;
         }
         if (price != null && price.signum() == 0) {
-            withoutPrice++;
+            withoutPrice.add(item.row().id());
             return null;
         }
         return price;
@@ -103,7 +107,7 @@ final class StockFields {
         long number = item.row().row().reference(GrocyStockRow.STORE).orElse(0);
         Long store = references.storeIds().get(number);
         if (number != 0 && store == null) {
-            withoutStore++;
+            withoutStore.add(item.row().id());
         }
         return store;
     }
@@ -141,9 +145,19 @@ final class StockFields {
                 Stream.concat(Stream.of(arguments), Stream.of(sent)).toArray(ImportArgument[]::new));
     }
 
-    /** @param say whether it is taken over: later the note is the user's */
-    @Nullable String note(GrocyStockRow row, SourceRef ref, boolean say) {
-        String sent = row.row().text("note");
+    /** Taken over by a new entry only: later the note is the user's. */
+    @Nullable String note(StockPlan.Item item) {
+        GrocyStockRow row = item.row();
+        SourceRef ref = item.ref();
+        boolean say = item.entry() == null;
+        if (row.row().isUnreadableText(NOTE)) {
+            if (item.entry() != null) {
+                return item.entry().note();
+            }
+            sayNotUsable(item, label("NOTE"), NOTE);
+            return null;
+        }
+        String sent = row.row().text(NOTE);
         if (sent == null) {
             return null;
         }
@@ -167,11 +181,17 @@ final class StockFields {
         }
     }
 
+    /** The row is not imported after all. */
+    void leftOut(StockPlan.Item item) {
+        withoutPrice.remove(item.row().id());
+        withoutStore.remove(item.row().id());
+    }
+
     int withoutPrice() {
-        return withoutPrice;
+        return withoutPrice.size();
     }
 
     int withoutStore() {
-        return withoutStore;
+        return withoutStore.size();
     }
 }
