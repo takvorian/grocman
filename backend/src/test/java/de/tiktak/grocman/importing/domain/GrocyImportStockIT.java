@@ -881,7 +881,7 @@ class GrocyImportStockIT extends ImportTestBase {
         assertThat(codes(run)).hasSize(5);
     }
 
-    /** How a product of an earlier import can be lost in Grocy. */
+    /** How a record of an earlier import can be lost in Grocy. */
     enum Lost { ROW_GONE, NAME_UNREADABLE, NAME_TOO_LONG, NAME_WITH_KEY }
 
     static Stream<Arguments> lostProducts() {
@@ -889,20 +889,35 @@ class GrocyImportStockIT extends ImportTestBase {
                 .map(behaviour -> Arguments.of(lost, behaviour)));
     }
 
-    private void lose(long product, Lost lost) {
+    private void lose(String table, long number, Lost lost) {
         switch (lost) {
-            case ROW_GONE -> grocy.remove(PRODUCTS, product);
-            case NAME_UNREADABLE -> grocy.row(PRODUCTS, product).putArray("name").add("x");
-            case NAME_TOO_LONG -> grocy.row(PRODUCTS, product).put("name", "x".repeat(101));
-            case NAME_WITH_KEY -> grocy.row(PRODUCTS, product).put("name", "x" + FakeGrocy.KEY);
+            case ROW_GONE -> grocy.remove(table, number);
+            case NAME_UNREADABLE -> grocy.row(table, number).putArray("name").add("x");
+            case NAME_TOO_LONG -> grocy.row(table, number).put("name", "x".repeat(101));
+            case NAME_WITH_KEY -> grocy.row(table, number).put("name", "x" + FakeGrocy.KEY);
         }
     }
 
-    /** {@code code name arguments} of everything about stock. */
+    /** {@code code number name arguments} of everything about stock. */
     private static List<String> aboutStock(JsonNode messages) {
         return messages.valueStream().filter(message -> message.path("code").asString().startsWith("STOCK_"))
-                .map(message -> message.path("code").asString() + " " + message.path("recordName").asString() + " "
-                        + message.path("arguments")).sorted().toList();
+                .map(message -> String.join(" ", message.path("code").asString(),
+                        message.path("externalId").asString("-"), message.path("recordName").asString("-"),
+                        message.path("arguments").toString())).sorted().toList();
+    }
+
+    /** An import of which the preview says the same about the stock, in messages and counts (FM-IMP-5). */
+    private JsonNode importedAsPreviewed(ImportBehaviour behaviour) throws Exception {
+        JsonNode preview = preview(behaviour);
+        JsonNode run = completed(imported(behaviour, answersOf(preview)));
+        assertThat(aboutStock(log(run.path("id").asLong(), "de"))).as("%s of %s", behaviour, scope)
+                .isEqualTo(aboutStock(preview.path("hints")));
+        assertThat(stockCounts(run)).as("%s of %s", behaviour, scope).isEqualTo(stockCounts(preview));
+        return run;
+    }
+
+    private static List<List<ImportScope>> stockAloneAndWithMasterData() {
+        return List.of(List.of(ImportScope.STOCK), List.of(ImportScope.MASTER_DATA, ImportScope.STOCK));
     }
 
     @ParameterizedTest // FM-IMP-3, D86: whatever becomes of its row, an imported product is the one it became before
@@ -912,23 +927,92 @@ class GrocyImportStockIT extends ImportTestBase {
         stockRow(2, FLOUR, 200);
         stockRow(3, FLOUR, 300);
         update();
-        lose(FLOUR, lost);
+        lose(PRODUCTS, FLOUR, lost);
         grocy.remove(STOCK, 3);
         stockRow(4, FLOUR, 300).put("amount", "?");
-        for (List<ImportScope> chosen : List.of(List.of(ImportScope.STOCK),
-                List.of(ImportScope.MASTER_DATA, ImportScope.STOCK))) {
+        for (List<ImportScope> chosen : stockAloneAndWithMasterData()) {
             scope = chosen;
 
-            List<String> planned = aboutStock(preview(behaviour).path("hints"));
-            JsonNode run = completed(imported(behaviour, Map.of()));
+            JsonNode run = importedAsPreviewed(behaviour);
 
-            assertThat(aboutStock(log(run.path("id").asLong(), "en"))).as("the preview says what the run does")
-                    .isEqualTo(planned);
-            assertThat(planned).filteredOn(text -> !text.startsWith("STOCK_PRODUCT_NOT_IMPORTED")).containsExactly(
-                    "STOCK_AMOUNT_NOT_READABLE Mehl [\"?\"]", "STOCK_KEPT_UNSURE Mehl [\"1\"]");
+            assertThat(aboutStock(log(run.path("id").asLong(), "en")))
+                    .filteredOn(text -> !text.startsWith("STOCK_PRODUCT_NOT_IMPORTED")).containsExactly(
+                            "STOCK_AMOUNT_NOT_READABLE 4 Mehl [\"?\"]", "STOCK_KEPT_UNSURE 1 Mehl [\"1\"]");
             assertThat(said(run, "STOCK_PRODUCT_NOT_IMPORTED")).hasSize(lost == Lost.ROW_GONE ? 1 : 0);
             assertThat(amounts()).containsExactly("2: 200", "3: 300");
         }
+    }
+
+    static Stream<Arguments> lostBasics() {
+        return Stream.of(Map.entry(UNITS, GRAM), Map.entry(LOCATIONS, CELLAR), Map.entry(STORES, SHOP))
+                .flatMap(basic -> lostProducts().map(Arguments::get)
+                        .map(lost -> Arguments.of(basic.getKey(), basic.getValue(), lost[0], lost[1])));
+    }
+
+    @ParameterizedTest // FM-IMP-3, FM-IMP-5: so is a unit, a location or a store
+    @MethodSource("lostBasics")
+    void stockOfABasicRecordGrocyHasNoMore(String table, long number, Lost lost, ImportBehaviour behaviour)
+            throws Exception {
+        basics();
+        stockRow(1, FLOUR, 100).put("shopping_location_id", SHOP);
+        update();
+        lose(table, number, lost);
+        stockRow(2, RICE, -4).putNull("stock_id");
+        long amount = 100;
+        for (List<ImportScope> chosen : stockAloneAndWithMasterData()) {
+            scope = chosen;
+            amount += 50;
+            grocy.row(STOCK, 1).put("amount", amount);
+            stockRow(amount, FLOUR, amount).put("shopping_location_id", SHOP);
+
+            JsonNode run = importedAsPreviewed(behaviour);
+
+            boolean follows = behaviour == ImportBehaviour.UPDATE;
+            assertThat(aboutStock(log(run.path("id").asLong(), "en"))).filteredOn(
+                    text -> !text.startsWith("STOCK_UNIT_MISSING")) // about the values of the products
+                    .containsExactlyElementsOf(Stream.of(
+                            follows ? "STOCK_CHANGED - - [\"1\",\"0\",\"EUR\"]" : "",
+                            "STOCK_CREATED - - [\"1\",\"0\",\"EUR\"]",
+                            "STOCK_NEGATIVE_OF_UNKNOWN 2 Reis [\"-4\",\"Gramm\"]")
+                            .filter(text -> !text.isEmpty()).toList());
+            assertThat(inStock()).contains((follows ? "1: " + amount : "1: 100") + " Keller - closed - - - Laden -",
+                    amount + ": " + amount + " Keller - closed - - - Laden -");
+        }
+    }
+
+    @ParameterizedTest // FM-IMP-3, FM-IMP-5: what an import made and somebody deleted since is nothing any more
+    @EnumSource(ImportBehaviour.class)
+    void stockOfAProductDeletedInBoth(ImportBehaviour behaviour) throws Exception {
+        basics();
+        StoredProduct rice = product("Reis");
+        productService.delete(rice.id(), rice.version());
+        grocy.remove(PRODUCTS, RICE);
+        stockRow(1, RICE, 5);
+        stockRow(2, RICE, 5).put("amount", "?");
+        for (List<ImportScope> chosen : stockAloneAndWithMasterData()) {
+            scope = chosen;
+
+            JsonNode run = importedAsPreviewed(behaviour);
+
+            assertThat(aboutStock(log(run.path("id").asLong(), "en"))).containsExactly(
+                    "STOCK_AMOUNT_NOT_READABLE 2 2 [\"?\"]", "STOCK_PRODUCT_NOT_IMPORTED 2 2 [\"2\"]");
+            assertThat(amounts()).isEmpty();
+        }
+    }
+
+    @Test // FM-IMP-3: nobody knows whether a note differs that cannot be read
+    void unreadableNote_ofAnEntryWithANote() throws Exception {
+        basics();
+        stockRow(1, FLOUR, 100).put("note", "hinten");
+        update();
+        grocy.row(STOCK, 1).put("amount", 90).putArray("note").add("vorn");
+
+        JsonNode run = importedAsPreviewed(ImportBehaviour.UPDATE);
+
+        assertThat(said(run, "STOCK_VALUE_KEPT")).containsExactly(
+                "1: Note stays as it is in GrocMan: \"?\" from Grocy cannot be taken over.");
+        assertThat(codes(run)).doesNotContain("STOCK_NOTE_DIFFERS");
+        assertThat(inStock()).containsExactly("1: 90 Keller - closed - - - - hinten");
     }
 
     @Test // FM-IMP-3: "import the master data first" is no advice about products that are there

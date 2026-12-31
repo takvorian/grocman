@@ -11,6 +11,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -86,9 +87,9 @@ final class ProductPlan {
         return draft == null ? null : new Planned(target.id(), draft);
     }
 
-    /** What a product of GrocMan is called after the import, also one Grocy no longer has; {@code null}: deleted. */
-    @Nullable String nameOf(long id) {
-        return assignment.stored().containsKey(id) ? nameAfterwards(id) : null;
+    /** The products GrocMan has before the import. */
+    Set<Long> storedIds() {
+        return assignment.stored().keySet();
     }
 
     /** Whether the rules refused it when it was saved: nothing about it has changed. */
@@ -308,8 +309,8 @@ final class ProductPlan {
         return Objects.requireNonNull(assignment.stored().get(id), "a product of GrocMan").draft().name();
     }
 
-    /** What a product of GrocMan is called now that everything is saved. */
-    private String nameAfterwards(long id) {
+    /** What a product of GrocMan is called after the import, also one Grocy no longer has. */
+    String nameAfterwards(long id) {
         ProductTarget target = withId(id);
         return target == null || target.stored() != null && isRefused(target) ? storedName(id) : target.name();
     }

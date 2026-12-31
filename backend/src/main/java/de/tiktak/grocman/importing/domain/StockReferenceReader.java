@@ -75,36 +75,26 @@ class StockReferenceReader {
                 .collect(Collectors.toMap(StoredProduct::id, Function.identity()));
         Map<Long, String> unitNames = new UnitAdapter(units).stored().stream()
                 .collect(Collectors.toMap(StoredRecord::id, StoredRecord::name));
-        KnownOrigins knownProducts = origins(ImportEntity.PRODUCT);
-        KnownOrigins knownUnits = origins(ImportEntity.UNIT);
+        Map<Long, Long> productIds = known(ImportEntity.PRODUCT, stored.keySet());
+        Map<Long, Long> unitIds = known(ImportEntity.UNIT, unitNames.keySet());
         Map<Long, StockedProduct> found = new HashMap<>();
         for (GrocyRow row : rows) {
-            StoredProduct product = stored.get(knownProducts.idOf(row.id()));
+            StoredProduct product = stored.get(productIds.get(row.id()));
             if (product != null) {
                 long unit = row.reference(STOCK_UNIT).orElse(0);
-                Long unitId = knownUnits.idOf(unit);
-                found.put(row.id(), stocked(product.id(), product.draft(), unitId != null
-                        && unitNames.containsKey(unitId) ? unitId : null, unit, unitNames::get));
+                found.put(row.id(), stocked(product.id(), product.draft(), unitIds.get(unit), unit, unitNames::get));
             }
         }
         Map<Long, Place> places = places();
-        return new StockReferences(found, knownProducts(id -> {
-            StoredProduct product = stored.get(id);
-            return product == null ? null : product.draft().name();
-        }), names(rows), known(ImportEntity.LOCATION, places.keySet()), places,
+        return new StockReferences(found, knownProducts(stored.keySet(), id -> stored.get(id).draft().name()),
+                names(rows), known(ImportEntity.LOCATION, places.keySet()), places,
                 known(ImportEntity.STORE, stores.stored().stream().map(StoredRecord::id).collect(Collectors.toSet())));
     }
 
-    /** @param nameOf what a product of GrocMan is called after the import; {@code null}: it was deleted */
-    private Map<Long, KnownProduct> knownProducts(Function<Long, @Nullable String> nameOf) {
-        Map<Long, KnownProduct> known = new HashMap<>();
-        origins(ImportEntity.PRODUCT).internalIds().forEach((number, id) -> {
-            String name = nameOf.apply(id);
-            if (name != null) {
-                known.put(Long.valueOf(number), new KnownProduct(id, name));
-            }
-        });
-        return known;
+    /** @param nameOf what a product of GrocMan is called after the import */
+    private Map<Long, KnownProduct> knownProducts(Set<Long> existing, Function<Long, String> nameOf) {
+        return known(ImportEntity.PRODUCT, existing).entrySet().stream().collect(Collectors.toMap(Map.Entry::getKey,
+                known -> new KnownProduct(known.getValue(), nameOf.apply(known.getValue()))));
     }
 
     private static StockedProduct stocked(long id, ProductDraft product, @Nullable Long unitId, long unit,
@@ -118,8 +108,7 @@ class StockReferenceReader {
 
     /** The records Grocy's are, as far as they are still there. */
     private Map<Long, Long> known(ImportEntity entity, Set<Long> existing) {
-        return origins(entity).internalIds().entrySet().stream().filter(known -> existing.contains(known.getValue()))
-                .collect(Collectors.toMap(known -> Long.valueOf(known.getKey()), Map.Entry::getValue));
+        return origins(entity).idsAmong(existing);
     }
 
     private Map<Long, Place> places() {
@@ -131,20 +120,20 @@ class StockReferenceReader {
     // --- Planned ----------------------------------------------------------------------------------------------------
 
     private StockReferences planned(ProductPlan plan, ImportedBasics basics, List<GrocyRow> rows) {
+        Map<Long, Long> unitIds = basics.units().idsAfterwards();
         Map<Long, StockedProduct> found = new HashMap<>();
         for (GrocyRow row : rows) {
             ProductPlan.Planned product = plan.planned(row.id());
             if (product != null) {
                 long unit = row.reference(STOCK_UNIT).orElse(0);
-                RecordTarget<?> unitTarget = basics.units().target(unit);
-                found.put(row.id(), stocked(product.id(), product.draft(),
-                        unitTarget == null ? null : Long.valueOf(unitTarget.id()), unit, basics.units()::nameOf));
+                found.put(row.id(), stocked(product.id(), product.draft(), unitIds.get(unit), unit,
+                        basics.units()::nameOf));
             }
         }
         Map<Long, Place> places = places();
         basics.locations().targets().values().forEach(target -> places.put(target.id(), planned(target)));
-        return new StockReferences(found, knownProducts(plan::nameOf), names(rows), ids(basics.locations()), places,
-                ids(basics.stores()));
+        return new StockReferences(found, knownProducts(plan.storedIds(), plan::nameAfterwards), names(rows),
+                basics.locations().idsAfterwards(), places, basics.stores().idsAfterwards());
     }
 
     private static Place planned(RecordTarget<LocationDraft> target) {
@@ -152,11 +141,5 @@ class StockReferenceReader {
         return new Place(target.id(), UniqueNames.comparisonKey(target.name()), target.name(), target.isActive(),
                 stored == null ? LocationAdapter.isFreezer(target.leader())
                         : stored.draft().type() == LocationType.FREEZER);
-    }
-
-    private static Map<Long, Long> ids(NamedRecordPlan<?> plan) {
-        Map<Long, Long> ids = new HashMap<>();
-        plan.targets().forEach((number, target) -> ids.put(number, target.id()));
-        return ids;
     }
 }
