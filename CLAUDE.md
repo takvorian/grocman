@@ -66,7 +66,8 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   in PascalCase), valid patterns, no key in two files, no two keys differing only in case.
 - Server code resolves texts only through `common.text.MessageResolver` (the i18n module's `DatabaseMessageResolver`):
   reads come from an in-memory snapshot. A change to texts or languages publishes `i18n.domain.TextsChanged` inside
-  its transaction; after the commit the snapshot is marked outdated and the next read outside a transaction reloads
+  its transaction; after the commit (also when its answer was lost) the snapshot is outdated and the next read outside
+  a transaction reloads
   it (no second connection; a failed load is retried by the next read). A read inside a transaction while the
   snapshot is outdated reads the texts once through that transaction (its connection) and keeps them bound to that
   transaction only, never published as the shared snapshot: one extra read per transaction while outdated, and a
@@ -88,7 +89,8 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   only `GrocmanApplication`. A module uses other modules only through their `domain` (services, value types), never
   through their `api`, `persistence` or `config`. ArchUnit enforces this (`ArchitectureTest`; a new module adds its name
   to `MODULES`). `common` holds the shared building blocks and may be used everywhere: `common.domain` (`BaseEntity`,
-  `CurrentUserProvider`, `OptimisticLocking`, `TimePrecision`), `common.error` (`ErrorCodes`, `GrocmanException` and
+  `CurrentUserProvider`, `OptimisticLocking`, `TimePrecision`, `CommittedSnapshot`), `common.error` (`ErrorCodes`,
+  `GrocmanException` and
   subclasses, `GlobalExceptionHandler`), `common.api` (`PageQuery`, `Paging`, `PageResponse`, `Ref`, `Patch`),
   `common.json` (`ExternalJson`), `common.text` (`MessageResolver`, `InstallationLanguage`, `UniqueNames`,
   `LanguageCode`, `ShippedTexts`, `PropertiesFormat`, `TextPattern`, `MessageNumbers`), `common.validation` (`@Amount`,
@@ -280,7 +282,12 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   needs no row. A reset keeps the row with value `null`, so its version keeps counting; rows disappear only with their
   user. Read them through `setting.domain.SettingsService` (`timeZone()`, `currency()`, `weekStart()`,
   `value(definition)`, `userValue(definition, userId)`, `secret(definition)`): an in-memory snapshot replaced after each
-  committed change, so reading costs no query (single instance). Never use a constant time zone or currency:
+  committed change, so reading costs no query (single instance). Every call may see a newer state than the one
+  before: settings that belong together, above all a secret and the settings it is `sentTo`, are read from one
+  `SettingsService.view()` (`SettingsView.value` / `secret`; a test pins it with
+  `testsupport.SettingsReplacedWhileRead`). Inside a transaction settings are not transactional data: it can see two
+  values of a setting, and its own change only by chance; never rely on either. Never use a constant time zone or
+  currency:
   `SettingsService.timeZone()` / `currency()` (Q-NF-5). Changes go only through `PUT /api/v1/settings` and `PUT
   /api/v1/me/settings` (version per entry, `null` = never changed). A stored value is compared in its canonical form, so
   another spelling of the same value is no change for a bound secret. The answer names the settings a bound secret is
@@ -468,6 +475,18 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   (`ShippedLabelFormat`) are created once (marker `ShippedDataSet.LABEL_FORMATS` in `shipped_data`) and are ordinary
   formats afterwards: changeable, deletable, never looked up by code. The setting `LabelSettings.DEFAULT_FORMAT` holds
   the id of a format, 0 = none.
+- Data of the database that all requests share in memory (settings, texts) is held only by
+  `common.domain.CommittedSnapshot`, never by a field of its own: only a load that provably includes the commit is
+  shared (outside any transaction, or right after a commit on the connection of the finished transaction), and a read
+  inside a transaction while the copy is outdated gets that transaction's own view, kept until it ends and never
+  shared. Whoever changes the data calls `changed()` inside the changing transaction, before its commit begins; the
+  copy is outdated once a commit was attempted, also when its answer was lost or another synchronization failed after
+  it. `Refresh.AFTER_COMMIT` is only for a loader that reads projections in one statement; one that reads entities
+  uses `AT_NEXT_READ`. `load()`, and so `SettingsService.loadAtStart()` and `DatabaseMessageResolver.refresh()`,
+  throws inside a transaction. Tests of a lost commit answer import `testsupport.LostCommitAnswers` (a context of
+  its own). On this project's Windows machines a Gradle filter that matches a file name in `backend/` (`--tests
+  '*Setting*'` → `settings.gradle.kts`) silently selects nothing: use package patterns
+  (`'de.tiktak.grocman.setting.*'`) and check the number of tests that ran.
 - Barcode lookup (`barcode`, FM-BC, FM-P-5, FM-P-9): a built-in service is one Spring component implementing
   `BarcodeLookupProvider`; its row in `barcode_provider` (active, order, time limit, key) is created at the next start
   (`BarcodeProvidersBootstrap`), shipped services are deactivated, never deleted or renamed; services configured by the
@@ -819,7 +838,8 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   `users.tokenWithPermissions(…)` or `users.signInWithToken(username, password)` return a `TestToken`, applied with
   `.with(token)` (only the `Authorization` header). Tests of container limits use
   `@IntegrationTest(webEnvironment = RANDOM_PORT)`. Integration tests that change global settings restore them
-  (delete their rows and call `SettingsService.loadAtStart()`); test-only definitions are in `testsupport.TestSettings`.
+  (delete their rows and call `SettingsService.loadAtStart()`, outside any transaction: it throws inside one);
+  test-only definitions are in `testsupport.TestSettings`.
   Never change the password of or lock the bootstrap
   administrator `admin` of the shared test database. Rules about the whole installation (the last administrator,
   W24.4) are tested with `@OwnDatabaseIntegrationTest` instead: a database of its own on the same database system,
@@ -1751,6 +1771,16 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   it cannot see: reviews reject it. The arguments of a key helper (`field`, `button`, `dialog`, `region`) are never
   written out either: `t(…)`, or the constant or property the test made them in. Expected numbers and dates come from
   `numberIn` / `dateIn` (`e2e/support/formats.ts`), never from `Intl`.
+- The import (FM-IMP, W26) reads only from the stand-in `grocman-e2e-grocy` (`e2e/grocy/`: the recordings of the
+  backend's tests, and households of a test's own under `/households/<mark>`, `…/later`, `…/empty`), never from a
+  real Grocy. A flow that imports does it inside `withImportsAlone` (`exclusive.ts`), from saving the address until
+  its last import has ended, and calls `leaveTimeForImports(own)` in `test.beforeEach`; the order of the locks is
+  always imports, notifications, product groups. The fixture `grocy` (`grocy.ts`, `household.ts`: `Household`,
+  `Situation`) imports through the API, checks that preview and run read the address just saved, compares counts with
+  what was there before (`grocy.before()`), and settles what an import brings to the bell (`settledAfter` for
+  several runs that belong together; never nest `withNotificationsAlone` in it). The page is driven with
+  `ImportPage` (`importPage.ts`), imported stock is read with `importedStock.ts`, a hand scanner is typed with
+  `scanner.ts`. In CI the whole run ends after 18 minutes (`globalTimeout`); a navigation may take a minute.
 - Never wait for a time: wait for what the user sees. Lines have at most 120 characters (ESLint). No retries: a test
   that fails now and then has a defect, in the test or in the application; find it.
 
