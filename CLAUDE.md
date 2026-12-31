@@ -756,8 +756,10 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   it. Messages are a code with arguments (`ImportMessageCode`, texts `server.import.message.<CODE>`), never a finished
   text. One run at a time (`uk_import_run_running_key`), progress from `ImportRunner.liveCounts`. The address of Grocy
   is stored without the default port of its scheme (`SettingCodecs.canonicalText` for a setting with one stored form);
-  the warning about another address is in the preview and in the log of the run, and any completed run at the new
-  address ends it (`origins_current`). Tests use `FakeGrocy`, `ImportRunFixture` and a database of their own
+  the warning about another address is in the preview and in the log of the run; only a completed run that includes
+  the master data ends it (`origins_current`, D84 r), and once a run has saved mappings while it holds, it is said at
+  every address, the old one too, until then (`origins_mixed`, `SOURCE_ADDRESSES_MIXED`, D84 s). Tests use
+  `FakeGrocy`, `ImportRunFixture` and a database of their own
   (`grocman_importing`, `GrocyImportIT`); the only real Grocy is the local test container of `deploy/grocy-test`
   (`grocy.sh`), never a system of the owner.
 - Products in the import (`importing`, FM-IMP-3, D84): products and their conversions are planned together and saved
@@ -771,6 +773,24 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   `UnitConversionResolver.resolvePlanned`, the same rules as `resolve`. Grocy's tare is in the stock unit and becomes
   grams through `TareWeights`. The preview cannot know a refusal of the run, so its counts may differ for the records
   that depend on a refused one. `GrocyImportProductsIT` pins the statements of a run: none per product.
+- Barcodes, stock and pictures in the import (`importing`, FM-IMP-3, FM-P-4, FM-P-9, D84 to D87): the stages run in
+  the order basic master data, products, barcodes, stock, pictures (`@Order`; the pictures last, because they take
+  longest). What a stage leaves for the next ones of the same run or preview goes through `StageHandover`: a table of
+  Grocy is read once per run (`rows(grocy, table)`), and a later stage goes by the planned products in a preview and
+  by what is saved in a run. Barcodes are saved only by `masterdata.domain.BarcodeSync` (the rules of a single save, a
+  fixed number of statements, not all or nothing: a refused barcode is left as it is and said; the last price is never
+  touched), the present stock only by `stock.domain.StockSync`: one `INVENTORY` transaction per run with the source
+  `BookingSource.IMPORT_STOCK`, one row per entry created, changed or closed, none when nothing changes. It counts
+  nowhere (`JournalPart`), cannot be reversed (422 `REVERSAL_IMPORTED`), proposes nothing (an entry is exactly what
+  Grocy says) and never touches an entry on which something was booked in GrocMan since (D86). A value of a stock row
+  that cannot be read never closes or changes stock; while a row of a product is unsure (unreadable value, below 0),
+  the entries of that product whose rows have vanished stay too, said once per product and run
+  (`STOCK_KEPT_UNSURE`, D86 m, with the limits of D86 n). Negative rows are set off by `StockSetOff` (D86 f).
+  Pictures are fetched one after the other by `PictureTransfer`, outside any transaction, each attached in a
+  transaction of its own (the one stage that saves every record by itself): a picture that fails costs only itself,
+  and the rest is given up only after `MAX_TIMEOUTS` pictures that did not come in time or
+  `MAX_FAILURES_IN_A_ROW` failures in a row (`PICTURES_NOT_FETCHED`). The journal and the prices of Grocy are not
+  imported (D87). No stage needs a statement per row: the import tests pin the counts.
 - No test asks a name server or an outside address: connections go to a loopback address or `localhost`, other names
   appear only as stored values, and validation never resolves a name. Liquibase's usage analytics stay off
   (`spring.liquibase.analytics-enabled: false`); a new library is checked for calls home before it is added.
