@@ -116,7 +116,8 @@ public final class CommittedSnapshot<T> {
     /**
      * The data is changed by the current transaction: outdated once its commit was attempted (see the class), not after
      * a rollback. Call it before the commit begins, not in a synchronization. Without transaction the change counts as
-     * committed.
+     * committed. Not for a scope without a real transaction ({@code SUPPORTS}): there every write is committed at once,
+     * but the change would not count when an exception follows.
      */
     public void changed() {
         if (!TransactionSynchronizationManager.isSynchronizationActive()) {
