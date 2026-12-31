@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fireEvent, screen, within } from '@testing-library/vue';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { settle } from '@/test/app';
 import { appeared, pageHas } from '@/test/events';
 import { problemResponse, type FakeServer } from '@/test/fakeServer';
@@ -11,7 +11,9 @@ import { button, expectFocusOnPage, READER, renderProducts, type ProductPageOpti
 import { simulateKeys } from '@/test/products/scannerKeys';
 import { completeProducts, PRODUCTS_PATH, type StoredProduct } from '@/test/products/productsServer';
 
+/** The keys here are those of a person: as fast as a test sends them they would be a scan (W04.4). */
 const keys = simulateKeys();
+beforeEach(() => keys.likePerson());
 const STORES_PATH = '/api/v1/stores';
 const CONTRACT = resolve(process.cwd(), '../backend/openapi/openapi.json');
 
@@ -1416,7 +1418,6 @@ describe('bulk editing of products (W06, FM-P-7)', () => {
   }, 60_000);
 
   it('W06.3, W04.4: a scan into a cell is not used and said; an open editor keeps what the user typed, a cell without one stays', async () => {
-    keys.likePerson();
     const { user, save, stored } = await renderBulk();
     await user.click(cell('Milk', 'Short text for the label'));
     await user.keyboard('MI');

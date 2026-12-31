@@ -64,7 +64,7 @@ describe('import, steps 3 and 4: the run and its log (W26.4)', () => {
       await nextReading();
       await shown(/^The import has ended\. Warnings: 0, errors: 0\.$/);
       expect(overview()).toEqual(['1. Connection Done', '2. Preview Not yet', '3. Import Not yet', '4. Log You are here *']);
-      await waitFor(() => expect(rowsOf(messages())).toEqual([['Note', 'Units', 'Piece', 'GrocMan already had "Piece"; it stays as it is.']]));
+      await waitFor(() => expect(rowsOf(messages())).toEqual([['Note', 'GrocMan already had "Piece"; it stays as it is.', 'Units', 'Piece']]));
       expect(screen.getByRole('link', { name: 'Open this log under "System"' })).toHaveAttribute('href', '/settings/system/imports/1');
       const readings = server.requestsTo('GET', runPath(1)).length;
       await vi.advanceTimersByTimeAsync(3 * PROGRESS_REFRESH_MS);
@@ -318,9 +318,9 @@ describe('import, steps 3 and 4: the run and its log (W26.4)', () => {
     await user.selectOptions(screen.getByRole('combobox', { name: 'Importance' }), 'WARNING');
     await waitFor(() => expect(rowsOf(messages())).toHaveLength(2));
     await user.selectOptions(screen.getByRole('combobox', { name: 'Kind of record' }), 'UNIT');
-    await waitFor(() => expect(rowsOf(messages()).map((row) => row[2])).toEqual(['Can']));
+    await waitFor(() => expect(rowsOf(messages()).map((row) => row[3])).toEqual(['Can']));
     await switchLanguage(server, user, 'Deutsch');
-    await pageBecomes(() => expect(rowsOf(screen.getByRole('table', { name: 'Meldungen' })).map((row) => row[3]))
+    await pageBecomes(() => expect(rowsOf(screen.getByRole('table', { name: 'Meldungen' })).map((row) => row[1]))
       .toEqual(['Die Mehrzahl ist zu lang oder enthält Zeichen, die GrocMan nicht annimmt; sie wird nicht übernommen.']));
   });
 
