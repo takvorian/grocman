@@ -3,6 +3,7 @@ package de.tiktak.grocman.notification.domain;
 import de.tiktak.grocman.security.domain.UserContact;
 import de.tiktak.grocman.security.domain.UserDirectory;
 import de.tiktak.grocman.setting.domain.SettingsService;
+import de.tiktak.grocman.setting.domain.SettingsView;
 import jakarta.mail.MessagingException;
 import jakarta.mail.internet.AddressException;
 import jakarta.mail.internet.InternetAddress;
@@ -86,15 +87,16 @@ public class MailService {
     }
 
     private Optional<MailAccount> account() {
-        String host = settings.value(definitions.smtpHost());
-        String sender = settings.value(NotificationSettings.SENDER_ADDRESS);
+        SettingsView stored = settings.view(); // Q-SEC-9: the password goes only to the server it was saved with
+        String host = stored.value(definitions.smtpHost());
+        String sender = stored.value(NotificationSettings.SENDER_ADDRESS);
         if (host.isEmpty() || sender.isEmpty()) {
             return Optional.empty();
         }
-        String username = settings.value(NotificationSettings.SMTP_USERNAME);
-        return Optional.of(new MailAccount(host, settings.value(definitions.smtpPort()).intValue(),
-                settings.value(definitions.smtpSecurity()), username.isEmpty() ? null : username,
-                settings.secret(definitions.smtpPassword()).orElse(""), sender,
-                settings.value(NotificationSettings.SENDER_NAME)));
+        String username = stored.value(NotificationSettings.SMTP_USERNAME);
+        return Optional.of(new MailAccount(host, stored.value(definitions.smtpPort()).intValue(),
+                stored.value(definitions.smtpSecurity()), username.isEmpty() ? null : username,
+                stored.secret(definitions.smtpPassword()).orElse(""), sender,
+                stored.value(NotificationSettings.SENDER_NAME)));
     }
 }

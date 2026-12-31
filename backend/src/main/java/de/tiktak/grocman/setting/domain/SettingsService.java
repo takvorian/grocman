@@ -20,6 +20,9 @@ import org.springframework.stereotype.Service;
  * following reads see to the reload. A transaction that reads settings while the snapshot is outdated keeps what it
  * sees itself until it ends, and never decides for others.
  *
+ * <p>Every call may see a newer state than the one before. Settings that belong together, above all a secret and the
+ * settings that say where it is sent (Q-SEC-9), are read from one {@link #view()}.
+ *
  * <p>Stored values that cannot be used count as not set ({@link StoredSettingsReader}).
  */
 @Service
@@ -62,14 +65,14 @@ public class SettingsService {
                 .orElseGet(() -> value(GeneralSettings.COLOR_SCHEME));
     }
 
+    /** The global settings of one moment, for settings that belong together; keep it no longer than one action. */
+    public SettingsView view() {
+        return new SettingsView(snapshot.get(), cipher);
+    }
+
     /** The value of a global, non-secret setting: the stored one or the default. */
     public <T> T value(SettingDefinition<T> definition) {
-        requireScope(definition, SettingScope.GLOBAL);
-        if (definition.isSecret()) {
-            throw new IllegalArgumentException("Read secrets with secret(): " + definition.key());
-        }
-        T defaultValue = definition.defaultValue();
-        return snapshot.get().globalValue(definition.key()).map(definition.codec()::parse).orElse(defaultValue);
+        return view().value(definition);
     }
 
     /** The value of a per-user setting: the user's own, else the default; empty when neither exists. */
@@ -81,10 +84,7 @@ public class SettingsService {
 
     /** The plaintext of a secret setting (Q-SEC-9); empty when none is stored or it cannot be decrypted. */
     public Optional<String> secret(SettingDefinition<String> definition) {
-        if (!definition.isSecret()) {
-            throw new IllegalArgumentException("Not a secret: " + definition.key());
-        }
-        return snapshot.get().globalValue(definition.key()).flatMap(value -> cipher.decrypt(value, definition.key()));
+        return view().secret(definition);
     }
 
     /** Loads the snapshot; called at start, after Liquibase, and outside any transaction. */
@@ -102,7 +102,7 @@ public class SettingsService {
         return stored.isUsable(definition, storedValue);
     }
 
-    private static void requireScope(SettingDefinition<?> definition, SettingScope scope) {
+    static void requireScope(SettingDefinition<?> definition, SettingScope scope) {
         if (definition.scope() != scope) {
             throw new IllegalArgumentException(definition.key() + " is not a " + scope + " setting");
         }

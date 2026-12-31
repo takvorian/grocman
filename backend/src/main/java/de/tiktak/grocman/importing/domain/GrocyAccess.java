@@ -5,6 +5,7 @@ import de.tiktak.grocman.common.error.BusinessRuleException;
 import de.tiktak.grocman.common.error.ErrorCodes;
 import de.tiktak.grocman.common.json.ExternalJson;
 import de.tiktak.grocman.setting.domain.SettingsService;
+import de.tiktak.grocman.setting.domain.SettingsView;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.regex.Pattern;
@@ -49,11 +50,12 @@ public class GrocyAccess {
 
     /** @throws GrocyFailure when it cannot be used */
     OpenGrocy open() {
-        String address = TRAILING_SLASHES.matcher(settings.value(GrocySettings.ADDRESS)).replaceAll("");
+        SettingsView stored = settings.view(); // Q-SEC-9: the key goes only to the address it was saved with
+        String address = TRAILING_SLASHES.matcher(stored.value(GrocySettings.ADDRESS)).replaceAll("");
         if (address.isEmpty()) {
             throw new GrocyFailure(GrocyConnectionStatus.NO_ADDRESS);
         }
-        String key = settings.secret(GrocySettings.API_KEY).map(String::strip).filter(text -> !text.isEmpty())
+        String key = stored.secret(GrocySettings.API_KEY).map(String::strip).filter(text -> !text.isEmpty())
                 .orElseThrow(() -> new GrocyFailure(GrocyConnectionStatus.NO_KEY));
         if (!USABLE_KEY.matcher(key).matches()) {
             throw new GrocyFailure(GrocyConnectionStatus.KEY_UNUSABLE);
