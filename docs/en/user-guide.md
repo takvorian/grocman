@@ -61,6 +61,8 @@ longer while the mouse pointer or the keyboard focus is on the notice. "Undo" re
 - **Later bookings.** If the same stock has been booked on since, undoing is refused, and the notice names the later
   bookings.
 - **No answer.** Press again: it is reversed only once.
+- **After "Edit as table"** in the stock overview (W03) "Undo" takes back only locations and dates. Container type, tare
+  and note stay as they were saved.
 
 **The bell** is there if you have the permission "View stock". Its number says how many notifications are unread: stock
 that is to be chilled, expires soon or has expired, and food below its minimum stock. A click shows the newest 8, the rest is
@@ -68,10 +70,12 @@ on the start page (W02). What the bell has shown counts as read. A notification 
 
 - **"Show in stock"** opens the stock reported, the name opens the food.
 - **Deal with it at once.** With the permission "Book stock" a notification has a button. For "To chill" it names the
-  location, such as "To Fridge", and moves the whole stock entry there at once, without a dialog. If no target is known, the
-  dialog for a transfer opens. For expired stock it opens the dialog for spoilage, for stock expiring soon the one for
+  location, such as "To Fridge", and moves the whole stock entry there at once, without a dialog. If no target is known,
+  or if a transfer requires a key and none is set as the default (W22), nothing is booked at once, and the dialog for a
+  transfer opens instead. For expired stock it opens the dialog for spoilage, for stock expiring soon the one for
   consumption. What is below its minimum stock has none yet; it comes with the shopping list.
-- **Up to date.** The bell is read again after every change of the stock, when you return to the tab and every 5 minutes.
+- **Up to date.** The bell is read again when you change the stock in this tab of the browser, when you return to the
+  tab, and otherwise every 5 minutes. So what others book you see only after at most 5 minutes.
 
 Which events are reported in the web UI is decided in the settings; you unsubscribe from single ones in your profile (W23).
 
@@ -79,8 +83,8 @@ Which events are reported in the web UI is decided in the settings; you unsubscr
 and so past the navigation. Escape closes menus and dialogs. Lists with an order of their own are arranged with the space bar
 on the handle of an entry, the arrow keys and the space bar again; Escape cancels.
 
-**Hand scanner.** A scan never presses a button and never saves, even if the scanner sends Enter at the end. A code of 6
-characters or more counts as a scan; a shorter one is not recognised.
+**Hand scanner.** A scan that GrocMan recognises never presses a button and saves nothing, not even with the Enter at
+its end. Recognised is a code of 6 characters or more that the scanner sends fast enough and ends with Enter.
 
 - **Where scans are taken:** in the dialog for the barcodes of a food (W04), when creating a food (W05), on the page
   "Labels" (W27), when choosing the food in the bookings, and in the window of the camera. The cursor does not have to be
@@ -88,13 +92,22 @@ characters or more counts as a scan; a shorter one is not recognised.
 - **Everywhere else** all stays as it was: a field the scanner typed into gets its content back, and the bottom of the
   window says "The scanned code was not used: nothing is scanned here at the moment." The notice does not name the code.
   If a booking cannot take a scan just now, for example because it is already filled in, it says so itself.
-- **Exceptions.** In search fields and in password fields a scan works as if typed, with Enter. While a page or a dialog
-  has a password field to fill in, no scan is taken there.
-- **Set the delay between characters of the scanner to the minimum.** GrocMan recognises a scan by at most 50 milliseconds
-  between the characters. A slower scanner counts as a person: its Enter can press the button that has the focus. A
-  scanner that stalls twice within one code can do so once as well.
-- **Very fast typing aids.** If two keys come that fast after each other, and right after them Enter or the space bar on a
-  button, this one key press is lost. Press it again.
+- **Exceptions.** In password fields, in the barcode field of "Test with barcode" (W23) and in search fields on pages
+  that take no scans, a scan works as if typed, with Enter. Where scans are taken, it counts even if the cursor is in
+  the search field; the search field gets its content back. While a page or a dialog has a password field to fill in, no
+  scan is taken there.
+- **When a scan sets something off after all.** There may be at most 50 milliseconds between the characters. A slower
+  scanner counts as a person: its Enter can press the button that has the focus. If the cursor is in a text field of an
+  ordinary form, the code stays there, and the Enter can save the form. In a text field this also goes for a code of
+  fewer than 6 characters, however fast it comes. A scanner that stalls twice within one code can press a button once.
+- **What you can do about it.** Set the delay between characters of the scanner to the minimum. Scan only where scans
+  are taken, and otherwise leave the cursor in no field. Do not switch off the Enter at the end: without it GrocMan
+  recognises no scan.
+- **Very fast typing aids.** If two keys come that fast after each other, and right after them Enter or the space bar on
+  a button, this one key press is lost. Press it again. If a program inserts a text snippet of 6 characters or more that
+  fast and sends Enter right after it, it counts as a scan: the field gets its old content back, and the bottom of the
+  window says that the scanned code was not used. Where scans are taken, it is taken as a code. Let the snippet end
+  without Enter.
 
 ### A00 Common elements of the app
 
@@ -146,14 +159,15 @@ notifications and leftovers need "View stock".
   overview with this filter (W03).
 - **"Notifications".** The same as in the bell (W00), with the same buttons. At first there are 6; "Show all" shows the
   others, at most the newest 100. Opening the start page marks nothing as read; "Mark all as read" does.
-- **"Use up leftovers".** What lies in the cooled locations and is due first, 5 entries. The link below shows everything in
-  cooled locations.
+- **"Use up leftovers".** What lies in the cooled locations and is due first, 5 entries. If there are more, a link below
+  shows everything in cooled locations.
 - **"Latest bookings".** The newest 5. "To the journal" leads to all of them (W21) and needs the permission "View journal".
 
 If there is no stock yet, the page names the first steps: create locations, create food, book the first purchase.
 
-The page reads its numbers again after every booking and every 5 minutes. If that fails, what is there stays, and a note says
-that it may be out of date. The shopping list and the meal of the day are added in later versions.
+The page reads its numbers again when you book in this tab of the browser, when you return to the tab, and otherwise
+every 5 minutes; so bookings of others appear with some delay. If that fails, what is there stays, and a note says that
+it may be out of date. The shopping list and the meal of the day are added in later versions.
 
 ### A01 Login, unlock, start, scan quick actions
 
@@ -172,7 +186,9 @@ later you switch it on and off under "More" → "Settings". Without this protect
 - **When it locks.** "Lock after leaving the app": "Immediately" or after 1, 5 or 15 minutes; 5 is preset.
 - **Screen lock.** From Android 11 on, the screen lock of the device works in place of fingerprint or face. On older devices
   you sign in with the password instead.
-- **Unlocking does not work?** "Sign in with password instead" leads to the sign-in.
+- **Unlocking does not work?** "Sign in with password instead" signs you out on the device and leads to the sign-in. The
+  access token used so far stays valid on the server until you sign in on this device again with the same user. If you
+  do not, for example because you give the device away or lose it, revoke the token in your profile on the web.
 - **New fingerprint.** When a fingerprint is added on the device or the screen lock is removed, the app asks for the
   password once, for safety.
 
@@ -633,8 +649,8 @@ users", all others "Settings, texts and import". What concerns only yourself is 
 
 - **General.** "Time zone", "Currency", "First day of the week" and "Default colour scheme". Another currency does not
   convert stored prices. The default language is under "Languages & texts".
-- **Stock & shelf life.** How many days ahead stock counts as "expiring soon" or "to chill", separately for best-before and
-  use-by dates, and the unit and location for new food.
+- **Stock & shelf life.** How many days ahead stock counts as "expiring soon", separately for best-before and use-by
+  dates, and how many days ahead as "to chill"; also the unit and location for new food.
 - **Notifications** and **Barcode lookup:** see below.
 - **Labels.** The default format and the label formats (W27).
 - **Users & roles** (W24), **Languages & texts** (W25) and **Import** (W26).
@@ -643,14 +659,16 @@ users", all others "Settings, texts and import". What concerns only yourself is 
 
 The tabs for shopping and cooking come in later versions.
 
-**How a page with settings behaves.** Nothing takes effect before you press "Save".
+**How a page with settings behaves.** Changes take effect only when you press "Save". The deletion of a stored password
+or key is excepted, see below.
 
 - **"Reset to default"** takes the shipped value; this too takes effect only after saving.
-- **Passwords and keys** are never shown by GrocMan, only "Stored" or "Not stored". "Change" replaces them, "Delete" removes
-  them at once, after a question. If you change where such a value is sent, such as the mail server, you must enter it
-  again: otherwise it would go to a server it was not meant for.
-- **Someone else has changed the same.** The page shows the current value at the setting and saves nothing; your other
-  changes stay. Check and save again.
+- **Passwords and keys** are never shown by GrocMan, only "Stored" or "Not stored". "Change" replaces them, "Delete"
+  removes them at once, after a question. For the services under "Barcode lookup" the button is called "Remove"; it asks
+  nothing and takes effect only with saving. If you change where such a value is sent, such as the mail server, you must
+  enter it again: otherwise it would go to a server it was not meant for.
+- **Someone else has changed the same.** Nothing is saved. The setting now shows the value of the other person in place
+  of your own: enter yours again if it is still to apply. Your other changes stay. Then save again.
 
 **Notifications.** At the top are the mail server and the sender, below them the events. For each one you decide where it is
 reported: "Web" is the bell and the start page. "App" has no effect yet, because the app does not show notifications yet, and
@@ -700,8 +718,11 @@ and cannot be changed later.
 
 - **"Set password"** helps when someone has forgotten theirs. It must be replaced at the next sign-in.
 - **"Remove password"** makes it a technical user.
-- **"Active".** Without the check mark the person cannot sign in any more, and their access tokens are not accepted either.
-  Someone who is away only for a while is better deactivated than deleted.
+- **"Active".** Without the check mark the person cannot sign in any more, and their access tokens are not accepted
+  either. Someone who is away only for a while is better deactivated than deleted.
+- **"Delete"** is at the top of the page of the user and in the menu of their row. Their access tokens are deleted too,
+  so the app and scripts lose their access. What the person has booked stays; in place of their name the journal then
+  shows "Deleted user" with a number.
 - **What happens at once.** Setting or removing a password and deactivating end all web sessions of the person. With a new
   password, access tokens stay valid: revoke them one by one if the phone or a script is to lose its access too.
 - **Your own user.** Before you would sign yourself out, delete yourself or give up the user administration, the page asks.
@@ -732,8 +753,9 @@ are in your profile, those of others on the page of the user.
   further access tokens. So a lost token leaves no access behind once it is revoked.
 
 **Signing in to the app with a QR code.** "Show QR code" in your profile creates a code with which the app can sign in
-without a password. It works once and for 5 minutes. Show it to nobody: whoever scans it is signed in as you. The app
-cannot read it yet, that comes in a later version; until then sign in there with address and password (A01).
+without a password. It works once and for 5 minutes; a new code makes the one before invalid. Show it to nobody: whoever
+scans it is signed in as you. The app cannot read it yet, that comes in a later version; until then sign in there with
+address and password (A01).
 
 ### W25 Languages and texts
 
@@ -748,7 +770,8 @@ filter by "Surface", "Area", "Missing texts" and "Changed texts".
 - **Placeholders.** `{0}` stands for something GrocMan fills in, such as a name. Every placeholder must occur in the new
   text; other curly braces are not allowed.
 - **Text only.** There is no formatting; what you write appears on the page exactly like that.
-- **Resetting.** The arrow at a changed text brings the shipped one back.
+- **Resetting.** The arrow at a changed text brings the shipped one back. In a language you have added yourself there is
+  no shipped one: there it removes the translation, and the English text applies.
 - **If a translation is missing,** the English text applies.
 - **Someone else was faster.** You see both texts and choose "Use the current text" or "Keep my text and save again".
 
@@ -769,9 +792,11 @@ in it. "Import" reads such a file of at most 2 MiB again.
    shows how far you are.
 
 An active language can be chosen by everybody. Take "Active" away until the translation is finished if that is a
-nuisance. The default language applies to everybody who has chosen none; "Make default language" in the row menu changes
-it. English and the default language always stay active. German and English cannot be deleted. If you delete a language
-of your own, all its translations are lost.
+nuisance. The default language applies only where no other is known: before sign-in, if the browser has remembered none
+and none of its own languages is active here, and in mails to users for whom no language is stored. Whoever signs in
+without a stored language keeps that of the sign-in page. "Make default language" in the row menu changes it. English
+and the default language always stay active. German and English cannot be deleted. If you delete a language of your own,
+all its translations are lost.
 
 **With an update of GrocMan** texts you have changed stay as they are; the others follow the new version, and new texts
 are added. Texts that no longer exist in the new version are deleted, changed ones too. Languages of your own therefore
@@ -792,11 +817,16 @@ The page leads through four steps. Each says what it still needs.
 there, and if not, why; this can take up to 20 seconds. What is saved is what is checked.
 
 - **"What is imported".** "Master data", "Stock" and "Product pictures". Stock and pictures need the products from the
-  same or an earlier import.
+  same or an earlier import. Of the stock only what is there now is taken over: the history of Grocy, that is journal
+  and price history, is not imported.
 - **"Records imported before".** "Update" gives them the values Grocy has now, "Leave as they are" does not touch them.
-  Update applies to every field Grocy knows: if you have changed the energy value of one stock unit of an imported
-  product, for example, it follows Grocy again. If you have entered nutrition values for another amount, such as 100 g,
-  they stay, and the log says so.
+  Update also overwrites what you have changed in them in GrocMan: if you have changed the energy value of one stock
+  unit of an imported product, for example, it follows Grocy again. If you have entered nutrition values for another
+  amount, such as 100 g, they stay, and the log says so.
+- **What even "Update" does not change.** Stock you have booked on in GrocMan since the import stays as it is, and the
+  log names it. The note of a stock entry imported before stays as well, and so does a picture you have set or removed
+  in GrocMan. The same goes for the kind, abbreviation and decimal places of a unit. Records that GrocMan already had
+  before the import are never changed.
 
 **2. Preview.** "Read preview" reads everything from Grocy and shows what an import would do. Nothing is changed. This
 can take a few minutes.
@@ -804,18 +834,24 @@ can take a few minutes.
 - **Numbers.** For every kind of record, how many would be created or changed, how many are the same already and how many are
   left out.
 - **"Hints"** say what is not taken over, or differently. Read the warnings before you start.
-- **"Questions"** are about what Grocy does not know: whether a location is cooled, what kind of unit something is and
-  what its abbreviation is, or whether 1 of one unit really is the same amount as 1 of another. Usually the field
-  already holds a proposal; it applies if you do not change it. "Answers still needed" counts what you still have to
-  fill in.
+- **"Questions"** are about what Grocy does not know: whether a location is cooled; of a unit its kind, abbreviation,
+  decimal places and plural; whether 1 of one unit really is the same amount as 1 of another; and where the stock is
+  whose location no longer exists in Grocy. Usually the field already holds a proposal; it applies if you do not change
+  it. "Answers still needed" counts what you still have to fill in.
 - **Answers stay.** If you read the preview again, your answers are still there. A later import proposes them again, with
   the note "Your answer from an earlier import."
 
 If you change the connection or the choice, the preview is out of date and must be read again.
 
 **Preview and import can differ.** Some things are refused by GrocMan only during the import. What depends on them is
-still counted by the preview: if a parent product is refused, its child may have been counted as changed. Why a product
-was not taken over is only in the log. What the log says is what counts.
+still counted by the preview: if a parent product is refused, its child may have been counted as changed. Reasons that
+are known when the preview is read, such as a missing stock unit, are among its "Hints". What was refused only during
+the import is in the log alone. What the log says is what counts.
+
+**Take care if GrocMan already has stock.** The first import of the stock adds the stock of Grocy to the stock that is
+already in GrocMan. If you entered the same supplies by hand before, they are there twice afterwards. The preview warns
+of this under "Hints" and gives the number of products concerned. The import cannot be undone, so settle this before you
+start.
 
 **3. Import.** "Start import" asks once more and names the numbers. An import cannot be undone. It goes on on the server
 when you leave the page; when you come back, the page shows the progress. Only one runs at a time. If the start gets no
@@ -825,9 +861,10 @@ again.
 **4. Log.** What the import did, with warnings and errors. Filter the messages by importance and kind of record. "All import
 logs", also through "Settings" → "System", lists all imports so far with their messages.
 
-**After the first import of the stock** the bell and the daily mail report everything that is true of this stock:
-expired, expiring soon, to chill, below minimum stock. That can be many reports at once; they are not suppressed.
-Bookings of an import cannot be reversed and do not count in the sums of the journal.
+**After the first import of the stock** the bell reports everything that is true of this stock: expired, expiring soon,
+to chill, below minimum stock. That can be many reports at once; they are not suppressed. The daily mail contains them
+too, but only for the users chosen as recipients (W23); at first that is nobody. Bookings of an import cannot be
+reversed and do not count in the sums of the journal.
 
 **If stock in Grocy cannot be read.** If a product has a row in Grocy with an unreadable value or an amount below 0, GrocMan
 does not know what happened to the rest of the stock of this product. Entries that Grocy no longer has then stay in GrocMan
