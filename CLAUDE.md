@@ -760,6 +760,17 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   address ends it (`origins_current`). Tests use `FakeGrocy`, `ImportRunFixture` and a database of their own
   (`grocman_importing`, `GrocyImportIT`); the only real Grocy is the local test container of `deploy/grocy-test`
   (`grocy.sh`), never a system of the owner.
+- Products in the import (`importing`, FM-IMP-3, D84): products and their conversions are planned together and saved
+  by `masterdata.domain.ProductSync.save`, which loads the keys of the locked products before the first flush; a mapped
+  product is never given to another row. A record that is refused after part of its stage was saved makes the stage
+  roll back and run again without it (`StageRepetition`: nothing of the abandoned attempt stays, counts and messages
+  start anew), so a stage must be repeatable. The messages about a refused record are withdrawn with
+  `StageReport.nothingChanged(ref)`, except the codes in `STAYS_TRUE`, which say something about Grocy that holds
+  anyway. A value of Grocy that cannot be read is said and leaves what is there (`GrocyRow.isUnreadableReference` for
+  a reference), never taken as empty or 0. A conversion that is only planned is judged by
+  `UnitConversionResolver.resolvePlanned`, the same rules as `resolve`. Grocy's tare is in the stock unit and becomes
+  grams through `TareWeights`. The preview cannot know a refusal of the run, so its counts may differ for the records
+  that depend on a refused one. `GrocyImportProductsIT` pins the statements of a run: none per product.
 - No test asks a name server or an outside address: connections go to a loopback address or `localhost`, other names
   appear only as stored values, and validation never resolves a name. Liquibase's usage analytics stay off
   (`spring.liquibase.analytics-enabled: false`); a new library is checked for calls home before it is added.
