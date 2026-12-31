@@ -625,8 +625,9 @@ verkleinert sie und lässt aus, was es nicht verwenden kann; das Protokoll sagt,
 entfernt hast, wird nie ersetzt. Ein weiterer Import liest nur, was neu ist, und das erkennt GrocMan am Dateinamen in
 Grocy: Ein Bild, das in Grocy unter demselben Dateinamen ersetzt wurde, bemerkt es nicht. Kommt bei zehn Bildern eines
 Laufs keine vollständige Antwort innerhalb der Zeit, holt der Import keine weiteren, und das Protokoll sagt, wie viele er
-nicht mehr abgefragt hat. Der nächste Import beginnt mit ihnen; Bilder, die nicht rechtzeitig kamen, sind nach allen
-anderen an der Reihe. So halten einige, die nie ankommen, keines der anderen auf.
+nicht mehr abgefragt hat. Der nächste Import beginnt mit ihnen; Bilder, die nicht rechtzeitig kamen oder wegen
+einer abgebrochenen Verbindung oder eines Fehlers in Grocy ausblieben, sind nach allen anderen an der Reihe. So halten einige,
+die nie ankommen, keines der anderen auf.
 
 **Erneut importieren** legt nichts doppelt an, denn GrocMan merkt sich, welcher Datensatz woher kam. Neue Datensätze
 kommen in jedem Fall hinzu; für die, die ein früherer Import angelegt hat, wählst du:

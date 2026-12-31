@@ -53,7 +53,7 @@ final class KnownOrigins {
                 .max(Comparator.comparing(ImportMapping::getId)).map(ImportMapping::getExternalId).orElse(null);
     }
 
-    /** The latest time a record of the source did not come in time, 0 for never. */
+    /** The latest time a record of the source could not be fetched, 0 for never. */
     long lastMissedTurn() {
         return byExternalId.values().stream().map(ImportMapping::getMissedTurn).filter(Objects::nonNull)
                 .mapToLong(Long::longValue).max().orElse(0);

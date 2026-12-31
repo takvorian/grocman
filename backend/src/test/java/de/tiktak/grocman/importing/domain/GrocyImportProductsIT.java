@@ -266,9 +266,12 @@ class GrocyImportProductsIT extends ImportTestBase {
         assertThat(names()).containsExactly("Tee", "Tee (2)", "Milch", "milch (2)", "MILCH (3)", longName,
                 "x".repeat(96) + " (2)", "Tee (3)");
         assertThat(said(run, "NAME_NUMBERED")).containsExactly(
-                "3: \"Milch\" (No. 2 in Grocy) has the same name for GrocMan; this product is called \"milch (2)\".",
-                "4: \"Milch\" (No. 2 in Grocy) has the same name for GrocMan; this product is called \"MILCH (3)\".",
-                "6: \"" + longName + "\" (No. 5 in Grocy) has the same name for GrocMan; this product is called \""
+                "3: In Grocy, No. 2 is called \"Milch\", which is the same name for GrocMan; this product is called "
+                        + "\"milch (2)\".",
+                "4: In Grocy, No. 2 is called \"Milch\", which is the same name for GrocMan; this product is called "
+                        + "\"MILCH (3)\".",
+                "6: In Grocy, No. 5 is called \"" + longName + "\", which is the same name for GrocMan; this product is "
+                        + "called \""
                         + "x".repeat(96) + " (2)\".");
         assertThat(said(run, "NAME_NUMBERED_BESIDE_OTHER")).containsExactly("8: Another product of GrocMan already "
                 + "has the name \"Tee\"; this one is called \"Tee (3)\".");
@@ -1485,6 +1488,38 @@ class GrocyImportProductsIT extends ImportTestBase {
         assertThat(hints).contains("PARENT_FLATTENED", "REFERENCE_INACTIVE");
         assertThat(said(update(), "PARENT_FLATTENED")).as("also of a product that stays as it is").singleElement()
                 .asString().contains("\"summit\"");
+    }
+
+    @Test // FM-IMP-3, FM-P-2: "In Grocy the parent product is ...": there it has no number, whatever GrocMan calls it
+    void parentThatWasNumbered_isNamedAsInGrocy() throws Exception {
+        basicUnits();
+        grocy.product(1, "top", GRAM);
+        grocy.product(2, "nut", GRAM);
+        grocy.product(3, "Nut", GRAM).put(PARENT, 1);
+        grocy.product(4, "leaf", GRAM).put(PARENT, 3);
+
+        JsonNode run = update();
+
+        assertThat(names()).contains("Nut (2)");
+        assertThat(said(run, "PARENT_FLATTENED")).singleElement().asString()
+                .startsWith("4: In Grocy the parent product is \"Nut\", ").contains("\"top\" becomes");
+    }
+
+    @Test // FM-IMP-1, FM-IMP-3: a message never says that a product has a name the rules refused
+    void numberedBesideAProductWhoseNewNameWasRefused() throws Exception {
+        basicUnits();
+        grocy.product(1, "old", GRAM);
+        update();
+        grocy.row(PRODUCTS, 1).put("name", "taken");
+        grocy.product(2, "taken", GRAM);
+        createdMeanwhile("TAKEN");
+
+        JsonNode run = update();
+
+        assertThat(said(run, "PRODUCT_REFUSED")).singleElement().asString().startsWith("1: ");
+        assertThat(names()).contains("old", "taken (2)").doesNotContain("taken");
+        assertThat(said(run, "NAME_NUMBERED")).containsExactly("2: In Grocy, No. 1 is called \"taken\", which is the "
+                + "same name for GrocMan; this product is called \"taken (2)\".");
     }
 
     // --- What the rules refuse --------------------------------------------------------------------------------------

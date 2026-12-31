@@ -152,7 +152,7 @@ final class PicturePlan {
     }
 
     /**
-     * Those that did not come in time before are asked for last, the one that has waited longest first. A run gives up
+     * Those that could not be fetched before are asked for last, the one that has waited longest first. A run gives up
      * after a number of them, so any other order could ask for the same ones in every run and never for the rest.
      */
     private List<PlannedChange> fetches() {

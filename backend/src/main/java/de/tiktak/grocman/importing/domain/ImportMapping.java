@@ -40,7 +40,7 @@ public class ImportMapping extends BaseEntity {
     /** The record of GrocMan it belongs to, where a new owner makes it another one: the product of a picture. */
     private @Nullable Long ownerId;
 
-    /** When the source last failed to deliver {@link #missedName} in time: the higher, the later. */
+    /** When {@link #missedName} last could not be fetched from the source: the higher, the later. */
     private @Nullable Long missedTurn;
 
     @Column(length = EXTERNAL_NAME_LENGTH)
@@ -89,7 +89,7 @@ public class ImportMapping extends BaseEntity {
         return new ImportMapping(ImportSource.GROCY, record.entity(), record.externalId(), 0, false);
     }
 
-    /** When it last did not come in time under this name; {@code null}: it was not asked for in vain. */
+    /** When it last could not be fetched under this name; {@code null}: it was not asked for in vain. */
     @Nullable Long missedTurnOf(String name) {
         return externalNameOf(name).equals(missedName) ? missedTurn : null;
     }
@@ -98,7 +98,7 @@ public class ImportMapping extends BaseEntity {
         return missedTurn;
     }
 
-    /** It did not come in time, whatever is known about an earlier one stays. */
+    /** It could not be fetched, whatever is known about an earlier one stays. */
     void missed(String name, long turn) {
         missedName = externalNameOf(name);
         missedTurn = turn;

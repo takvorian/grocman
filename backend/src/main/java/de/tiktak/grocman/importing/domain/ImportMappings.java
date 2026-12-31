@@ -28,7 +28,7 @@ class ImportMappings {
         mappings.save(mapping);
     }
 
-    /** Notes that a picture did not come in time, in a transaction of its own. */
+    /** Notes that a picture could not be fetched, in a transaction of its own. */
     void saveMissed(PictureTransfer.Picture picture, long turn) {
         ImportMapping mapping = noted(picture);
         mapping.missed(picture.fileName(), turn);

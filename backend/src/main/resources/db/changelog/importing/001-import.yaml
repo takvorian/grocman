@@ -8,8 +8,8 @@
 #   completed run of the master data has settled it. The latest run with one of both marks counts.
 # - import_mapping.external_name, owner_id: only for pictures. The file name in the source tells whether the picture is
 #   still the same one, the product whether it was attached to the one that is there now. No foreign key either.
-# - import_mapping.missed_turn, missed_name: only for pictures. The last time the file with this name did not come in
-#   time, counted up over all pictures: they are asked for after the others, the one that has waited longest first. A
+# - import_mapping.missed_turn, missed_name: only for pictures. The last time the file with this name could not be
+#   fetched, counted up over all pictures: they are asked for after the others, the one that has waited longest first. A
 #   mapping without owner_id notes nothing but that: its internal_id is 0.
 # - uk_import_run_running_key: one run at a time. running_key is set exactly while a run is running; NULLs are never
 #   equal to each other in a unique constraint.
@@ -523,7 +523,7 @@ databaseChangeLog:
   - changeSet:
       id: importing-001-9
       author: grocman
-      comment: Pictures that did not come in time are asked for after the others (FM-P-9)
+      comment: Pictures that could not be fetched are asked for after the others (FM-P-9)
       changes:
         - addColumn:
             tableName: import_mapping

@@ -96,7 +96,8 @@ final class ProductNumbering {
             report.say(target.ref(), ImportMessageCode.NAME_NUMBERED_BESIDE_OTHER, name,
                     ImportArgument.text(target.name()));
         } else {
-            report.say(target.ref(), ImportMessageCode.NAME_NUMBERED, ImportArgument.text(holder.name()),
+            // as Grocy calls it: the rules can still refuse that GrocMan calls it so
+            report.say(target.ref(), ImportMessageCode.NAME_NUMBERED, ImportArgument.text(holder.record().name()),
                     ImportArgument.text(holder.ref().externalId()), ImportArgument.text(target.name()));
         }
     }

@@ -668,8 +668,8 @@ class GrocyImportPicturesIT extends ImportTestBase {
         products(3);
         withoutAnswer(1, 1);
         String first = "1: Picture not taken over: Grocy did not answer. No complete answer in time.";
-        String again = "1: Picture not taken over: Grocy gave no complete answer in time, and that not for the first "
-                + "time. Every import asks for such pictures after the others.";
+        String again = "1: Picture not taken over: Grocy gave no complete answer in time, and an earlier import did "
+                + "not get this picture either. Every import asks for such pictures after the others.";
 
         JsonNode run = update();
         assertThat(said(run, "PICTURE_NOT_READ")).containsExactly(first);
@@ -737,6 +737,46 @@ class GrocyImportPicturesIT extends ImportTestBase {
         assertThat(update().path("status").asString()).isEqualTo("FAILED");
         grocy.answersAgain(FakeGrocy.INFO);
         assertThat(update().path("status").asString()).isEqualTo("FAILED");
+
+        assertThat(withPicture()).containsExactlyInAnyOrder("F", "G");
+    }
+
+    @Test // FM-P-9: whatever can pass is asked for last, what Grocy refuses for good keeps its place
+    void picturesThatFailForAReasonThatCanPass_areAskedForLast() throws Exception {
+        products(6);
+        grocy.fails(FakeGrocy.pictureOf("p1.png"), LookupFailure.UNREACHABLE);
+        grocy.answers(FakeGrocy.pictureOf("p2.png"), 500, "{}");
+        grocy.answers(FakeGrocy.pictureOf("p3.png"), 404, "{}");
+        grocy.fails(FakeGrocy.pictureOf("p4.png"), LookupFailure.TOO_LARGE);
+        grocy.hasPicture("p5.png", new byte[] {1, 2, 3});
+        grocy.answers(FakeGrocy.pictureOf("p6.png"), 403, "{}");
+
+        assertThat(askedBy(ImportBehaviour.UPDATE)).isEqualTo(numbers(1, 6));
+        assertThat(askedBy(ImportBehaviour.UPDATE)).isEqualTo(numbers(numbers(3, 6), numbers(1, 2)));
+        grocy.fails(FakeGrocy.pictureOf("p2.png"), LookupFailure.TIMEOUT);
+        JsonNode run = update();
+
+        assertThat(said(run, "PICTURE_NOT_READ")).singleElement().asString().startsWith("1: ");
+        assertThat(said(run, "PICTURE_NOT_IN_TIME_AGAIN")).singleElement().asString().startsWith("2: ");
+        grocy.answersAgain(FakeGrocy.pictureOf("p1.png"));
+        assertThat(counts(update(), ENTITY)).isEqualTo("6 1 0 0 5 0");
+        assertThat(mappingOf(ENTITY, 1).getMissedTurn()).isNull();
+    }
+
+    @Test // FM-P-9, FM-IMP-3: a connection that breaks at the same pictures every time does not keep back the others
+    void picturesThatBreakTheConnection_areNotTheFirstOnesAgain() throws Exception {
+        products(7);
+        IntStream.rangeClosed(1, 5).forEach(id ->
+                grocy.fails(FakeGrocy.pictureOf("p" + id + ".png"), LookupFailure.UNREACHABLE));
+        grocy.beforeAnswer(path -> {
+            if (path.equals(FakeGrocy.pictureOf("p5.png"))) {
+                grocy.fails(FakeGrocy.INFO, LookupFailure.UNREACHABLE);
+            }
+        });
+
+        assertThat(update().path("status").asString()).isEqualTo("FAILED");
+        grocy.answersAgain(FakeGrocy.INFO);
+        assertThat(askedBy(ImportBehaviour.UPDATE)).isEqualTo(numbers(numbers(6, 7), numbers(1, 5)));
 
         assertThat(withPicture()).containsExactlyInAnyOrder("F", "G");
     }

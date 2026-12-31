@@ -156,7 +156,7 @@ enum ImportMessageCode {
     PICTURE_EMPTY(ImportMessageLevel.WARNING),
     /** No answer came: {0} label of the {@link GrocyConnectionStatus}. */
     PICTURE_NOT_READ(ImportMessageLevel.WARNING),
-    /** As in an earlier run, no complete answer came in time. */
+    /** No complete answer came in time, and an earlier run could not fetch it either. */
     PICTURE_NOT_IN_TIME_AGAIN(ImportMessageLevel.WARNING),
     /** The source answered with something else: {0} the HTTP status. */
     PICTURE_NOT_DELIVERED(ImportMessageLevel.WARNING),

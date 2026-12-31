@@ -42,7 +42,7 @@ final class PictureTransfer {
     private int timeouts;
     /** Pictures planned that were not asked for yet. */
     private int waiting;
-    /** The latest time a picture did not come in time, counted over all runs. */
+    /** The latest time a picture could not be fetched, counted over all runs. */
     private long lastMissedTurn;
 
     /** @param transaction for one picture each */
@@ -56,7 +56,8 @@ final class PictureTransfer {
      * @param fileName as Grocy names it; never a path here and never logged
      * @param attached the file it replaces, {@code null} for none
      * @param mappingId where the picture of this product of Grocy is noted, {@code null} for nowhere yet
-     * @param missedTurn when an earlier run last asked for this file and it did not come in time, else {@code null}
+     * @param missedTurn when an earlier run last could not fetch this file for a reason that can pass, else
+     *     {@code null}
      */
     record Picture(SourceRef ref, String fileName, long productId, @Nullable Long attached,
             @Nullable Long mappingId, @Nullable Long missedTurn) {
@@ -100,7 +101,7 @@ final class PictureTransfer {
                 return null;
             }
             sayNotRead(picture, failure, report);
-            if (failure.status() == GrocyConnectionStatus.TIMEOUT) {
+            if (canPass(failure)) {
                 noteMissed(picture); // first of all: asked for the same ones again, Grocy could hang in every run
             }
             failuresInARow++;
@@ -134,6 +135,13 @@ final class PictureTransfer {
             report.say(ImportEntity.PICTURE, ImportMessageCode.PICTURES_NOT_FETCHED, ImportArgument.number(timeouts),
                     ImportArgument.number(waiting));
         }
+    }
+
+    /** Whether the same request can succeed another time: no complete answer, or an error of the server. */
+    private static boolean canPass(GrocyFailure failure) {
+        return failure.status() == GrocyConnectionStatus.TIMEOUT
+                || failure.status() == GrocyConnectionStatus.UNREACHABLE
+                || failure.httpStatus() != null && failure.httpStatus() >= HttpStatus.INTERNAL_SERVER_ERROR.value();
     }
 
     /** Whether Grocy has answered, about this file. */
