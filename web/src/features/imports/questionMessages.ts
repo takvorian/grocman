@@ -3,10 +3,13 @@ import { api, call, type ImportQuestionResponse } from '@/api';
 import { useReading } from '@/shared/composables/useReading';
 import type { StoredFieldMessage } from '@/shared/form';
 import { useText } from '@/shared/i18n';
-import { loadAllPages } from '@/shared/list';
+import { comparisonKey, loadAllPages } from '@/shared/list';
 
-/** A message belongs to the question about the same record: the number can mean another one in a later preview. */
-const placeOf = (key: string, recordName = ''): string => JSON.stringify([key, recordName]);
+/**
+ * A message belongs to the question about the same record: the number can mean another one in a later preview. Names are
+ * compared as the server compares them (`ImportQuestion.subject()`).
+ */
+const placeOf = (key: string, recordName = ''): string => JSON.stringify([key, comparisonKey(recordName)]);
 
 /** Answers by the key of their question; one that is empty is not there. */
 export type AnswersByQuestion = ReadonlyMap<string, string>;

@@ -37,6 +37,17 @@ export function sumOf(counts: readonly ImportCountsResponse[]): Counters {
   return sum;
 }
 
+/**
+ * Whether an import that has ended may have saved something, so that a preview from before may no longer be true (FM-IMP-5). A
+ * stage that did not run has saved nothing. Nor has a failed one that counts no record as created or changed; one that saves
+ * record by record keeps those counts when it fails. Of a stage that was interrupted the counts can be older than what it has
+ * saved, so nobody knows.
+ */
+export const mayHaveSaved = ({ stages }: Pick<ImportRunResponse, 'stages'>): boolean => stages.some(({ status, counts }) => {
+  const { created, updated } = sumOf(counts);
+  return status !== 'NOT_RUN' && status !== 'PENDING' && (status !== 'FAILED' || created + updated > 0);
+});
+
 /** How many of the records read have been decided about. */
 export const decided = ({ created, updated, unchanged, skipped, failed }: Counters): number =>
   created + updated + unchanged + skipped + failed;

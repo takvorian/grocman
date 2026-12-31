@@ -287,6 +287,17 @@ describe('import, step 3: a start without an answer (W26.4)', () => {
     await waitFor(() => expect(abbreviation('Glass')).not.toHaveAccessibleDescription(/Another unit/));
   });
 
+  it('W26.4: what an import says about a record stands at its question also when the name is only written another way by now', async () => {
+    const { imports, user } = await openAnswered();
+    await startImport(user);
+    await running();
+    imports.log = [{ level: 'ERROR', code: 'ANSWER_ABBREVIATION_TAKEN', entity: 'UNIT', externalId: '2', recordName: 'GLASS',
+      questionKey: 'UNIT:2:UNIT_ABBREVIATION', arguments: ['gl'] }];
+    imports.steps.push(endAs('FAILED', { errors: 1 }));
+    await nextReading();
+    await waitFor(() => expect(abbreviation('Glass')).toHaveAccessibleDescription(/Another unit already has the abbreviation "gl"\./));
+  });
+
   it.each([
     ['another record has the number now', { recordName: 'Glass' }, 'https://grocy.example.org'],
     ['the import read another Grocy', { recordName: 'Bottle' }, 'https://other.example.org'],
@@ -404,6 +415,15 @@ describe('import, step 3: a start without an answer (W26.4)', () => {
     expect(screen.getByRole('link', { name: /^Last import: / })).toHaveAttribute('href', '/settings/system/imports/4');
   });
 
+  it('W26.4: an import that has ended and cannot be recognised as the user\'s may have saved something: the preview is out of date', async () => {
+    const { server, imports, user } = await openAnswered({ state: { runs: [run(2)] } });
+    loseStart(server, addRun(imports, run(4, { startedAt: now() })));
+    await startImport(user);
+    await shown(/The newest import it knows cannot be recognised as yours/);
+    await shown(/^This preview is out of date/);
+    expect(screen.queryByRole('button', { name: 'Start import' })).not.toBeInTheDocument();
+  });
+
   it('W26.4: an import of somebody else is under way: it is shown, without a word that it might be the user\'s', async () => {
     const { server, imports, user } = await openAnswered();
     loseStart(server, () => addRun(imports, underWay(3, 1, { startedAt: now() }))());
@@ -414,5 +434,120 @@ describe('import, step 3: a start without an answer (W26.4)', () => {
     imports.steps.push(endAs('COMPLETED', { stages: [{ stage: 'BASIC_MASTER_DATA', status: 'COMPLETED', counts: [counts('UNIT', 1)] }] }));
     await nextReading();
     await waitFor(() => expect(screen.queryByText(note)).not.toBeInTheDocument());
+  });
+});
+
+describe('import, step 3: one message at a time (W26.3, Q-UX-3)', () => {
+  const NOT_READABLE = 'Grocy could not be read. Checking the connection tells more.';
+  const unreachable = { status: 'UNREACHABLE', newerThanTested: false } as const;
+  const notReadable = () => screen.queryAllByText(NOT_READABLE);
+
+  it('Q-UX-3, W26.4: a refused start, then a refused preview: only the preview says it', async () => {
+    const { imports, user } = await openAnswered();
+    imports.connection = unreachable;
+    await startImport(user);
+    expect(step('3. Import')).toContainElement(await shown(NOT_READABLE));
+    await user.click(button('Read preview again'));
+    await waitFor(() => expect(step('2. Preview')).toHaveTextContent(NOT_READABLE));
+    expect(notReadable()).toHaveLength(1);
+    expect(start()).toBeInTheDocument();
+  });
+
+  it('Q-UX-3, W26.4: a refused preview, then a refused start: only the start says it, each time', async () => {
+    const { imports, user } = await openAnswered();
+    imports.connection = unreachable;
+    await user.click(button('Read preview again'));
+    expect(step('2. Preview')).toContainElement(await shown(NOT_READABLE));
+    for (let time = 0; time < 2; time += 1) {
+      await startImport(user);
+      await waitFor(() => expect(step('3. Import')).toHaveTextContent(NOT_READABLE));
+      expect(notReadable()).toHaveLength(1);
+    }
+  });
+
+  it('Q-UX-3, W26.4: a refused preview, then an import that fails: what was said of the preview is not said again after it', async () => {
+    const { imports, user } = await openAnswered();
+    imports.connection = unreachable;
+    await user.click(button('Read preview again'));
+    await shown(NOT_READABLE);
+    imports.connection = { status: 'OK', newerThanTested: false };
+    await startImport(user);
+    await running();
+    imports.steps.push(endAs('FAILED', { errors: 1 }));
+    await nextReading();
+    await shown(/^The import failed\./);
+    expect(start()).toBeInTheDocument();
+    expect(notReadable()).toHaveLength(0);
+  });
+
+  it('Q-UX-3, W26.4: a refused start, then an import found late that fails: its result alone is said', async () => {
+    const hold = holdAnswers('GET', RUNS_PATH);
+    const { imports, user } = await openAnswered({ hold, state: { runs: [] } });
+    imports.connection = unreachable;
+    await startImport(user);
+    await shown(NOT_READABLE);
+    imports.runs.push(underWay(5, 3));
+    hold.open();
+    await running();
+    imports.steps.push(endAs('FAILED', { errors: 1 }));
+    await nextReading();
+    await shown(/^The import failed\./);
+    expect(start()).toBeInTheDocument();
+    expect(notReadable()).toHaveLength(0);
+  });
+
+  it('Q-UX-3, W26.4: while the page looks for a lost start it does not say beside it that the imports could not be read', async () => {
+    let mend: (() => void) | undefined;
+    const { server, user } = await openAnswered({ before: (fake) => {
+      mend = breakRuns(fake);
+    } });
+    const unread = 'Whether an import is running could not be read.';
+    await shown(unread);
+    mend?.();
+    const hold = holdAnswers('GET', RUNS_PATH);
+    hold.before(server);
+    loseStart(server);
+    await startImport(user);
+    await shown(/The page is looking whether the import has started/);
+    expect(screen.queryByText(unread)).not.toBeInTheDocument();
+    hold.open();
+    await shown(/it knows of no new import/);
+  });
+
+  /** The first reading of the runs is still under way when the look for the lost start fails. */
+  async function loseBeforeOpening() {
+    const hold = holdAnswers('GET', RUNS_PATH);
+    const page = await openAnswered({ hold });
+    const mend = breakRuns(page.server);
+    loseStart(page.server, addRun(page.imports, underWay(1, 1, { startedBy: ALEX, startedAt: now() })));
+    return { ...page, hold, mend };
+  }
+  const UNREAD = /could not read whether an import has started\. Nobody knows yet/;
+
+  it('Q-UX-3, W26.4: the import of a lost start read late is recognised, and "nobody knows" goes', async () => {
+    const { user, hold, mend } = await loseBeforeOpening();
+    await startImport(user);
+    await shown(UNREAD);
+    mend();
+    hold.open();
+    await shown(/^The server did not answer your start\. The import shown here may be yours/);
+    await running();
+    expect(screen.queryByText(UNREAD)).not.toBeInTheDocument();
+  });
+
+  it('Q-UX-3, W26.4: an import shown while a look for a lost start fails: when it ends one message says what is known', async () => {
+    const { server, imports, user, hold } = await loseBeforeOpening();
+    const look = holdAnswers('GET', RUNS_PATH);
+    look.before(server);
+    await startImport(user);
+    await shown(/The page is looking whether the import has started/);
+    hold.open();
+    await running();
+    look.open();
+    await waitFor(() => expect(screen.queryByText(/The page is looking/)).not.toBeInTheDocument());
+    imports.steps.push(endAs('FAILED', { errors: 1 }));
+    await nextReading();
+    await shown(/^The import shown here has ended; it could not be recognised as yours/);
+    expect(screen.queryByText(UNREAD)).not.toBeInTheDocument();
   });
 });

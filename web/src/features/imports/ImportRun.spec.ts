@@ -11,8 +11,6 @@ import { counts, endAs, progressTo, run, RUN_PATH, runPath, RUNS_PATH, underWay 
 import { switchLanguage } from '@/test/languageSwitch';
 import { holdAnswers, rowsOf, sent } from '@/test/pageActions';
 
-/** The contract names one stage so far; the page shows whichever the server names. */
-const SECOND_STAGE = 'PRODUCTS' as 'BASIC_MASTER_DATA';
 const running = (): Promise<HTMLElement> => shown(/^An import has been running since/);
 const bar = (): HTMLElement => screen.getByRole('progressbar', { name: 'Progress' });
 const messages = (): HTMLElement => screen.getByRole('table', { name: 'Messages' });
@@ -220,11 +218,53 @@ describe('import, steps 3 and 4: the run and its log (W26.4)', () => {
     await running();
     imports.steps.push(endAs('FAILED', { errors: 1, stages: [
       { stage: 'BASIC_MASTER_DATA', status: 'COMPLETED', counts: [counts('UNIT', 6, { created: 6 })] },
-      { stage: SECOND_STAGE, status: 'FAILED', counts: [counts('STORE', 2, { failed: 2 })] }] }));
+      { stage: 'PRODUCTS', status: 'FAILED', counts: [counts('STORE', 2, { failed: 2 })] }] }));
     await nextReading();
     await shown(/^This preview is out of date/);
     expect(screen.queryByRole('button', { name: 'Start import' })).not.toBeInTheDocument();
     expect(abbreviation('Glass')).toHaveValue('gl');
+  });
+
+  const master = { stage: 'BASIC_MASTER_DATA', counts: [counts('UNIT', 6, { unchanged: 6 })] } as const;
+  const pictures = { stage: 'PICTURES', status: 'FAILED' } as const;
+  it.each([
+    ['failed while it took over pictures, some of which it had saved', 'FAILED', true,
+      [{ ...pictures, counts: [counts('PICTURE', 9, { created: 4, failed: 5 })] }]],
+    ['failed while it took over pictures, one of which it had replaced', 'FAILED', true,
+      [{ ...pictures, counts: [counts('PICTURE', 9, { updated: 1, failed: 8 })] }]],
+    ['was interrupted: the counts can be older than what was saved', 'INTERRUPTED', true,
+      [{ ...pictures, status: 'INTERRUPTED', counts: [counts('PICTURE', 9)] }]],
+    ['failed after a stage that changed nothing, which has kept the answers', 'FAILED', true,
+      [{ ...master, status: 'COMPLETED' }, { ...pictures, counts: [counts('PICTURE', 9, { failed: 9 })] }]],
+    ['failed before the first picture', 'FAILED', false, [{ ...pictures, counts: [counts('PICTURE', 9, { failed: 9 })] }]],
+    ['failed in its first stage, the others did not run', 'FAILED', false,
+      [{ stage: 'BASIC_MASTER_DATA', status: 'FAILED', counts: [counts('UNIT', 6, { failed: 6 })] }, { ...pictures, status: 'NOT_RUN', counts: [] }]],
+  ] as const)('W26.2, W26.3, FM-IMP-5: the preview is out of date after an import that may have saved something: one that %s', async (_name, status, isOutdated, stages) => {
+    const { imports, user } = await openImports();
+    await readPreview(user);
+    await answerGlass(user);
+    await startImport(user);
+    await running();
+    imports.steps.push(endAs(status, { stages: stages.map((stage) => ({ ...stage, counts: [...stage.counts] })) }));
+    await nextReading();
+    await shown(status === 'FAILED' ? /^The import failed\./ : /^The import was interrupted/);
+    expect(screen.queryAllByText(/^This preview is out of date/)).toHaveLength(isOutdated ? 1 : 0);
+    expect(screen.queryAllByRole('button', { name: 'Start import' })).toHaveLength(isOutdated ? 0 : 1);
+    expect(abbreviation('Glass')).toHaveValue('gl');
+  });
+
+  it('W26.3: an import of somebody else that saved nothing leaves the preview as it is', async () => {
+    const { imports, user } = await openImports();
+    await readPreview(user);
+    await answerGlass(user);
+    imports.runs.push(underWay(5, 3));
+    await startImport(user);
+    await running();
+    imports.steps.push(endAs('FAILED', { errors: 1 }));
+    await nextReading();
+    await shown(/^The import failed\./);
+    expect(button('Start import')).toBeInTheDocument();
+    expect(screen.queryByText(/^This preview is out of date/)).not.toBeInTheDocument();
   });
 
   it('Q-UX-1: a focus in the counts of the running import stays on the page when it ends, in its step and on the page of the log', async () => {

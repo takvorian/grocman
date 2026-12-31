@@ -1,9 +1,10 @@
-import { computed, ref, shallowRef } from 'vue';
+import { computed, ref, shallowRef, watch } from 'vue';
 import type { ApiError, ImportAnswerRequest, ImportQuestionResponse } from '@/api';
 import {
   maxLength, required, useForm, wholeNumber, type ValidationMessage, type Validator,
 } from '@/shared/form';
 import type { TextKey } from '@/shared/i18n';
+import { comparisonKey } from '@/shared/list';
 
 export interface AnswerForm {
   answers: { key: string; answer: string }[];
@@ -11,8 +12,10 @@ export interface AnswerForm {
 
 /** An answer of the user belongs to the question as it was asked. */
 interface GivenAnswer {
+  /** Empty: the user has emptied the field. */
   answer: string;
-  recordName: string;
+  /** The comparison key of the record's name: the server, too, takes "Milch" and "MILCH" for the same record. */
+  subject: string;
   source: string;
 }
 
@@ -67,7 +70,8 @@ function withUsableProposal(question: ImportQuestionResponse): ImportQuestionRes
 /**
  * W26.3: the questions of a preview as a form. Every field starts with the proposal; what the user has answered is their
  * unsaved input and stays for a preview read again as long as the question is about the same record of the same source: a
- * number means another record in another Grocy, and may in the same one. The language does not matter. The form is sent by starting the import,
+ * number means another record in another Grocy, and may in the same one. The language does not matter. A field the user has
+ * emptied stays empty in the same way, whatever the next preview proposes. The form is sent by starting the import,
  * with every answer it shows: what is imported is what the page says, not what somebody else has answered meanwhile.
  */
 export function useAnswers<R>(options: AnswerOptions<R>) {
@@ -112,17 +116,28 @@ export function useAnswers<R>(options: AnswerOptions<R>) {
 
   const answerOf = (index: number): string => form.values.answers[index]?.answer ?? '';
 
+  /** The questions whose field the user has changed at some time, by their key: one that is empty now was emptied by them. */
+  const touched = new Set<string>();
+  let isShowing = false;
+  watch(() => asked.value.map((_question, index) => answerOf(index)), (now, before) => {
+    if (!isShowing) {
+      asked.value.filter((_question, index) => now[index] !== before[index]).forEach(({ key }) => touched.add(key));
+    }
+  }, { flush: 'sync' });
+
   function remember(): void {
     asked.value.forEach(({ key, recordName }, index) => {
-      if (form.holdsInput(pathOf(index))) {
-        given.set(key, { answer: answerOf(index), recordName, source });
+      if (form.holdsInput(pathOf(index)) || (touched.has(key) && answerOf(index) === '')) {
+        given.set(key, { answer: answerOf(index), subject: comparisonKey(recordName), source });
       } else {
         given.delete(key);
+        touched.delete(key);
       }
     });
   }
 
   function show(questions: readonly ImportQuestionResponse[]): void {
+    isShowing = true;
     asked.value = questions;
     form.load({ answers: questions.map(({ key, proposal }) => ({ key, answer: proposal ?? '' })) });
     questions.forEach((question, index) => {
@@ -130,13 +145,16 @@ export function useAnswers<R>(options: AnswerOptions<R>) {
       if (earlier === undefined) {
         return;
       }
-      if (earlier.recordName === question.recordName && earlier.source === source && takes(question, earlier.answer)) {
+      const isSameQuestion = earlier.subject === comparisonKey(question.recordName) && earlier.source === source;
+      if (isSameQuestion && (earlier.answer === '' || takes(question, earlier.answer))) {
         form.set(pathOf(index), earlier.answer);
       } else {
         given.delete(question.key);
-        removed.value += 1;
+        touched.delete(question.key);
+        removed.value += earlier.answer === '' ? 0 : 1; // nothing the user entered is lost with an empty field
       }
     });
+    isShowing = false;
   }
 
   const groups = computed<AskedEntity[]>(() => {
@@ -175,6 +193,7 @@ export function useAnswers<R>(options: AnswerOptions<R>) {
     /** They were imported, and the server remembers them. */
     clear(): void {
       given.clear();
+      touched.clear();
       removed.value = 0;
       show([]);
     },

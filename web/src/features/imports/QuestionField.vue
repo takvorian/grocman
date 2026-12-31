@@ -80,8 +80,8 @@ const field = computed(() => ({
 }));
 const options = computed(() => props.question.choices.map(({ choice, label }) => ({ value: choice, label,
   ...(props.textLanguage === undefined ? {} : { lang: props.textLanguage }) })));
-/** Without a proposal the field starts empty; an optional question may stay so. */
-const placeholder = computed(() => (props.question.proposal !== undefined ? {}
+/** Without a proposal the field starts empty; an optional question may stay so. One the user has emptied stays empty beside a later proposal. */
+const placeholder = computed(() => (props.question.proposal !== undefined && props.binding.modelValue !== '' ? {}
   : { placeholder: props.question.required ? t('web.import.question.choose') : t('web.import.question.none') }));
 </script>
 

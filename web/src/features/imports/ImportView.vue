@@ -25,6 +25,7 @@ import { useQuestionMessages } from './questionMessages';
 import { ImportRoute } from './routeNames';
 import RunProgress from './RunProgress.vue';
 import RunReport from './RunReport.vue';
+import { mayHaveSaved } from './runTexts';
 import { SETTING_TEXTS } from './settingTexts';
 import StartImport from './StartImport.vue';
 import StartNote from './StartNote.vue';
@@ -77,6 +78,7 @@ const preview = useImportPreview({
   request: () => ({ scope: [...scope.value], behaviour: behaviour.value }),
   savedState: () => savedConnection.value,
   messageId: PREVIEW_MESSAGE_ID,
+  asking: () => starting.forgetRefusal(),
   arrived: ({ answer }) => {
     answers.take(answer.questions, answer.sourceAddress);
     questionMessages.clear();
@@ -111,7 +113,6 @@ async function focusOnRun(): Promise<void> {
 function ended(run: ImportRunResponse): void {
   starting.runEnded(run);
   const origin = starting.originOf(run.id);
-  const hasSaved = run.stages.some(({ status }) => status === 'COMPLETED');
   if (origin === 'own' && (run.status === 'COMPLETED' || run.status === 'COMPLETED_WITH_WARNINGS')) {
     preview.clear();
     answers.clear();
@@ -124,7 +125,7 @@ function ended(run: ImportRunResponse): void {
   if (origin !== 'other' && run.sourceAddress === preview.shown.value?.answer.sourceAddress) {
     questionMessages.follow(run.id, { sent: starting.answersOf(run.id), held: answers.shown() });
   }
-  if (origin !== 'own' || hasSaved) {
+  if (mayHaveSaved(run)) {
     preview.outdate();
   }
 }
@@ -132,6 +133,10 @@ function ended(run: ImportRunResponse): void {
 /** The run that is shown was watched to its end here, so its result is told; an older one is only linked. */
 const opening = useReading((signal) => latestRun(signal));
 watch(opening.value, (newest) => {
+  if (starting.undecided.value !== undefined) {
+    void starting.lookAgain(); // the runs can be read now, and only this look tells whose the newest one may be
+    return;
+  }
   lastRun.value = newest;
   if (newest?.status === 'RUNNING' && followed.run.value === undefined) {
     followed.show(newest);
@@ -232,14 +237,15 @@ const missingForLog = computed(() => (hasEnded.value ? undefined : t('web.import
       <UiMessage v-if="followed.isRunning.value && otherAddress !== undefined" politeness="polite">
         {{ otherAddress }}
       </UiMessage>
-      <ReferenceFailure v-if="followed.run.value === undefined && !starting.hasRead.value && undecided === undefined"
+      <ReferenceFailure v-if="followed.run.value === undefined && !starting.hasRead.value
+        && !starting.isLooking.value && undecided === undefined"
         :list="opening" :text="t('web.import.progress.unknown')" :next-field="IMPORT_HEADING_ID" />
       <RunProgress v-if="followed.run.value !== undefined && followed.isRunning.value" :run="followed.run.value"
         :outdated="followed.outdated.value" />
       <LostStart v-else-if="undecided !== undefined" :text="undecided" :busy="starting.isLooking.value"
         @look="starting.lookAgain()" />
       <StartImport v-else-if="preview.shown.value !== undefined && preview.isCurrent.value"
-        :preview="preview.shown.value" :answers="answers" :blocked="starting.isBlocked.value"
+        :preview="preview.shown.value" :answers="answers" :is-refusal-over="starting.isRefusalOver.value" :blocked="starting.isBlocked.value"
         @start="starting.start()" />
     </ImportStep>
 
