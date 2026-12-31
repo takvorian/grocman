@@ -24,8 +24,8 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
  * source of a service that can be asked.
  *
  * <p>The row of a service (address, key, time limit), its headers and its paths are read in several statements. They
- * must show one committed state, or a new secret header could be sent to the old address (Q-SEC-9): both readers have a
- * transaction of their own with one view of the database, {@code REPEATABLE_READ}.
+ * must show one committed state, or a new secret header could be sent to the old address (Q-SEC-9): both readers use a
+ * {@code REPEATABLE_READ} transaction, whose statements all see the same state of the database.
  */
 @Service
 public class ProviderRegistry {
@@ -57,9 +57,10 @@ public class ProviderRegistry {
     }
 
     /**
-     * The active services in their order. Call it outside any transaction, as what follows: the request to the service.
+     * The active services in their order. Call it outside any transaction, because a request to a service follows; that
+     * is up to the caller, only the isolation is checked.
      *
-     * @throws IllegalStateException inside a transaction of another isolation
+     * @throws IllegalStateException inside a transaction not started as {@code REPEATABLE_READ}
      */
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public List<ReadyProvider> active() {
@@ -69,10 +70,10 @@ public class ProviderRegistry {
     }
 
     /**
-     * One service, active or not. Call it outside any transaction, like {@link #active()}.
+     * One service, active or not. Call it outside any transaction, as {@link #active()}.
      *
      * @throws NotFoundException 404 when it does not exist
-     * @throws IllegalStateException inside a transaction of another isolation
+     * @throws IllegalStateException inside a transaction not started as {@code REPEATABLE_READ}
      */
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public ReadyProvider get(long id) {
@@ -80,11 +81,15 @@ public class ProviderRegistry {
         return rows.findById(id).flatMap(this::ready).orElseThrow(() -> new NotFoundException(ErrorCodes.NOT_FOUND));
     }
 
-    /** Spring ignores the isolation of a method that joins a transaction of its caller. */
+    /**
+     * Refuses every transaction not started as {@code REPEATABLE_READ}: Spring ignores the isolation of a method that
+     * joins a transaction of its caller. A joined one of that isolation passes, because it too shows all statements
+     * one state, and the settings of a service need no more than that.
+     */
     private static void requireOneView() {
         Integer isolation = TransactionSynchronizationManager.getCurrentTransactionIsolationLevel();
         if (isolation == null || isolation != TransactionDefinition.ISOLATION_REPEATABLE_READ) {
-            throw new IllegalStateException("The services must be read in a transaction of their own");
+            throw new IllegalStateException("The services must be read in a transaction started as REPEATABLE_READ");
         }
     }
 
