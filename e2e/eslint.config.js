@@ -22,7 +22,8 @@ export default tseslint.config(
       'no-restricted-globals': ['error', ...TIMERS.map((name) => ({ name, message: NO_TIMER }))],
       // `test.setTimeout` is no timer: it limits how long the test may take.
       'no-restricted-properties': ['error',
-        ...TIMERS.map((property) => ({ property, allowObjects: ['test'], message: NO_TIMER }))],
+        { property: 'setTimeout', allowObjects: ['test'], message: NO_TIMER },
+        { property: 'setInterval', message: NO_TIMER }],
       'no-restricted-imports': ['error', ...['node:timers', 'node:timers/promises', 'timers', 'timers/promises']
         .map((name) => ({ name, message: NO_TIMER }))],
       'playwright/no-wait-for-timeout': 'error',

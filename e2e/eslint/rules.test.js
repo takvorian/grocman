@@ -94,6 +94,8 @@ const REFUSED = {
   'setTimeout': [TIMERS[0], `await new Promise((r) => setTimeout(r, 100));`],
   'setInterval': [TIMERS[0], `setInterval(() => undefined, 100);`],
   'globalThis.setTimeout': [TIMERS[1], `globalThis.setTimeout(() => undefined, 100);`],
+  'globalThis.setInterval': [TIMERS[1], `globalThis.setInterval(() => undefined, 100);`],
+  'an interval of a test': [TIMERS[1], `test.setInterval(() => undefined, 100);`],
   'timers of Node': [TIMERS[2], `import { setTimeout as sleep } from 'node:timers/promises'; await sleep(5);`],
 };
 
