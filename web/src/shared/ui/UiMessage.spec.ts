@@ -46,10 +46,10 @@ describe('closing a message (W00.7, Q-UX-1)', () => {
 
 describe('a message the page takes away while it has the focus (Q-UX-1, W05.1)', () => {
   /** `part`: what goes, the message alone or the whole part of the page around it. */
-  function renderReplaced(part: 'message' | 'page') {
+  function renderReplaced(part: 'message' | 'page', home = false) {
     const shown = ref(true);
     render(defineComponent(() => () => h('main', [h('h1', 'Page'), h('button', 'Row'), part === 'page' && !shown.value ? []
-      : h('div', [h('section', shown.value ? [h(UiMessage, { key: 'refused', dismissLabel: 'Close' }, () => 'Refused.')] : [h(UiMessage, { key: 'waiting' }, () => 'Waiting.')])])])),
+      : h('div', [h('section', { 'aria-label': 'Panel', ...(home ? { 'data-focus-home': '', tabindex: '-1' } : {}) }, shown.value ? [h(UiMessage, { key: 'refused', dismissLabel: 'Close' }, () => 'Refused.')] : [h(UiMessage, { key: 'waiting' }, () => 'Waiting.')])])])),
     { global: { plugins: [{ install: installUiKit }] } });
     return async () => {
       shown.value = false;
@@ -58,12 +58,11 @@ describe('a message the page takes away while it has the focus (Q-UX-1, W05.1)',
     };
   }
 
-  it('Q-UX-1: the focus returns to where the user came from, else to the heading; never to the body', async () => {
-    const replace = renderReplaced('message');
-    screen.getByRole('button', { name: 'Row' }).focus();
+  it('Q-UX-1: the focus goes to the part of the page around it, else to the heading; never to the body', async () => {
+    const replace = renderReplaced('message', true);
     screen.getByRole('button', { name: 'Close' }).focus();
     await replace();
-    expect(screen.getByRole('button', { name: 'Row' })).toHaveFocus();
+    expect(screen.getByRole('region', { name: 'Panel' })).toHaveFocus();
     document.body.innerHTML = '';
     const other = renderReplaced('message');
     screen.getByRole('button', { name: 'Close' }).focus();

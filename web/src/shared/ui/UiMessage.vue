@@ -13,8 +13,8 @@ export type MessageTone = 'error' | 'info';
  * reports a state rather than a failure (M1-W0 (5): "waiting for the save") passes `politeness="polite"` and is
  * a status read when the screen reader is idle. With `dismissLabel` it has a close button (its accessible name) and
  * emits `dismiss`; the message goes with its focused button, so the focus returns to where the user came from (after a
- * refused action usually its control), else as `rememberFocus` says, never to `body` (Q-UX-1). The same holds when the page takes
- * the message away while it has the focus, such as a scan that puts another one in its place.
+ * refused action usually its control), else as `rememberFocus` says, never to `body` (Q-UX-1). When the page takes the message
+ * away while it has the focus, such as a scan that puts another one in its place, it goes on in the part of the page around it.
  */
 const props = withDefaults(
   defineProps<{ tone?: MessageTone; dismissLabel?: string; politeness?: 'polite' | 'assertive' }>(),
@@ -53,7 +53,7 @@ onBeforeUnmount(() => {
   if (message?.contains(document.activeElement) !== true) {
     return;
   }
-  const restoreFocus = rememberFocus(cameFrom);
+  const restoreFocus = rememberFocus();
   const around = surroundings(message);
   void nextTick(() => { // a page or dialog that goes as a whole knows itself where the focus goes
     if (around.some(({ isConnected }) => isConnected)) {
