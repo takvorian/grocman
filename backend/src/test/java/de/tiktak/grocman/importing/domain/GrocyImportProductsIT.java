@@ -270,9 +270,8 @@ class GrocyImportProductsIT extends ImportTestBase {
                         + "\"milch (2)\".",
                 "4: In Grocy, No. 2 is called \"Milch\", which is the same name for GrocMan; this product is called "
                         + "\"MILCH (3)\".",
-                "6: In Grocy, No. 5 is called \"" + longName + "\", which is the same name for GrocMan; this product is "
-                        + "called \""
-                        + "x".repeat(96) + " (2)\".");
+                "6: In Grocy, No. 5 is called \"" + longName + "\", which is the same name for GrocMan; this "
+                        + "product is called \"" + "x".repeat(96) + " (2)\".");
         assertThat(said(run, "NAME_NUMBERED_BESIDE_OTHER")).containsExactly("8: Another product of GrocMan already "
                 + "has the name \"Tee\"; this one is called \"Tee (3)\".");
         requireSecondImportChangesNothing();
@@ -1702,8 +1701,8 @@ class GrocyImportProductsIT extends ImportTestBase {
         long few = statementsOfRun(ImportBehaviour.UPDATE, Map.of());
         long fewAgain = statementsOfRun(ImportBehaviour.UPDATE, Map.of());
         LoggerFactory.getLogger(getClass()).info("Statements of a run that changes nothing: {}", fewAgain);
-        // 79, those of the barcodes stage and the one that looks for dated stock included; counting the uses of the gram
-        // would take 7 more
+        // 79, those of the barcodes stage and the one that looks for dated stock included; counting the uses of the
+        // gram would take 7 more
         assertThat(fewAgain).as("nothing changed").isLessThanOrEqualTo(80);
         grocy.clear(PRODUCTS);
         products(2000, MANY);

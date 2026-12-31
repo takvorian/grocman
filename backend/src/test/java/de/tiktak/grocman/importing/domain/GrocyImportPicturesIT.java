@@ -564,6 +564,17 @@ class GrocyImportPicturesIT extends ImportTestBase {
         assertThat(previewed()).containsExactly(CHANGED);
     }
 
+    @Test // FM-IMP-3, FM-IMP-5: a product whose row cannot be taken over is still there, in the preview as in the run
+    void pictureOfAProductWhoseNameCannotBeRead_isPlanned() throws Exception {
+        products(1);
+        grocy.row(PRODUCTS, 1).putArray("name").add("A");
+        scope = BOTH;
+
+        assertThat(counts(preview(ImportBehaviour.UPDATE), ENTITY)).isEqualTo("1 1 0 0 0 0");
+        assertThat(counts(update(), ENTITY)).isEqualTo("1 1 0 0 0 0");
+        assertThat(withPicture()).containsExactly("A");
+    }
+
     // --- Pictures without an answer (FM-IMP-2, D85 i) ----------------------------------------------------------------
 
     private void withoutAnswer(int first, int last) {

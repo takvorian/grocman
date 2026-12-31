@@ -94,7 +94,7 @@ final class PicturePlan {
                 .collect(Collectors.toMap(ProductPicture::id, Function.identity()));
         ImportedProducts planned = context.handover().isPreview() ? context.handover().products() : null;
         Function<GrocyRow, @Nullable Owner> owner = planned == null ? row -> imported(row, stored)
-                : row -> planned(planned.plan().target(row.id()), stored);
+                : row -> planned(row, planned.plan().target(row.id()), stored);
         return rows.stream().filter(row -> owner.apply(row) != null)
                 .collect(Collectors.toMap(GrocyRow::id, row -> Objects.requireNonNull(owner.apply(row))));
     }
@@ -105,9 +105,12 @@ final class PicturePlan {
         return product == null ? null : new Owner(product, knownProducts.isCreatedByImport(product.id()));
     }
 
-    /** In a preview the products of the stage before are not saved. */
-    private static @Nullable Owner planned(@Nullable ProductTarget target, Map<Long, ProductPicture> stored) {
-        if (target == null || !target.isThere()) {
+    /** In a preview the products of the stage before are not saved; one it leaves out is what it became before. */
+    private @Nullable Owner planned(GrocyRow row, @Nullable ProductTarget target, Map<Long, ProductPicture> stored) {
+        if (target == null) {
+            return imported(row, stored);
+        }
+        if (!target.isThere()) {
             return null;
         }
         ProductPicture picture = target.stored() == null ? new ProductPicture(target.id(), 0, target.name(), null)
