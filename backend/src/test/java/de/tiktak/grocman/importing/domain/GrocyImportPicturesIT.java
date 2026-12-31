@@ -30,6 +30,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -248,11 +249,11 @@ class GrocyImportPicturesIT extends ImportTestBase {
         assertThat(run.path("status").asString()).isEqualTo("COMPLETED_WITH_WARNINGS");
         assertThat(counts(run, ENTITY)).isEqualTo("7 1 0 0 6 0");
         assertThat(said(run, "PICTURE_NOT_FOUND")).containsExactly(
-                "1: Without picture: Grocy does not have the file.");
+                "1: Picture not taken over: Grocy does not have the file.");
         assertThat(said(run, "PICTURE_EMPTY")).singleElement().asString().startsWith("2: ");
-        assertThat(said(run, "PICTURE_REFUSED")).singleElement().asString().startsWith("3: Without picture: ");
+        assertThat(said(run, "PICTURE_REFUSED")).singleElement().asString().startsWith("3: Picture not taken over: ");
         assertThat(said(run, "PICTURE_TOO_LARGE")).containsExactly(
-                "4: Without picture: the file is larger than 10 MiB.");
+                "4: Picture not taken over: the file is larger than 10 MiB.");
         assertThat(said(run, "PICTURE_NOT_READ")).singleElement().asString().startsWith("5: ");
         assertThat(said(run, "KEY_IN_TEXT")).singleElement().asString().startsWith("6: ");
         assertThat(withPicture()).containsExactly("G");
@@ -334,7 +335,7 @@ class GrocyImportPicturesIT extends ImportTestBase {
         assertThat(run.path("stages").get(0).path("status").asString()).isEqualTo("FAILED");
         assertThat(counts(run, ENTITY)).isEqualTo("9 2 0 0 4 3");
         assertThat(said(run, "PICTURE_NOT_READ")).hasSize(PictureTransfer.MAX_FAILURES_IN_A_ROW)
-                .first().isEqualTo("3: Without picture: Grocy did not answer. No connection to this address.");
+                .first().isEqualTo("3: Picture not taken over: Grocy did not answer. No connection to this address.");
         assertThat(said(run, "SOURCE_LOST")).singleElement().asString().contains("is kept");
         assertThat(withPicture()).containsExactlyInAnyOrder("A", "B");
         assertThat(pictureRequests()).isEqualTo(2 + PictureTransfer.MAX_FAILURES_IN_A_ROW);
@@ -357,9 +358,9 @@ class GrocyImportPicturesIT extends ImportTestBase {
         assertThat(counts(run, ENTITY)).isEqualTo("12 4 0 0 8 0");
         assertThat(withPicture()).containsExactlyInAnyOrder("I", "J", "K", "L");
         assertThat(said(run, "PICTURE_NOT_DELIVERED")).hasSize(5).first()
-                .isEqualTo("1: Without picture: Grocy answered, but without the file (HTTP 500).");
+                .isEqualTo("1: Picture not taken over: Grocy answered, but without the file (HTTP 500).");
         assertThat(said(run, "PICTURE_NOT_READ")).hasSize(3).first()
-                .isEqualTo("6: Without picture: Grocy did not answer. No complete answer in time.");
+                .isEqualTo("6: Picture not taken over: Grocy did not answer. No complete answer in time.");
         assertThat(codes(run)).doesNotContain("SOURCE_LOST");
     }
 
@@ -583,9 +584,179 @@ class GrocyImportPicturesIT extends ImportTestBase {
         assertThat(pictureRequests()).isEqualTo(11);
         assertThat(said(run, "PICTURE_NOT_READ")).hasSize(PictureTransfer.MAX_TIMEOUTS);
         assertThat(said(run, "PICTURES_NOT_FETCHED")).containsExactly("-: For 10 pictures no complete answer came in "
-                + "time, so the other pictures were not fetched any more: 2. The next import tries them again.");
+                + "time, so the other pictures were not fetched any more: 2. The next import asks for them before it "
+                + "asks again for those that did not come in time.");
         IntStream.rangeClosed(1, 11).forEach(id -> grocy.answersAgain(FakeGrocy.pictureOf("p" + id + ".png")));
         assertThat(counts(update(), ENTITY)).isEqualTo("13 12 0 1 0 0");
+    }
+
+    @Test // FM-P-9, FM-IMP-3: a file name that is no text is said, and the picture there is stays
+    void fileNameThatCannotBeRead_isSaid() throws Exception {
+        products(2);
+        update();
+        Long before = pictureOf("A");
+        grocy.row(PRODUCTS, 1).putArray(FILE).add("p1.png");
+
+        JsonNode run = update();
+
+        assertThat(counts(run, ENTITY)).isEqualTo("2 0 0 1 1 0");
+        assertThat(said(run, "VALUE_NOT_READABLE")).containsExactly("1: \"picture_file_name\" is not taken over: Grocy "
+                + "has \"?\" there, which GrocMan cannot read.");
+        assertThat(pictureOf("A")).isEqualTo(before);
+    }
+
+    /** The numbers of the products whose pictures were asked for since, in that order. */
+    private List<Integer> askedSince(int earlier) {
+        Map<String, Integer> numbers = IntStream.rangeClosed(1, 26).boxed()
+                .collect(Collectors.toMap(id -> FakeGrocy.pictureOf("p" + id + ".png"), id -> id));
+        return picturesAskedForSince(earlier).filter(numbers::containsKey).map(numbers::get).toList();
+    }
+
+    private Stream<String> picturesAskedForSince(int earlier) {
+        return grocy.requests().stream().skip(earlier).map(call -> call.address().getPath())
+                .filter(path -> path.contains(FakeGrocy.PICTURES))
+                .map(path -> path.substring(path.indexOf(FakeGrocy.PICTURES)));
+    }
+
+    private List<Integer> askedBy(ImportBehaviour behaviour) throws Exception {
+        int earlier = grocy.requests().size();
+        imported(behaviour, Map.of());
+        return askedSince(earlier);
+    }
+
+    private static List<Integer> numbers(int first, int last) {
+        return IntStream.rangeClosed(first, last).boxed().toList();
+    }
+
+    private static List<Integer> numbers(List<Integer> first, List<Integer> then) {
+        return Stream.concat(first.stream(), then.stream()).toList();
+    }
+
+    @Test // FM-P-9, FM-IMP-3: ten that never come in time do not keep back those behind them
+    void picturesThatNeverCome_doNotStarveTheOthers() throws Exception {
+        products(15);
+        withoutAnswer(1, 10);
+
+        assertThat(askedBy(ImportBehaviour.UPDATE)).isEqualTo(numbers(1, 10));
+        assertThat(withPicture()).isEmpty();
+        assertThat(askedBy(ImportBehaviour.UPDATE)).isEqualTo(numbers(numbers(11, 15), numbers(1, 10)));
+        assertThat(withPicture()).containsExactlyInAnyOrder("K", "L", "M", "N", "O");
+        ProductView loaded = view("K");
+        assertThat(askedBy(ImportBehaviour.UPDATE)).isEqualTo(numbers(1, 10));
+        assertThat(withPicture()).hasSize(5);
+        assertThat(view("K")).isEqualTo(loaded);
+    }
+
+    @Test // FM-P-9, FM-IMP-3: with more of them than one run waits for, each run goes on where the last one ended
+    void morePicturesThatNeverComeThanARunWaitsFor() throws Exception {
+        products(25);
+        withoutAnswer(1, 23);
+
+        assertThat(askedBy(ImportBehaviour.UPDATE)).isEqualTo(numbers(1, 10));
+        assertThat(askedBy(ImportBehaviour.SKIP)).isEqualTo(numbers(11, 20));
+        assertThat(askedBy(ImportBehaviour.UPDATE)).isEqualTo(numbers(numbers(21, 25), numbers(1, 7)));
+        assertThat(withPicture()).containsExactlyInAnyOrder("X", "Y");
+        assertThat(askedBy(ImportBehaviour.UPDATE)).as("the longest wait first")
+                .isEqualTo(numbers(numbers(8, 10), numbers(11, 17)));
+        grocy.answersAgain(FakeGrocy.pictureOf("p18.png"));
+        assertThat(askedBy(ImportBehaviour.UPDATE)).startsWith(18, 19, 20, 21);
+        assertThat(withPicture()).containsExactlyInAnyOrder("R", "X", "Y");
+    }
+
+    @Test // FM-P-9, FM-IMP-3: the log says that it was not the first time; once it has come, nothing is left of it
+    void pictureThatCameTooLateOnce_isAskedForLastAndComesLater() throws Exception {
+        products(3);
+        withoutAnswer(1, 1);
+        String first = "1: Picture not taken over: Grocy did not answer. No complete answer in time.";
+        String again = "1: Picture not taken over: Grocy gave no complete answer in time, and that not for the first "
+                + "time. Every import asks for such pictures after the others.";
+
+        JsonNode run = update();
+        assertThat(said(run, "PICTURE_NOT_READ")).containsExactly(first);
+        assertThat(counts(run, ENTITY)).isEqualTo("3 2 0 0 1 0");
+        run = update();
+        assertThat(said(run, "PICTURE_NOT_IN_TIME_AGAIN")).containsExactly(again);
+        assertThat(codes(run)).doesNotContain("PICTURE_NOT_READ");
+        grocy.row(PRODUCTS, 1).put(FILE, "other.png");
+        grocy.fails(FakeGrocy.pictureOf("other.png"), LookupFailure.TIMEOUT);
+        assertThat(said(update(), "PICTURE_NOT_READ")).as("another file").containsExactly(first);
+        grocy.product(4, "D", GRAM).put(FILE, "p4.png");
+        grocy.hasPicture("p4.png", TestImages.jpeg(9, 9));
+        importedProducts();
+        grocy.answersAgain(FakeGrocy.pictureOf("other.png"));
+        grocy.hasPicture("other.png", TestImages.jpeg(9, 9));
+
+        int earlier = grocy.requests().size();
+        assertThat(counts(update(), ENTITY)).isEqualTo("4 2 0 2 0 0");
+
+        assertThat(picturesAskedForSince(earlier)).containsExactly(FakeGrocy.pictureOf("p4.png"),
+                FakeGrocy.pictureOf("other.png"));
+        assertThat(mappingOf(ENTITY, 1)).satisfies(mapping -> {
+            assertThat(mapping.getInternalId()).isEqualTo(pictureOf("A"));
+            assertThat(mapping.isRecordCreated()).isTrue();
+            assertThat(mapping.getMissedTurn()).isNull();
+        });
+        List<ImportMapping> known = mappings.findAll();
+        List<ProductView> before = Stream.of("A", "B", "C", "D").map(this::view).toList();
+        assertThat(counts(update(), ENTITY)).isEqualTo("4 0 0 4 0 0");
+        assertThat(Stream.of("A", "B", "C", "D").map(this::view)).isEqualTo(before);
+        assertThat(mappings.findAll()).usingRecursiveComparison().isEqualTo(known);
+    }
+
+    @Test // FM-P-9, FM-IMP-3: a new file that does not come leaves the picture there is, and what is known about it
+    void newPictureThatDoesNotCome_leavesTheOldOne() throws Exception {
+        products(2);
+        update();
+        Long old = pictureOf("A");
+        grocy.row(PRODUCTS, 1).put(FILE, "new.png");
+        grocy.fails(FakeGrocy.pictureOf("new.png"), LookupFailure.TIMEOUT);
+
+        assertThat(counts(update(), ENTITY)).isEqualTo("2 0 0 1 1 0");
+        assertThat(codes(update())).containsExactly("PICTURE_NOT_IN_TIME_AGAIN");
+
+        assertThat(pictureOf("A")).isEqualTo(old);
+        grocy.row(PRODUCTS, 1).put(FILE, "p1.png");
+        assertThat(counts(update(), ENTITY)).as("still the one it was").isEqualTo("2 0 0 2 0 0");
+        grocy.row(PRODUCTS, 1).put(FILE, "new.png");
+        grocy.answersAgain(FakeGrocy.pictureOf("new.png"));
+        grocy.hasPicture("new.png", TestImages.jpeg(9, 9));
+        assertThat(counts(update(), ENTITY)).isEqualTo("2 0 1 1 0 0");
+        assertThat(pictureOf("A")).isNotEqualTo(old);
+    }
+
+    @Test // FM-P-9, FM-IMP-3: Grocy may answer nothing else while it waits for them: the next run begins behind
+    void picturesThatBlockGrocy_areNotTheFirstOnesAgain() throws Exception {
+        products(7);
+        withoutAnswer(1, 5);
+        grocy.beforeAnswer(path -> {
+            if (path.equals(FakeGrocy.pictureOf("p5.png"))) {
+                grocy.fails(FakeGrocy.INFO, LookupFailure.TIMEOUT);
+            }
+        });
+
+        assertThat(update().path("status").asString()).isEqualTo("FAILED");
+        grocy.answersAgain(FakeGrocy.INFO);
+        assertThat(update().path("status").asString()).isEqualTo("FAILED");
+
+        assertThat(withPicture()).containsExactlyInAnyOrder("F", "G");
+    }
+
+    @Test // FM-P-9: a picture that comes costs the same number of statements each, one that does not costs less
+    void statementsPerPicture() throws Exception {
+        products(12);
+        IntStream.rangeClosed(5, 12).forEach(id -> grocy.row(PRODUCTS, id).putNull(FILE));
+        withoutAnswer(1, 2);
+        long twoCome = statementsOfRun(ImportBehaviour.UPDATE, Map.of()); // C, D come, A, B do not
+        IntStream.rangeClosed(5, 12).forEach(id -> grocy.row(PRODUCTS, id).put(FILE, "p" + id + ".png"));
+        long eightCome = statementsOfRun(ImportBehaviour.UPDATE, Map.of()); // E to L; A, B do not again
+        IntStream.rangeClosed(1, 2).forEach(id -> grocy.answersAgain(FakeGrocy.pictureOf("p" + id + ".png")));
+        long afterMissed = statementsOfRun(ImportBehaviour.UPDATE, Map.of());
+        long nothing = statementsOfRun(ImportBehaviour.UPDATE, Map.of());
+
+        assertThat(nothing).as("one more that is known costs nothing").isLessThanOrEqualTo(22);
+        assertThat(eightCome - twoCome).as("six more that come").isLessThanOrEqualTo(6 * 11);
+        assertThat(twoCome - nothing).as("two that come and two marks").isLessThanOrEqualTo(2 * 11 + 2 * 4);
+        assertThat(afterMissed - nothing).as("two that come at last").isLessThanOrEqualTo(2 * 13);
     }
 
     @Test // FM-IMP-2, D85 i: one less, and answers about files and lost connections, do not end it

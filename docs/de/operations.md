@@ -624,8 +624,9 @@ GrocMan mit dem Umstieg.
 verkleinert sie und lässt aus, was es nicht verwenden kann; das Protokoll sagt, warum. Ein Bild, das du in GrocMan gesetzt oder
 entfernt hast, wird nie ersetzt. Ein weiterer Import liest nur, was neu ist, und das erkennt GrocMan am Dateinamen in
 Grocy: Ein Bild, das in Grocy unter demselben Dateinamen ersetzt wurde, bemerkt es nicht. Kommt bei zehn Bildern eines
-Laufs keine vollständige Antwort innerhalb der Zeit, holt der Import keine weiteren; das Protokoll sagt, wie viele
-fehlen, und der nächste Import versucht es wieder.
+Laufs keine vollständige Antwort innerhalb der Zeit, holt der Import keine weiteren, und das Protokoll sagt, wie viele er
+nicht mehr abgefragt hat. Der nächste Import beginnt mit ihnen; Bilder, die nicht rechtzeitig kamen, sind nach allen
+anderen an der Reihe. So halten einige, die nie ankommen, keines der anderen auf.
 
 **Erneut importieren** legt nichts doppelt an, denn GrocMan merkt sich, welcher Datensatz woher kam. Neue Datensätze
 kommen in jedem Fall hinzu; für die, die ein früherer Import angelegt hat, wählst du:
@@ -637,8 +638,8 @@ kommen in jedem Fall hinzu; für die, die ein früherer Import angelegt hat, wä
 Datensätze, die GrocMan schon vorher hatte, werden nur zugeordnet und nie geändert, egal was du wählst. Ein Datensatz, den ein
 Import angelegt hat und den du in GrocMan gelöscht hast, wird vom nächsten Import wieder angelegt. Deine Antworten werden
 gemerkt und wieder vorgeschlagen. Was es in Grocy nicht mehr gibt, bleibt in GrocMan; nur Bestand,
-den ein Import angelegt hat, gilt dann als aufgebraucht, außer in GrocMan wurde darauf gebucht oder du hast „Unverändert
-lassen“ gewählt.
+den ein Import angelegt hat, gilt dann als aufgebraucht, außer in GrocMan wurde darauf gebucht, du hast „Unverändert
+lassen“ gewählt, oder es ist nicht sicher, wie viel von dem Produkt in Grocy da ist (das Protokoll nennt Produkt und Grund).
 
 **Warnung vor einer anderen Adresse:** GrocMan erkennt importierte Datensätze an ihren Nummern in Grocy. Weicht die Adresse
 von der des letzten abgeschlossenen Imports der Stammdaten ab, warnen Vorschau und Protokoll. Hat ein Import von einer

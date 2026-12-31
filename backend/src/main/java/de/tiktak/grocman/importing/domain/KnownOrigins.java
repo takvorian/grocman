@@ -4,6 +4,7 @@ import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.function.Predicate;
@@ -50,6 +51,12 @@ final class KnownOrigins {
     @Nullable String latestOf(long internalId) {
         return byExternalId.values().stream().filter(mapping -> mapping.getInternalId() == internalId)
                 .max(Comparator.comparing(ImportMapping::getId)).map(ImportMapping::getExternalId).orElse(null);
+    }
+
+    /** The latest time a record of the source did not come in time, 0 for never. */
+    long lastMissedTurn() {
+        return byExternalId.values().stream().map(ImportMapping::getMissedTurn).filter(Objects::nonNull)
+                .mapToLong(Long::longValue).max().orElse(0);
     }
 
     /** Records of GrocMan that still exist but that none of the source's records is any more. */

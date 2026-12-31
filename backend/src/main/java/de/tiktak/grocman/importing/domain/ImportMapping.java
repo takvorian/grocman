@@ -40,6 +40,12 @@ public class ImportMapping extends BaseEntity {
     /** The record of GrocMan it belongs to, where a new owner makes it another one: the product of a picture. */
     private @Nullable Long ownerId;
 
+    /** When the source last failed to deliver {@link #missedName} in time: the higher, the later. */
+    private @Nullable Long missedTurn;
+
+    @Column(length = EXTERNAL_NAME_LENGTH)
+    private @Nullable String missedName;
+
     protected ImportMapping() {
     }
 
@@ -78,10 +84,32 @@ public class ImportMapping extends BaseEntity {
         return LogText.cut(LogText.storable(name), EXTERNAL_NAME_LENGTH);
     }
 
-    /** Notes under which name the record was read and to which record of GrocMan it belongs. */
+    /** A record that is in the source but has not come from there yet: it is nothing in GrocMan. */
+    static ImportMapping ofMissed(SourceRef record) {
+        return new ImportMapping(ImportSource.GROCY, record.entity(), record.externalId(), 0, false);
+    }
+
+    /** When it last did not come in time under this name; {@code null}: it was not asked for in vain. */
+    @Nullable Long missedTurnOf(String name) {
+        return externalNameOf(name).equals(missedName) ? missedTurn : null;
+    }
+
+    @Nullable Long getMissedTurn() {
+        return missedTurn;
+    }
+
+    /** It did not come in time, whatever is known about an earlier one stays. */
+    void missed(String name, long turn) {
+        missedName = externalNameOf(name);
+        missedTurn = turn;
+    }
+
+    /** Notes under which name the record was read, at last, and to which record of GrocMan it belongs. */
     void belongsTo(long owner, String name) {
         ownerId = owner;
         externalName = externalNameOf(name);
+        missedName = null;
+        missedTurn = null;
     }
 
     /** The record of the source is another one of GrocMan from now on. */
