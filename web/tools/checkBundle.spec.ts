@@ -44,16 +44,16 @@ describe('start-up budget of the bundle check (M1-W0 (1))', () => {
       'vendor-c.js': { code: 'export const y=2;', kilobytes: 100 },
       'page-d.js': { code: 'export default 3;', kilobytes: 300 },
     }));
-    expect(result.output).toContain('start-up JavaScript 400.00 kB of 425.00 kB');
+    expect(result.output).toContain('start-up JavaScript 400.00 kB of 430.00 kB');
     expect(result.status).toBe(0);
   });
 
   it('M1-W0 (1) fails with a non-zero exit when the start-up JavaScript exceeds the budget', () => {
     const result = checkBundle(dist({
       'index-a.js': { code: 'import{x}from"./shared-b.js";', kilobytes: 300 },
-      'shared-b.js': { code: 'export const x=1;', kilobytes: 126 },
+      'shared-b.js': { code: 'export const x=1;', kilobytes: 131 },
     }));
-    expect(result.output).toMatch(/start-up JavaScript 426\.00 kB exceeds the budget of 425\.00 kB/);
+    expect(result.output).toMatch(/start-up JavaScript 431\.00 kB exceeds the budget of 430\.00 kB/);
     expect(result.output).toContain('assets/index-a.js, assets/shared-b.js');
     expect(result.status).toBe(1);
   });
