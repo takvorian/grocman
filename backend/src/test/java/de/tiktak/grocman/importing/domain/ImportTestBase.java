@@ -63,13 +63,15 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -471,8 +473,9 @@ abstract class ImportTestBase {
     }
 
     /**
-     * Without those that fetch the next 50 ids of a sequence: when that is due depends on how many ids every test
-     * before this one has used, so the same run would cost one or two more now and then.
+     * Without those that fetch the next ids of a sequence: when that is due depends on how many ids every test before
+     * this one has used, so the same run would cost one or two more now and then. They are limited here instead, by
+     * what the action creates ({@link BlocksOfIds#requireInBlocks}).
      */
     long statementsOf(Runnable action) {
         Statistics statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
@@ -482,7 +485,9 @@ abstract class ImportTestBase {
         try {
             statistics.clear();
             action.run();
-            return statistics.getPrepareStatementCount() - blocks.fetched.get();
+            blocks.requireInBlocks(statistics);
+            return statistics.getPrepareStatementCount() - blocks.fetched.values().stream().mapToLong(count -> count)
+                    .sum();
         } finally {
             blocks.unwatch();
             statistics.setStatisticsEnabled(false);
@@ -492,13 +497,16 @@ abstract class ImportTestBase {
     /** Counts the statements that ask a sequence for ids, on every database, in the log of Hibernate. */
     private static final class BlocksOfIds extends AppenderBase<ILoggingEvent> {
 
-        private static final Pattern NEXT_IDS = Pattern.compile("select (next value for|nextval ?\\()[^,]*",
-                Pattern.CASE_INSENSITIVE);
+        private static final Pattern NEXT_IDS = Pattern.compile(
+                "select (?:next value for|nextval ?\\()[ '\"`]*(\\w+)[^,]*", Pattern.CASE_INSENSITIVE);
+        /** The increment of every sequence ({@code BaseEntity}). */
+        private static final long IDS_PER_STATEMENT = 50;
 
         private final Logger sql = (Logger) LoggerFactory.getLogger("org.hibernate.SQL");
         private final Level level = sql.getLevel();
         private final boolean additive = sql.isAdditive();
-        private final AtomicLong fetched = new AtomicLong();
+        /** Statements by the name of the sequence. */
+        private final Map<String, Long> fetched = new ConcurrentHashMap<>();
 
         private void watch() {
             setContext(sql.getLoggerContext());
@@ -515,10 +523,34 @@ abstract class ImportTestBase {
             stop();
         }
 
+        /**
+         * Q-NF-1: ids come in blocks, never one by one. However many ids of the block before are left, n new records
+         * of a table need at most n / 50, rounded up, further blocks: with none left exactly that many, else as many or
+         * one less. One more is spare: the first record of a table in this JVM fetches two blocks, because the pooled
+         * ids of Hibernate reach up to the number the second one gives. So the limit holds whatever ran before.
+         */
+        private void requireInBlocks(Statistics statistics) {
+            Map<String, Long> created = Stream.of(statistics.getEntityNames()).collect(Collectors.toMap(
+                    BlocksOfIds::sequenceOf, name -> statistics.getEntityStatistics(name).getInsertCount()));
+            fetched.forEach((sequence, statements) -> {
+                long records = created.getOrDefault(sequence, 0L);
+                long blocks = (records + IDS_PER_STATEMENT - 1) / IDS_PER_STATEMENT;
+                assertThat(statements).as("statements that fetch ids of %s for %s new records", sequence, records)
+                        .isLessThanOrEqualTo(records == 0 ? 0 : blocks + 1);
+            });
+        }
+
+        /** {@code …ImportMapping}: {@code import_mapping_seq}. */
+        private static String sequenceOf(String entityName) {
+            return entityName.substring(entityName.lastIndexOf('.') + 1).replaceAll("(?<=[a-z0-9])(?=[A-Z])", "_")
+                    .toLowerCase(Locale.ROOT) + "_seq";
+        }
+
         @Override
         protected void append(ILoggingEvent statement) {
-            if (NEXT_IDS.matcher(statement.getFormattedMessage().strip()).matches()) {
-                fetched.incrementAndGet();
+            Matcher nextIds = NEXT_IDS.matcher(statement.getFormattedMessage().strip());
+            if (nextIds.matches()) {
+                fetched.merge(nextIds.group(1).toLowerCase(Locale.ROOT), 1L, Long::sum);
             }
         }
     }
