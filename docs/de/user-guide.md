@@ -58,7 +58,8 @@ stehen unten im Fenster.
 und bleibt länger, solange der Mauszeiger oder der Tastaturfokus auf der Meldung ist. „Rückgängig“ storniert die Buchung
 und braucht das Recht „Buchungen stornieren“.
 
-- **Tastatur.** Alt+Z führt zur Schaltfläche, drückt sie aber nicht. Auf dem Mac geht das nicht, während Sie in einem Textfeld sind.
+- **Tastatur.** Alt+Z führt zur Schaltfläche, drückt sie aber nicht. Auf dem Mac geht das nicht, während Sie in einem
+  Textfeld sind.
 - **Ein Grund ist Pflicht.** Verlangt Ihr Haushalt für Stornos einen Schlüssel (W22), nimmt „Rückgängig“ den Standard. Ist
   keiner festgelegt, wird nichts storniert; stornieren Sie dann im Journal (W21).
 - **Spätere Buchungen.** Wurde mit demselben Bestand schon weiter gebucht, wird das Rückgängigmachen abgelehnt, und die
