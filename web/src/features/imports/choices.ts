@@ -9,6 +9,7 @@ export type ImportBehaviour = ImportPreviewRequest['behaviour'];
 export const SCOPE_TEXTS: Readonly<Record<ImportScope, TextKey>> = {
   MASTER_DATA: textKey('web.import.scope.masterData'),
   STOCK: textKey('web.import.scope.stock'),
+  PICTURES: textKey('web.import.scope.pictures'),
 };
 
 /** W26.2, D84 (f): what each behaviour means for records that were imported before. */

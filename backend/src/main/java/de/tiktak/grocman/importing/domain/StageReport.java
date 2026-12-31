@@ -19,6 +19,7 @@ final class StageReport {
     private static final Map<String, ImportMessageCode> COUNTED = Map.of(
             ImportMessageCode.RECOGNISED.name(), ImportMessageCode.RECOGNISED_COUNT,
             ImportMessageCode.RECOGNISED_OTHER_UNIT.name(), ImportMessageCode.RECOGNISED_COUNT,
+            ImportMessageCode.BARCODE_CONTENT_DIFFERS.name(), ImportMessageCode.BARCODE_CONTENT_DIFFERS_COUNT,
             ImportMessageCode.STOCK_NEGATIVE.name(), ImportMessageCode.STOCK_NEGATIVE_COUNT,
             ImportMessageCode.STOCK_NEGATIVE_NOWHERE.name(), ImportMessageCode.STOCK_NEGATIVE_COUNT,
             ImportMessageCode.STOCK_NEGATIVE_ELSEWHERE.name(), ImportMessageCode.STOCK_NEGATIVE_COUNT);
@@ -78,6 +79,12 @@ final class StageReport {
         notices.add(ImportNotice.of(record, null, code, arguments));
     }
 
+    /** Something in a row that cannot be read ({@link GrocyRow#isUnreadable}) is not taken over. */
+    void sayNotReadable(SourceRef record, GrocyRow row, String column) {
+        say(record, ImportMessageCode.VALUE_NOT_READABLE, ImportArgument.text(column),
+                ImportArgument.text(row.asSent(column)));
+    }
+
     /** About something only a run can tell: a preview says so. */
     void sayInPreview(SourceRef record, ImportMessageCode code, ImportArgument... arguments) {
         previewOnly.add(ImportNotice.of(record, null, code, arguments));
@@ -109,6 +116,11 @@ final class StageReport {
         counts.replaceAll((entity, count) -> count.allFailed());
     }
 
+    /** After a failure of a stage that saves every record by itself: what is done stays done. */
+    void restFailed() {
+        counts.replaceAll((entity, count) -> count.restFailed());
+    }
+
     /** A copy in the order of the enum. */
     Map<ImportEntity, EntityCounts> counts() {
         return new EnumMap<>(counts);
@@ -118,25 +130,22 @@ final class StageReport {
         return List.copyOf(notices);
     }
 
-    /** A message of {@link #COUNTED} about one kind. */
-    private record Counted(ImportEntity entity, ImportMessageCode code) {
-    }
-
-    /** For a preview: how many records were recognised, for example, instead of a hint for each of them. */
+    /** For a preview, with numbers in place of the hints that many records can have ({@link #COUNTED}). */
     List<ImportNotice> hints() {
         List<ImportNotice> hints = new ArrayList<>();
-        Map<Counted, Integer> counted = new LinkedHashMap<>();
+        Map<ImportEntity, Map<ImportMessageCode, Integer>> counted = new EnumMap<>(ImportEntity.class);
         for (ImportNotice notice : notices) {
             ImportMessageCode count = COUNTED.get(notice.code());
             if (notice.entity() != null && count != null) {
-                counted.merge(new Counted(notice.entity(), count), 1, Integer::sum);
+                counted.computeIfAbsent(notice.entity(), entity -> new EnumMap<>(ImportMessageCode.class))
+                        .merge(count, 1, Integer::sum);
             } else {
                 hints.add(notice);
             }
         }
         hints.addAll(previewOnly);
-        counted.forEach((about, times) -> hints.add(ImportNotice.of(about.entity(), about.code(),
-                ImportArgument.number(times))));
+        counted.forEach((entity, codes) -> codes.forEach((code, records) ->
+                hints.add(ImportNotice.of(entity, code, ImportArgument.number(records)))));
         return hints;
     }
 

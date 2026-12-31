@@ -17,6 +17,10 @@ public enum ImportEntity {
     PRODUCT,
     /** Grocy: {@code quantity_unit_conversions} with a product. */
     PRODUCT_CONVERSION,
+    /** Grocy: {@code product_barcodes}. */
+    BARCODE,
     /** Grocy: {@code stock}. */
-    STOCK_ENTRY
+    STOCK_ENTRY,
+    /** Grocy: the picture of a product, under the number of the product. */
+    PICTURE
 }

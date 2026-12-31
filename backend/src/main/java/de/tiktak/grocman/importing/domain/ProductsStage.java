@@ -69,8 +69,7 @@ class ProductsStage implements ImportStage {
                     units.findShippedId(ShippedUnit.GRAM).orElse(null), context),
                     new DatedStock(dated, stock.findProductsWithDueDate()));
             planned.sayWithoutWay();
-            context.handover().leave(plan);
-            context.handover().leave(planned);
+            context.handover().leave(new ImportedProducts(plan, planned));
             Runnable save = once(() -> {
                 products.lock(plan.versionsToLock(planned.toSave()));
                 try {

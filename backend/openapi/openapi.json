@@ -1623,7 +1623,7 @@
             "type" : "integer"
           },
           "entity" : {
-            "enum" : [ "UNIT", "UNIT_CONVERSION", "LOCATION", "STORE", "PRODUCT_GROUP", "PRODUCT", "PRODUCT_CONVERSION", "STOCK_ENTRY" ],
+            "enum" : [ "UNIT", "UNIT_CONVERSION", "LOCATION", "STORE", "PRODUCT_GROUP", "PRODUCT", "PRODUCT_CONVERSION", "BARCODE", "STOCK_ENTRY", "PICTURE" ],
             "type" : "string"
           },
           "failed" : {
@@ -1662,7 +1662,7 @@
             "type" : "string"
           },
           "entity" : {
-            "enum" : [ "UNIT", "UNIT_CONVERSION", "LOCATION", "STORE", "PRODUCT_GROUP", "PRODUCT", "PRODUCT_CONVERSION", "STOCK_ENTRY" ],
+            "enum" : [ "UNIT", "UNIT_CONVERSION", "LOCATION", "STORE", "PRODUCT_GROUP", "PRODUCT", "PRODUCT_CONVERSION", "BARCODE", "STOCK_ENTRY", "PICTURE" ],
             "type" : "string"
           },
           "externalId" : {
@@ -1697,7 +1697,7 @@
             "type" : "string"
           },
           "entity" : {
-            "enum" : [ "UNIT", "UNIT_CONVERSION", "LOCATION", "STORE", "PRODUCT_GROUP", "PRODUCT", "PRODUCT_CONVERSION", "STOCK_ENTRY" ],
+            "enum" : [ "UNIT", "UNIT_CONVERSION", "LOCATION", "STORE", "PRODUCT_GROUP", "PRODUCT", "PRODUCT_CONVERSION", "BARCODE", "STOCK_ENTRY", "PICTURE" ],
             "type" : "string"
           },
           "externalId" : {
@@ -1732,7 +1732,7 @@
           },
           "scope" : {
             "items" : {
-              "enum" : [ "MASTER_DATA", "STOCK" ],
+              "enum" : [ "MASTER_DATA", "STOCK", "PICTURES" ],
               "type" : "string"
             },
             "minItems" : 1,
@@ -1792,7 +1792,7 @@
             "type" : "string"
           },
           "entity" : {
-            "enum" : [ "UNIT", "UNIT_CONVERSION", "LOCATION", "STORE", "PRODUCT_GROUP", "PRODUCT", "PRODUCT_CONVERSION", "STOCK_ENTRY" ],
+            "enum" : [ "UNIT", "UNIT_CONVERSION", "LOCATION", "STORE", "PRODUCT_GROUP", "PRODUCT", "PRODUCT_CONVERSION", "BARCODE", "STOCK_ENTRY", "PICTURE" ],
             "type" : "string"
           },
           "externalId" : {
@@ -1888,7 +1888,7 @@
           },
           "scope" : {
             "items" : {
-              "enum" : [ "MASTER_DATA", "STOCK" ],
+              "enum" : [ "MASTER_DATA", "STOCK", "PICTURES" ],
               "type" : "string"
             },
             "minItems" : 1,
@@ -1919,7 +1919,7 @@
           },
           "scope" : {
             "items" : {
-              "enum" : [ "MASTER_DATA", "STOCK" ],
+              "enum" : [ "MASTER_DATA", "STOCK", "PICTURES" ],
               "type" : "string"
             },
             "type" : "array"
@@ -1979,7 +1979,7 @@
           },
           "scope" : {
             "items" : {
-              "enum" : [ "MASTER_DATA", "STOCK" ],
+              "enum" : [ "MASTER_DATA", "STOCK", "PICTURES" ],
               "type" : "string"
             },
             "type" : "array"
@@ -2022,7 +2022,7 @@
             "type" : "array"
           },
           "stage" : {
-            "enum" : [ "BASIC_MASTER_DATA", "PRODUCTS", "STOCK" ],
+            "enum" : [ "BASIC_MASTER_DATA", "PRODUCTS", "BARCODES", "STOCK", "PICTURES" ],
             "type" : "string"
           }
         },
@@ -2038,7 +2038,7 @@
             "type" : "array"
           },
           "stage" : {
-            "enum" : [ "BASIC_MASTER_DATA", "PRODUCTS", "STOCK" ],
+            "enum" : [ "BASIC_MASTER_DATA", "PRODUCTS", "BARCODES", "STOCK", "PICTURES" ],
             "type" : "string"
           },
           "status" : {
@@ -12574,7 +12574,7 @@
           "name" : "entity",
           "required" : false,
           "schema" : {
-            "enum" : [ "UNIT", "UNIT_CONVERSION", "LOCATION", "STORE", "PRODUCT_GROUP", "PRODUCT", "PRODUCT_CONVERSION", "STOCK_ENTRY" ],
+            "enum" : [ "UNIT", "UNIT_CONVERSION", "LOCATION", "STORE", "PRODUCT_GROUP", "PRODUCT", "PRODUCT_CONVERSION", "BARCODE", "STOCK_ENTRY", "PICTURE" ],
             "type" : [ "string", "null" ]
           }
         } ],

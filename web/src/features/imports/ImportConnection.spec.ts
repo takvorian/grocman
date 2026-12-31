@@ -103,7 +103,12 @@ describe('import, step 1: the connection (W26.1, W26.2)', () => {
     const stock = screen.getByRole('checkbox', { name: /^Stock/ });
     expect(stock).toBeChecked();
     expect(screen.getByText(/^The present stock .* The history of bookings and prices in Grocy is not imported\.$/)).toBeInTheDocument();
-    expect(screen.getAllByRole('checkbox')).toHaveLength(2);
+    const pictures = screen.getByRole('checkbox', { name: /^Product pictures/ });
+    expect(pictures).toBeChecked();
+    expect(screen.getAllByRole('checkbox')).toHaveLength(3);
+    expect(screen.getByText(/^Units with their conversions, .+ products and their barcodes\.$/)).toBeInTheDocument();
+    expect(screen.getByText(/^The pictures of the products\. They need products that are imported in the same run or were/))
+      .toBeInTheDocument();
     expect(screen.getByRole('radio', { name: 'Update' })).toBeChecked();
     expect(screen.getByRole('radio', { name: 'Leave as they are' }))
       .toHaveAccessibleDescription(/only new records are added/);
@@ -111,6 +116,7 @@ describe('import, step 1: the connection (W26.1, W26.2)', () => {
     await user.click(scope);
     expect(screen.queryByText('Choose at least one entry.')).not.toBeInTheDocument();
     await user.click(stock);
+    await user.click(pictures);
     expect(screen.getByText('Choose at least one entry.')).toBeInTheDocument();
     expect(step('2. Preview')).toHaveTextContent('Choose in step 1 what is imported.');
     expect(screen.queryByRole('button', { name: 'Read preview' })).not.toBeInTheDocument();

@@ -54,8 +54,8 @@ class StockReferenceReader {
      * @param rows the products of Grocy
      */
     StockReferences read(StageContext context, List<GrocyRow> rows) {
-        ProductPlan planned = context.preview() ? context.handover().products() : null;
-        return planned == null ? saved(rows) : planned(planned, context.handover().basics(), rows);
+        ImportedProducts planned = context.handover().isPreview() ? context.handover().products() : null;
+        return planned == null ? saved(rows) : planned(planned.plan(), context.handover().basics(), rows);
     }
 
     private KnownOrigins origins(ImportEntity entity) {

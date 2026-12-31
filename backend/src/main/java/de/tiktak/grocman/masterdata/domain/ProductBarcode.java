@@ -92,6 +92,14 @@ public class ProductBarcode extends BaseEntity {
         typePrice(draft.lastPrice(), today, lastPriceId);
     }
 
+    /**
+     * Takes over what another system says (FM-IMP-3): everything but the product and the last price, which follows from
+     * what was typed in and bought here only (FM-PR-5).
+     */
+    void follow(BarcodeDraft draft, @Nullable Unit newUnit, @Nullable Store newStore) {
+        store(draft, newUnit, newStore);
+    }
+
     private void store(BarcodeDraft draft, @Nullable Unit newUnit, @Nullable Store newStore) {
         barcode = BarcodeCodes.stored(draft.barcode());
         normalizedBarcode = BarcodeCodes.key(draft.barcode());

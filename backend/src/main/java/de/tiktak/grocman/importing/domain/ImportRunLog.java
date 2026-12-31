@@ -13,11 +13,13 @@ import de.tiktak.grocman.importing.persistence.ImportRunStageRepository;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -89,7 +91,7 @@ public class ImportRunLog {
         stageOf(runId, stage).setStatus(ImportStageStatus.RUNNING);
     }
 
-    /** What has been read so far, noted before the changes begin. */
+    /** What has been done so far: only read, or saved already by a stage that saves every record by itself. */
     @Transactional
     void progress(long runId, ImportStageKey stage, StageReport report) {
         saveCounts(runId, stage, report);
@@ -106,26 +108,43 @@ public class ImportRunLog {
         addMessages(find(runId), report.notices());
     }
 
-    /** The run has noted where records came from; called inside the transaction of the stage. */
+    /**
+     * The run notes where records came from; called inside the transaction of the stage before it does, or after the
+     * first record of a stage that saves each in a transaction of its own (others are known then already). The records
+     * known are then those of its address, unless some of another one are known already: then they belong to no single
+     * address until a completed run settles it ({@link ImportRun#finish}).
+     */
     @Transactional
-    void originsCurrent(long runId) {
-        find(runId).setOriginsCurrent();
+    void originsNoted(long runId) {
+        ImportRun run = find(runId);
+        if (addressHint(Objects.requireNonNull(run.getSourceAddress(), "noted at its begin")).isEmpty()) {
+            run.setOriginsCurrent();
+        } else {
+            run.setOriginsMixed();
+        }
     }
 
     /**
      * FM-IMP-1: known records are found again by their numbers, which mean something else in another Grocy. Whether it
-     * is another one nobody can tell from the address alone, so this refuses nothing, and a run completed at the new
-     * address settles it.
+     * is another one nobody can tell from the address alone, so this refuses nothing, and a run of the master data
+     * completed at the new address settles it. After records of two addresses were saved it holds at every address.
      */
     @Transactional(readOnly = true)
     Optional<ImportNotice> addressHint(String address) {
         if (!mappings.existsBySource(ImportSource.GROCY)) {
             return Optional.empty();
         }
-        return runs.findFirstBySourceAndOriginsCurrentTrueOrderByStartedAtDescIdDesc(ImportSource.GROCY)
-                .map(ImportRun::getSourceAddress).filter(before -> !before.equals(address))
-                .map(before -> ImportNotice.of(ImportMessageCode.SOURCE_ADDRESS_CHANGED,
-                        ImportArgument.text(address), ImportArgument.text(before)));
+        return runs.findWithOrigins(ImportSource.GROCY, Limit.of(1)).stream().findFirst()
+                .flatMap(run -> addressHint(run, address));
+    }
+
+    private static Optional<ImportNotice> addressHint(ImportRun last, String address) {
+        String before = Objects.requireNonNull(last.getSourceAddress(), "noted at its begin");
+        if (last.isOriginsMixed()) {
+            return Optional.of(ImportNotice.of(ImportMessageCode.SOURCE_ADDRESSES_MIXED, ImportArgument.text(before)));
+        }
+        return before.equals(address) ? Optional.empty() : Optional.of(ImportNotice.of(
+                ImportMessageCode.SOURCE_ADDRESS_CHANGED, ImportArgument.text(address), ImportArgument.text(before)));
     }
 
     /** Ends a run by what became of its stages; those not begun after a failure are not run any more. */
@@ -142,19 +161,19 @@ public class ImportRunLog {
     @Transactional
     public void interruptLeftOvers() {
         for (ImportRun run : runs.findByStatus(ImportRunStatus.RUNNING)) {
-            Set<ImportStageStatus> found = stages.findByRunIdOrderByStagePosition(run.getId()).stream()
-                    .map(ImportRunStage::getStatus).collect(Collectors.toSet());
+            List<ImportRunStage> all = stages.findByRunIdOrderByStagePosition(run.getId());
+            Set<ImportStageStatus> found = all.stream().map(ImportRunStage::getStatus).collect(Collectors.toSet());
             if (found.contains(ImportStageStatus.FAILED) || found.equals(Set.of(ImportStageStatus.COMPLETED))) {
                 LOG.warn("The end of import run {} was not noted; it is now", run.getId());
                 end(run.getId());
             } else {
-                interrupt(run, found.contains(ImportStageStatus.RUNNING));
+                interrupt(run, whatWasCutOff(all));
             }
         }
     }
 
-    private void interrupt(ImportRun run, boolean duringAStage) {
-        LOG.warn("Import run {} was interrupted; its unfinished stages were not saved", run.getId());
+    private void interrupt(ImportRun run, ImportMessageCode message) {
+        LOG.warn("Import run {} was interrupted", run.getId());
         for (ImportRunStage stage : stages.findByRunIdOrderByStagePosition(run.getId())) {
             if (stage.getStatus() == ImportStageStatus.RUNNING) {
                 stage.setStatus(ImportStageStatus.INTERRUPTED);
@@ -162,9 +181,15 @@ public class ImportRunLog {
                 stage.setStatus(ImportStageStatus.NOT_RUN);
             }
         }
-        addMessages(run, List.of(ImportNotice.of(duringAStage ? ImportMessageCode.RUN_INTERRUPTED
-                : ImportMessageCode.RUN_INTERRUPTED_BETWEEN_STAGES)));
+        addMessages(run, List.of(ImportNotice.of(message)));
         run.interrupt(now());
+    }
+
+    private static ImportMessageCode whatWasCutOff(List<ImportRunStage> all) {
+        return all.stream().filter(stage -> stage.getStatus() == ImportStageStatus.RUNNING).findFirst()
+                .map(stage -> stage.getStage().isSavingEachRecord() ? ImportMessageCode.RUN_INTERRUPTED_PARTLY_SAVED
+                        : ImportMessageCode.RUN_INTERRUPTED)
+                .orElse(ImportMessageCode.RUN_INTERRUPTED_BETWEEN_STAGES);
     }
 
     private void saveCounts(long runId, ImportStageKey stage, StageReport report) {

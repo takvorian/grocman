@@ -15,8 +15,8 @@ import org.springframework.stereotype.Component;
 @Order(StockStage.POSITION)
 class StockStage implements ImportStage {
 
-    /** Leaves room for further stages of master data before it. */
-    static final int POSITION = 100;
+    /** Leaves room for further stages of master data before it; the pictures come after it. */
+    static final int POSITION = 50;
 
     private final StockSync stock;
     private final StockReferenceReader references;
@@ -52,7 +52,7 @@ class StockStage implements ImportStage {
         report.read(ImportEntity.STOCK_ENTRY, rows.size());
         return context -> {
             KnownOrigins known = mappings.of(ImportSource.GROCY, ImportEntity.STOCK_ENTRY);
-            if (!context.preview()) { // before anything is read that is decided on
+            if (!context.handover().isPreview()) { // before anything is read that is decided on
                 stock.lock(references.productIds(rows.stream().map(GrocyStockRow::product)
                         .collect(Collectors.toSet())), known.internalIds().values());
             }

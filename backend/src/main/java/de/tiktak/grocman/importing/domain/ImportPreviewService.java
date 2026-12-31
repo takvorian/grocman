@@ -41,12 +41,12 @@ public class ImportPreviewService {
             log.addressHint(grocy.client().address()).ifPresent(hints::add);
             List<ImportQuestion> questions = new ArrayList<>();
             List<ImportPreview.StagePreview> previews = new ArrayList<>();
-            StageHandover handover = new StageHandover();
+            StageHandover handover = StageHandover.ofPreview();
             for (ImportStage stage : stages.of(request.scopes())) {
                 StageReport report = new StageReport(stage.entities());
                 ImportStage.StageData data = reader.read(stage, grocy.client(), report, handover);
                 readOnly.executeWithoutResult(transaction -> data
-                        .plan(new StageContext(true, request.behaviour(),
+                        .plan(new StageContext(request.behaviour(),
                                 ImportAnswers.ofPreview(answers.of(ImportSource.GROCY)), report,
                                 handover))
                         .forEach(change -> report.count(change.entity(), change.outcome())));

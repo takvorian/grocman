@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mockingDetails;
 
+import de.tiktak.grocman.barcode.domain.LookupFailure;
 import de.tiktak.grocman.common.domain.BookingType;
 import de.tiktak.grocman.key.domain.BookingKeyService;
 import de.tiktak.grocman.key.domain.KeyDraft;
@@ -38,6 +39,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
@@ -57,8 +59,6 @@ import tools.jackson.databind.node.ObjectNode;
 class GrocyImportStockIT extends ImportTestBase {
 
     /** Numbers of {@link #basics} in Grocy. */
-    private static final long GRAM = 1;
-    private static final long PACK = 2;
     private static final long BUSHEL = 4;
     private static final long CAN = 5;
     private static final long CELLAR = 1;
@@ -118,8 +118,9 @@ class GrocyImportStockIT extends ImportTestBase {
                 .put("stock_id", "s" + number).put("location_id", CELLAR);
     }
 
-    private JsonNode update() throws Exception {
-        return completed(imported(ImportBehaviour.UPDATE, Map.of()));
+    @Override
+    JsonNode update() throws Exception {
+        return completed(super.update());
     }
 
     private static JsonNode completed(JsonNode run) {
@@ -129,17 +130,6 @@ class GrocyImportStockIT extends ImportTestBase {
 
     private static String stockCounts(JsonNode run) {
         return counts(run, ImportEntity.STOCK_ENTRY);
-    }
-
-    /** The messages of one code: the number of the record and its text. */
-    private List<String> said(JsonNode run, String code) throws Exception {
-        List<String> found = new ArrayList<>();
-        for (JsonNode message : log(run.path("id").asLong(), "en")) {
-            if (message.path("code").asString().equals(code)) {
-                found.add(message.path("externalId").asString("-") + ": " + message.path("text").asString());
-            }
-        }
-        return found;
     }
 
     private static String plain(BigDecimal number) {
@@ -182,11 +172,6 @@ class GrocyImportStockIT extends ImportTestBase {
     private StockEntry entry(long number) {
         return entries().stream().filter(entry -> Long.toString(number).equals(entry.getExternalRef()))
                 .reduce((_, latest) -> latest).orElseThrow();
-    }
-
-    private StoredProduct product(String name) {
-        return storedProducts().stream().filter(product -> product.draft().name().equals(name)).findFirst()
-                .orElseThrow();
     }
 
     /** The transactions since the last call. */
@@ -537,7 +522,7 @@ class GrocyImportStockIT extends ImportTestBase {
         update();
         grocy.row(STOCK, 1).put("amount", 40);
         StageReport report = new StageReport(stage.entities());
-        ImportStage.StageData data = stage.read(access.open().client(), report, new StageHandover());
+        ImportStage.StageData data = stage.read(access.open().client(), report, StageHandover.ofRun());
         long entry = entry(1).getId();
 
         HeldTransactions.readCommitted(transactions).race(() -> {
@@ -547,8 +532,8 @@ class GrocyImportStockIT extends ImportTestBase {
         }, () -> {
             TransactionTemplate importing = new TransactionTemplate(transactions);
             importing.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
-            importing.executeWithoutResult(_ -> data.plan(new StageContext(false, ImportBehaviour.UPDATE,
-                    ImportAnswers.of(Map.of(), Map.of()), report, new StageHandover()))
+            importing.executeWithoutResult(_ -> data.plan(new StageContext(ImportBehaviour.UPDATE,
+                    ImportAnswers.of(Map.of(), Map.of()), report, StageHandover.ofRun()))
                     .forEach(change -> change.action().get()));
         });
 
@@ -1166,13 +1151,16 @@ class GrocyImportStockIT extends ImportTestBase {
         stockRow(5, 8, 1);
         grocy.product(9, "Salz", GRAM).put("default_best_before_days", -1);
         stockRow(6, 9, 40).put("best_before_date", "2027-05-01");
+        List.of(FLOUR, RICE, 8L, 9L).forEach(product -> barcode(product, "code" + product));
         long saves = savesOfProducts();
-        long readings = readings();
+        Map<String, Long> readings = readingsOfTables();
 
         JsonNode run = update();
 
         assertThat(savesOfProducts() - saves).as("a real repetition").isEqualTo(2);
-        assertThat(readings() - readings).isEqualTo(1);
+        readingsOfTables().forEach((table, times) -> assertThat(times - readings.get(table)).as(table).isEqualTo(1));
+        assertThat(counts(run, ImportEntity.BARCODE)).as("the stage between them").isEqualTo("4 3 0 0 1 0");
+        assertThat(said(run, "BARCODES_WITHOUT_PRODUCT")).singleElement().asString().contains("product No. 8 ");
         assertThat(product("Mehl")).isEqualTo(refused);
         assertThat(counts(run, ImportEntity.PRODUCT)).isEqualTo("4 1 0 1 2 0");
         assertThat(stockCounts(run)).isEqualTo("6 1 1 0 4 0");
@@ -1186,6 +1174,11 @@ class GrocyImportStockIT extends ImportTestBase {
         assertThat(neverExpires("Salz")).isFalse();
         run = update();
         assertThat(stockCounts(run)).isEqualTo("6 0 0 2 4 0");
+    }
+
+    private void barcode(long product, String code) {
+        grocy.add(BARCODES, 100 + product, "{\"barcode\":\"" + code + "\",\"amount\":null,\"qu_id\":null,"
+                + "\"shopping_location_id\":null,\"last_price\":null,\"note\":null,\"product_id\":" + product + "}");
     }
 
     @Test // FM-IMP-3: stock of a new product the rules refuse stays out, once and truly, until the product is there
@@ -1381,21 +1374,101 @@ class GrocyImportStockIT extends ImportTestBase {
         }
     }
 
-    @Test // FM-IMP-3, D35: both stages judge the same state of the stock, which is read once
-    void bothScopes_readTheStockOnce() throws Exception {
+    @Test // FM-IMP-3, D35: all stages judge the same state of the products and the stock, each read once
+    void allScopes_readEveryTableOnce() throws Exception {
         basics();
         stockRow(1, FLOUR, 100);
-        scope = List.of(ImportScope.MASTER_DATA, ImportScope.STOCK);
-        long before = readings();
-        preview(ImportBehaviour.UPDATE);
-        assertThat(readings() - before).isEqualTo(1);
-        update();
-        assertThat(readings() - before).isEqualTo(2);
+        barcode(FLOUR, "flour");
+        scope = List.of(ImportScope.PICTURES, ImportScope.STOCK, ImportScope.MASTER_DATA);
+        Map<String, Long> before = readingsOfTables();
+        assertThat(stagesOf(preview(ImportBehaviour.UPDATE))).isEqualTo(ALL_STAGES);
+        readingsOfTables().forEach((table, times) -> assertThat(times - before.get(table)).as(table).isEqualTo(1));
+        assertThat(stagesOf(update())).isEqualTo(ALL_STAGES);
+        readingsOfTables().forEach((table, times) -> assertThat(times - before.get(table)).as(table).isEqualTo(2));
         assertThat(amounts()).containsExactly("1: 100");
     }
 
-    private long readings() {
-        return grocy.requests().stream().filter(call -> call.address().getPath().endsWith("/objects/stock")).count();
+    @Test // FM-IMP-2: the pictures come last, each saved by itself: that Grocy is gone by then costs no stock
+    void failedPictures_keepTheStock() throws Exception {
+        basics();
+        stockRow(1, FLOUR, 100);
+        for (int product = 10; product < 20; product++) {
+            grocy.product(product, "P" + product, GRAM).put("picture_file_name", product + ".jpg");
+            grocy.fails(FakeGrocy.pictureOf(product + ".jpg"), LookupFailure.UNREACHABLE);
+        }
+        grocy.beforeAnswer(path -> {
+            if (path.startsWith(FakeGrocy.PICTURES)) {
+                grocy.fails(FakeGrocy.INFO, LookupFailure.UNREACHABLE);
+            }
+        });
+        scope = List.of(ImportScope.MASTER_DATA, ImportScope.STOCK, ImportScope.PICTURES);
+
+        JsonNode run = imported(ImportBehaviour.UPDATE, Map.of());
+
+        assertThat(run.path("stages").valueStream().map(stage -> stage.path("status").asString()))
+                .containsExactly("COMPLETED", "COMPLETED", "COMPLETED", "COMPLETED", "FAILED");
+        assertThat(amounts()).containsExactly("1: 100");
+    }
+
+    private static final List<String> ALL_STAGES =
+            List.of("BASIC_MASTER_DATA", "PRODUCTS", "BARCODES", "STOCK", "PICTURES");
+
+    private static List<String> stagesOf(JsonNode run) {
+        return run.path("stages").valueStream().map(stage -> stage.path("stage").asString()).toList();
+    }
+
+    /** How often each table that several stages could need was read, and that of the stage between them. */
+    private Map<String, Long> readingsOfTables() {
+        return Stream.of(PRODUCTS, BARCODES, STOCK).collect(Collectors.toMap(Function.identity(),
+                table -> grocy.requests().stream()
+                        .filter(call -> call.address().getPath().endsWith("/objects/" + table)).count()));
+    }
+
+    // --- Another address (FM-IMP-1, D84 r, s) -----------------------------------------------------------------------
+
+    @Test // FM-IMP-1, D84 r, s: stock saved from another address mixes the records; only the master data settle it
+    void stockOfAnotherAddress_isAWarningEverywhere() throws Exception {
+        basics();
+        connectTo(OTHER);
+        stockRow(1, FLOUR, 100);
+        assertThat(previewed()).containsExactly(CHANGED);
+
+        assertThat(logged(update())).containsExactly(CHANGED);
+
+        assertThat(amounts()).containsExactly("1: 100");
+        assertThat(previewed()).as("there").containsExactly(MIXED);
+        connectTo(FakeGrocy.ADDRESS);
+        assertThat(previewed()).as("and here").containsExactly(MIXED);
+        assertThat(logged(update())).as("which the stock alone does not settle").containsExactly(MIXED);
+        assertThat(previewed()).containsExactly(MIXED);
+        scope = List.of(ImportScope.MASTER_DATA);
+        assertThat(logged(update())).as("the run that settles it").containsExactly(MIXED);
+        scope = List.of(ImportScope.STOCK);
+        assertThat(previewed()).isEmpty();
+        assertThat(logged(update())).isEmpty();
+        connectTo(OTHER);
+        assertThat(previewed()).containsExactly(CHANGED);
+    }
+
+    @Test // FM-IMP-1, D84 s: a run of the stock that saved no origin, or was taken back, mixes nothing
+    void stockOfAnotherAddress_thatSavedNothing() throws Exception {
+        basics();
+        stockRow(1, FLOUR, 100);
+        update();
+        connectTo(OTHER);
+
+        assertThat(stockCounts(update())).isEqualTo("1 0 0 1 0 0");
+        assertThat(previewed()).as("still the same warning").containsExactly(CHANGED);
+        grocy.row(STOCK, 1).put("amount", 60);
+        assertThat(stockCounts(update())).as("an entry known already").isEqualTo("1 0 1 0 0 0");
+        stockRow(2, FLOUR, 5);
+        stockRow(3, RICE, 5).putNull("location_id"); // a question nobody answers
+        assertThat(imported(ImportBehaviour.UPDATE, Map.of()).path("status").asString()).isEqualTo("FAILED");
+
+        assertThat(previewed()).containsExactly(CHANGED);
+        connectTo(FakeGrocy.ADDRESS);
+        assertThat(previewed()).isEmpty();
+        assertThat(amounts()).containsExactly("1: 60");
     }
 
     @Test // Q-NF-1: nothing of the import's own per row: only batches of 50 grow with the number

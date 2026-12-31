@@ -10,7 +10,6 @@ import de.tiktak.grocman.masterdata.domain.ProductDraft;
 import de.tiktak.grocman.masterdata.domain.ProductLinks;
 import de.tiktak.grocman.masterdata.domain.ShelfLife;
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
@@ -25,13 +24,9 @@ import org.jspecify.annotations.Nullable;
  */
 final class ProductFields {
 
-    private static final int AMOUNT_SCALE = 4;
-    private static final int AMOUNT_INTEGER_DIGITS = 11;
-    /** Grocy calculates with floating-point numbers: 0.30000000000000004 is 0.3 (FM-IMP-3). */
-    private static final BigDecimal FLOATING_POINT_NOISE = new BigDecimal("0.000000001");
     private static final BigDecimal NEVER = BigDecimal.ONE.negate();
     private static final BigDecimal USE_BY = BigDecimal.TWO;
-    private static final BigDecimal ONE_STOCK_UNIT = BigDecimal.ONE.setScale(AMOUNT_SCALE);
+    private static final BigDecimal ONE_STOCK_UNIT = BigDecimal.ONE.setScale(StorableAmount.SCALE);
     private static final String DUE_DAYS = "default_best_before_days";
     private static final String AFTER_OPEN = DUE_DAYS + "_after_open";
     private static final String AFTER_FREEZING = DUE_DAYS + "_after_freezing";
@@ -64,6 +59,7 @@ final class ProductFields {
 
     private final ImportedBasics basics;
     private final StageReport report;
+    private final References references;
     private final ProductDraft newProduct;
     private final TareWeights tares;
     private final boolean energyInKilojoules;
@@ -74,6 +70,7 @@ final class ProductFields {
             boolean energyInKilojoules, DatedStock dated) {
         this.basics = basics;
         this.report = report;
+        this.references = new References(report);
         this.newProduct = newProduct;
         this.tares = tares;
         this.energyInKilojoules = energyInKilojoules;
@@ -118,25 +115,8 @@ final class ProductFields {
     private @Nullable Long reference(ProductTarget target, NamedRecordPlan<?> records, String column,
             ProductField field, @Nullable Long present) {
         GrocyRow row = target.record().row();
-        if (row.isUnreadableReference(column)) {
-            return present;
-        }
-        long number = row.reference(column).orElse(0);
-        if (number == 0) {
-            return null;
-        }
-        RecordTarget<?> found = records.target(number);
-        if (found == null) {
-            report.say(target.ref(), ImportMessageCode.REFERENCE_MISSING, field.label(),
-                    ImportArgument.number(number));
-            return null;
-        }
-        if (!found.isActive() && !Objects.equals(present, found.id())) {
-            report.say(target.ref(), ImportMessageCode.REFERENCE_INACTIVE, field.label(),
-                    ImportArgument.text(found.name()));
-            return null;
-        }
-        return found.id();
+        return row.isUnreadableReference(column) ? present
+                : references.find(target.ref(), field.label(), records, row.reference(column).orElse(0), present);
     }
 
     // --- Switches and amounts ---------------------------------------------------------------------------------------
@@ -194,8 +174,9 @@ final class ProductFields {
             sayNotUsable(target, ProductField.TARE, sent);
             return present;
         }
-        return tares.isStockUnit(stockUnitId) && atScale(sent).signum() > 0 && fits(sent)
-                ? rounded(target, ProductField.TARE, sent) : tares.inGrams(sent, target, stockUnitId, parentId);
+        StorableAmount storable = StorableAmount.of(sent);
+        return tares.isStockUnit(stockUnitId) && storable != null && !storable.isZero()
+                ? rounded(target, ProductField.TARE, storable) : tares.inGrams(sent, target, stockUnitId, parentId);
     }
 
     /**
@@ -210,38 +191,20 @@ final class ProductFields {
         if (sent == null || sent.signum() == 0) {
             return row.isUnreadable(column) ? present : null;
         }
-        if (atScale(sent).signum() == 0) {
+        StorableAmount storable = StorableAmount.of(sent);
+        if (storable == null || storable.isZero()) {
             sayNotUsable(target, field, sent);
             return present;
         }
-        return isStorable(target, field, sent) ? rounded(target, field, sent) : present;
+        return rounded(target, field, storable);
     }
 
-    private static BigDecimal atScale(BigDecimal sent) {
-        return sent.setScale(AMOUNT_SCALE, RoundingMode.HALF_UP);
-    }
-
-    /** Whether the amount, 0 or above, fits; else the report says that it does not. */
-    private boolean isStorable(ProductTarget target, ProductField field, BigDecimal sent) {
-        if (atScale(sent).signum() < 0 || !fits(sent)) {
-            sayNotUsable(target, field, sent);
-            return false;
+    private BigDecimal rounded(ProductTarget target, ProductField field, StorableAmount storable) {
+        if (storable.isRounded()) {
+            report.say(target.ref(), ImportMessageCode.AMOUNT_ROUNDED, field.label(),
+                    ImportArgument.number(storable.sent()), ImportArgument.number(storable.amount()));
         }
-        return true;
-    }
-
-    private static boolean fits(BigDecimal sent) {
-        BigDecimal rounded = atScale(sent);
-        return rounded.precision() - rounded.scale() <= AMOUNT_INTEGER_DIGITS;
-    }
-
-    private BigDecimal rounded(ProductTarget target, ProductField field, BigDecimal sent) {
-        BigDecimal rounded = atScale(sent);
-        if (rounded.subtract(sent).abs().compareTo(FLOATING_POINT_NOISE) > 0) {
-            report.say(target.ref(), ImportMessageCode.AMOUNT_ROUNDED, field.label(), ImportArgument.number(sent),
-                    ImportArgument.number(rounded));
-        }
-        return rounded;
+        return storable.amount();
     }
 
     private void sayNotUsable(ProductTarget target, ProductField field, BigDecimal sent) {
@@ -328,14 +291,16 @@ final class ProductFields {
             return target.record().row().isUnreadable(CALORIES) ? present : withoutEnergy(present, base, stockUnitId);
         }
         BigDecimal kcal = energyInKilojoules ? NutritionValues.exactKcalOfKj(sent) : sent;
-        if (!isStorable(target, ProductField.ENERGY, kcal)) {
+        StorableAmount storable = StorableAmount.of(kcal);
+        if (storable == null) {
+            sayNotUsable(target, ProductField.ENERGY, kcal);
             return present;
         }
         if (present != null && !isOnlyEnergyOfOne(present) && !isOfOne(present, stockUnitId)) {
             report.say(target.ref(), ImportMessageCode.NUTRITION_KEPT);
             return present;
         }
-        BigDecimal energy = rounded(target, ProductField.ENERGY, kcal);
+        BigDecimal energy = rounded(target, ProductField.ENERGY, storable);
         return present == null || isOnlyEnergyOfOne(present)
                 ? new NutritionDraft(ONE_STOCK_UNIT, stockUnitId, NutritionValues.UNKNOWN.withEnergy(energy))
                 : new NutritionDraft(present.refAmount(), stockUnitId, present.values().withEnergy(energy));

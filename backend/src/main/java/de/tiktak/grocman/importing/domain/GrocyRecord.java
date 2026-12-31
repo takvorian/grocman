@@ -7,7 +7,6 @@ import de.tiktak.grocman.masterdata.domain.Product;
 import de.tiktak.grocman.masterdata.domain.Unit;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Objects;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -106,13 +105,7 @@ record GrocyRecord(SourceRef ref, String name, String key, @Nullable String desc
     void sayUnreadable(List<String> numbers, List<String> references, StageReport report) {
         Stream.of(Stream.of(DESCRIPTION).filter(row::isUnreadableText), numbers.stream().filter(row::isUnreadable),
                 references.stream().filter(row::isUnreadableReference)).flatMap(Function.identity())
-                .forEach(column -> report.say(ref, ImportMessageCode.VALUE_NOT_READABLE, ImportArgument.text(column),
-                        ImportArgument.text(asSent(column))));
-    }
-
-    /** What the row has there, for a message. */
-    String asSent(String column) {
-        return Objects.requireNonNullElse(row.text(column), "?");
+                .forEach(column -> report.sayNotReadable(ref, row, column));
     }
 
     /** @param present the description GrocMan has: that counts when Grocy says nothing readable; empty is readable */

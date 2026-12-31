@@ -155,11 +155,22 @@ final class ProductConversions {
      * conversions, those of its parent and the global ones (FM-U-3). After {@link #plan}.
      */
     ConversionOutcome converted(ConversionQuery query, ProductTarget target, @Nullable Long parentId) {
-        return UnitConversionResolver.resolvePlanned(query, Stream.of(
-                candidates(conversionsOf(target.id(), target), ResolutionLevel.PRODUCT),
-                candidates(conversionsOfParent(parentId), ResolutionLevel.PARENT_PRODUCT),
+        return UnitConversionResolver.resolvePlanned(query,
+                candidates(target, parentId, parentId == null ? null : products.withId(parentId)));
+    }
+
+    /**
+     * What counts for amounts of a product after the import.
+     *
+     * @param parent the parent as a product of Grocy, {@code null} for one that none is
+     */
+    List<CandidateConversion> candidates(ProductTarget target, @Nullable Long parentId,
+            @Nullable ProductTarget parent) {
+        return Stream.of(candidates(conversionsOf(target.id(), target), ResolutionLevel.PRODUCT),
+                candidates(parentId == null ? List.of() : conversionsOf(parentId, parent),
+                        ResolutionLevel.PARENT_PRODUCT),
                 candidates(basics.conversions().after(), ResolutionLevel.GLOBAL)).flatMap(Function.identity())
-                .toList());
+                .toList();
     }
 
     /**
@@ -167,7 +178,7 @@ final class ProductConversions {
      * all products are planned.
      */
     boolean isWayPlanned(ConversionQuery query, ProductTarget target) {
-        ProductDraft draft = target.follows() ? products.draft(target) : target.current();
+        ProductDraft draft = products.after(target);
         return draft != null && !(converted(query, target, draft.links().parentProductId())
                 instanceof ConversionOutcome.NoPath);
     }
@@ -187,12 +198,9 @@ final class ProductConversions {
         });
     }
 
-    private List<ConversionPlan.Conversion> conversionsOfParent(@Nullable Long parentId) {
-        return parentId == null ? List.of() : conversionsOf(parentId, products.withId(parentId));
-    }
-
+    /** A product that was refused when it was saved keeps the conversions it had. */
     private List<ConversionPlan.Conversion> conversionsOf(long productId, @Nullable ProductTarget target) {
-        ConversionPlan plan = target == null ? null : plans.get(target);
+        ConversionPlan plan = target == null || products.isRefused(target) ? null : plans.get(target);
         return plan == null ? storedOf(productId).stream().map(ConversionPlan.Conversion::of).toList() : plan.after();
     }
 }

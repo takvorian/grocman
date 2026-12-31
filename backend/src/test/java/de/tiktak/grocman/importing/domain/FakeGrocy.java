@@ -12,6 +12,7 @@ import java.net.URI;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -39,6 +40,9 @@ public class FakeGrocy implements WebRequests {
     static final String KEY = "RecordedKey4711abcdefghijklmnopqrstuvwxyz";
     static final String INFO = "/api/system/info";
     static final String CONFIG = "/api/system/config";
+    static final String PICTURES = "/api/files/productpictures/";
+    /** Of the honey, product 17. */
+    static final String RECORDED_PICTURE = "k3vq0honig.png";
     static final String CHANGED = "/api/system/db-changed-time";
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
@@ -48,7 +52,7 @@ public class FakeGrocy implements WebRequests {
             "objects-quantity-unit-conversions.json", "locations", "objects-locations.json",
             "shopping_locations", "objects-shopping-locations.json", "product_groups",
             "objects-product-groups.json", "products", "objects-products.json", "stock_log",
-            "objects-stock-log.json");
+            "objects-stock-log.json", "product_barcodes", "objects-product-barcodes.json");
 
     private final Map<String, ArrayNode> tables = new HashMap<>();
     private final Map<String, WebAnswer> answers = new HashMap<>();
@@ -73,6 +77,7 @@ public class FakeGrocy implements WebRequests {
         answers.put("/api/system/time", answer(200, recorded("system-time.json")));
         answers.put(CONFIG, answer(200, recorded("system-config.json")));
         answers.put(CHANGED, answer(200, recorded("system-db-changed-time.json")));
+        hasPicture(RECORDED_PICTURE, recorded("file-product-picture.png"));
     }
 
     /** From now on it answers at another address only. */
@@ -100,12 +105,26 @@ public class FakeGrocy implements WebRequests {
         answers.put(path, answer(status, recorded(file)));
     }
 
+    /** A name of which Grocy has no picture is answered as recorded, 404. */
+    final void hasPicture(String fileName, byte[] content) {
+        answers.put(pictureOf(fileName), answer(200, content));
+    }
+
+    /** The path Grocy has the picture at. */
+    static String pictureOf(String fileName) {
+        return PICTURES + Base64.getEncoder().encodeToString(fileName.getBytes(StandardCharsets.UTF_8));
+    }
+
     void hasVersion(String version) {
         answers(INFO, 200, "{\"grocy_version\":{\"Version\":\"" + version + "\",\"ReleaseDate\":\"2023-01-01\"}}");
     }
 
     void fails(String path, LookupFailure reason) {
         failures.put(path, reason);
+    }
+
+    void answersAgain(String path) {
+        failures.remove(path);
     }
 
     /** Called with the path of every request before it is answered. */
@@ -192,6 +211,9 @@ public class FakeGrocy implements WebRequests {
         }
         if (answers.containsKey(path)) {
             return answers.get(path);
+        }
+        if (path.startsWith(PICTURES)) {
+            return answer(404, recorded("error-unknown-picture.json"));
         }
         String table = path.replace("/api/objects/", "");
         return tables.containsKey(table) ? page(table, request)

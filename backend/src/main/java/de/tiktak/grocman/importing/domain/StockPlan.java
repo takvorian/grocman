@@ -205,11 +205,10 @@ final class StockPlan {
 
     /** Of rows without a way: those whose way this import only plans; a preview cannot say what becomes of them. */
     private boolean isWayPlanned(Item item) {
-        ProductConversions conversions = context.preview() ? context.handover().conversions() : null;
-        ProductPlan products = context.handover().products();
-        ProductTarget target = products == null ? null : products.target(item.row().product());
-        return conversions != null && target != null
-                && conversions.isWayPlanned(new ConversionQuery(item.amount(), unit(item),
+        ImportedProducts imported = context.handover().isPreview() ? context.handover().products() : null;
+        ProductTarget target = imported == null ? null : imported.plan().target(item.row().product());
+        return target != null
+                && imported.conversions().isWayPlanned(new ConversionQuery(item.amount(), unit(item),
                         item.product().stockUnitId()), target);
     }
 
