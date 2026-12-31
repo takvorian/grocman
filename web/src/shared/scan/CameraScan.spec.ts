@@ -187,6 +187,11 @@ describe('reading a code with the camera (W04.4, FM-QR-2)', () => {
     const { user, read } = await open({ cameras: ['Back', 'Front'] });
     await live();
     const choice = inDialog().getByRole<HTMLSelectElement>('combobox', { name: 'Camera' });
+    const [chosen, other] = [...choice.options].map(({ value }) => value);
+    expect(choice).toHaveValue(chosen);
+    choice.addEventListener('keydown', () => { // browsers choose the entry that begins with what is typed
+      choice.value = other as string;
+    });
     choice.focus();
     const said = () => inDialog().queryByText(/^Read, but not used/);
     keys.likeScanner();
@@ -197,7 +202,7 @@ describe('reading a code with the camera (W04.4, FM-QR-2)', () => {
     await user.keyboard(`${ADDRESS}{Enter}`);
     expect(said()).toBeInTheDocument();
     expect(said()).not.toBe(before);
-    expect(choice).toHaveValue('camera1');
+    expect(choice).toHaveValue(chosen);
     expect(read).not.toHaveBeenCalled();
   });
 

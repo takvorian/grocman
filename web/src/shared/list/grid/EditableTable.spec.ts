@@ -109,7 +109,7 @@ describe('the editable table (W06)', () => {
 
   it('W06.2, W06.4: input nobody confirmed is said, not entered, when a search, another order or another page takes its row away', async () => {
     const { user } = await renderGrid();
-    const kept = (id: number) => Object.fromEntries(demoTable.edits?.stateOf(demoRow(id)).changes ?? []);
+    const kept = (id: number) => Object.fromEntries(demoTable.edits?.stateOf(demoRows.value.find((one) => one.id === id) ?? demoRow(id)).changes ?? []);
 
     let open = holdList();
     await user.type(screen.getByRole('searchbox'), 'Item 7');
@@ -866,7 +866,7 @@ describe('a hand scan in the editable table (W06.3, W04.4, D88)', () => {
     await settle();
     await pageHas(() => screen.queryByText(NOT_USED) ?? undefined);
   }
-  const changesOf = (id: number) => Object.fromEntries(demoTable.edits?.stateOf(demoRow(id)).changes ?? []);
+  const changesOf = (id: number) => Object.fromEntries(demoTable.edits?.stateOf(demoRows.value.find((one) => one.id === id) ?? demoRow(id)).changes ?? []);
   const editor = () => document.querySelector<HTMLInputElement>('.grid__cell--editing :is(input, ul)') as HTMLInputElement;
 
   it('W06.3: into an open editor of a text or number: it keeps what was typed, goes on, and the scan is said not to be used', async () => {
@@ -908,6 +908,15 @@ describe('a hand scan in the editable table (W06.3, W04.4, D88)', () => {
     expect(marked()).toBe(before);
     await user.keyboard('{Enter}');
     expect(cell('Item 2', CATEGORY)).toHaveTextContent(before);
+  });
+
+  it('W06.3: into an open choice whose value is no longer offered: Enter afterwards keeps the value, as without the scan', async () => {
+    const { user } = await renderGrid([demoRow(3, { category: '2' }), demoRow(4)]); // "Drinks" is not offered to this row
+    await user.click(cell('Item 3', CATEGORY));
+    await user.keyboard('{F2}');
+    await scan(user);
+    await user.keyboard('{Enter}');
+    expect(changesOf(3)).toEqual({});
   });
 
   it('W06.3: into an open choice of several: neither what is chosen nor the marked option changes', async () => {
