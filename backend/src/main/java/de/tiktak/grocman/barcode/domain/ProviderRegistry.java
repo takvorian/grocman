@@ -14,9 +14,19 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.boot.info.BuildProperties;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
-/** Brings the built-in services and the configured ones together with their stored settings (FM-BC-1, FM-BC-6). */
+/**
+ * Brings the built-in services and the configured ones together with their stored settings (FM-BC-1, FM-BC-6). The only
+ * source of a service that can be asked.
+ *
+ * <p>The row of a service (address, key, time limit), its headers and its paths are read in several statements. They
+ * must show one committed state, or a new secret header could be sent to the old address (Q-SEC-9): both readers have a
+ * transaction of their own with one view of the database, {@code REPEATABLE_READ}.
+ */
 @Service
 public class ProviderRegistry {
 
@@ -46,21 +56,36 @@ public class ProviderRegistry {
         return Optional.ofNullable(row.getService()).map(services::get);
     }
 
-    /** The active services in their order. */
-    @Transactional(readOnly = true)
+    /**
+     * The active services in their order. Call it outside any transaction, as what follows: the request to the service.
+     *
+     * @throws IllegalStateException inside a transaction of another isolation
+     */
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public List<ReadyProvider> active() {
+        requireOneView();
         return rows.findAllByOrderBySortOrderAscIdAsc().stream().filter(BarcodeProvider::isActive)
                 .map(this::ready).flatMap(Optional::stream).toList();
     }
 
     /**
-     * One service, active or not.
+     * One service, active or not. Call it outside any transaction, like {@link #active()}.
      *
      * @throws NotFoundException 404 when it does not exist
+     * @throws IllegalStateException inside a transaction of another isolation
      */
-    @Transactional(readOnly = true)
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public ReadyProvider get(long id) {
+        requireOneView();
         return rows.findById(id).flatMap(this::ready).orElseThrow(() -> new NotFoundException(ErrorCodes.NOT_FOUND));
+    }
+
+    /** Spring ignores the isolation of a method that joins a transaction of its caller. */
+    private static void requireOneView() {
+        Integer isolation = TransactionSynchronizationManager.getCurrentTransactionIsolationLevel();
+        if (isolation == null || isolation != TransactionDefinition.ISOLATION_REPEATABLE_READ) {
+            throw new IllegalStateException("The services must be read in a transaction of their own");
+        }
     }
 
     private Optional<ReadyProvider> ready(BarcodeProvider row) {
