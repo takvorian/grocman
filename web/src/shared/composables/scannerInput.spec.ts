@@ -13,10 +13,10 @@ function listen() {
     blocked = next;
   }, wait: (milliseconds: number) => {
     now += milliseconds;
-  }, send(keys: readonly string[], gap = 10, init: KeyboardEventInit = {}, target: EventTarget | null = null) {
+  }, send(keys: readonly (string | KeyboardEvent)[], gap = 10, init: KeyboardEventInit = {}, target: EventTarget | null = null) {
     return keys.map((key) => {
       now += gap;
-      const event = new KeyboardEvent('keydown', { key, ...init });
+      const event = typeof key === 'string' ? new KeyboardEvent('keydown', { key, ...init }) : key;
       Object.defineProperty(event, 'timeStamp', { value: now });
       Object.defineProperty(event, 'target', { value: target });
       const kind = notice(event);
@@ -228,6 +228,15 @@ describe('a hand scanner (W04.4, FM-P-4)', () => {
     // accepted limit (b): two keys of a person within 50 ms take the next one along
     ['two keys of a person within 40 ms, then Enter', [['o', 5], ['r', 40], ['\n', 400]], [], []],
     ['two keys of a person within 40 ms, then a space', [['o', 5], ['r', 40], [' ', 400]], [], []],
+    // ... but only that one: at the speed of a person it ends the run
+    ['two keys of a person within 40 ms, then Enter three times', [['o', 5], ['r', 40], ['\n\n\n', 100]], ['Enter', 'Enter'], []],
+    ['two keys of a person within 40 ms, then a space four times', [['o', 5], ['r', 40], ['    ', 300]], [' ', ' ', ' '], []],
+    ['two keys of a person within 40 ms, then a space and Enter', [['o', 5], ['r', 40], [' ', 300], ['\n', 300]], ['Enter'], []],
+    ['a space, an arrow within 40 ms, then a space twice (an order by keyboard)', [[' ', 5], ['\t', 40], ['  ', 200]], [' ', ' '], []],
+    // what a scanner sends within 50 ms after the key held back still belongs to it
+    ['a stall of 300 ms before two Enters', [[CODE, 5], ['\n', 300], ['\n', 5]], [], []],
+    ['a stall of 70 ms before a space', [['A1', 5], [' ', 70], ['234567', 5], ['\n', 5]], [], []],
+    ['two spaces as the first characters', [['  1234567', 5], ['\n', 5]], [' '], ['  1234567']],
     // a person
     ['a letter, then Enter', [['o', 5], ['\n', 100]], ['Enter'], []],
     ['a letter, then a space', [['o', 5], [' ', 100]], [' '], []],
@@ -238,7 +247,7 @@ describe('a hand scanner (W04.4, FM-P-4)', () => {
     wait(1000);
     const pressing: string[] = [];
     for (const [keys, gap, init = {}] of parts) {
-      for (const key of [...keys].map((character) => (character === '\n' ? 'Enter' : character))) {
+      for (const key of [...keys].map((character) => (character === '\n' ? 'Enter' : character === '\t' ? 'ArrowUp' : character))) {
         const [kind] = send([key], gap, init, button);
         const event = new KeyboardEvent('keydown', { key });
         Object.defineProperty(event, 'target', { value: button });
@@ -249,6 +258,19 @@ describe('a hand scanner (W04.4, FM-P-4)', () => {
     }
     expect(pressing).toEqual(pressed);
     expect(scanned.mock.calls.map(([code]) => code)).toEqual(codes);
+  });
+
+  it('W04.4, W01.1: an event without a key, which browsers send when they fill in a field, is none of a scan and ends none', () => {
+    const { send, scanned } = listen();
+    const keyless = (): void => {
+      const event = new Event('keydown') as KeyboardEvent;
+      expect(wouldPress(send([event])[0], event)).toBe(false);
+    };
+    keyless();
+    send([...'40000'], 5);
+    keyless();
+    expect(send([...'001', 'Enter'], 5).at(-1)).toBe('scanned');
+    expect(scanned).toHaveBeenCalledExactlyOnceWith('40000001', expect.any(Number));
   });
 
   it('W04.4, Q-UX-1: a key held down is of no scanner: what follows counts', () => {
