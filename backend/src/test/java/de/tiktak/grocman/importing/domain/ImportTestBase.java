@@ -2,6 +2,8 @@ package de.tiktak.grocman.importing.domain;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -59,6 +61,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
@@ -78,6 +81,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.test.util.AopTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
@@ -490,6 +494,22 @@ abstract class ImportTestBase {
             }
         }
         return found;
+    }
+
+    /** What the messages of one code call the records they are about. */
+    List<String> namedIn(JsonNode run, String code) throws Exception {
+        return log(run.path("id").asLong(), "en").valueStream()
+                .filter(message -> message.path("code").asString().equals(code))
+                .map(message -> message.path("recordName").asString()).toList();
+    }
+
+    /** By hand, after the import has read the products and before it saves them. */
+    void createdMeanwhile(String name) {
+        ProductSync target = AopTestUtils.getUltimateTargetObject(productSync);
+        doAnswer(call -> {
+            CompletableFuture.runAsync(() -> create(name, "Gramm")).join();
+            return call.callRealMethod();
+        }).doCallRealMethod().when(target).save(any(), any(), any());
     }
 
     StoredProduct change(String name, UnaryOperator<ProductDraft> change) {

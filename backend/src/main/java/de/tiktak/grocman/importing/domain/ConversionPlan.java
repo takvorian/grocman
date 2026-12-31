@@ -33,6 +33,8 @@ final class ConversionPlan {
 
     /** No key of a name contains it: white space in names is a single space. */
     private static final String SUBJECT_SEPARATOR = "\n";
+    /** In place of a unit the row does not name, or not in a readable way. */
+    private static final String UNKNOWN_UNIT = "?";
     private static final String ARROW = " \u2192 ";
     /** Names whose keys differ only behind so many characters count as one subject: it has a column to fit into. */
     private static final int SUBJECT_KEY_LENGTH = 190;
@@ -159,6 +161,7 @@ final class ConversionPlan {
      * otherwise now can be another thing by now.
      */
     private void planPair(List<GrocyConversion> all) {
+        all.forEach(this::sayNotReadable);
         List<GrocyConversion> called = all.stream()
                 .filter(row -> !units.isCalledOtherwise(row.from()) && !units.isCalledOtherwise(row.to())).toList();
         List<GrocyConversion> rows = called.isEmpty() ? all : called;
@@ -169,7 +172,9 @@ final class ConversionPlan {
         RecordTarget<UnitDraft> to = unit(row.to());
         SourceRef ref = ref(row);
         BigDecimal factor = row.storableFactor();
-        if (from == null || to == null) {
+        if (row.unreadable() != null) {
+            changes.add(PlannedChange.skipped(owner.entity()));
+        } else if (from == null || to == null) {
             skip(ref, ImportMessageCode.CONVERSION_UNIT_MISSING,
                     ImportArgument.text(Long.toString(from == null ? row.from() : row.to())));
         } else if (from == to) {
@@ -181,6 +186,14 @@ final class ConversionPlan {
             sayContradictions(chosen, rows);
             all.stream().filter(other -> !rows.contains(other)).forEach(other -> sayLeftOut(other, chosen));
             planUsable(chosen, rows);
+        }
+    }
+
+    /** Also of a row beside a readable one of the opposite direction, which is taken. */
+    private void sayNotReadable(GrocyConversion row) {
+        GrocyConversion.Unreadable unreadable = row.unreadable();
+        if (unreadable != null) {
+            context.report().sayLeftOut(ref(row), unreadable.column(), unreadable.sent());
         }
     }
 
@@ -204,7 +217,7 @@ final class ConversionPlan {
     /** As Grocy names the unit, which can share its record of GrocMan with one of another name. */
     private String name(long grocyId) {
         GrocyRecord unit = units.record(grocyId);
-        return unit == null ? Long.toString(grocyId) : unit.name();
+        return unit != null ? unit.name() : grocyId == 0 ? UNKNOWN_UNIT : Long.toString(grocyId);
     }
 
     /**

@@ -1461,6 +1461,32 @@ class GrocyImportProductsIT extends ImportTestBase {
         }
     }
 
+    @Test // FM-IMP-3, FM-P-2: a parent is named as GrocMan calls it after the import, the one in Grocy as Grocy does
+    void messages_nameAParentWhoseNewNameWasRefused() throws Exception {
+        basicUnits();
+        grocy.product(1, "top", GRAM);
+        grocy.product(2, "old", GRAM).put("active", 0);
+        update();
+        grocy.row(PRODUCTS, 1).put("name", "taken");
+        grocy.product(3, "middle", GRAM).put(PARENT, 1);
+        grocy.product(4, "leaf", GRAM).put(PARENT, 3);
+        grocy.product(5, "child of old", GRAM).put(PARENT, 2);
+        createdMeanwhile("TAKEN");
+
+        JsonNode run = update();
+
+        assertThat(said(run, "PRODUCT_REFUSED")).singleElement().asString().startsWith("1: ");
+        assertThat(parentOf("leaf")).isEqualTo("top");
+        assertThat(said(run, "PARENT_FLATTENED")).singleElement().asString().startsWith("4: ")
+                .contains("\"middle\"", "\"top\"").doesNotContain("taken");
+        assertThat(said(run, "REFERENCE_INACTIVE")).singleElement().asString().startsWith("5: ").contains("\"old\"");
+        grocy.row(PRODUCTS, 1).put("name", "summit");
+        List<String> hints = codesOf(preview(ImportBehaviour.UPDATE).path("hints"));
+        assertThat(hints).contains("PARENT_FLATTENED", "REFERENCE_INACTIVE");
+        assertThat(said(update(), "PARENT_FLATTENED")).as("also of a product that stays as it is").singleElement()
+                .asString().contains("\"summit\"");
+    }
+
     // --- What the rules refuse --------------------------------------------------------------------------------------
 
     @Test // FM-IMP-3, FM-P-2: a refused product costs its children the parent and itself its conversions, no more

@@ -78,14 +78,31 @@ final class ProductConversions {
         ProductTarget target = products.target(grocyId);
         if (target == null || target.treatment() == ProductTarget.Treatment.LEFT_OUT) {
             planNothing(rows, Outcome.SKIPPED);
-            context.report().say(SourceRef.of(ENTITY, rows.getFirst().id(), target == null ? Long.toString(grocyId)
-                    : target.record().name()), ImportMessageCode.CONVERSIONS_WITHOUT_PRODUCT,
-                    ImportArgument.number(grocyId));
+            sayWithoutProduct(grocyId, target, rows);
         } else if (target.follows()) {
             planFollowing(target, rows);
         } else {
             planNothing(rows, target.treatment() == ProductTarget.Treatment.RECOGNISED ? Outcome.UNCHANGED
                     : Outcome.SKIPPED);
+        }
+    }
+
+    /** Nobody knows whose those are whose product cannot be read. */
+    private void sayWithoutProduct(long grocyId, @Nullable ProductTarget target, List<GrocyConversion> rows) {
+        List<GrocyConversion> others = new ArrayList<>();
+        for (GrocyConversion row : rows) {
+            GrocyConversion.Unreadable unreadable = row.unreadable();
+            if (grocyId == 0 && unreadable != null) {
+                context.report().sayLeftOut(SourceRef.of(ENTITY, row.id(), Long.toString(row.id())),
+                        unreadable.column(), unreadable.sent());
+            } else {
+                others.add(row);
+            }
+        }
+        if (!others.isEmpty()) {
+            context.report().say(SourceRef.of(ENTITY, others.getFirst().id(), target == null ? Long.toString(grocyId)
+                    : target.record().name()), ImportMessageCode.CONVERSIONS_WITHOUT_PRODUCT,
+                    ImportArgument.number(grocyId));
         }
     }
 

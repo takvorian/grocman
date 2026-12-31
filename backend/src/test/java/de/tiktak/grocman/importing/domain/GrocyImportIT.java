@@ -995,6 +995,40 @@ class GrocyImportIT extends ImportTestBase {
         assertThat(unit("Tube").description()).isEqualTo("ab");
     }
 
+    @Test // FM-IMP-3: what cannot be read is said with what Grocy has there, and is never taken for nothing
+    void namesAndConversionsThatCannotBeRead() throws Exception {
+        units("Alpha", "Beta", "Gamma");
+        grocy.row(UNITS, 1).putArray("name_plural");
+        grocy.add(LOCATIONS, 1, "{\"name\":[\"Shed\"],\"active\":1,\"is_freezer\":0}");
+        conversion(11, 1, 2, "\"many\"");
+        conversion(12, 2, 1, "4");
+        conversion(13, 2, 3, "5");
+        conversion(14, 3, 1, "6");
+        conversion(15, 1, 3, "7");
+        grocy.row(CONVERSIONS, 13).put("to_qu_id", "there");
+        grocy.row(CONVERSIONS, 14).put("from_qu_id", -3);
+        grocy.row(CONVERSIONS, 15).putArray("product_id").add(1);
+
+        JsonNode run = imported(ImportBehaviour.UPDATE, proposals());
+
+        assertThat(said(run, "VALUE_NOT_READABLE")).containsExactly(
+                "1: \"name_plural\" is not taken over: Grocy has \"?\" there, which GrocMan cannot read.");
+        assertThat(said(run, "ROW_NOT_READABLE")).containsExactlyInAnyOrder(
+                "1: Left out: in Grocy \"name\" is \"?\" here, which GrocMan cannot read.",
+                "11: Left out: in Grocy \"factor\" is \"many\" here, which GrocMan cannot read.",
+                "13: Left out: in Grocy \"to_qu_id\" is \"there\" here, which GrocMan cannot read.",
+                "14: Left out: in Grocy \"from_qu_id\" is \"-3\" here, which GrocMan cannot read.",
+                "15: Left out: in Grocy \"product_id\" is \"?\" here, which GrocMan cannot read.");
+        assertThat(codes(run)).doesNotContain("CONVERSION_UNIT_MISSING", "CONVERSION_FACTOR_NOT_USABLE",
+                "CONVERSIONS_WITHOUT_PRODUCT", "NAME_NOT_USABLE");
+        assertThat(counts(run, ImportEntity.UNIT_CONVERSION)).isEqualTo("3 1 0 0 2 0");
+        assertThat(counts(run, ImportEntity.PRODUCT_CONVERSION)).isEqualTo("1 0 0 0 1 0");
+        assertThat(factors("Beta", "Alpha")).singleElement()
+                .satisfies(factor -> assertThat(factor).isEqualByComparingTo("4"));
+        assertThat(factors("Alpha", "Gamma")).as("it does not count for every product").isEmpty();
+        assertThat(allLocations()).isEmpty();
+    }
+
     // --- Conversions (FM-IMP-3) -------------------------------------------------------------------------------------
 
     @Test // FM-IMP-3: the direction that fits, the rounding, what is left out

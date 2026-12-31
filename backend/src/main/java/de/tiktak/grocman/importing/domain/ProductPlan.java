@@ -33,6 +33,7 @@ final class ProductPlan {
     /** What is saved, in the order of {@link #changing}. */
     private final List<ProductTarget> changing = new ArrayList<>();
     private final Map<ProductTarget, ProductSync.Result> results = new HashMap<>();
+    private @Nullable ProductParents parents;
 
     ProductPlan(ProductSync products, ImportMappings mappings, StageContext context, GrocyRecord.Table table) {
         this.products = products;
@@ -76,13 +77,16 @@ final class ProductPlan {
     void plan(GrocyRecord.Table table, boolean energyInKilojoules, TareWeights tares, DatedStock dated) {
         List<ProductTarget> following = targets().stream().filter(ProductTarget::follows).toList();
         new ProductNumbering(assignment.unchangedProducts(), context.report()).giveNames(following);
-        ProductParents parents = new ProductParents(assignment, context.report());
+        parents = new ProductParents(assignment, context.report());
         ProductFields fields = new ProductFields(basics, context.report(), products.newProduct(), tares,
                 energyInKilojoules, dated);
         for (ProductTarget target : following) {
             ProductDraft draft = fields.draft(target, stockUnit(target).id(), parents.parentOf(target));
             drafts.put(target, draft);
             sayUnitChange(target, draft);
+            if (context.handover().isPreview()) {
+                sayParents(target);
+            }
             if (!draft.equals(target.current())) {
                 changing.add(target);
             }
@@ -223,6 +227,7 @@ final class ProductPlan {
         Outcome outcome = target.follows() || target.treatment() == ProductTarget.Treatment.RECOGNISED
                 ? Outcome.UNCHANGED : Outcome.SKIPPED;
         return PlannedChange.of(ENTITY, outcome, () -> {
+            sayParents(target);
             if (stored != null) {
                 note(target, stored.id(), created);
             }
@@ -239,6 +244,8 @@ final class ProductPlan {
             context.report().nothingChanged(target.ref());
         } else if (result.parentRefused()) {
             sayParentRefused(target, result.keptParentId());
+        } else {
+            sayParents(target);
         }
         result.refusals().forEach(refusal -> sayRefused(target, refusal));
         Long id = result.id();
@@ -251,6 +258,14 @@ final class ProductPlan {
         note(target, id, created);
         return !result.refusals().isEmpty() ? Outcome.SKIPPED : target.stored() == null ? Outcome.CREATED
                 : result.changed() ? Outcome.UPDATED : Outcome.UNCHANGED;
+    }
+
+    /** With the names as they are now: after saving in a run, as planned in a preview. */
+    private void sayParents(ProductTarget target) {
+        if (parents != null) {
+            parents.sayings(target).forEach(saying -> context.report().say(target.ref(), saying.code(),
+                    saying.first(), ImportArgument.text(nameAfterwards(saying.parentId()))));
+        }
     }
 
     private void sayParentRefused(ProductTarget target, @Nullable Long keptParentId) {
@@ -273,8 +288,7 @@ final class ProductPlan {
     /** What a product of GrocMan is called now that everything is saved. */
     private String nameAfterwards(long id) {
         ProductTarget target = withId(id);
-        ProductSync.Result result = target == null ? null : results.get(target);
-        return result != null && result.refusals().isEmpty() ? target.name() : storedName(id);
+        return target == null || target.stored() != null && isRefused(target) ? storedName(id) : target.name();
     }
 
     /**
