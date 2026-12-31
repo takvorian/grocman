@@ -632,15 +632,6 @@ class GrocyImportBarcodesIT extends ImportTestBase {
 
     // --- Products that are refused or left out in the same run (FM-IMP-1, FM-IMP-3) ----------------------------------
 
-    /** By hand, after the import has read the products and before it saves them. */
-    private void createdMeanwhile(String name) {
-        ProductSync target = AopTestUtils.getUltimateTargetObject(productSync);
-        doAnswer(call -> {
-            CompletableFuture.runAsync(() -> create(name, "Gramm")).join();
-            return call.callRealMethod();
-        }).doCallRealMethod().when(target).save(any(), any(), any());
-    }
-
     @ParameterizedTest // FM-IMP-3: a new product that does not come has no barcodes; said once for all of them
     @ValueSource(booleans = {true, false})
     void barcodesOfANewProductThatDoesNotCome(boolean refused) throws Exception {
@@ -689,6 +680,73 @@ class GrocyImportBarcodesIT extends ImportTestBase {
         assertThat(said(run, "BARCODE_CONTENT_DIFFERS")).singleElement().asString().startsWith("23: ")
                 .contains("(Packung) is 500 Gramm");
         assertThat(saidOfBarcodes(run)).hasSize(2).contains(kept(1));
+    }
+
+    @Test // FM-IMP-3: messages name a product as it is called after the import, whatever Grocy calls it now
+    void messages_nameAProductWhoseNewNameWasRefused() throws Exception {
+        basicUnits();
+        grocy.product(1, "A", GRAM);
+        grocy.product(2, "B", GRAM);
+        barcode(21, 1, "x1", null, null);
+        update();
+        grocy.row(PRODUCTS, 1).put("name", "taken");
+        grocy.row(PRODUCTS, 2).put("name", "free");
+        barcode(22, 1, "x2", "0", GRAM);
+        barcode(23, 2, "X1", null, null);
+        barcode(24, 2, "x4", "0", GRAM);
+        createdMeanwhile("TAKEN");
+
+        JsonNode run = update();
+
+        assertThat(said(run, "PRODUCT_REFUSED")).hasSize(1);
+        assertThat(namedIn(run, "VALUE_NOT_USABLE")).containsExactly("A: x2", "free: x4");
+        assertThat(said(run, "BARCODE_REPEATED")).containsExactly("23: Left out: for GrocMan this is the same barcode "
+                + "as x1 (No. 21 in Grocy) of \"A\".");
+        assertThat(namedIn(run, "BARCODE_REPEATED")).containsExactly("free: X1");
+    }
+
+    @Test // FM-IMP-3, FM-P-4, D40: an amount without a unit counts in the stock unit, which is never guessed
+    void contentInAStockUnitThatCannotBeRead_isSaid() throws Exception {
+        basicUnits();
+        grocy.product(1, "A", GRAM);
+        update();
+        grocy.row(PRODUCTS, 1).put("qu_id_stock", "bag");
+        barcode(21, 1, "x1", "250", null);
+        barcode(22, 1, "x2", "250", GRAM);
+        barcode(23, 1, "x3", null, null);
+
+        assertThat(codesOf(preview(ImportBehaviour.UPDATE).path("hints"))).contains("BARCODE_CONTENT_WITHOUT_UNIT");
+        JsonNode run = update();
+
+        assertThat(counts(run, ENTITY)).isEqualTo("3 3 0 0 0 0");
+        assertThat(texts()).containsExactly("A: x1", "A: x2 = 250 Gramm", "A: x3");
+        assertThat(said(run, "BARCODE_CONTENT_WITHOUT_UNIT")).containsExactly("21: Taken over without content: in "
+                + "Grocy it stands for 250 of the stock unit of this product, but Grocy does not say in a readable way "
+                + "which unit that is.");
+        assertThat(namedIn(run, "BARCODE_CONTENT_WITHOUT_UNIT")).containsExactly("A: x1");
+        enter("x1", "2", "Kilogramm");
+        run = update();
+        assertThat(saidOfBarcodes(run)).as("it has one now").containsExactly(kept(1));
+        assertThat(texts()).contains("A: x1 = 2 Kilogramm");
+        requireSecondImportChangesNothing();
+    }
+
+    @Test // FM-IMP-3: a row of which the product or the barcode cannot be read is left out and says so itself
+    void rowsWithoutReadableProductOrCode_areNamed() throws Exception {
+        basicUnits();
+        grocy.product(1, "A", GRAM);
+        barcode(21, 1, "x1", null, null).put("product_id", "?");
+        barcode(22, 1, "x2", null, null).putArray(CODE).add("x");
+        barcode(23, 1, "x3", null, null);
+
+        JsonNode run = update();
+
+        assertThat(counts(run, ENTITY)).isEqualTo("3 1 0 0 2 0");
+        assertThat(said(run, "ROW_NOT_READABLE")).containsExactly(
+                "21: Left out: in Grocy \"product_id\" is \"?\" here, which GrocMan cannot read.",
+                "22: Left out: in Grocy \"barcode\" is \"?\" here, which GrocMan cannot read.");
+        assertThat(saidOfBarcodes(run)).hasSize(2);
+        assertThat(texts()).containsExactly("A: x3");
     }
 
     @Test // FM-IMP-1: the same for a product that is left out because its stock unit is gone

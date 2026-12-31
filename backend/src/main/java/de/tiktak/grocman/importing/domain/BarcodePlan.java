@@ -30,6 +30,7 @@ final class BarcodePlan {
 
     private static final ImportEntity ENTITY = ImportEntity.BARCODE;
     private static final String PRODUCT = "product_id";
+    private static final String CODE = BarcodeTarget.CODE;
     private static final String UNIT = "qu_id";
     private static final String AMOUNT = "amount";
     private static final String STORE = "shopping_location_id";
@@ -92,6 +93,9 @@ final class BarcodePlan {
         List<BarcodeTarget> usable = new ArrayList<>();
         Map<Long, List<GrocyRow>> withoutProduct = new LinkedHashMap<>();
         for (GrocyRow row : rows) {
+            if (sayNotReadable(row)) {
+                continue;
+            }
             ProductTarget product = products.target(row.reference(PRODUCT).orElse(0));
             if (product == null) {
                 withoutProduct.computeIfAbsent(row.reference(PRODUCT).orElse(0), id -> new ArrayList<>()).add(row);
@@ -112,6 +116,17 @@ final class BarcodePlan {
                 ImportMessageCode.BARCODES_WITHOUT_PRODUCT, ImportArgument.number(product),
                 ImportArgument.number(left.size())));
         return usable;
+    }
+
+    /** Whether nobody knows which barcode of which product it is. */
+    private boolean sayNotReadable(GrocyRow row) {
+        String column = row.isUnreadableReference(PRODUCT) ? PRODUCT : row.isUnreadableText(CODE) ? CODE : null;
+        if (column == null) {
+            return false;
+        }
+        String name = Objects.requireNonNullElse(row.text(CODE), Long.toString(row.id()));
+        report.sayLeftOut(SourceRef.of(ENTITY, row.id(), name), column, row.asSent(column));
+        return true;
     }
 
     /** D84 f: a product that no import created gets nothing from it; what it has already is only recognised. */
@@ -231,7 +246,11 @@ final class BarcodePlan {
                     BarcodeField.CONTENT.label(), ImportArgument.number(sent)));
         }
         long grocyUnit = row.reference(UNIT)
-                .orElseGet(() -> target.product().record().row().reference("qu_id_stock").orElse(0));
+                .orElseGet(() -> target.product().record().row().reference(ProductPlan.STOCK_UNIT).orElse(0));
+        if (grocyUnit == 0) { // Grocy counts it in the stock unit, and nobody knows which that is
+            return notStated(present, () -> report.say(target.ref(), ImportMessageCode.BARCODE_CONTENT_WITHOUT_UNIT,
+                    ImportArgument.number(sent)));
+        }
         RecordTarget<?> unit = basics.units().target(grocyUnit);
         if (unit == null || !unit.isActive() && !Objects.equals(present.unitId(), unit.id())) {
             return notStated(present, () -> references.find(target.ref(), BarcodeField.CONTENT.label(),
