@@ -44,7 +44,7 @@ public final class BarcodeCodes {
     }
 
     /** What is compared: equal for two codes that are the same, whatever the collation of the database. */
-    static String key(String code) {
+    public static String key(String code) {
         String stored = stored(code);
         return GTIN.matcher(stored).matches() ? "0".repeat(GTIN_LENGTH - stored.length()) + stored
                 : stored.toUpperCase(Locale.ROOT);
@@ -85,7 +85,7 @@ public final class BarcodeCodes {
     }
 
     /** {@code REQUIRED}, {@code BARCODE_INVALID} or {@code BARCODE_IS_LABEL} on {@code field}. */
-    static Optional<FieldViolation> violation(String field, String code) {
+    public static Optional<FieldViolation> violation(String field, String code) {
         String stored = stored(code);
         if (stored.isEmpty()) {
             return Optional.of(new FieldViolation(field, ErrorCodes.FIELD_REQUIRED));

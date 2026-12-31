@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tiktak.grocman.barcode.domain.SecretMask;
 import de.tiktak.grocman.common.text.UniqueNames;
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -62,6 +63,8 @@ class ImportBuildingBlocksTest {
 
         assertThat(stored.read(stored.write(arguments))).isEqualTo(arguments);
         assertThat(stored.read("[{\"kind\":\"TEXT\",\"text\":\"b\"}]")).containsExactly(ImportArgument.text("b"));
+        assertThat(stored.read(stored.write(List.of(ImportArgument.date(LocalDate.of(2027, 5, 1))))))
+                .containsExactly(new ImportArgument(ImportArgument.Kind.DATE, "2027-05-01", List.of()));
     }
 
     private static final GrocyRecord UNIT = unit("Netz");

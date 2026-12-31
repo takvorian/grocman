@@ -388,6 +388,8 @@ public final class ErrorCodes {
     public static final String REVERSAL_BLOCKED = "REVERSAL_BLOCKED";
     /** 422: a reversal cannot be reversed (FM-BK-3). */
     public static final String REVERSAL_NOT_REVERSIBLE = "REVERSAL_NOT_REVERSIBLE";
+    /** 422: an import booked it; the stock is corrected instead (FM-IMP-3). */
+    public static final String REVERSAL_IMPORTED = "REVERSAL_IMPORTED";
     /** 409: the transaction has been reversed already (FM-BK-3). */
     public static final String ALREADY_REVERSED = "ALREADY_REVERSED";
     /** 422: the stock unit of {0} has changed since the booking, so its amounts cannot be restored (FM-BK-3). */

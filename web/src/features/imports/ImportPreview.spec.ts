@@ -18,7 +18,7 @@ describe('import, step 2: the preview (W26.3)', () => {
     await onPage(() => screen.queryByRole('button', { name: 'Read preview' }));
     expect(server.requestsTo('POST', PREVIEW_PATH)).toEqual([]);
     await readPreview(user);
-    expect(await sent(server.requestsTo('POST', PREVIEW_PATH)[0])).toEqual({ scope: ['MASTER_DATA'], behaviour: 'UPDATE' });
+    expect(await sent(server.requestsTo('POST', PREVIEW_PATH)[0])).toEqual({ scope: ['MASTER_DATA', 'STOCK', 'PICTURES'], behaviour: 'UPDATE' });
     const table = screen.getByRole('table', { name: 'Basic master data: what an import would do' });
     expect(within(table).getAllByRole('columnheader').map((head) => head.textContent.trim())).toEqual(
       ['Kind of record', 'Read in Grocy', 'To be created', 'To be changed', 'Same already', 'Left out', 'Not saved']);

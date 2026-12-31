@@ -8,9 +8,9 @@ import org.springframework.stereotype.Component;
 @Component
 class StageReader {
 
-    ImportStage.StageData read(ImportStage stage, GrocyClient grocy, StageReport report) {
+    ImportStage.StageData read(ImportStage stage, GrocyClient grocy, StageReport report, StageHandover handover) {
         Optional<String> before = grocy.changedTime();
-        ImportStage.StageData data = stage.read(grocy, report);
+        ImportStage.StageData data = stage.read(grocy, report, handover);
         if (!grocy.changedTime().equals(before)) {
             report.say(ImportMessageCode.GROCY_CHANGED_WHILE_READING);
         }

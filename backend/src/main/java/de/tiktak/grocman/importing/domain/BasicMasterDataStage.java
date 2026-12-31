@@ -50,7 +50,7 @@ class BasicMasterDataStage implements ImportStage {
     }
 
     @Override
-    public StageData read(GrocyClient grocy, StageReport report) {
+    public StageData read(GrocyClient grocy, StageReport report, StageHandover handover) {
         GrocyRecord.Table unitRows = records(grocy, "quantity_units", ImportEntity.UNIT, report);
         List<GrocyConversion> conversionRows = GrocyConversion.read(grocy.rows("quantity_unit_conversions"));
         GrocyRecord.Table locationRows = records(grocy, "locations", ImportEntity.LOCATION, report);

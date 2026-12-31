@@ -10,6 +10,7 @@ import de.tiktak.grocman.barcode.domain.WebCall;
 import de.tiktak.grocman.barcode.domain.WebFailure;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.List;
 import java.util.stream.LongStream;
 import org.junit.jupiter.api.AfterEach;
@@ -51,6 +52,32 @@ class GrocyClientTest {
         assertThat(request.headers()).containsEntry("GROCY-API-KEY", FakeGrocy.KEY);
         assertThat(request.scope()).isEqualTo(NetworkScope.HOME_NETWORK);
         assertThat(grocy.requests()).noneMatch(call -> call.address().toString().contains(FakeGrocy.KEY));
+    }
+
+    @Test // FM-P-9, FM-IMP-2: a picture as recorded, by the same rules as every other request
+    void productPicture_isReadByItsName() {
+        assertThat(client.productPicture(FakeGrocy.RECORDED_PICTURE))
+                .isEqualTo(FakeGrocy.recorded("file-product-picture.png"));
+
+        WebCall request = grocy.requests().getFirst();
+        assertThat(request.address()).hasToString(
+                FakeGrocy.ADDRESS + "/api/files/productpictures/azN2cTBob25pZy5wbmc=");
+        assertThat(request.scope()).isEqualTo(NetworkScope.HOME_NETWORK);
+        assertThat(request.maxBytes()).isEqualTo(10 * 1024 * 1024);
+        assertThat(request.timeout()).isEqualTo(Duration.ofSeconds(30));
+        assertThat(failure(() -> client.productPicture("gibt-es-nicht.png"))).isEqualTo(
+                GrocyConnectionStatus.HTTP_ERROR);
+    }
+
+    @Test // FM-P-9: whatever a name contains, it stays one part of the path
+    void productPicture_withAnyName_staysInItsPlace() {
+        String name = "../../\u00ff\u00fe?key=1#.png"; // its Base64 contains a slash
+        grocy.hasPicture(name, new byte[0]);
+
+        assertThat(client.productPicture(name)).isEmpty();
+        String address = grocy.requests().getFirst().address().toString();
+        assertThat(address).startsWith(FakeGrocy.ADDRESS + "/api/files/productpictures/").contains("%2F");
+        assertThat(address.substring(address.lastIndexOf('/') + 1)).doesNotContain("..", "?", "#");
     }
 
     @Test // W26.2: a wrong key as recorded

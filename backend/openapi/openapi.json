@@ -1623,7 +1623,7 @@
             "type" : "integer"
           },
           "entity" : {
-            "enum" : [ "UNIT", "UNIT_CONVERSION", "LOCATION", "STORE", "PRODUCT_GROUP", "PRODUCT", "PRODUCT_CONVERSION" ],
+            "enum" : [ "UNIT", "UNIT_CONVERSION", "LOCATION", "STORE", "PRODUCT_GROUP", "PRODUCT", "PRODUCT_CONVERSION", "BARCODE", "STOCK_ENTRY", "PICTURE" ],
             "type" : "string"
           },
           "failed" : {
@@ -1662,7 +1662,7 @@
             "type" : "string"
           },
           "entity" : {
-            "enum" : [ "UNIT", "UNIT_CONVERSION", "LOCATION", "STORE", "PRODUCT_GROUP", "PRODUCT", "PRODUCT_CONVERSION" ],
+            "enum" : [ "UNIT", "UNIT_CONVERSION", "LOCATION", "STORE", "PRODUCT_GROUP", "PRODUCT", "PRODUCT_CONVERSION", "BARCODE", "STOCK_ENTRY", "PICTURE" ],
             "type" : "string"
           },
           "externalId" : {
@@ -1697,7 +1697,7 @@
             "type" : "string"
           },
           "entity" : {
-            "enum" : [ "UNIT", "UNIT_CONVERSION", "LOCATION", "STORE", "PRODUCT_GROUP", "PRODUCT", "PRODUCT_CONVERSION" ],
+            "enum" : [ "UNIT", "UNIT_CONVERSION", "LOCATION", "STORE", "PRODUCT_GROUP", "PRODUCT", "PRODUCT_CONVERSION", "BARCODE", "STOCK_ENTRY", "PICTURE" ],
             "type" : "string"
           },
           "externalId" : {
@@ -1732,7 +1732,7 @@
           },
           "scope" : {
             "items" : {
-              "enum" : [ "MASTER_DATA" ],
+              "enum" : [ "MASTER_DATA", "STOCK", "PICTURES" ],
               "type" : "string"
             },
             "minItems" : 1,
@@ -1792,7 +1792,7 @@
             "type" : "string"
           },
           "entity" : {
-            "enum" : [ "UNIT", "UNIT_CONVERSION", "LOCATION", "STORE", "PRODUCT_GROUP", "PRODUCT", "PRODUCT_CONVERSION" ],
+            "enum" : [ "UNIT", "UNIT_CONVERSION", "LOCATION", "STORE", "PRODUCT_GROUP", "PRODUCT", "PRODUCT_CONVERSION", "BARCODE", "STOCK_ENTRY", "PICTURE" ],
             "type" : "string"
           },
           "externalId" : {
@@ -1888,7 +1888,7 @@
           },
           "scope" : {
             "items" : {
-              "enum" : [ "MASTER_DATA" ],
+              "enum" : [ "MASTER_DATA", "STOCK", "PICTURES" ],
               "type" : "string"
             },
             "minItems" : 1,
@@ -1919,7 +1919,7 @@
           },
           "scope" : {
             "items" : {
-              "enum" : [ "MASTER_DATA" ],
+              "enum" : [ "MASTER_DATA", "STOCK", "PICTURES" ],
               "type" : "string"
             },
             "type" : "array"
@@ -1979,7 +1979,7 @@
           },
           "scope" : {
             "items" : {
-              "enum" : [ "MASTER_DATA" ],
+              "enum" : [ "MASTER_DATA", "STOCK", "PICTURES" ],
               "type" : "string"
             },
             "type" : "array"
@@ -2022,7 +2022,7 @@
             "type" : "array"
           },
           "stage" : {
-            "enum" : [ "BASIC_MASTER_DATA", "PRODUCTS" ],
+            "enum" : [ "BASIC_MASTER_DATA", "PRODUCTS", "BARCODES", "STOCK", "PICTURES" ],
             "type" : "string"
           }
         },
@@ -2038,7 +2038,7 @@
             "type" : "array"
           },
           "stage" : {
-            "enum" : [ "BASIC_MASTER_DATA", "PRODUCTS" ],
+            "enum" : [ "BASIC_MASTER_DATA", "PRODUCTS", "BARCODES", "STOCK", "PICTURES" ],
             "type" : "string"
           },
           "status" : {
@@ -2351,11 +2351,11 @@
             "type" : "integer"
           },
           "reversible" : {
-            "description" : "Whether the transaction could be reversed when this was read: it is no reversal, not reversed, no later booking that still counts changed one of its entries, and no change of the stock unit left another amount than it did.",
+            "description" : "Whether the transaction could be reversed when this was read: it is no reversal, was not booked by an import, is not reversed, no later booking that still counts changed one of its entries, and no change of the stock unit left another amount than it did.",
             "type" : "boolean"
           },
           "source" : {
-            "enum" : [ "WEB", "ANDROID", "API", "IMPORT", "SYSTEM" ],
+            "enum" : [ "WEB", "ANDROID", "API", "IMPORT", "IMPORT_STOCK", "SYSTEM" ],
             "type" : "string"
           },
           "transactionId" : {
@@ -8507,7 +8507,7 @@
             "type" : "array"
           },
           "source" : {
-            "enum" : [ "WEB", "ANDROID", "API", "IMPORT", "SYSTEM" ],
+            "enum" : [ "WEB", "ANDROID", "API", "IMPORT", "IMPORT_STOCK", "SYSTEM" ],
             "type" : "string"
           },
           "type" : {
@@ -12574,7 +12574,7 @@
           "name" : "entity",
           "required" : false,
           "schema" : {
-            "enum" : [ "UNIT", "UNIT_CONVERSION", "LOCATION", "STORE", "PRODUCT_GROUP", "PRODUCT", "PRODUCT_CONVERSION" ],
+            "enum" : [ "UNIT", "UNIT_CONVERSION", "LOCATION", "STORE", "PRODUCT_GROUP", "PRODUCT", "PRODUCT_CONVERSION", "BARCODE", "STOCK_ENTRY", "PICTURE" ],
             "type" : [ "string", "null" ]
           }
         } ],
@@ -19300,7 +19300,7 @@
           "required" : false,
           "schema" : {
             "description" : "Only bookings from this source.",
-            "enum" : [ "WEB", "ANDROID", "API", "IMPORT", "SYSTEM" ],
+            "enum" : [ "WEB", "ANDROID", "API", "IMPORT", "IMPORT_STOCK", "SYSTEM" ],
             "type" : [ "string", "null" ]
           }
         }, {
@@ -19491,7 +19491,7 @@
           "required" : false,
           "schema" : {
             "description" : "Only bookings from this source.",
-            "enum" : [ "WEB", "ANDROID", "API", "IMPORT", "SYSTEM" ],
+            "enum" : [ "WEB", "ANDROID", "API", "IMPORT", "IMPORT_STOCK", "SYSTEM" ],
             "type" : [ "string", "null" ]
           }
         }, {
@@ -19643,7 +19643,7 @@
           "required" : false,
           "schema" : {
             "description" : "Only bookings from this source.",
-            "enum" : [ "WEB", "ANDROID", "API", "IMPORT", "SYSTEM" ],
+            "enum" : [ "WEB", "ANDROID", "API", "IMPORT", "IMPORT_STOCK", "SYSTEM" ],
             "type" : [ "string", "null" ]
           }
         }, {
@@ -19795,7 +19795,7 @@
     },
     "/api/v1/stock-transactions/{id}/reversal" : {
       "post" : {
-        "description" : "Books a REVERSAL that puts every entry back as it was; an entry the transaction created is closed with the amount 0. A container type or tare changed without a booking since stays. 422 REVERSAL_BLOCKED: later transactions changed the same entries, blockedBy lists them, oldest first; reverse them first. 422 REVERSAL_NOT_REVERSIBLE (a reversal), REVERSAL_UNIT_CHANGED (the product has another stock unit now). 409 ALREADY_REVERSED. 400 on keyId as for every booking. 409 CONCURRENT_MODIFICATION when a record involved was changed or deleted meanwhile.",
+        "description" : "Books a REVERSAL that puts every entry back as it was; an entry the transaction created is closed with the amount 0. A container type or tare changed without a booking since stays. 422 REVERSAL_BLOCKED: later transactions changed the same entries, blockedBy lists them, oldest first; reverse them first. 422 REVERSAL_IMPORTED (an import booked it: correct the stock instead), REVERSAL_NOT_REVERSIBLE (a reversal), REVERSAL_UNIT_CHANGED (the product has another stock unit now). 409 ALREADY_REVERSED. 400 on keyId as for every booking. 409 CONCURRENT_MODIFICATION when a record involved was changed or deleted meanwhile.",
         "operationId" : "reverseStockTransaction",
         "parameters" : [ {
           "in" : "path",
