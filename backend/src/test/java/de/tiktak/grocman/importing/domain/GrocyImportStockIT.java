@@ -980,6 +980,25 @@ class GrocyImportStockIT extends ImportTestBase {
         }
     }
 
+    @Test // FM-IMP-3, FM-IMP-5: what a location becomes in this import counts more than what it was before
+    void stockOfALocationThatIsSeparated_movesInThePreviewToo() throws Exception {
+        basics();
+        scope = List.of(ImportScope.MASTER_DATA, ImportScope.STOCK);
+        long hall = 4;
+        location(hall, "keller", 0); // shares the record of "Keller"
+        stockRow(1, FLOUR, 100);
+        stockRow(2, FLOUR, 200).put("location_id", hall);
+        update();
+        assertThat(inStock()).containsExactly("1: 100 Keller - closed - - - - -", "2: 200 Keller - closed - - - - -");
+        grocy.row(LOCATIONS, hall).put("name", "Flur");
+
+        JsonNode run = importedAsPreviewed(ImportBehaviour.UPDATE);
+
+        assertThat(codes(run)).contains("SEPARATED");
+        assertThat(stockCounts(run)).isEqualTo("2 0 1 1 0 0");
+        assertThat(inStock()).containsExactly("1: 100 Keller - closed - - - - -", "2: 200 Flur - closed - - - - -");
+    }
+
     @ParameterizedTest // FM-IMP-3, FM-IMP-5: what an import made and somebody deleted since is nothing any more
     @EnumSource(ImportBehaviour.class)
     void stockOfAProductDeletedInBoth(ImportBehaviour behaviour) throws Exception {
