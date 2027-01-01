@@ -19,7 +19,8 @@ export interface JournalPageOptions extends AppOptions {
   arrange?: (state: JournalState, server: FakeServer) => void;
 }
 
-export async function renderJournal(path = '/journal', options: JournalPageOptions = {}) {
+/** The app at the journal, without waiting for its table: for a page that shows none (no access). */
+export async function openJournal(path = '/journal', options: JournalPageOptions = {}) {
   const state = journalHousehold();
   const german = options.german === true;
   const signedIn = withPermissions(...(options.permissions ?? READER));
@@ -32,8 +33,13 @@ export async function renderJournal(path = '/journal', options: JournalPageOptio
       options.before?.(server);
     },
   });
-  await appeared('tbody tr:not([aria-hidden])');
   return { ...app, state, user: userEvent.setup({ delay: null }) };
+}
+
+export async function renderJournal(path = '/journal', options: JournalPageOptions = {}) {
+  const page = await openJournal(path, options);
+  await appeared('tbody tr:not([aria-hidden])');
+  return page;
 }
 
 export const table = (): HTMLElement => screen.getByRole('table', { name: 'Journal' });
