@@ -8,7 +8,9 @@ import { flushViewSaves } from '@/shared/list/viewMemory';
 import { catchDownloads } from '@/test/downloads';
 import { onPage, pageBecomes, routeIs } from '@/test/events';
 import { installationSettings, type FakeServer } from '@/test/fakeServer';
-import { cellOf, lineOf, lines, renderJournal, sums, table, type JournalPageOptions } from '@/test/journal/journalPages';
+import {
+  cellOf, lineOf, lines, openJournal, renderJournal, sums, table, type JournalPageOptions,
+} from '@/test/journal/journalPages';
 import {
   EXPORT_PATH, JOURNAL_PATH, TOTALS_PATH, transactionPath, USERS_PATH,
 } from '@/test/journal/journalServer';
@@ -551,7 +553,7 @@ describe('who sees what (Q-SEC-7)', () => {
   });
 
   it('Q-SEC-7: with STOCK_READ alone the page is closed, although the server would answer', async () => {
-    void renderJournal('/journal', { permissions: ['STOCK_READ'] }); // it waits for a table that never comes
+    await openJournal('/journal', { permissions: ['STOCK_READ'] }); // no table comes: nothing may wait for one
     await onPage(() => screen.queryByText('You do not have the permission to open this page.'));
     expect(screen.queryByRole('table')).toBeNull();
   });
