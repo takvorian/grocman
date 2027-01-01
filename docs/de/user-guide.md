@@ -9,25 +9,208 @@ Ein Abschnitt je Dialog, nach Themen gruppiert. Die Kennungen verweisen auf das 
 
 ### W00 Gemeinsamer Rahmen der Weboberfläche
 
-Wird mit Meilenstein M0 geschrieben.
+Links steht auf jeder Seite die Navigation, oben eine Kopfzeile mit dem Pfad zur Seite, der Glocke, der Sprachwahl und dem
+Benutzermenü. Was hier steht, gilt überall; die anderen Abschnitte wiederholen es nicht.
+
+**Navigation.** Sie zeigt nur, was Sie öffnen dürfen. Fehlt Ihnen das Recht für eine Seite, deren Adresse Sie öffnen, steht
+dort „Kein Zugriff“. Ist das Fenster schmaler als 1.024 Pixel, liegt die Navigation hinter der Schaltfläche „Navigation
+öffnen“. Inventur, Einkauf, Rezepte und Wochenplan kommen in späteren Versionen, ebenso eine Suche über alle Seiten.
+
+**Sprache und Farbschema.** Die Sprachwahl in der Kopfzeile stellt sofort alle Texte, Zahlen und Datumsangaben um. Im
+Benutzermenü, das Ihren Namen trägt, wählen Sie das Farbschema: „Hell“, „Dunkel“ oder „System“, das sich nach Ihrem Gerät
+richtet. Beides wird bei Ihrem Benutzer gespeichert und gilt auch in anderen Browsern. Dort stehen auch „Profil“ (W23) und
+„Abmelden“.
+
+**Listen.** Alle größeren Tabellen verhalten sich gleich:
+
+- **Sortieren.** Ein Klick auf den Kopf einer Spalte sortiert, ein zweiter kehrt die Richtung um. Nicht jede Spalte lässt
+  sich sortieren.
+- **Filtern.** Filter und Suche wirken sofort. „Filter zurücksetzen“ erscheint, sobald etwas die Liste einengt.
+- **Spalten.** „Spalten“ blendet Spalten ein und aus. Die Spalte, die den Eintrag benennt, bleibt immer.
+- **Seiten.** Unter der Liste stehen die Zahl der Einträge, „Einträge je Seite“ und die Schaltflächen zum Blättern.
+- **Zeilenmenü.** Das Menü am Ende einer Zeile enthält, was Sie mit diesem Eintrag tun können.
+- **„CSV exportieren“** lädt alle Einträge herunter, die zu Suche und Filtern passen, von allen Seiten und mit den sichtbaren
+  Spalten, höchstens 10.000. Sind es mehr, engen Sie die Liste ein. Auf Deutsch trennt ein Semikolon die Zellen und Zahlen
+  haben ein Dezimalkomma, auf Englisch sind es Komma und Dezimalpunkt. Wo ein Export mehr oder anderes enthält, sagt es der
+  Abschnitt der Seite.
+- **Was gemerkt wird.** Sortierung, Einträge je Seite, Spalten und Filter findet jeder Benutzer beim nächsten Besuch wieder
+  vor, die Seitenzahl und den Suchtext nicht. Einige Listen merken sich keine Filter, etwa die Meldungen eines Imports.
+  Öffnen Sie eine Liste über einen Link mit eigenen Filtern, zum Beispiel von der Startseite, bleiben Ihre gemerkten Filter
+  unverändert.
+
+Auf einem schmalen Bildschirm lässt sich die Tabelle seitlich verschieben; die erste Spalte bleibt dabei stehen.
+
+**Formulare.** Ein Feld wird geprüft, wenn Sie es verlassen, und alle beim Speichern. Der Fehler steht am Feld.
+
+- **Ungespeicherte Änderungen.** Verlassen Sie die Seite, melden Sie sich ab oder schließen Sie den Dialog, fragt GrocMan
+  „Änderungen verwerfen?“. „Weiter bearbeiten“ lässt alles, wie es ist. Beim Neuladen oder Schließen des Reiters fragt der
+  Browser. Läuft gerade ein Speichern, wechselt die Seite erst, wenn es fertig ist.
+- **Jemand anderes war schneller.** Hat jemand den Eintrag geändert, seit Sie ihn geöffnet haben, wird Ihre Änderung nicht
+  gespeichert, damit nichts überschrieben wird. „Neu laden“ zeigt den aktuellen Stand; Ihre Eingaben gehen dabei verloren.
+  Notieren Sie sich vorher, was Sie noch brauchen.
+- **Der Server antwortet nicht.** Ihre Eingaben bleiben stehen; versuchen Sie es noch einmal.
+
+**Rückfragen und Meldungen.** Vor dem Löschen fragt GrocMan mit dem Namen des Eintrags nach. Was verwendet wird, lässt sich
+meist nicht löschen, sondern nur deaktivieren; die Seite sagt dann, warum. Meldungen, die nicht zu einem Feld gehören,
+stehen unten im Fenster.
+
+**Nach einer Buchung** steht unten, was gebucht wurde, mit der Schaltfläche „Rückgängig“. Sie ist 10 Sekunden zu sehen
+und bleibt länger, solange der Mauszeiger oder der Tastaturfokus auf der Meldung ist. „Rückgängig“ storniert die Buchung
+und braucht das Recht „Buchungen stornieren“.
+
+- **Tastatur.** Alt+Z führt zur Schaltfläche, drückt sie aber nicht. Auf dem Mac geht das nicht, während Sie in einem
+  Textfeld sind.
+- **Ein Grund ist Pflicht.** Verlangt Ihr Haushalt für Stornos einen Schlüssel (W22), nimmt „Rückgängig“ den Standard. Ist
+  keiner festgelegt, wird nichts storniert; stornieren Sie dann im Journal (W21).
+- **Spätere Buchungen.** Wurde mit demselben Bestand schon weiter gebucht, wird das Rückgängigmachen abgelehnt, und die
+  Meldung nennt die späteren Buchungen.
+- **Keine Antwort.** Drücken Sie noch einmal: Storniert wird nur einmal.
+- **Nach „Tabellarisch bearbeiten“** in der Bestandsübersicht (W03) macht „Rückgängig“ nur Lagerorte und Datumsangaben
+  rückgängig. Behälterart, Tara und Notiz bleiben, wie sie gespeichert wurden.
+
+**Die Glocke** sehen Sie mit dem Recht „Bestand ansehen“. Ihre Zahl sagt, wie viele Benachrichtigungen ungelesen sind:
+Bestand, der zu kühlen ist, bald abläuft oder abgelaufen ist, und Lebensmittel unter ihrem Mindestbestand. Ein Klick zeigt
+die neuesten 8, der Rest steht auf der Startseite (W02). Was die Glocke gezeigt hat, gilt als gelesen. Eine Benachrichtigung
+verschwindet, wenn ihr Grund behoben ist.
+
+- **„Im Bestand zeigen“** öffnet den gemeldeten Bestand, der Name das Lebensmittel.
+- **Gleich erledigen.** Mit dem Recht „Bestand buchen“ hat eine Benachrichtigung eine Schaltfläche. Bei „Zu kühlen“
+  nennt sie den Lagerort, etwa „In Kühlschrank“, und lagert den ganzen Bestandssatz sofort dorthin um, ohne Dialog.
+  Steht kein Ziel fest, oder ist beim Umlagern ein Schlüssel Pflicht und keiner als Standard festgelegt (W22), wird
+  nichts sofort gebucht, sondern der Dialog zum Umlagern geöffnet. Bei Abgelaufenem öffnet sie den Dialog für Verderb,
+  bei bald Ablaufendem den für Verbrauch. Was unter dem Mindestbestand liegt, hat noch keine; sie kommt mit dem
+  Einkaufszettel.
+- **Aktuell.** Die Glocke wird neu gelesen, wenn Sie in diesem Reiter des Browsers den Bestand ändern, wenn Sie zu ihm
+  zurückkehren und sonst alle 5 Minuten. Was andere buchen, sehen Sie also erst nach höchstens 5 Minuten.
+
+Welche Ereignisse in der Weboberfläche gemeldet werden, legen die Einstellungen fest; einzelne bestellen Sie im Profil ab
+(W23).
+
+**Tastatur.** Jede Seite lässt sich ohne Maus bedienen. Die erste Tabulatortaste auf einer Seite führt zu „Zum Inhalt
+springen“ und damit an der Navigation vorbei. Escape schließt Menüs und Dialoge. Listen mit eigener Reihenfolge ordnen Sie
+mit der Leertaste am Griff eines Eintrags, den Pfeiltasten und noch einmal der Leertaste; Escape bricht ab.
+
+**Handscanner.** Ein Scan, den GrocMan erkennt, drückt nirgends eine Schaltfläche und speichert nichts, auch nicht mit
+dem Enter am Ende. Erkannt wird ein Code ab 6 Zeichen, den der Scanner schnell genug sendet und mit Enter abschließt.
+
+- **Wo Scans angenommen werden:** im Dialog für Barcodes eines Lebensmittels (W04), beim Anlegen eines Lebensmittels (W05),
+  auf der Seite „Etiketten“ (W27), bei der Wahl des Lebensmittels in den Buchungen und im Fenster der Kamera. Der Cursor
+  muss dafür in keinem Feld stehen.
+- **Überall sonst** bleibt alles, wie es war: Ein Feld, in das der Scanner getippt hat, bekommt seinen Inhalt zurück, und
+  unten steht „Der gescannte Code wurde nicht verwendet: Hier wird im Moment nichts gescannt.“ Die Meldung nennt den Code
+  nicht. Kann eine Buchung einen Scan gerade nicht annehmen, etwa weil sie schon ausgefüllt ist, sagt sie das selbst.
+- **Ausnahmen.** In Passwortfeldern, im Barcode-Feld von „Test mit Barcode“ (W23) und in Suchfeldern auf Seiten, die
+  keine Scans annehmen, wirkt ein Scan wie getippt, mit Enter. Wo Scans angenommen werden, gilt er auch dann, wenn der
+  Cursor im Suchfeld steht; das Suchfeld bekommt seinen Inhalt zurück. Solange auf einer Seite oder in einem Dialog ein
+  Passwortfeld auszufüllen ist, wird dort kein Scan angenommen.
+- **Wann ein Scan doch etwas auslöst.** Zwischen den Zeichen dürfen höchstens 50 Millisekunden liegen. Ein langsamerer
+  Scanner gilt als Mensch: Sein Enter kann die Schaltfläche drücken, die gerade den Fokus hat. Steht der Cursor im
+  Textfeld eines gewöhnlichen Formulars, bleibt der Code dort stehen, und das Enter kann das Formular speichern. In
+  einem Textfeld gilt das auch für einen Code mit weniger als 6 Zeichen, so schnell er auch kommt. Ein Scanner, der
+  innerhalb eines Codes zweimal stockt, kann einmal eine Schaltfläche drücken.
+- **Was Sie dagegen tun können.** Stellen Sie den Zeichenabstand des Scanners auf das Minimum. Scannen Sie nur, wo Scans
+  angenommen werden, und lassen Sie den Cursor sonst in keinem Feld stehen. Schalten Sie das Enter am Ende nicht ab:
+  Ohne es erkennt GrocMan keinen Scan.
+- **Sehr schnelle Eingabehilfen.** Kommen zwei Tasten so schnell hintereinander und sofort danach Enter oder die
+  Leertaste auf einer Schaltfläche, geht diese eine Taste verloren. Drücken Sie sie noch einmal. Tippt ein Programm
+  einen Textbaustein ab 6 Zeichen so schnell und sendet gleich danach Enter, gilt er als Scan (Einfügen aus der
+  Zwischenablage ist nicht betroffen): Das Feld bekommt seinen alten Inhalt zurück, und unten steht, dass der gescannte
+  Code nicht verwendet wurde. Wo Scans angenommen werden, wird er als Code genommen. Lassen Sie den Textbaustein ohne
+  Enter enden.
 
 ### A00 Gemeinsames der App
 
-Wird mit Meilenstein M0 geschrieben.
+Die App für Android hat bisher nur ihr Grundgerüst: Anmeldung, Entsperren, eine Startseite und ihre Einstellungen. Bestand,
+Kochen, Einkauf, Inventur, Benachrichtigungen und der Scanner folgen mit späteren Versionen.
+
+- **Navigation.** Unten stehen „Start“ und „Mehr“, im Querformat am linken Rand. Unter „Mehr“ finden Sie die „Einstellungen“.
+  Weitere Einträge erscheinen mit ihren Funktionen, und nur, wenn Sie das Recht dafür haben.
+- **Sprache.** Deutsch und Englisch sind eingebaut; ist der Server erreichbar, kommen seine übrigen aktiven Sprachen dazu.
+  Die Wahl wirkt sofort und wird in Ihrem Profil gespeichert. Gelingt das nicht, gilt sie nur auf diesem Gerät, und die App
+  sagt das. Texte, die auf dem Server geändert wurden (W25), übernimmt die App von dort.
+- **Farbschema.** „Wie das System“, „Hell“ oder „Dunkel“; die Wahl gilt nur auf diesem Gerät.
+- **Server.** Die Einstellungen zeigen, mit welchem Server und als wer Sie angemeldet sind. Um den Server zu wechseln,
+  melden Sie sich ab.
+- **Verbindung.** Die App spricht nur mit Ihrem eigenen Server. Hat er ein Zertifikat einer eigenen Zertifizierungsstelle,
+  installieren Sie deren Zertifikat auf dem Gerät; die App vertraut ihm dann. Ohne https überträgt sie alles unverschlüsselt.
+
+Wie Sie die App installieren und aktualisieren, steht im [Betriebshandbuch](operations.md#weboberfläche-und-app).
 
 ## Anmeldung und Start
 
 ### W01 Anmeldung
 
-Wird mit Meilenstein M0 geschrieben.
+Sie melden sich mit „Benutzername“ und „Passwort“ an. Danach öffnet sich die Seite, die Sie aufgerufen hatten, sonst die
+Startseite. Die Sprache lässt sich schon hier wählen; der Browser merkt sie sich.
+
+- **„Angemeldet bleiben“.** Mit Haken bleiben Sie in diesem Browser angemeldet, bis Sie GrocMan 30 Tage nicht benutzen. Ohne
+  Haken endet die Anmeldung, wenn Sie den Browser schließen, spätestens nach 12 Stunden ohne Benutzung. Setzen Sie den Haken
+  nur auf einem eigenen Gerät.
+- **Falsche Eingabe.** Die Meldung ist dieselbe, ob der Name oder das Passwort falsch war. Nach 5 Fehlversuchen kurz
+  hintereinander ist die Anmeldung für diesen Namen 5 Minuten gesperrt; die Seite sagt, wann es weitergeht. Wer
+  schon angemeldet ist, bleibt es.
+- **Passwort vergessen?** Jemand mit dem Recht „Benutzer verwalten“ setzt Ihnen ein neues (W24).
+- **Die App.** „Android-App herunterladen“ lädt die App von Ihrem Server; eine Anmeldung ist dafür nicht nötig.
+
+**Das erste Passwort.** Ein Passwort, das jemand anderes für Sie gesetzt hat, müssen Sie bei der Anmeldung ersetzen. Bis
+dahin zeigt GrocMan nur die Seite „Neues Passwort wählen“. Das neue Passwort braucht mindestens 8 Zeichen und höchstens
+72 Byte; Umlaute und Emojis zählen als mehr als ein Byte. Es darf weder Ihr Benutzername noch das bisherige Passwort
+sein. Später ändern Sie es im Profil (W23).
 
 ### W02 Start
 
-Wird mit Meilenstein M2 geschrieben.
+Die Startseite zeigt, was im Haushalt Aufmerksamkeit braucht. Was Sie sehen, hängt von Ihren Rechten ab: Zahlen,
+Benachrichtigungen und Reste brauchen „Bestand ansehen“.
+
+- **Schnellzugriff.** Oben rechts stehen „Verbrauchen“, „Einkauf“ und „Lebensmittel anlegen“. Sie öffnen den Dialog, ohne
+  dass Sie die Startseite verlassen, und erscheinen nur mit dem Recht, das sie brauchen.
+- **Kacheln.** „Abgelaufen“, „Läuft ab“, „Zu kühlen“ und „Unter Mindestbestand“ mit ihrer Zahl. Ein Klick öffnet die
+  Bestandsübersicht mit diesem Filter (W03).
+- **„Benachrichtigungen“.** Dieselben wie in der Glocke (W00), mit denselben Schaltflächen. Zuerst sind es 6; „Alle
+  anzeigen“ zeigt die übrigen, höchstens die neuesten 100. Die Startseite zu öffnen macht nichts gelesen; das tut „Alle als
+  gelesen markieren“.
+- **„Reste verwerten“.** Was in den gekühlten Lagerorten liegt und am frühesten fällig ist, 5 Einträge. Sind es mehr,
+  zeigt ein Link darunter alles in gekühlten Lagerorten.
+- **„Letzte Buchungen“.** Die 5 neuesten. „Zum Journal“ führt zu allen (W21) und braucht das Recht „Journal ansehen“.
+
+Ist noch kein Bestand da, nennt die Seite die ersten Schritte: Lagerorte anlegen, Lebensmittel anlegen, den ersten Einkauf
+buchen.
+
+Die Seite liest ihre Zahlen neu, wenn Sie in diesem Reiter des Browsers buchen, wenn Sie zu ihm zurückkehren und sonst
+alle 5 Minuten; Buchungen anderer erscheinen also mit etwas Verzögerung. Gelingt das nicht, bleibt das Bisherige stehen,
+und ein Hinweis sagt, dass es veraltet sein kann. Der Einkaufszettel und das Essen des Tages kommen in späteren
+Versionen dazu.
 
 ### A01 Anmeldung, Entsperren, Start, Scan-Schnellaktionen
 
-Wird mit Meilenstein M0 geschrieben (Scan-Schnellaktionen: M8).
+**Anmelden.** Geben Sie „Server-Adresse“, „Benutzername“ und „Passwort“ ein, die Adresse so, wie Sie GrocMan im Browser
+öffnen, etwa `https://grocman.example.org`. Lassen Sie `https://` weg, ergänzt die App es. Bei einer Adresse mit
+`http://` warnt sie: Name und Passwort gehen dann unverschlüsselt über das Netz. Verwenden Sie das nur im eigenen
+Heimnetz. Fehlversuche sperren die Anmeldung wie im Web (W01), und ein erstes Passwort müssen Sie auch hier ersetzen.
+
+Das Passwort wird nicht gespeichert. Das Gerät bekommt ein eigenes Zugriffstoken und verwahrt es verschlüsselt; Sie bleiben
+angemeldet, bis Sie sich abmelden oder jemand das Token widerruft (W24). In Ihrem Profil im Web steht es unter dem Namen des
+Geräts. Verlieren Sie das Telefon, widerrufen Sie es dort.
+
+**Entsperren mit Fingerabdruck oder Gesicht.** Kann das Gerät es, bietet die App es nach der Anmeldung an. „Jetzt nicht“
+überspringt es; später schalten Sie es unter „Mehr“ → „Einstellungen“ ein und aus. Ohne diesen Schutz öffnet sich die App
+ohne Rückfrage.
+
+- **Wann gesperrt wird.** „Sperren nach Verlassen der App“: „Sofort“ oder nach 1, 5 oder 15 Minuten; voreingestellt sind 5.
+- **Displaysperre.** Ab Android 11 geht statt Fingerabdruck oder Gesicht auch die Displaysperre des Geräts. Auf älteren
+  Geräten melden Sie sich stattdessen mit dem Passwort an.
+- **Entsperren geht nicht?** „Stattdessen mit Passwort anmelden“ meldet Sie auf dem Gerät ab und führt zur Anmeldung.
+  Das bisherige Zugriffstoken bleibt auf dem Server gültig, bis Sie sich mit demselben Benutzer auf diesem Gerät wieder
+  anmelden. Tun Sie das nicht, etwa weil Sie das Gerät weggeben oder verlieren, widerrufen Sie das Token in Ihrem Profil
+  im Web.
+- **Neuer Fingerabdruck.** Kommt auf dem Gerät ein Fingerabdruck dazu oder wird die Displaysperre entfernt, verlangt die App
+  zur Sicherheit einmal das Passwort.
+
+**Abmelden.** „Mehr“ → „Einstellungen“ → „Abmelden“ widerruft das Token auf dem Server. Ist er nicht erreichbar, sind
+Sie nur auf dem Gerät abgemeldet; die App nennt das Token, das Sie dann in Ihrem Profil im Web widerrufen.
+
+**Start.** Die Startseite begrüßt Sie bisher nur. Kacheln, Scan-Schnellaktionen und die Anmeldung mit dem QR-Code aus dem
+Web-Profil kommen mit späteren Versionen.
 
 ## Bestand
 
@@ -473,20 +656,287 @@ Wird mit Meilenstein M7 geschrieben.
 
 ### W22 Schlüssel
 
-Wird mit Meilenstein M0 geschrieben.
+Schlüssel sagen, warum oder wofür etwas geschah: ein Einkauf war der Wocheneinkauf, ein Joghurt ist verschimmelt. Sie
+wählen ihn beim Buchen, und das Journal zeigt ihn. Eine zweite Sorte sind die Kennzeichen, farbige Marken an
+Lebensmitteln wie „Grundvorrat“ oder „Bio“.
+
+„Stammdaten“ → „Schlüssel“ zeigt links die Schlüsselarten. Ein Klick auf eine zeigt daneben ihre Schlüssel. Ansehen darf sie
+jeder; zum Ändern ist das Recht „Schlüssel bearbeiten“ nötig.
+
+**Schlüsselarten.** Eine Schlüsselart gilt für Buchungen oder für Lebensmittel. Für Buchungen legen Sie fest, zu welchen
+Buchungstypen sie gehört; jeder Buchungstyp hat höchstens eine. Mitgeliefert sind:
+
+| Schlüsselart | Gilt für | Pflicht |
+|---|---|---|
+| Einkaufsart | Einkauf | nein |
+| Verbrauchsgrund | Verbrauch | nein |
+| Verderbgrund | Verderb | ja |
+| Inventurgrund | Inventur, auch Korrekturen | ja |
+| Umlagerungsgrund | Umlagern, Trennen, Mischen, Öffnen | nein |
+| Zustandsgrund | Zustandsänderung | nein |
+| Stornogrund | Storno | nein |
+| Kennzeichen | Lebensmittel | nein |
+
+Umlagerungsgrund und Zustandsgrund haben anfangs keine Schlüssel. Alle lassen sich umbenennen; löschen lässt sich davon nur
+„Kennzeichen“.
+
+- **„Neue Schlüsselart“.** Angeboten werden nur Buchungstypen, die noch zu keiner gehören. Nehmen Sie den Buchungstyp sonst
+  zuerst der anderen Schlüsselart weg.
+- **„Schlüssel ist bei der Buchung Pflicht“** geht erst, wenn die Schlüsselart einen aktiven Schlüssel hat. Legen Sie also
+  zuerst einen an.
+
+**Schlüssel.** „Neuer Schlüssel“ legt einen an, mit Bezeichnung und Farbe; das Menü einer Zeile bearbeitet, deaktiviert oder
+löscht ihn. Eine Bezeichnung gibt es je Schlüsselart nur einmal, Groß- und Kleinschreibung zählen nicht.
+
+- **Standard.** Der Standard ist in den Buchungen vorgewählt. Je Schlüsselart gibt es höchstens einen; mitgeliefert ist
+  keiner.
+- **Reihenfolge.** Ziehen Sie einen Schlüssel an seinem Griff oder benutzen Sie die Tastatur (W00). Sie wird sofort
+  gespeichert.
+- **Löschen oder deaktivieren.** Die Seite zeigt, in wie vielen Buchungen oder Lebensmitteln ein Schlüssel vorkommt. Ein
+  verwendeter lässt sich nur deaktivieren: Er wird nicht mehr angeboten, bleibt aber, wo er steht.
+- **Der letzte aktive Schlüssel** einer Pflicht-Schlüsselart lässt sich weder deaktivieren noch löschen, sonst wäre keine
+  Buchung mehr möglich.
 
 ### W23 Einstellungen
 
-Wird mit Meilenstein M0 geschrieben.
+„Einstellungen“ hat einen Reiter je Thema. Sie sehen nur die Reiter, die Sie öffnen dürfen: „Benutzer & Rollen“ braucht das
+Recht „Benutzer verwalten“, alle anderen „Einstellungen, Texte und Import“. Was nur Sie selbst betrifft, steht im Profil,
+siehe unten.
+
+- **Allgemein.** „Zeitzone“, „Währung“, „Erster Tag der Woche“ und „Vorgabe für das Farbschema“. Eine andere Währung rechnet
+  gespeicherte Preise nicht um. Die Standardsprache steht unter „Sprachen & Texte“.
+- **Bestand & Haltbarkeit.** Wie viele Tage im Voraus Bestand als „läuft ab“ gilt, für MHD und Verbrauchsdatum getrennt,
+  und wie viele Tage im Voraus als „zu kühlen“, dazu Einheit und Lagerort für neue Lebensmittel.
+- **Benachrichtigungen** und **Barcode-Suche:** siehe unten.
+- **Etiketten.** Das Vorgabeformat und die Etikettenformate (W27).
+- **Benutzer & Rollen** (W24), **Sprachen & Texte** (W25) und **Import** (W26).
+- **System.** Version, Datenbank und Serverzeit. „Als Text kopieren“ fasst sie für eine Supportanfrage zusammen; geheime
+  Angaben sind nicht dabei. „Importprotokolle anzeigen“ führt zu den Protokollen der Importe.
+
+Die Reiter für Einkauf und Kochen kommen mit späteren Versionen.
+
+**So verhält sich eine Seite mit Einstellungen.** Änderungen gelten erst, wenn Sie „Speichern“ drücken. Ausgenommen ist
+das Löschen eines gespeicherten Passworts oder Schlüssels, siehe unten.
+
+- **„Auf Vorgabe zurücksetzen“** nimmt den mitgelieferten Wert; auch das gilt erst nach dem Speichern.
+- **Passwörter und Schlüssel** zeigt GrocMan nie an, nur „Gespeichert“ oder „Nicht gespeichert“. „Ändern“ ersetzt sie,
+  „Löschen“ entfernt sie nach einer Rückfrage sofort. Bei den Diensten unter „Barcode-Suche“ heißt die Schaltfläche
+  „Entfernen“; sie fragt nicht nach und wirkt erst mit dem Speichern. Ändern Sie, wohin ein solcher Wert gesendet wird,
+  etwa den Mailserver, müssen Sie ihn neu eingeben: Sonst ginge er an einen fremden Server.
+- **Jemand anderes hat dasselbe geändert.** Es wird nichts gespeichert. An der Einstellung steht jetzt der Wert der
+  anderen Person anstelle Ihres eigenen: Geben Sie Ihren erneut ein, wenn er noch gelten soll. Ihre übrigen Änderungen
+  bleiben. Speichern Sie dann noch einmal.
+
+**Benachrichtigungen.** Oben stehen der Mailserver und der Absender, darunter die Ereignisse. Für jedes legen Sie fest, wo es
+gemeldet wird: „Web“ ist die Glocke und die Startseite. „App“ hat noch keine Wirkung, weil die App noch keine
+Benachrichtigungen zeigt, und „Offene Zutaten-Zuordnungen“ meldet erst etwas, wenn es Rezepte gibt. Was Sie beim Mailserver
+eintragen und wann E-Mails verschickt werden, steht im [Betriebshandbuch](operations.md#e-mails).
+
+- **Zustellung.** Die tägliche Sammelmail kommt zur eingestellten Uhrzeit und nur, wenn es Neues gibt. „Zu kühlen“ lässt sich
+  zusätzlich sofort melden.
+- **Empfänger.** E-Mails bekommt nur, wer hier gewählt ist, aktiv ist und eine E-Mail-Adresse hat. Anfangs ist niemand
+  gewählt.
+- **„Testmail senden“** schickt eine E-Mail an Ihre eigene Adresse und nennt den Grund, wenn das nicht gelingt.
+- **„Vorschau der täglichen Sammelmail“** zeigt, was in der nächsten an Sie stünde, oder warum Sie keine bekämen. Gesendet
+  wird nichts.
+
+Testmail und Vorschau verwenden die gespeicherten Einstellungen. Speichern Sie also zuerst.
+
+**Barcode-Suche.** Die Dienste, die GrocMan fragt, wenn Sie ein Lebensmittel mit einem unbekannten Barcode anlegen (W05), in
+der Reihenfolge, in der sie gefragt werden. Ist keiner aktiv, wird nichts ins Internet gesendet. Mitgelieferte Dienste
+lassen sich deaktivieren, aber nicht löschen; „Dienst hinzufügen“ legt einen eigenen an. „Test mit Barcode“ fragt einen
+Dienst mit seinen gespeicherten Einstellungen, auch wenn er inaktiv ist, und zeigt seine Antwort. Die Einzelheiten, auch
+was ein Dienst erfährt, stehen im [Betriebshandbuch](operations.md#barcode-suche).
+
+**Ihr Profil.** Das Benutzermenü oben rechts führt zu „Profil“. Es braucht kein besonderes Recht.
+
+- **„Persönliche Daten“.** Anzeigename und E-Mail-Adresse.
+- **„Sprache und Darstellung“.** Dasselbe wie in der Kopfzeile (W00).
+- **„Benachrichtigungen“.** Wählen Sie ab, was Sie nicht erfahren möchten; das gilt für Glocke und E-Mail. „E-Mails an Sie“
+  sagt für jedes Ereignis, ob Ihnen dazu E-Mails gesendet werden, und wenn nicht, den ersten Grund.
+- **„Passwort“.** Ein neues Passwort meldet Sie in Ihren anderen Browsern ab. Die App und Skripte behalten ihren Zugriff.
+- **„Zugriffstoken“ und „Anmeldung in der App“:** siehe W24.
 
 ### W24 Benutzer und Rollen
 
-Wird mit Meilenstein M0 geschrieben.
+„Einstellungen“ → „Benutzer & Rollen“ braucht das Recht „Benutzer verwalten“. Was jemand darf, sagen seine Rollen; wer
+mehrere hat, darf, was eine davon erlaubt.
+
+**Dieses Recht ist so viel wert wie alle.** Wer Benutzer verwaltet, kann sich selbst jede Rolle geben und jedes Passwort
+setzen. Geben Sie es nur, wem Sie die ganze Installation anvertrauen.
+
+**Benutzer anlegen.** „Neuer Benutzer“ braucht Benutzername, Anzeigename und mindestens eine Rolle. Der Benutzername hat 3
+bis 50 Zeichen und lässt sich später nicht ändern.
+
+- **„Erstes Passwort“.** Teilen Sie es der Person mit; sie muss es bei der ersten Anmeldung ersetzen (W01).
+- **Ohne Passwort** entsteht ein technischer Benutzer, etwa für ein Skript. Er kann sich nicht im Web anmelden und arbeitet
+  nur mit Zugriffstoken. In der Liste steht bei ihm unter „Web-Anmeldung“ „Nein“.
+
+**Benutzer ändern.** Ein Klick auf den Benutzernamen öffnet ihn.
+
+- **„Passwort setzen“** hilft, wenn jemand sein Passwort vergessen hat. Es muss bei der nächsten Anmeldung ersetzt werden.
+- **„Passwort entfernen“** macht daraus einen technischen Benutzer.
+- **„Aktiv“.** Ohne den Haken kann sich die Person nicht mehr anmelden, und auch ihre Zugriffstoken werden nicht mehr
+  angenommen. Wer nur vorübergehend wegfällt, wird besser deaktiviert als gelöscht.
+- **„Löschen“** steht oben auf der Seite des Benutzers und im Menü seiner Zeile. Seine Zugriffstoken werden mit
+  gelöscht, die App und Skripte verlieren also ihren Zugang. Was die Person gebucht hat, bleibt; im Journal steht dort
+  statt ihres Namens „Gelöschter Benutzer“ mit einer Nummer.
+- **Was sofort geschieht.** Ein gesetztes oder entferntes Passwort und das Deaktivieren beenden alle Web-Sitzungen der
+  Person. Zugriffstoken bleiben bei einem neuen Passwort gültig: Widerrufen Sie sie einzeln, wenn auch das Telefon oder ein
+  Skript den Zugriff verlieren soll.
+- **Ihr eigener Benutzer.** Bevor Sie sich selbst abmelden, löschen oder die Benutzerverwaltung abgeben würden, fragt die
+  Seite nach. Ihr eigenes Passwort ändern Sie besser im Profil, dort bleiben Sie angemeldet.
+
+**Der letzte Administrator bleibt.** GrocMan lehnt jede Änderung ab, nach der es keinen aktiven Benutzer mit Passwort und der
+Rolle Administrator mehr gäbe. Geben Sie die Rolle zuerst jemand anderem.
+
+**Rollen.** Mitgeliefert sind vier:
+
+- **Administrator** hat immer alle Rechte und lässt sich nicht ändern.
+- **Haushalt** darf alles außer Stammdaten bearbeiten, Einstellungen ändern und Benutzer verwalten.
+- **Nur lesen** darf alles ansehen und nichts ändern.
+- **API-Client** ist für Skripte: ansehen, Bestand buchen, Einkaufszettel, Rezepte und Wochenplan bearbeiten.
+
+„Neue Rolle“ legt eine eigene an. Die Rechte stehen in einer Tabelle nach Bereich und Art; einige gelten Bereichen, die es
+erst in späteren Versionen gibt. Eine Änderung wirkt bei der nächsten Aktion der Benutzer. Mitgelieferte Rollen lassen sich
+nicht löschen, eigene erst, wenn niemand sie mehr hat.
+
+**Zugriffstoken.** Mit einem Zugriffstoken arbeiten die App und Skripte ohne Passwort. Es darf, was sein Benutzer darf. Ihre
+eigenen stehen in Ihrem Profil, die der anderen auf der Seite des Benutzers.
+
+- **„Token erzeugen“.** Geben Sie ihm eine Bezeichnung und, wenn Sie möchten, einen letzten Tag. Kopieren Sie es gleich: Es
+  wird nur dieses eine Mal angezeigt, danach kennt es auch GrocMan nicht mehr.
+- **„Widerrufen“** wirkt sofort und lässt sich nicht rückgängig machen.
+- **„Zuletzt benutzt“** hilft zu erkennen, welches niemand mehr braucht.
+- **Benutzer und Rollen ändert man nur im Web.** Mit einem Zugriffstoken lassen sie sich höchstens ansehen, und es kann
+  keine weiteren Zugriffstoken erzeugen. Ein verlorenes Token hinterlässt nach dem Widerruf also keinen Zugang.
+
+**Die App mit einem QR-Code anmelden.** „QR-Code anzeigen“ in Ihrem Profil erzeugt einen Code, mit dem sich die App ohne
+Passwort anmelden kann. Er gilt einmal und 5 Minuten; ein neuer Code macht den vorigen ungültig. Zeigen Sie ihn
+niemandem: Wer ihn scannt, ist als Sie angemeldet. Die App kann ihn noch nicht lesen, das kommt mit einer späteren
+Version; bis dahin melden Sie sich dort mit Adresse und Passwort an (A01).
 
 ### W25 Sprachen und Texte
 
-Wird mit Meilenstein M0 geschrieben.
+Jeden Text der Weboberfläche und der App können Sie ändern und in weitere Sprachen übersetzen. „Einstellungen“ → „Sprachen &
+Texte“ braucht das Recht „Einstellungen, Texte und Import“ und hat zwei Teile: „Texte“ und „Sprachen“.
+
+**Texte ändern.** Die Tabelle hat eine Zeile je Text und eine Spalte je Sprache. Suchen Sie nach einem Wort, das Sie auf
+einer Seite sehen, oder filtern Sie nach „Oberfläche“, „Bereich“, „Fehlende Texte“ und „Geänderte Texte“.
+
+- **Bearbeiten.** Der Stift öffnet den Text in der Tabelle; „Speichern“ oder Strg+Enter speichert, Escape bricht ab. Jeder
+  Text wird für sich gespeichert.
+- **Platzhalter.** `{0}` steht für etwas, das GrocMan einsetzt, etwa einen Namen. Jeder Platzhalter muss im neuen Text
+  vorkommen; andere geschweifte Klammern sind nicht erlaubt.
+- **Nur Text.** Formatierungen gibt es nicht; was Sie schreiben, steht genau so auf der Seite.
+- **Zurücksetzen.** Der Pfeil an einem geänderten Text holt den mitgelieferten zurück. In einer Sprache, die Sie selbst
+  hinzugefügt haben, gibt es keinen mitgelieferten: Dort entfernt er die Übersetzung, und es gilt der englische Text.
+- **Fehlt eine Übersetzung,** gilt der englische Text.
+- **Jemand anderes war schneller.** Sie sehen beide Texte und wählen „Aktuellen Text übernehmen“ oder „Meinen Text behalten
+  und erneut speichern“.
+
+In Ihrem Browser wirkt ein geänderter Text sofort. Andere sehen ihn, wenn ihre Texte das nächste Mal geladen werden, etwa
+nach der Anmeldung oder beim Neuladen der Seite.
+
+**Viele Texte auf einmal.** „Export“ lädt alle Texte einer Sprache als Datei herunter, als Properties oder JSON; was fehlt,
+ist darin leer. „Import“ liest eine solche Datei von höchstens 2 MiB wieder ein.
+
+- **Ganz oder gar nicht.** Ist ein Text der Datei falsch, wird nichts übernommen, und die Seite nennt die falschen.
+- **Überschrieben** wird jeder Text der Sprache, der in der Datei steht, auch einer, den gerade jemand geändert hat. Leere
+  Texte werden übersprungen, unbekannte Schlüssel ignoriert.
+
+**Eine Sprache hinzufügen.**
+
+1. Unter „Sprachen“ „Sprache hinzufügen“ drücken und Kürzel, zum Beispiel `fr`, und Namen eingeben.
+2. Unter „Texte“ die neue Sprache exportieren, die Datei übersetzen und wieder importieren. „Übersetzt“ in der Liste der
+   Sprachen zeigt, wie weit Sie sind.
+
+Eine aktive Sprache steht allen zur Wahl. Nehmen Sie „Aktiv“ heraus, bis die Übersetzung fertig ist, wenn das stört. Die
+Standardsprache gilt nur, wo keine andere feststeht: vor der Anmeldung, wenn der Browser sich keine gemerkt hat und
+keine seiner eigenen Sprachen hier aktiv ist, und in E-Mails an Benutzer, für die keine Sprache gespeichert ist. Wer
+sich ohne gespeicherte Sprache anmeldet, behält die der Anmeldeseite. „Als Standardsprache festlegen“ im Zeilenmenü
+wechselt sie. Englisch und die Standardsprache bleiben immer aktiv. Deutsch und Englisch lassen sich nicht löschen.
+Löschen Sie eine eigene Sprache, gehen alle ihre Übersetzungen verloren.
+
+**Bei einem Update von GrocMan** bleiben Texte, die Sie geändert haben, wie sie sind; die übrigen folgen der neuen
+Version, und neue Texte kommen dazu. Texte, die es in der neuen Version nicht mehr gibt, werden gelöscht, auch
+geänderte. Eigene Sprachen haben nach einem Update deshalb oft Lücken: Der Filter „Fehlende Texte“ findet sie.
 
 ### W26 Import aus Grocy (und Cookbook)
 
-Wird mit Meilenstein M3 geschrieben (Cookbook: M6).
+„Einstellungen“ → „Import“ übernimmt, was Sie in Grocy erfasst haben. Grocy wird dabei nur gelesen. Was Sie vorher tun
+sollten, was genau übernommen wird und was ein zweiter Import tut, steht im
+[Betriebshandbuch](operations.md#import-aus-grocy); dieser Abschnitt erklärt die Seite. Der Import aus Cookbook kommt mit
+einer späteren Version.
+
+Nötig ist das Recht „Einstellungen, Texte und Import“ und nur dieses: Wer importiert, ändert Stammdaten und Bestand auch ohne
+die Rechte dafür.
+
+Die Seite führt durch vier Schritte. Jeder sagt, was ihm noch fehlt.
+
+**1. Verbindung.** Tragen Sie „Adresse von Grocy“ und „API-Schlüssel von Grocy“ ein und speichern Sie. „Verbindung
+prüfen“ sagt, ob GrocMan dort lesen darf, und sonst, woran es liegt; das kann bis zu 20 Sekunden dauern. Geprüft wird,
+was gespeichert ist.
+
+- **„Was importiert wird“.** „Stammdaten“, „Bestand“ und „Produktbilder“. Bestand und Bilder brauchen die Lebensmittel
+  aus demselben oder einem früheren Import. Beim Bestand kommt nur, was jetzt da ist: Die Historie von Grocy, also
+  Journal und Preishistorie, wird nicht importiert.
+- **„Bereits importierte Datensätze“.** „Aktualisieren“ gibt ihnen die Werte, die Grocy jetzt hat, „Unverändert lassen“
+  rührt sie nicht an. Aktualisieren überschreibt auch, was Sie an ihnen in GrocMan geändert haben: Haben Sie bei einem
+  importierten Lebensmittel etwa den Energiewert einer Bestandseinheit geändert, folgt er wieder Grocy. Haben Sie
+  Nährwerte für eine andere Menge eingetragen, zum Beispiel für 100 g, bleiben sie, und das Protokoll sagt das.
+- **Was auch „Aktualisieren“ nicht ändert.** Bestand, auf den Sie seit dem Import in GrocMan gebucht haben, bleibt, wie
+  er ist. Das Protokoll nennt ihn einzeln, wenn Grocy eine andere Menge hat oder ihn nicht mehr kennt; bei gleicher
+  Menge nennt es nur die Anzahl solcher Einträge. Die Notiz eines schon importierten Bestandssatzes bleibt ebenfalls,
+  und ein Bild, das Sie in GrocMan gesetzt oder entfernt haben. Dasselbe gilt für Art, Abkürzung und Nachkommastellen
+  einer Einheit. Datensätze, die GrocMan schon vor dem Import hatte, werden nie geändert.
+
+**2. Vorschau.** „Vorschau einlesen“ liest alles aus Grocy und zeigt, was ein Import tun würde. Geändert wird nichts.
+Das kann einige Minuten dauern.
+
+- **Zahlen.** Für jede Art von Datensätzen, wie viele angelegt oder geändert würden, wie viele schon gleich sind und wie
+  viele ausgelassen werden.
+- **„Hinweise“** sagen, was nicht oder anders übernommen wird. Lesen Sie die Warnungen, bevor Sie starten.
+- **„Rückfragen“** stellt GrocMan zu dem, was Grocy nicht weiß: ob an einem Lagerort gekühlt wird; von einer Einheit die
+  Art, die Abkürzung, die Nachkommastellen und die Mehrzahl; ob 1 von einer Einheit wirklich dieselbe Menge ist wie 1
+  von einer anderen; und wo der Bestand liegt, dessen Lagerort es in Grocy nicht mehr gibt. Meist steht schon ein
+  Vorschlag im Feld; er gilt, wenn Sie ihn nicht ändern. „Noch nötige Antworten“ zählt, was Sie noch ausfüllen müssen.
+- **Antworten bleiben.** Lesen Sie die Vorschau neu ein, stehen Ihre Antworten noch da. Ein späterer Import schlägt sie
+  wieder vor, mit dem Hinweis „Antwort aus einem früheren Import.“
+
+Ändern Sie die Verbindung oder die Auswahl, ist die Vorschau veraltet und muss neu eingelesen werden.
+
+**Vorschau und Import können sich unterscheiden.** Manches lehnt GrocMan erst beim Import ab. Was davon abhängt, zählt
+die Vorschau noch mit: Wird ein übergeordnetes Lebensmittel abgelehnt, war das untergeordnete vielleicht als geändert
+gezählt. Gründe, die schon beim Einlesen feststehen, etwa eine fehlende Bestandseinheit, nennt die Vorschau unter
+„Hinweise“. Was erst beim Import abgelehnt wurde, steht nur im Protokoll. Was dort steht, gilt.
+
+**Vorsicht, wenn GrocMan schon Bestand hat.** Der erste Import des Bestands fügt den Bestand aus Grocy zu dem hinzu, den
+es in GrocMan schon gibt. Haben Sie dieselben Vorräte vorher von Hand eingetragen, sind sie danach doppelt da. Die
+Vorschau warnt davor unter „Hinweise“ und nennt die Zahl der betroffenen Lebensmittel. Rückgängig machen lässt sich der
+Import nicht; klären Sie das also vor dem Start.
+
+**3. Import.** „Import starten“ fragt noch einmal nach und nennt die Zahlen. Rückgängig machen lässt sich ein Import
+nicht. Er läuft auf dem Server weiter, wenn Sie die Seite verlassen; kommen Sie zurück, zeigt sie den Fortschritt. Es
+läuft immer nur einer. Bekommt der Start keine Antwort, sieht die Seite nach, ob der Import begonnen hat. Kann sie das
+nicht erkennen, sagt sie es; prüfen Sie dann die Protokolle, bevor Sie noch einmal starten.
+
+**4. Protokoll.** Was der Import getan hat, mit Warnungen und Fehlern. Filtern Sie die Meldungen nach Wichtigkeit und Art der
+Datensätze. Unter „Alle Importprotokolle“, auch über „Einstellungen“ → „System“, stehen alle bisherigen Importe mit ihren
+Meldungen.
+
+**Nach dem ersten Import des Bestands** meldet sich die Glocke mit allem, was auf diesen Bestand zutrifft: abgelaufen,
+läuft bald ab, zu kühlen, unter Mindestbestand. Das können viele Meldungen auf einmal sein; unterdrückt werden sie
+nicht. Auch die tägliche E-Mail enthält sie, aber nur für die Benutzer, die als Empfänger gewählt sind (W23); anfangs
+ist das niemand. Buchungen eines Imports lassen sich nicht stornieren und zählen nicht in den Summen des Journals.
+
+**Wenn Bestand in Grocy nicht lesbar ist.** Hat ein Lebensmittel in Grocy eine Zeile mit einem unlesbaren Wert oder
+einer Menge unter 0, weiß GrocMan nicht, was mit dem übrigen Bestand dieses Lebensmittels geschah. Einträge, die es in
+Grocy nicht mehr gibt, bleiben dann in GrocMan, statt als aufgebraucht zu gelten. Das Protokoll sagt es einmal je
+Lebensmittel: „Nicht der ganze Bestand dieses Produkts in Grocy ist lesbar.“ Ein Teil ist dann vielleicht doppelt
+gezählt; prüfen Sie ihn, berichtigen Sie die Zeile in Grocy und importieren Sie noch einmal. Zwei Fälle schützt das
+nicht:
+
+- Ist nicht einmal lesbar, zu welchem Lebensmittel eine neue Zeile gehört, wird nur die Zeile gemeldet.
+- Wird eine Zeile aus einem bekannten Grund ausgelassen, etwa weil eine Umrechnung fehlt, gilt verschwundener Bestand
+  desselben Lebensmittels weiterhin als aufgebraucht.
