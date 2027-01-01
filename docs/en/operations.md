@@ -577,6 +577,10 @@ products and their barcodes, and, as a choice of its own, the product pictures. 
 choice of its own too. The history of Grocy (journal, price history) is not imported: both start in GrocMan with the
 switch.
 
+**Stock that is already there:** the first import of the stock adds the stock of Grocy to what GrocMan already has; it
+does not replace it. The preview and the log warn and say how many products this concerns. So import the stock before
+you book stock in GrocMan, or put the products concerned right afterwards with a correction.
+
 **Barcodes:**
 
 - A barcode belongs to one product. Capital and small letters and spaces make no difference to GrocMan, and neither do

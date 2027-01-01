@@ -607,6 +607,10 @@ Produktgruppen, Produkte und deren Barcodes, und als eigene Auswahl die Produktb
 Bestand ist eine eigene Auswahl. Die Historie von Grocy (Journal, Preishistorie) wird nicht importiert: Beide beginnen in
 GrocMan mit dem Umstieg.
 
+**Bestand, der schon da ist:** Der erste Import des Bestands fügt den Bestand aus Grocy zu dem hinzu, den GrocMan schon hat;
+er ersetzt ihn nicht. Vorschau und Protokoll warnen und nennen, wie viele Produkte das betrifft. Importiere den Bestand
+deshalb, bevor du in GrocMan Bestand buchst, oder berichtige die betroffenen Produkte danach mit einer Korrektur.
+
 **Barcodes:**
 
 - Ein Barcode gehört zu einem Produkt. Groß- und Kleinschreibung und Leerzeichen machen für GrocMan keinen Unterschied,

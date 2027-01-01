@@ -499,7 +499,11 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   in the User-Agent is `ProviderRegistry.PROJECT_ADDRESS` unless the administrator names another (D34). Keys and all
   header values are encrypted per service and place (`ProviderSecrets`), never returned (`…Stored` flags only) and never
   logged; `SecretMask` hides them in everything that leaves the server (test answer, messages, log), and a result field
-  that holds one is dropped; one that no longer decrypts counts as not set. What a service sent is cleaned by
+  that holds one is dropped; one that no longer decrypts counts as not set. A service that is asked comes only from
+  `ProviderRegistry.active()` / `get(id)`: they read row, headers and paths in one `REPEATABLE_READ` view and refuse
+  to join a transaction of another isolation, because a secret read in another statement than its destination could
+  be sent to the old address (Q-SEC-9). Whoever stores a secret apart from the setting or column that says where it
+  goes reads both in one statement or one such view. What a service sent is cleaned by
   `ServiceTexts` (anybody can edit these databases); the content of a package is read only by `ContentText`: the whole
   text must be understood, an ambiguous number or any other word gives no amount, never a guessed one (the conversion of
   the package is made from it). The services of one family share a `RequestBudget` in memory. `BarcodeLookupService`
@@ -809,7 +813,14 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   transaction of its own (the one stage that saves every record by itself): a picture that fails costs only itself,
   and the rest is given up only after `MAX_TIMEOUTS` pictures that did not come in time or
   `MAX_FAILURES_IN_A_ROW` failures in a row (`PICTURES_NOT_FETCHED`). The journal and the prices of Grocy are not
-  imported (D87). No stage needs a statement per row: the import tests pin the counts.
+  imported (D87). A picture that did not come in time is marked in its mapping (`missed_turn`) and asked for after
+  the unmarked ones next time; pictures refused with 408, 429 or 5xx, or without a complete answer, are asked for
+  last in their run. What a record of Grocy is in GrocMan although its row is gone or left out this time is answered
+  only by `KnownOrigins.idsAmong` (for a plan `NamedRecordPlan.idsAfterwards`), in a preview as in a run; a new kind
+  of record the stock refers to goes the same way and into the test `stockOfABasicRecordGrocyHasNoMore`. No stage
+  needs a statement per row: the import tests pin the counts with `ImportTestBase.statementsOf`, which leaves out
+  the statements that fetch a block of ids (when they are due depends on earlier tests) and limits them itself, per
+  table, to the new records / 50, rounded up, plus one, so ids drawn one by one fail (from three new records on).
 - No test asks a name server or an outside address: connections go to a loopback address or `localhost`, other names
   appear only as stored values, and validation never resolves a name. Liquibase's usage analytics stay off
   (`spring.liquibase.analytics-enabled: false`); a new library is checked for calls home before it is added.
