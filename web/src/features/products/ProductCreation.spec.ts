@@ -1,14 +1,15 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/vue';
 import { describe, expect, it } from 'vitest';
+import { openBooking } from '@/shared/booking';
 import { settle } from '@/test/app';
-import { arrivalAt, pageHas } from '@/test/events';
+import { arrivalAt, onPage, pageBecomes, pageHas } from '@/test/events';
 import { problem } from '@/test/masterData/masterDataServer';
 import { expectBusyWithFocus, holdAnswers, plain, replace, sent } from '@/test/pageActions';
 import {
   code, created, focused, handScanner, lookupsOf, MILK, name, open, openWithChocolate, pageShows, searchFor, valued,
 } from '@/test/products/creationPage';
 import { chocolate, CHOCOLATE, JUICE, LOOKUP_PATH, UNKNOWN } from '@/test/products/lookupServer';
-import { button, check, choice, section, text } from '@/test/products/productPages';
+import { button, check, choice, section, text, WRITER } from '@/test/products/productPages';
 import { PRODUCTS_PATH } from '@/test/products/productsServer';
 
 const scan = handScanner();
@@ -514,6 +515,109 @@ describe('a hand scanner in every step (W05.1, W05.5)', () => {
     await user.click(button('Save'));
     await arrived;
     await pageShows(`Scanned, but not entered: ${JUICE}`);
+  });
+
+  it('W05.1, Q-UX-1: a scan with the focus on the navigation is searched for and follows no link', async () => {
+    const { user, server, router } = await open();
+    const link = within(screen.getByRole('navigation', { name: 'Navigation' })).getByRole('link', { name: 'Units' });
+    link.focus();
+    await scan(user, CHOCOLATE);
+    await valued(name, 'Milk chocolate');
+    expect(lookupsOf(server, CHOCOLATE)).toHaveLength(1);
+    expect(router.currentRoute.value.path).toBe('/products/new');
+  });
+
+  it('W05.1, W04.4, Q-UX-1: with the drawer of the navigation above the page a refused and a waiting scan are named in the notice area, too', async () => {
+    const { user } = await openWithChocolate();
+    await user.click(button('Open navigation'));
+    await onPage(() => screen.queryByRole('dialog', { name: 'Navigation' }));
+    const area = within(document.querySelector<HTMLElement>('.notice-area') as HTMLElement);
+    await scan(user, 'grocman:p:2');
+    await onPage(() => area.queryByText(/^Scanned, but not used: grocman:p:2/));
+    await scan(user, JUICE);
+    await onPage(() => area.queryByText(`Scanned: ${JUICE}.`));
+    expect(area.queryByText(/^Scanned, but not used/)).toBeNull();
+  });
+
+  it('W05.1, W04.4: a barcode that waits already, scanned again, is said again, also above the drawer', async () => {
+    const { user } = await openWithChocolate();
+    const said = (within: ParentNode) => [...within.querySelectorAll('span')].find(({ textContent }) => textContent.startsWith(`Scanned: ${JUICE}.`) && !textContent.includes('Forget'));
+    const page = screen.getByRole('main');
+    await scan(user, JUICE);
+    const before = await onPage(() => said(page.querySelector('.creation-notices__row') ?? page) ?? null);
+    await scan(user, JUICE);
+    await pageBecomes(() => expect(said(page.querySelector('.creation-notices__row') as HTMLElement)).not.toBe(before));
+    await user.click(button('Open navigation'));
+    await onPage(() => screen.queryByRole('dialog', { name: 'Navigation' }));
+    const area = within(document.querySelector<HTMLElement>('.notice-area') as HTMLElement);
+    expect(area.queryByText(/^Scanned/)).toBeNull();
+    await scan(user, JUICE);
+    await onPage(() => area.queryByText(`Scanned: ${JUICE}.`));
+  });
+
+  it('W05.1, W04.4: a label that is refused, scanned again, is said again: the text is drawn anew', async () => {
+    const { user } = await openWithChocolate();
+    const said = () => screen.queryByText(/^Scanned, but not used: grocman:p:2/);
+    await scan(user, 'grocman:p:2');
+    const before = await onPage(said);
+    await scan(user, 'grocman:p:2');
+    await pageBecomes(() => expect(said()).not.toBe(before));
+    expect(said()).toBeInTheDocument();
+  });
+
+  it('W05.1, W04.4: the barcode of the product being entered, scanned again, is said each time, until it is another one', async () => {
+    const { user, server } = await openWithChocolate();
+    const said = () => screen.queryByText(`Scanned: ${CHOCOLATE}. This is already the barcode of the product being entered.`);
+    await scan(user, CHOCOLATE);
+    const before = await onPage(said);
+    expect(before.closest('[role="status"]')).not.toBeNull();
+    await scan(user, CHOCOLATE);
+    await pageBecomes(() => expect(said()).not.toBe(before));
+    expect(said()).toBeInTheDocument();
+    expect(lookupsOf(server, CHOCOLATE)).toHaveLength(1);
+    await replace(user, code(), JUICE);
+    await pageBecomes(() => expect(said()).toBeNull());
+  });
+
+  it('W05.1, Q-UX-1: a scan that replaces the message whose close button has the focus never leaves the focus on the body', async () => {
+    const { user } = await openWithChocolate();
+    const closeOf = (text: RegExp) => within(screen.getByText(text).closest('.ui-message') as HTMLElement).getByRole('button', { name: 'Close message' });
+    const refusal = /^Scanned, but not used: grocman:p:2/;
+    const expectFocusKept = () => expect(document.querySelector('form.product-creation')).toHaveFocus(); // the part around it
+    // the same kind of message: its button stays
+    await scan(user, 'grocman:p:2');
+    await onPage(() => screen.queryByText(refusal));
+    closeOf(refusal).focus();
+    await scan(user, 'grocman:p:3');
+    await onPage(() => screen.queryByText(/^Scanned, but not used: grocman:p:3/));
+    expect(closeOf(/^Scanned, but not used: grocman:p:3/)).toHaveFocus();
+    // another kind: the barcode of this product, then a refusal again, then a barcode that waits
+    await scan(user, CHOCOLATE);
+    const repeated = /This is already the barcode of the product being entered\.$/;
+    await onPage(() => screen.queryByText(repeated));
+    await settle();
+    expectFocusKept();
+    closeOf(repeated).focus();
+    await scan(user, 'grocman:p:2');
+    await onPage(() => screen.queryByText(refusal));
+    await settle();
+    expectFocusKept();
+    closeOf(refusal).focus();
+    await scan(user, JUICE);
+    await pageShows(`Scanned: ${JUICE}.`);
+    await settle();
+    expectFocusKept();
+  });
+
+  it('W05.1, W00.5: a scan in a booking dialog above the page is none of the page', async () => {
+    const { user, server } = await open({ permissions: [...WRITER, 'STOCK_READ', 'STOCK_BOOK'] });
+    void openBooking({ kind: 'consumption' });
+    await onPage(() => screen.queryByRole('dialog', { name: 'Consume' }));
+    await settle();
+    await scan(user, CHOCOLATE);
+    await settle();
+    expect(lookupsOf(server, CHOCOLATE)).toHaveLength(0);
+    expect(code()).toHaveValue('');
   });
 
   it('W00.7: a scan while a question is open answers nothing', async () => {

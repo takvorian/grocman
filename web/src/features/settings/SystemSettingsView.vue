@@ -11,6 +11,7 @@ import { systemInfoLines, systemInfoText } from './systemInfo';
  * read-only, with the note on backups and "copy as text" for a support request. The information holds no secret
  * (no addresses, user names or keys); the copy adds only the browser. Where the browser offers no clipboard (plain
  * http to an address in the home network, the usual case) or refuses it, the text is shown to be copied by hand.
+ * FM-IMP-5: the logs of the imports are a list of their own, linked from here.
  */
 const { t } = useText();
 const format = useFormat();
@@ -98,6 +99,11 @@ onMounted(load);
       <p>{{ t('web.settings.system.backupText') }}</p>
     </section>
   </template>
+  <section class="system-info__backup" aria-labelledby="system-imports">
+    <h2 id="system-imports">{{ t('web.settings.system.importsTitle') }}</h2>
+    <p>{{ t('web.settings.system.importsText') }}</p>
+    <RouterLink :to="{ name: 'settingsSystemImports' }">{{ t('web.settings.system.importsLink') }}</RouterLink>
+  </section>
 </template>
 
 <style scoped>

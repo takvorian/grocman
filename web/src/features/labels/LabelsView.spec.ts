@@ -151,6 +151,32 @@ describe('the print list (W27.1)', () => {
     expect(shown()).not.toContain(codes[4]);
   });
 
+  it('W27.1, W04.4: an unknown code scanned again is said again: its line is drawn anew, so that it is read out', async () => {
+    const { user } = await renderPrint();
+    const line = () => screen.getAllByRole('listitem').find((item) => item.textContent.includes('40090001'));
+    await scan(user, '40090001');
+    await vi.waitFor(() => expect(line()).toBeDefined());
+    const before = line();
+    await scan(user, '40090001');
+    await vi.waitFor(() => expect(line()).not.toBe(before));
+    expect(failures()).toHaveLength(1);
+  });
+
+  it('W27.1, Q-UX-1: a scan that is added takes the message about its failure away: the focus on its button goes on, never to the body', async () => {
+    const { user, server } = await renderPrint();
+    const answer = server.handlerFor('GET', SCAN_PATH);
+    server.on('GET', SCAN_PATH, () => problem(404, 'BARCODE_NOT_FOUND'));
+    await scan(user, '4001234567893');
+    await vi.waitFor(() => expect(failures()).toHaveLength(1));
+    screen.getByRole('button', { name: 'Close message' }).focus();
+    server.on('GET', SCAN_PATH, answer);
+    await scan(user, '4001234567893');
+    await screen.findByText('Added: Milk. Labels: 1.');
+    await settle();
+    expect(failures()).toHaveLength(0);
+    expect(document.body).not.toHaveFocus();
+  });
+
   it('W27.1: a typed code that fails is replaced by the next typed one, a scanned one stays', async () => {
     const { user } = await renderPrint();
     await scan(user, 'grocman:p:98');

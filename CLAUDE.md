@@ -66,7 +66,8 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   in PascalCase), valid patterns, no key in two files, no two keys differing only in case.
 - Server code resolves texts only through `common.text.MessageResolver` (the i18n module's `DatabaseMessageResolver`):
   reads come from an in-memory snapshot. A change to texts or languages publishes `i18n.domain.TextsChanged` inside
-  its transaction; after the commit the snapshot is marked outdated and the next read outside a transaction reloads
+  its transaction; after the commit (also when its answer was lost) the snapshot is outdated and the next read outside
+  a transaction reloads
   it (no second connection; a failed load is retried by the next read). A read inside a transaction while the
   snapshot is outdated reads the texts once through that transaction (its connection) and keeps them bound to that
   transaction only, never published as the shared snapshot: one extra read per transaction while outdated, and a
@@ -88,7 +89,8 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   only `GrocmanApplication`. A module uses other modules only through their `domain` (services, value types), never
   through their `api`, `persistence` or `config`. ArchUnit enforces this (`ArchitectureTest`; a new module adds its name
   to `MODULES`). `common` holds the shared building blocks and may be used everywhere: `common.domain` (`BaseEntity`,
-  `CurrentUserProvider`, `OptimisticLocking`, `TimePrecision`), `common.error` (`ErrorCodes`, `GrocmanException` and
+  `CurrentUserProvider`, `OptimisticLocking`, `TimePrecision`, `CommittedSnapshot`), `common.error` (`ErrorCodes`,
+  `GrocmanException` and
   subclasses, `GlobalExceptionHandler`), `common.api` (`PageQuery`, `Paging`, `PageResponse`, `Ref`, `Patch`),
   `common.json` (`ExternalJson`), `common.text` (`MessageResolver`, `InstallationLanguage`, `UniqueNames`,
   `LanguageCode`, `ShippedTexts`, `PropertiesFormat`, `TextPattern`, `MessageNumbers`), `common.validation` (`@Amount`,
@@ -280,10 +282,16 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   needs no row. A reset keeps the row with value `null`, so its version keeps counting; rows disappear only with their
   user. Read them through `setting.domain.SettingsService` (`timeZone()`, `currency()`, `weekStart()`,
   `value(definition)`, `userValue(definition, userId)`, `secret(definition)`): an in-memory snapshot replaced after each
-  committed change, so reading costs no query (single instance). Never use a constant time zone or currency:
+  committed change, so reading costs no query (single instance). Every call may see a newer state than the one
+  before: settings that belong together, above all a secret and the settings it is `sentTo`, are read from one
+  `SettingsService.view()` (`SettingsView.value` / `secret`; a test pins it with
+  `testsupport.SettingsReplacedWhileRead`). Inside a transaction settings are not transactional data: it can see two
+  values of a setting, and its own change only by chance; never rely on either. Never use a constant time zone or
+  currency:
   `SettingsService.timeZone()` / `currency()` (Q-NF-5). Changes go only through `PUT /api/v1/settings` and `PUT
-  /api/v1/me/settings` (version per entry, `null` = never changed). The answer names the settings a bound secret is sent
-  to (`destinationKeys`, from `.sentTo(…)`); a client keeps no table of its own.
+  /api/v1/me/settings` (version per entry, `null` = never changed). A stored value is compared in its canonical form, so
+  another spelling of the same value is no change for a bound secret. The answer names the settings a bound secret is
+  sent to (`destinationKeys`, from `.sentTo(…)`); a client keeps no table of its own.
 - Secrets (Q-SEC-9): `SettingDefinition.secret` values are encrypted with AES-256-GCM under a key derived (HKDF-SHA-256)
   from `GROCMAN_SECRET_KEY` (at least 32 characters; the application does not start without it, except profile `dev`
   with its public development key). The API returns only `stored`; writing `null` deletes, an absent `value` keeps it.
@@ -467,6 +475,18 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   (`ShippedLabelFormat`) are created once (marker `ShippedDataSet.LABEL_FORMATS` in `shipped_data`) and are ordinary
   formats afterwards: changeable, deletable, never looked up by code. The setting `LabelSettings.DEFAULT_FORMAT` holds
   the id of a format, 0 = none.
+- Data of the database that all requests share in memory (settings, texts) is held only by
+  `common.domain.CommittedSnapshot`, never by a field of its own: only a load that provably includes the commit is
+  shared (outside any transaction, or right after a commit on the connection of the finished transaction), and a read
+  inside a transaction while the copy is outdated gets that transaction's own view, kept until it ends and never
+  shared. Whoever changes the data calls `changed()` inside the changing transaction, before its commit begins; the
+  copy is outdated once a commit was attempted, also when its answer was lost or another synchronization failed after
+  it. `Refresh.AFTER_COMMIT` is only for a loader that reads projections in one statement; one that reads entities
+  uses `AT_NEXT_READ`. `load()`, and so `SettingsService.loadAtStart()` and `DatabaseMessageResolver.refresh()`,
+  throws inside a transaction. Tests of a lost commit answer import `testsupport.LostCommitAnswers` (a context of
+  its own). On this project's Windows machines a Gradle filter that matches a file name in `backend/` (`--tests
+  '*Setting*'` → `settings.gradle.kts`) silently selects nothing: use package patterns
+  (`'de.tiktak.grocman.setting.*'`) and check the number of tests that ran.
 - Barcode lookup (`barcode`, FM-BC, FM-P-5, FM-P-9): a built-in service is one Spring component implementing
   `BarcodeLookupProvider`; its row in `barcode_provider` (active, order, time limit, key) is created at the next start
   (`BarcodeProvidersBootstrap`), shipped services are deactivated, never deleted or renamed; services configured by the
@@ -479,7 +499,11 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   in the User-Agent is `ProviderRegistry.PROJECT_ADDRESS` unless the administrator names another (D34). Keys and all
   header values are encrypted per service and place (`ProviderSecrets`), never returned (`…Stored` flags only) and never
   logged; `SecretMask` hides them in everything that leaves the server (test answer, messages, log), and a result field
-  that holds one is dropped; one that no longer decrypts counts as not set. What a service sent is cleaned by
+  that holds one is dropped; one that no longer decrypts counts as not set. A service that is asked comes only from
+  `ProviderRegistry.active()` / `get(id)`: they read row, headers and paths in one `REPEATABLE_READ` view and refuse
+  to join a transaction of another isolation, because a secret read in another statement than its destination could
+  be sent to the old address (Q-SEC-9). Whoever stores a secret apart from the setting or column that says where it
+  goes reads both in one statement or one such view. What a service sent is cleaned by
   `ServiceTexts` (anybody can edit these databases); the content of a package is read only by `ContentText`: the whole
   text must be understood, an ambiguous number or any other word gives no amount, never a guessed one (the conversion of
   the package is made from it). The services of one family share a `RequestBudget` in memory. `BarcodeLookupService`
@@ -734,6 +758,69 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   Changing one of them while the secret is stored is 400 `STORED_SECRET_BOUND`, unless the same request sets or deletes
   the secret; such a change always writes the row of the secret too (created without value, or its version raised), so
   that a secret stored at the same moment, or with the version of before, is answered with 409.
+- Import (`importing`, FM-IMP, D84): Grocy is read only through `GrocyClient` (GET only, `WebRequests` with
+  `NetworkScope.HOME_NETWORK`, paging by id), never inside a transaction, and every text of Grocy through `GrocyRow`,
+  which masks the API key (`barcode.domain.SecretMask`); a text that contains the key is never stored. A further part of
+  the import is one more `ImportStage` bean with `@Order`, an `ImportStageKey` and its `ImportEntity` values, in one
+  `READ_COMMITTED` transaction per stage; named records go through `NamedRecordPlan` with a `NamedRecordAdapter`,
+  conversions through `ConversionPlan`. A mapping (`import_mapping`, no foreign key) is never given up because of names,
+  and a record the import did not create (`record_created` false) is only mapped, never changed, under UPDATE as under
+  SKIP; whether an import created a record is asked only of `KnownOrigins.isCreatedByImport(internalId)`. Mappings are
+  collected in `NewOrigins` and written once per stage; a stage adds no statement of its own per record, and no plan
+  holds entities, because `ImportRunner` clears the session every 50 changes. A new row of Grocy with the name or
+  abbreviation of a record that belongs to a row called otherwise now is mapped to that record too
+  (`SHARED_WITH_RENAMED`), unless the import renames the record; rows that share a record are separated only under
+  UPDATE, only if an import created the record, and only when their new name is free; `NAME_TAKEN` remains for an
+  imported record that cannot get its new name and for a sharing row that cannot be separated, and no new row is left
+  out because of a name. Questions are asked through `ImportAnswers.ask`, which remembers the answers (`import_answer`);
+  a remembered answer counts only for the same subject (`ImportQuestion.subject()`: the comparison key of the record's
+  name in Grocy, for a conversion those of both units in any order), because the number of a row can mean something else
+  later or in another Grocy; a new kind of question names its subject, and the key sent to the client does not contain
+  it. Messages are a code with arguments (`ImportMessageCode`, texts `server.import.message.<CODE>`), never a finished
+  text. One run at a time (`uk_import_run_running_key`), progress from `ImportRunner.liveCounts`. The address of Grocy
+  is stored without the default port of its scheme (`SettingCodecs.canonicalText` for a setting with one stored form);
+  the warning about another address is in the preview and in the log of the run; only a completed run that includes
+  the master data ends it (`origins_current`, D84 r), and once a run has saved mappings while it holds, it is said at
+  every address, the old one too, until then (`origins_mixed`, `SOURCE_ADDRESSES_MIXED`, D84 s). Tests use
+  `FakeGrocy`, `ImportRunFixture` and a database of their own
+  (`grocman_importing`, `GrocyImportIT`); the only real Grocy is the local test container of `deploy/grocy-test`
+  (`grocy.sh`), never a system of the owner.
+- Products in the import (`importing`, FM-IMP-3, D84): products and their conversions are planned together and saved
+  by `masterdata.domain.ProductSync.save`, which loads the keys of the locked products before the first flush; a mapped
+  product is never given to another row. A record that is refused after part of its stage was saved makes the stage
+  roll back and run again without it (`StageRepetition`: nothing of the abandoned attempt stays, counts and messages
+  start anew), so a stage must be repeatable. The messages about a refused record are withdrawn with
+  `StageReport.nothingChanged(ref)`, except the codes in `STAYS_TRUE`, which say something about Grocy that holds
+  anyway. A value of Grocy that cannot be read is said and leaves what is there (`GrocyRow.isUnreadableReference` for
+  a reference), never taken as empty or 0. A conversion that is only planned is judged by
+  `UnitConversionResolver.resolvePlanned`, the same rules as `resolve`. Grocy's tare is in the stock unit and becomes
+  grams through `TareWeights`. The preview cannot know a refusal of the run, so its counts may differ for the records
+  that depend on a refused one. `GrocyImportProductsIT` pins the statements of a run: none per product.
+- Barcodes, stock and pictures in the import (`importing`, FM-IMP-3, FM-P-4, FM-P-9, D84 to D87): the stages run in
+  the order basic master data, products, barcodes, stock, pictures (`@Order`; the pictures last, because they take
+  longest). What a stage leaves for the next ones of the same run or preview goes through `StageHandover`: a table of
+  Grocy is read once per run (`rows(grocy, table)`), and a later stage goes by the planned products in a preview and
+  by what is saved in a run. Barcodes are saved only by `masterdata.domain.BarcodeSync` (the rules of a single save, a
+  fixed number of statements, not all or nothing: a refused barcode is left as it is and said; the last price is never
+  touched), the present stock only by `stock.domain.StockSync`: one `INVENTORY` transaction per run with the source
+  `BookingSource.IMPORT_STOCK`, one row per entry created, changed or closed, none when nothing changes. It counts
+  nowhere (`JournalPart`), cannot be reversed (422 `REVERSAL_IMPORTED`), proposes nothing (an entry is exactly what
+  Grocy says) and never touches an entry on which something was booked in GrocMan since (D86). A value of a stock row
+  that cannot be read never closes or changes stock; while a row of a product is unsure (unreadable value, below 0),
+  the entries of that product whose rows have vanished stay too, said once per product and run
+  (`STOCK_KEPT_UNSURE`, D86 m, with the limits of D86 n). Negative rows are set off by `StockSetOff` (D86 f).
+  Pictures are fetched one after the other by `PictureTransfer`, outside any transaction, each attached in a
+  transaction of its own (the one stage that saves every record by itself): a picture that fails costs only itself,
+  and the rest is given up only after `MAX_TIMEOUTS` pictures that did not come in time or
+  `MAX_FAILURES_IN_A_ROW` failures in a row (`PICTURES_NOT_FETCHED`). The journal and the prices of Grocy are not
+  imported (D87). A picture that did not come in time is marked in its mapping (`missed_turn`) and asked for after
+  the unmarked ones next time; pictures refused with 408, 429 or 5xx, or without a complete answer, are asked for
+  last in their run. What a record of Grocy is in GrocMan although its row is gone or left out this time is answered
+  only by `KnownOrigins.idsAmong` (for a plan `NamedRecordPlan.idsAfterwards`), in a preview as in a run; a new kind
+  of record the stock refers to goes the same way and into the test `stockOfABasicRecordGrocyHasNoMore`. No stage
+  needs a statement per row: the import tests pin the counts with `ImportTestBase.statementsOf`, which leaves out
+  the statements that fetch a block of ids (when they are due depends on earlier tests) and limits them itself, per
+  table, to the new records / 50, rounded up, plus one, so ids drawn one by one fail (from three new records on).
 - No test asks a name server or an outside address: connections go to a loopback address or `localhost`, other names
   appear only as stored values, and validation never resolves a name. Liquibase's usage analytics stay off
   (`spring.liquibase.analytics-enabled: false`); a new library is checked for calls home before it is added.
@@ -762,7 +849,8 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   `users.tokenWithPermissions(…)` or `users.signInWithToken(username, password)` return a `TestToken`, applied with
   `.with(token)` (only the `Authorization` header). Tests of container limits use
   `@IntegrationTest(webEnvironment = RANDOM_PORT)`. Integration tests that change global settings restore them
-  (delete their rows and call `SettingsService.loadAtStart()`); test-only definitions are in `testsupport.TestSettings`.
+  (delete their rows and call `SettingsService.loadAtStart()`, outside any transaction: it throws inside one);
+  test-only definitions are in `testsupport.TestSettings`.
   Never change the password of or lock the bootstrap
   administrator `admin` of the shared test database. Rules about the whole installation (the last administrator,
   W24.4) are tested with `@OwnDatabaseIntegrationTest` instead: a database of its own on the same database system,
@@ -1139,13 +1227,43 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   (`messageId` returns its id; the element has `tabindex="-1"` and scrolls into view), else back on the control, else on
   the enclosing element with `data-focus-home` and a `tabindex` (list, panel, section), else on the page's `h1`. The way
   back never scrolls. A popup that a control unfolds beside itself closes through `usePopupClosing({ root, isOpen,
-  close, opener })` from `@/shared/ui`: Escape, a press beside it, the focus moving to a control outside. A dialog that
-  a hand scanner feeds (W04.4): Enter in a field never saves, only the button does; a scan is recognised by
-  `scannerInput` (`@/shared/composables/scannerInput`), which takes the whole scan or nothing, wherever the focus is,
-  and gives a field back what it had (`contentOf`, `putBack`); no key of a scan presses anything: the page prevents
-  every key for which `wouldPress(kind, event)` says so (Enter anywhere, a space on a button, link, check box or date).
-  Right after the Enter of a whole scan the next one may follow at once. A page or dialog that takes no scans but has
-  controls a scan could press wraps them in `<ScanGuard>` from `@/shared/scan`, which says that the scan was not used.
+  close, opener })` from `@/shared/ui`: Escape, a press beside it, the focus moving to a control outside. Scans of a
+  hand scanner are the next bullet.
+- Hand scanner (W04.4, D88): a scan presses nothing anywhere and never saves, and in a place that takes scans Enter in
+  a field never saves either, only the button does. `scannerInput` (`@/shared/composables/scannerInput`) is the only
+  rule for what a scan is: a key at most 50 ms after the character before it, or shortly after such a key, belongs to
+  a possible scan, control combinations at that speed too; at a person's speed Escape, arrows and shortcuts end it, and
+  an Enter or a space is held back once at most; an event without `key` is no key of a scan. It takes the whole scan
+  or nothing, wherever the focus is, and a field gets back what it had (`contentOf`, `putBack`); `wouldPress(kind,
+  event)` says which keys would press something. A page or dialog that takes scans is a place: `usePlaceScanner({
+  place: () => placeAround(element), keyInPlace, … })` from `@/shared/scan`. Every key that no place takes goes to the
+  guard of the frame (`useFrameScanGuard`, called by `NoticeArea.vue` alone; never a second one): on a page without a
+  place, before sign-in, in a question or dialog above a place. It says once per scan that the scan was not used and
+  never names the code (`sayNotUsed`): a program that fills in passwords types as fast as a scanner. A dialog or page
+  that takes no scan beside one that does, and says so in words of its own, wraps its controls in `<ScanGuard>`.
+  Fields of their own are search fields, password fields (Enter submits there) and fields marked `data-takes-scans`.
+  While a password field can be reached in the layer of a place (`asksForPassword` in `scanPlace.ts`; a field below
+  the dialog of the place does not count), the place neither takes nor names a scan; its key rules (`keyInPlace`) keep
+  holding. Every scan is said, the same one again too: `saidAnew(…)` gives what is said a `count`, used as `key`;
+  `useSaidAboveDrawer(place, message)` says it in the notice area while the drawer covers the page; a scan that came
+  while keys were blocked is reported through `dropped`. `showPageNotice(message, kind, topic)` replaces the notice of
+  the same topic in place. A new kind of control goes into the table "what presses the button with the focus" of
+  `scannerInput.spec.ts`; tests type scans with `simulateKeys` and call its `likePerson()` before a person types. In a
+  purchase one scanned package is proposed by `onePackage` (`features/bookings/purchasePackages.ts`, W19.4, D40): one
+  purchase unit of kind COUNT or PACKAGE if it can be entered, else the content of the barcode; a content in the
+  purchase unit itself stays that amount, and the same package scanned again adds one (`onePackageMore`).
+- More of the hand scanner and of what stands around a list (W06.3, W26, W23.1, Q-UX-1, D88): an element whose parts
+  take what is typed in turn (the editable table: a cell opens its editor with the first character) is one target of a
+  scan: it is marked `data-keeps-content` and calls `keepsContent(element, keep)` (`scannerInput.ts`), where `keep`
+  notes what it has and returns what brings that back; what is held back from a person who types fast still goes by
+  the part that gets the key. The camera dialog is a place too (`usePlaceScanner` in `CameraScanDialog.vue`). A spec
+  that types into a cell calls `likePerson()` first and types measured gaps with `withGaps`
+  (`test/products/scannerKeys.ts`); an end-to-end test types into a cell key by key with a `delay` above 50 ms. A
+  `UiMessage` that the page takes away while it has the focus hands the focus on itself, to the part of the page around
+  it, else to the page's `h1`. What stands in place of the rows of a list (`ListState`) is read where the region that
+  scrolls stands (class `list-state-region`). The tab bar of the settings scrolls only itself, and brings the selected
+  tab into view only when the tab, the language or its width changes. Whether a run of the import that failed or was
+  interrupted may have saved something is answered only by `mayHaveSaved` (`features/imports/runTexts.ts`).
 - Buttons while an action runs (Q-UX-1): a button whose own action runs is `:busy` (`aria-busy`, `aria-disabled`; it
   takes no press, stays in the Tab order and keeps the focus), never `:disabled`: a disabled button loses the focus to
   the page. A button beside it that may have the focus when the other action starts (a shortcut such as Ctrl+Enter) is
@@ -1196,7 +1314,11 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   filter's `offered`, `open` and `complete` (while it is `false`, chosen values that are not among the options stay,
   also when the user changes the choice). Demo `src/test/demo/DemoNestedView.vue`. A button that shows only its icon has
   an `aria-label` and `tooltip` (`UiTooltip`: shown under the mouse and at keyboard focus; the Escape that hides it is
-  used up, so a dialog around it stays), never a `title`.
+  used up, so a dialog around it stays), never a `title`. A heading in a menu (`UiMenuButton`) is a named group
+  (`role="group"`) that owns its entries through `aria-owns`. In the journal (`JournalList`) words widen a column only
+  below 1280 px; from there on a word longer than its column breaks, so that the user and the button of a reversal stay
+  in view (the arithmetic of the widths is in `JournalView.spec.ts`; an amount stays on one line), and a `UiColorMarker`
+  in such a table sets `wraps`.
 - Building a booking dialog (W19, W20): everything comes from `@/shared/booking/form`; example `features/bookings`
   (consumption, spoilage). `useProductBooking` (a booking about one product) or `useBookingForm`, the fields inside
   `<BookingFields>`, one form component shown by `<BookingDialog>` and by `<BookingPage>` (the route under "Buchen");
@@ -1285,14 +1407,16 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   depends on the latest preview alone, which is unknown after a refusal or a failure. What leaves the page is withdrawn:
   first `booking.propose(path, '')`, then `withdrawInput(form, path)`, and the focus is returned. A merge passes
   everything its effects say beyond the input through `mustBeSeen`. What the confirmation of a merge or a state change
-  names is decided in `features/bookings/outcome.ts`, by the dialog, before it reports `booked`. An action that cannot
-  be booked is a disabled option of `UiRadioGroup` with its reason as the option's `note` (its description), from the
-  `active` flags of the transition; a chosen option that becomes disabled stays chosen, only the focus goes on. A status
-  is drawn only with `StatusBadge` (`@/shared/stock`). What a form offers for an entry that was sent (the actions of a
-  state change, its fields) stays while a repetition is possible; another input is then booked only with the answer of
-  the preview to exactly it on the page (`shownNow`, `undetermined` of `booking.beforeSending`), and the input that was
-  sent is repeated without one (D82). Tests: `mergeServer.ts` and `stateChangeServer.ts` answer like the backend
-  (`mixingServers.spec.ts`), and `confirmed()` is the whole text of the confirmation.
+  names is decided in `features/bookings/outcome.ts`, by the dialog, before it reports `booked`. A state change names
+  the result with its state (`changedEntries`: the row that created the entry of a part, else the row of the entry
+  itself). An action that cannot be booked is a disabled option of `UiRadioGroup` with its reason as the option's `note`
+  (its description), from the `active` flags of the transition; a chosen option that becomes disabled stays chosen, only
+  the focus goes on. A status is drawn only with `StatusBadge` (`@/shared/stock`). What a form offers for an entry that
+  was sent (the actions of a state change, its fields) stays while a repetition is possible; another input is then
+  booked only with the answer of the preview to exactly it on the page (`shownNow`, `undetermined` of
+  `booking.beforeSending`), and the input that was sent is repeated without one (D82). Tests: `mergeServer.ts` and
+  `stateChangeServer.ts` answer like the backend (`mixingServers.spec.ts`), and `confirmed()` is the whole text of the
+  confirmation.
 - The table of stock entries (W06.6, D51, D54, D66, D76, D78): `features/stock/entryTable`, on the editable table of
   `@/shared/list/grid`; at most 500 entries a save. Nothing is sent before `<SaveEntriesDialog>` has shown the preview
   of exactly this input; only the repetition of a request without an answer is exempt, and while it is possible the
@@ -1326,10 +1450,12 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   repetition after a lost answer is excepted by `useBookingForm`, never by a rule. What was in stock when a code was
   scanned is `ChosenProduct.stock`; it goes with the next change of the stock. The number of the stock tab is
   `stockFigures.entries` of the key figures (`useProductFigures`, one reading for the page); an unfiltered answer of the
-  list with another count reads the figures again, once per answer, and until then the tab shows no number;
-  `usage.stockEntries` counts used-up entries too and never decides an action. How far a value is known is said only
-  with `useValueKnown` (`shared/stock/valueKnown.ts`). A tab offers no booking the server would refuse and says why
-  instead (not tracked, inactive; a dish can be bought). Key figures are shown only by `ProductKeyFigures.vue`.
+  list with another count reads the figures again, once per answer, and until then the tab shows no number; the number
+  of the journal tab follows its list by the same rule (`useListedEntries` in `features/products/listedEntries.ts` for
+  both: also after a reading that failed, and a reading the user did not ask for goes through `page.follow()` and shows
+  no message); `usage.stockEntries` counts used-up entries too and never decides an action. How far a value is known is
+  said only with `useValueKnown` (`shared/stock/valueKnown.ts`). A tab offers no booking the server would refuse and
+  says why instead (not tracked, inactive; a dish can be bought). Key figures are shown only by `ProductKeyFigures.vue`.
 - The first stock of a product and another stock unit (W05.4, W04.2, FM-P-6, FM-U-6, D68, D74): the first stock is part
   of the creation (`initialStock.ts`, `useInitialStock.ts`) and has no `Idempotency-Key`: after a lost answer
   `stockOfCreation.ts` says "booked" only when the first rows of the product's journal are this very request (user,
@@ -1340,7 +1466,9 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   creation), never from the client: only fields on the page hold it up (`form.invalidFields`), and every rule of a field
   of the creation has a label in `creationForm.ts`, so that the section can name what does (`creationForm.spec.ts`). The
   key is a proposal like every other and comes from the preview; a press without a shown answer is "could not be
-  checked", never a silent booking, and an empty field is booked empty (`useDefaults: false`). From the press on the
+  checked", never a silent booking, and an empty field is booked empty (`useDefaults: false`). If neither the booking
+  types nor the preview can be read, the key field says that the server chooses the key of the initial stock
+  (`automaticKeyUnread`): nothing is booked with a key the page has neither shown nor described. From the press on the
   preview is held (`hold()`, `release()` after a refusal): a preview after the commit would be a 409 about the product
   itself. The confirmation calls `stockChanged()` first and reads the booking with a short time limit; `confirmBooking`
   with only a `transactionId` offers "undo" without its content. The head of a booking that is part of another form uses
@@ -1380,6 +1508,23 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   after the user has gone elsewhere is said only to the same user, still signed in (`useLeftNotice`), and not once the
   user chose to stay (`stayCount()` from `@/shared/form`). Tests: `renderNotified`, `signOut`, `endSession`, `nextUser`
   (`test/notifications/notificationPages.ts`).
+- Import (W26, FM-IMP-5, `features/imports`): the page shows what the server sends and knows no stage, question or
+  message code; a new scope, stage, entity or status goes into `dynamicKeys.ts` (the type check fails until it does), a
+  new scope also gets its description in `choices.ts`, a new connection status its text in `connectionTexts.ts`. An
+  answer belongs to the question as it was asked: it is kept across previews only with the same key, record name and
+  source address (`answers.ts`); a message of a run stands at a question only for the same record and Grocy, and as a
+  field error only if the field held the answer the run was started with (`questionMessages.ts`). The start
+  (`importStart.ts`) sends only what the page showed at the press: it is blocked while settings are saved or a preview
+  is read, and after the question nothing is sent when the preview is no longer the one the question was about. A run
+  after a lost start is called possibly the user's only if it is new, in their name and not before the press
+  (`isNotBefore` from `@/shared/composables/recordedSince`, the one rule for whether a record can come from a lost
+  request; its tolerance means that a text says "at about the time of the press or later", never "not before"); when the
+  runs cannot be read the page offers to look again, never a second start. A run is followed only with `useFollowedRun`;
+  counts, stages and messages of a run are shown only with `RunProgress`, `RunReport` and `RunMessages`, on the page and
+  in the logs under "System". Progress of something that runs on the server is read with `startRegularRefresh(read,
+  PROGRESS_REFRESH_MS)`. A field whose label or hint is a text the server sent in another language passes `labelLang`
+  and marks its part in the slot `hint`; never `lang` on the element around a field. Tests: `openImports`,
+  `useProgressClock`, `nextReading` and the fake server `importServer.ts` (`test/imports`).
 - Texts only screen readers hear go through `useAnnouncer()` and `<UiLiveRegion :announcer politeness>`; never add
   marks to repeat a text. A visible message that reports a state, not a failure, is
   `<UiMessage politeness="polite">`.
@@ -1637,6 +1782,16 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   it cannot see: reviews reject it. The arguments of a key helper (`field`, `button`, `dialog`, `region`) are never
   written out either: `t(…)`, or the constant or property the test made them in. Expected numbers and dates come from
   `numberIn` / `dateIn` (`e2e/support/formats.ts`), never from `Intl`.
+- The import (FM-IMP, W26) reads only from the stand-in `grocman-e2e-grocy` (`e2e/grocy/`: the recordings of the
+  backend's tests, and households of a test's own under `/households/<mark>`, `…/later`, `…/empty`), never from a
+  real Grocy. A flow that imports does it inside `withImportsAlone` (`exclusive.ts`), from saving the address until
+  its last import has ended, and calls `leaveTimeForImports(own)` in `test.beforeEach`; the order of the locks is
+  always imports, notifications, product groups. The fixture `grocy` (`grocy.ts`, `household.ts`: `Household`,
+  `Situation`) imports through the API, checks that preview and run read the address just saved, compares counts with
+  what was there before (`grocy.before()`), and settles what an import brings to the bell (`settledAfter` for
+  several runs that belong together; never nest `withNotificationsAlone` in it). The page is driven with
+  `ImportPage` (`importPage.ts`), imported stock is read with `importedStock.ts`, a hand scanner is typed with
+  `scanner.ts`. In CI the whole run ends after 18 minutes (`globalTimeout`); a navigation may take a minute.
 - Never wait for a time: wait for what the user sees. Lines have at most 120 characters (ESLint). No retries: a test
   that fails now and then has a defect, in the test or in the application; find it.
 

@@ -2,6 +2,7 @@ import {
   api, call, isApiError, requestTimeout, type InitialStockLineRequest, type JournalRowResponse, type ProductCreateRequest,
   type StockTransactionResponse,
 } from '@/api';
+import { isNotBefore } from '@/shared/composables/recordedSince';
 import { sameValues } from '@/shared/form/equality';
 import { textKey } from '@/shared/i18n';
 import type { Product } from './productsApi';
@@ -27,11 +28,6 @@ const ORDERED: ReadonlySet<string> = new Set();
 export const hasStock = ({ initialStock = [] }: ProductCreateRequest): boolean => initialStock.length > 0;
 export const hasSameStock = (one: ProductCreateRequest, other: ProductCreateRequest): boolean =>
   sameValues([one.initialStock, one.initialStockBooking], [other.initialStock, other.initialStockBooking], ORDERED);
-
-/** How much older than the press, by the clock of the browser, what it created may look: the tolerance bookings allow (D52). */
-const CLOCK_TOLERANCE_MS = 5 * 60 * 1000;
-/** Whether something the server recorded at `createdAt` can come from a request sent at `sentAt`. */
-export const isNotBefore = (createdAt: string, sentAt: number): boolean => Date.parse(createdAt) >= sentAt - CLOCK_TOLERANCE_MS;
 
 /** The request whose stock is looked for: who sent it, and when by the clock of the browser. */
 export interface StockSent {

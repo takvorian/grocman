@@ -18,6 +18,7 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.stream.Collectors;
 import org.hibernate.SessionFactory;
@@ -98,7 +99,8 @@ class NotificationSettingsIT {
                 .noneMatch(key -> key.startsWith("notifications."));
     }
 
-    @Test // Q-SEC-9, D56 b, W23.4: the contract names what the password is bound to, in both answers; nothing else is
+    /** Q-SEC-9, D56 b, W23.4: named in both answers. Besides the password only the key of Grocy (W26.2) is bound. */
+    @Test
     void boundSecret_namesItsDestinations() throws Exception {
         String changed = data.change(Map.of("notifications.senderName", "Pantry")).andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
@@ -106,7 +108,8 @@ class NotificationSettingsIT {
             assertThat(listed.get(PASSWORD).get("destinationKeys")).extracting(JsonNode::asString)
                     .containsExactly(HOST, PORT, SECURITY);
             assertThat(listed).allSatisfy((key, entry) ->
-                    assertThat(entry.has("destinationKeys")).as(key).isEqualTo(key.equals(PASSWORD)));
+                    assertThat(entry.has("destinationKeys")).as(key)
+                            .isEqualTo(Set.of(PASSWORD, "import.grocyApiKey").contains(key)));
         }
         assertThat(data.read(MY_SETTINGS, ADMIN).values()).isNotEmpty()
                 .noneMatch(entry -> entry.has("destinationKeys"));

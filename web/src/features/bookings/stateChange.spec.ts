@@ -37,7 +37,7 @@ const freezeAnyway = () => screen.queryByRole('checkbox', { name: 'Freeze it any
 const effect = () => effectOf('What the state change does');
 const book = (user: User) => user.click(within(screen.queryByRole('dialog') ?? document.body).getByRole('button', { name: 'Change state' }));
 const booked = async (server: FakeServer) => sent(bookingsTo(server, STATE_CHANGES).at(-1));
-const DONE = 'State changed: 950 ml Milk';
+const DONE = 'State changed: 950 ml Milk (cooked)';
 /** Milk is there once, so the entry and its only action are chosen at once. */
 const oneMilk = (state: BookingState): void => {
   state.stock.products[0]?.entries.splice(1);
@@ -99,8 +99,8 @@ describe('the state change (W20.4, FM-BK-15, FM-ST-4)', () => {
     await user.type(screen.getByRole('textbox', { name: 'Note' }), 'soup');
     await user.type(screen.getByLabelText('Time'), '2026-12-25T18:30');
     await book(user);
-    await confirmation('State changed: 400 ml Milk');
-    expect(confirmed()).toMatch(/^State changed: 400 ml Milk/);
+    await confirmation('State changed: 300 ml Milk');
+    expect(confirmed(), 'W00.8: what came out, not the 400 ml that went in').toBe('State changed: 300 ml Milk (cooked)');
     expect(await booked(server)).toEqual({ useDefaults: false, keyId: 83, note: 'soup', occurredAt: '2026-12-25T17:30:00.000Z', lines: [{ stockEntryId: 101, version: 3, actionId: 1, amount: 400,
       unit: '3', locationId: 3, dueDate: '2026-12-31', chillFrom: '2026-12-29', resultAmount: { amount: 300, unit: '3' } }] });
     expect(state.stock.products[0]?.entries.map(({ entry }) => [entry.stockAmount.amount, entry.state?.name])).toEqual([[600, undefined], [300, 'cooked']]);
@@ -457,7 +457,7 @@ describe('what is refused (FM-BK-15, D61)', () => {
     expect(amount()).toHaveValue('1000');
     await said('Changes the whole entry');
     await book(user);
-    await confirmation('State changed: 1,000 ml Milk');
+    await confirmation('State changed: 900 ml Milk (cooked)'); // W00.8: also of a whole entry whose amount was entered
     expect(await booked(server)).toMatchObject({ lines: [{ amount: 1000, resultAmount: { amount: 900 } }] });
   });
 
@@ -505,7 +505,7 @@ describe('proposals and lost answers (FM-BK-6, D54, D66)', () => {
     expect(bookingsTo(server, STATE_CHANGES)).toHaveLength(0);
     await pageBecomes(() => expect(result()).toHaveValue('380'));
     await book(user);
-    await confirmation('State changed: 400 ml Milk');
+    await confirmation('State changed: 380 ml Milk (cooked)');
     expect(await booked(server)).toMatchObject({ lines: [{ resultAmount: { amount: 380 } }] });
   });
 
@@ -997,7 +997,7 @@ describe('the dialog of the stock page (W03.3, W03.7)', () => {
     await said('Moves it from Fridge to Pantry');
     await tabTo(user, () => within(screen.getByRole('dialog')).getByRole('button', { name: 'Change state' }));
     await user.keyboard('{Enter}');
-    await confirmation('State changed: 400 ml Milk');
+    await confirmation('State changed: 380 ml Milk (cooked)');
   });
 
   it('Q-SEC-7: without the permission to book there is no action', async () => {

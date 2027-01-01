@@ -1,17 +1,19 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, useTemplateRef, watch } from 'vue';
+import { computed, nextTick, useTemplateRef, watch } from 'vue';
 import { isFocusLost } from '@/shared/composables/focusReturn';
-import { scannerInput, wouldPress } from '@/shared/composables/scannerInput';
+import { contentOf, putBack, type InputContent } from '@/shared/composables/scannerInput';
 import { useStoredMessages } from '@/shared/form';
 import { textKey, useText, type TextKey } from '@/shared/i18n';
 import { isTopModal, UiButton, UiDialog, UiMessage, UiSelectField } from '@/shared/ui';
 import type { CameraProblem } from './camera';
 import { CODE_MAX_LENGTH } from './codeText';
+import { placeAround, usePlaceScanner } from './scanPlace';
 import { useCameraScan, type CodeCheck } from './useCameraScan';
 
 /**
  * W04.4, W05.1, W27.1: the picture of the camera; the first code that counts at the place (`check`) goes to it. A hand
- * scanner used meanwhile does the same as the camera and presses nothing here. Opened by `CameraScan`.
+ * scanner used meanwhile does the same as the camera: whoever opened the dialog wants to give a code, and it goes where that of the
+ * camera would. So the dialog is a place that takes scans, by the rules of every other one (`usePlaceScanner`). Opened by `CameraScan`.
  */
 const props = defineProps<{ check: CodeCheck }>();
 const emit = defineEmits<{ read: [code: string]; close: [] }>();
@@ -53,30 +55,17 @@ watch(problem, async () => {
   }
 });
 
-const noticeScan = scannerInput<undefined>({ isBlocked: () => false, before: () => undefined, scanned: (code) => scan.take(code) });
-/** Keys that act in the dialog and are part of no code. */
-const KEYS_OF_DIALOG: readonly string[] = ['Escape', 'Tab'];
-
-/** Before the page behind sees the key: it may listen for scans everywhere. */
-function keyPressed(event: KeyboardEvent): void {
-  const { key, target } = event;
-  if (!isTopModal(content.value)) {
-    return; // the key belongs to the question above
-  }
-  const isHere = target === document.body
-    || (target instanceof Node && content.value?.closest('[role="dialog"]')?.contains(target) === true);
-  if (!isHere) {
-    return;
-  }
-  if (wouldPress(noticeScan(event), event)) {
-    event.preventDefault();
-  }
-  if (!KEYS_OF_DIALOG.includes(key)) {
-    event.stopPropagation();
-  }
-}
-onMounted(() => window.addEventListener('keydown', keyPressed, true));
-onBeforeUnmount(() => window.removeEventListener('keydown', keyPressed, true));
+usePlaceScanner<InputContent | undefined>({
+  place: () => placeAround(content.value),
+  isBlocked: () => false,
+  before: contentOf,
+  scanned(code, before) {
+    if (before !== undefined) {
+      putBack(before);
+    }
+    scan.take(code);
+  },
+});
 </script>
 
 <template>
@@ -90,7 +79,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', keyPressed, true));
       </p>
       <UiMessage v-else>{{ t(PROBLEM_TEXTS[problem]) }}</UiMessage>
       <UiMessage v-if="refused !== undefined" tone="info" politeness="polite">
-        <span class="camera-scan-dialog__refused">
+        <span :key="refused.count" class="camera-scan-dialog__refused">
           {{ t('web.scan.refused', [shortened(refused.code), messages.text(refused.reason)]) }}
         </span>
       </UiMessage>

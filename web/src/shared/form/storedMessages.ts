@@ -1,4 +1,5 @@
 import type { ApiError } from '@/api';
+import type { PageMessage } from '@/shared/composables/pageNotices';
 import { textKey, useText, type TextKey } from '@/shared/i18n';
 import type { FieldMessage } from '@/shared/ui';
 import { useStoredArguments, type StoredArgument } from './storedArguments';
@@ -36,6 +37,13 @@ export interface StoredMessages {
 
 /** Says in place of a server text in another language that repeating the action shows it (outside of forms). */
 export const TRY_AGAIN = textKey('web.message.tryAgain');
+
+/** A stored message for the notice area (`showPageNotice`). */
+export function pageMessageOf(stored: StoredText): PageMessage {
+  const server = stored.language === undefined ? {} : { server: { language: stored.language, foreign: TRY_AGAIN } };
+  return 'key' in stored ? { key: stored.key, args: stored.args ?? [], ...server }
+    : { text: stored.text, server: { language: stored.language, foreign: TRY_AGAIN } };
+}
 
 /** Draws stored messages; reactive to the language when called in a template or a `computed`. */
 export function useStoredMessages(): StoredMessages {

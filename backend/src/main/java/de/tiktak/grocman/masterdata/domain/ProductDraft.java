@@ -18,6 +18,17 @@ public record ProductDraft(String name, @Nullable String description, ProductKin
         keyIds = List.copyOf(keyIds);
     }
 
+    /** The same product as nobody's child. */
+    public ProductDraft withoutParent() {
+        return withParent(null);
+    }
+
+    ProductDraft withParent(@Nullable Long parentId) {
+        return withLinks(new ProductLinks(links.productGroupId(), parentId, links.stockUnitId(), links.purchaseUnitId(),
+                links.consumeUnitId(), links.defaultContainerTypeId(), links.defaultLocationId(),
+                links.consumeLocationId(), links.defaultStoreId()));
+    }
+
     ProductDraft withLinks(ProductLinks newLinks) {
         return new ProductDraft(name, description, kind, labelText, active, newLinks, behaviour, amounts, shelfLife,
                 nutrition, keyIds);

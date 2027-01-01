@@ -42,8 +42,11 @@ export interface BookingState {
   closed: Map<number, { of: StockedProduct; entry: StockedProduct['entries'][number] }>;
   /** What an entry was before a booking that changed more than its amount, by transaction and entry: a reversal restores it. */
   contents: Map<string, StockEntryResponse>;
-  /** FM-P-4: the barcodes there are, each with how much of the stock unit one of the purchase unit is by it. */
-  barcodes: { id: number; productId: number; code: string; content: number }[];
+  /**
+   * FM-P-4: the barcodes there are, each with how much of the stock unit one of the purchase unit is by it. One without that has
+   * no conversion of its own (BarcodeConversions): its content is in the purchase unit (`inPurchaseUnit`), or it has none.
+   */
+  barcodes: { id: number; productId: number; code: string; content?: number; inPurchaseUnit?: { amount: number; unit: UnitRef } }[];
   /** FM-PR: the prices observed, each per stock unit. */
   prices: { productId: number; barcodeId?: number; store?: { id: number; name: string }; date: string; perUnit: number }[];
 }
@@ -95,12 +98,12 @@ export const factorOf = (stockUnit: UnitRef, unit: UnitRef): number | undefined 
  */
 export const factorIn =
   ({ stockUnit, purchaseUnit }: Pick<ProductResponse, 'stockUnit' | 'purchaseUnit'>, unit: UnitRef,
-  barcode?: { content: number }): number | undefined =>
-    (barcode !== undefined && unit.id === purchaseUnit?.id && unit.id !== stockUnit.id
+  barcode?: { content?: number }): number | undefined =>
+    (barcode?.content !== undefined && unit.id === purchaseUnit?.id && unit.id !== stockUnit.id
   ? barcode.content : factorOf(stockUnit, unit));
 
 /** EnterableUnits.of: what converts, the stock unit first, then consume and purchase unit, then the others by name. */
-function enterableUnits(product: ProductResponse, barcode: { content: number } | undefined): UnitRef[] {
+function enterableUnits(product: ProductResponse, barcode: { content?: number } | undefined): UnitRef[] {
   const own = [product.stockUnit, product.consumeUnit, product.purchaseUnit].filter((unit) => unit !== undefined);
   const byName = [...UNITS].sort((left, right) => (comparisonKey(left.name) < comparisonKey(right.name) ? -1 : 1));
   return [...new Map([...own, ...byName].map((unit) => [unit.id, unit]))
@@ -405,8 +408,9 @@ export function installBookingServer(server: FakeServer, state: BookingState): B
     const stock = server.user?.permissions.includes('STOCK_READ') !== true ? {}
       : { stock: stocked === undefined ? { stockAmount: { amount: 0, unit: stockUnit }, amountsByState: [] }
         : stockOf(stocked) };
+    const content = barcode?.content === undefined ? barcode?.inPurchaseUnit : { amount: barcode.content, unit: stockUnit };
     return jsonResponse({ product: { id, name, active, stockTracked, stockUnit, ...stock },
-      ...(barcode === undefined ? {} : { packageContent: { barcodeId: barcode.id, amount: barcode.content, unit: stockUnit } }) });
+      ...(barcode === undefined ? {} : { packageContent: { barcodeId: barcode.id, ...content } }) });
   });
   for (const [path, type] of [[CONSUMPTIONS, 'CONSUME'], [SPOILAGES, 'SPOIL']] as const) {
     server.on('POST', path, async (request) => (new URL(request.url).searchParams.get('preview') === 'true'

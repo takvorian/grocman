@@ -75,6 +75,19 @@ describe('the journal of the test server (FM-BK-18)', () => {
     expect(await codeOf(await get(EXPORT_PATH))).toEqual([422, 'JOURNAL_EXPORT_TOO_LARGE']);
   });
 
+  it('FM-IMP-3: what an import booked is not reversible, whatever else is the matter with it', async () => {
+    const { get, state, post } = start();
+    for (const source of ['IMPORT', 'IMPORT_STOCK'] as const) {
+      state.transactions.filter(({ id }) => id === 507 || id === 509).forEach((transaction) => {
+        transaction.source = source;
+      });
+      const rows = (await (await get(JOURNAL_PATH)).json() as PageResponseJournalRowResponse).content;
+      expect(rows.filter(({ reversible }) => reversible).map(({ transactionId }) => transactionId)).not.toContain(509);
+      expect(await codeOf(await post(509, {}, KEY))).toEqual([422, 'REVERSAL_IMPORTED']);
+      expect(await codeOf(await post(507, {}, KEY))).toEqual([422, 'REVERSAL_IMPORTED']);
+    }
+  });
+
   it('FM-BK-3: what can be reversed, and why not: key, reversal, already reversed, blocked by later bookings, in this order', async () => {
     const { get, state, post } = start();
     const rows = (await (await get(JOURNAL_PATH)).json() as PageResponseJournalRowResponse).content;

@@ -1,7 +1,7 @@
 <script setup lang="ts" generic="Row">
 import { computed, nextTick, ref, useTemplateRef, watch } from 'vue';
 import { useText } from '@/shared/i18n';
-import { useCellEditor, type CellEditorEvents, type CellEditorProps, type CellEnding } from './cellEditor';
+import { noteOf, useCellEditor, type CellEditorEvents, type CellEditorProps, type CellEnding } from './cellEditor';
 import { idNamed, inputText, matchingOptions, nameKeys } from './cellText';
 import type { ColumnOf, GridOption, GridValue } from './columns';
 import { showOption, usePopupPlace } from './popupPlace';
@@ -40,7 +40,7 @@ const markedOption = computed(() => matching.value[marked.value]);
 watch(search, () => {
   marked.value = Math.max(0, search.value.trim() === '' ? matching.value.findIndex(({ value }) => value === startingChoice())
     : 0);
-}, { immediate: true });
+}, { immediate: true, flush: 'sync' });
 
 /** The option marked while nothing is typed: the current choice; an emptied field means "none" where there is one. */
 function startingChoice(): GridValue {
@@ -70,7 +70,7 @@ function chosen(ending: CellEnding): GridValue {
   return markedOption.value?.value ?? { invalid: text.value.trim() };
 }
 
-const editor = useCellEditor(field, chosen, emit);
+const editor = useCellEditor(field, chosen, emit, noteOf(touched, picked, text, search, marked));
 const { style } = usePopupPlace(() => field.value?.closest('td'), () => props.place);
 
 function onInput(event: Event): void {

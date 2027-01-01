@@ -23,7 +23,7 @@ import java.util.regex.Pattern;
 public final class BarcodeCodes {
 
     /** Longest code (column {@code product_barcode.barcode}); a GS1-128 symbol holds at most 48 characters. */
-    static final int MAX_LENGTH = 64;
+    public static final int MAX_LENGTH = 64;
 
     private static final Pattern WHITE_SPACE = Pattern.compile("[\\p{Zs}\\t\\n\\x0B\\f\\r]+");
     private static final Pattern ALLOWED = Pattern.compile("(?=.*[0-9A-Za-z])[!-~&&[^/\\\\;%]]{1," + MAX_LENGTH + "}");
@@ -44,7 +44,7 @@ public final class BarcodeCodes {
     }
 
     /** What is compared: equal for two codes that are the same, whatever the collation of the database. */
-    static String key(String code) {
+    public static String key(String code) {
         String stored = stored(code);
         return GTIN.matcher(stored).matches() ? "0".repeat(GTIN_LENGTH - stored.length()) + stored
                 : stored.toUpperCase(Locale.ROOT);
@@ -85,7 +85,7 @@ public final class BarcodeCodes {
     }
 
     /** {@code REQUIRED}, {@code BARCODE_INVALID} or {@code BARCODE_IS_LABEL} on {@code field}. */
-    static Optional<FieldViolation> violation(String field, String code) {
+    public static Optional<FieldViolation> violation(String field, String code) {
         String stored = stored(code);
         if (stored.isEmpty()) {
             return Optional.of(new FieldViolation(field, ErrorCodes.FIELD_REQUIRED));

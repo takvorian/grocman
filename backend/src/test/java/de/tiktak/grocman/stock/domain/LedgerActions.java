@@ -17,6 +17,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.function.Supplier;
+import org.springframework.context.ApplicationContext;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -27,7 +28,7 @@ import org.springframework.util.ReflectionUtils;
  * tested for all of them before they exist. Each method returns the id of its transaction and joins a transaction that
  * is already open.
  */
-final class LedgerActions {
+public final class LedgerActions {
 
     private static final Instant BOOKED_AT = Instant.parse("2026-02-03T10:00:00Z");
     private static final LocalDate DAY = LocalDate.of(2026, 2, 3);
@@ -41,6 +42,12 @@ final class LedgerActions {
         this.entityManager = entityManager;
         transactions = new TransactionTemplate(manager);
         transactions.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
+    }
+
+    /** For tests of other modules, which do not see the ledger. */
+    public static LedgerActions of(ApplicationContext context) {
+        return new LedgerActions(context.getBean(StockLedger.class), context.getBean(EntityManager.class),
+                context.getBean(PlatformTransactionManager.class));
     }
 
     <T> T inTransaction(Supplier<T> action) {
@@ -69,7 +76,7 @@ final class LedgerActions {
         return ledger.lock(List.of(entryId)).getFirst();
     }
 
-    long consume(long entryId, String amount) {
+    public long consume(long entryId, String amount) {
         return inTransaction(() -> {
             StockEntry entry = lock(entryId);
             EntryContent content = entry.getContent();
@@ -184,6 +191,12 @@ final class LedgerActions {
             return ledger.book(draft(BookingType.PURCHASE), List.of(new EntryChange.Create(entry, null, null))).rows()
                     .getFirst().getStockEntry().getId();
         });
+    }
+
+    /** Buys as much again as an entry has, as an import does. */
+    long bookedFrom(BookingSource source, long likeId) {
+        return inTransaction(() -> ledger.book(new TransactionDraft(BookingType.PURCHASE, null, BOOKED_AT, source, null,
+                null, null), List.of(create(lock(likeId), lock(likeId).getContent()))).transaction().getId());
     }
 
     /** FM-U-6: the entry has this amount in another unit. */

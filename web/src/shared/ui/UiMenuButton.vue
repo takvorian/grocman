@@ -14,6 +14,9 @@ import UiIcon from './UiIcon.vue';
  * blocks the menu visibly while its actions cannot run (a save of the same records is under way). A click before the
  * menu's module has arrived opens the menu as soon as it is there, unless the user has moved on by then; a second
  * click takes it back.
+ *
+ * Q-UX-1: the menu draws a heading and its entries as one flat list. The heading is therefore the group (WAI-ARIA): it is
+ * named like its text, which is not read twice, and owns the entries below it.
  */
 const props = defineProps<{ id: string; label: string; entries: readonly MenuEntry[]; disabled?: boolean }>();
 /** Loaded with the first menu button, not with the application (bundle size). */
@@ -38,12 +41,14 @@ function toItem(action: MenuAction): MenuItem {
     command: () => choose(action) };
 }
 
-const items = computed<MenuItem[]>(() => props.entries.map((entry): MenuItem => {
+const items = computed<MenuItem[]>(() => props.entries.map((entry, index): MenuItem => {
   if (entry.kind === 'separator') {
     return { key: entry.id, separator: true };
   }
   if (entry.kind === 'group') {
-    return { key: entry.id, label: entry.label, items: entry.actions.map(toItem) };
+    return { key: entry.id, label: entry.label, items: entry.actions.map(toItem),
+      // the ids the menu gives its entries
+      owns: entry.actions.map((_action, position) => `${props.id}_${index}_${position}`).join(' ') };
   }
   return toItem(entry);
 }));
@@ -101,6 +106,11 @@ const passed = usePassedAttributes();
       <slot />
     </Button>
     <Menu :id="id" ref="menu" :model="items" popup @show="open = true" @hide="closed">
+      <template #submenulabel="{ item }">
+        <span role="group" :aria-label="String(item.label)" :aria-owns="item.owns">
+          <span aria-hidden="true">{{ item.label }}</span>
+        </span>
+      </template>
       <template #item="{ item, props: itemProps }">
         <a v-bind="itemProps.action" class="ui-menu-button__item" :aria-current="item.checked ? 'true' : undefined">
           <UiIcon v-if="iconOf(item)" :name="iconOf(item) ?? 'check'" />

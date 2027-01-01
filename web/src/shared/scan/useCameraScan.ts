@@ -5,6 +5,7 @@ import { CameraError, openCamera, type Camera, type CameraProblem } from './came
 import { codeOf } from './codeText';
 import { createDecoder } from './decoder';
 import { framesOf } from './frames';
+import { saidAnew } from './scanNotice';
 
 /** The least time between two readings: the hand has moved, and the device has other things to do. */
 export const MIN_PAUSE_MS = 200;
@@ -20,6 +21,8 @@ export type CodeCheck = (code: string) => ValidationMessage | undefined;
 export interface RefusedCode {
   readonly code: string;
   readonly reason: ValidationMessage;
+  /** Another one with every scan (`saidAnew`); the camera, which goes on seeing a code, says it once. */
+  readonly count: number;
 }
 
 export interface CameraScanOptions {
@@ -157,7 +160,7 @@ export function useCameraScan({ video, check, isCovered, read }: CameraScanOptio
   /** A package can show a second code, such as the address of its maker: the one that counts here wins. */
   function judge(codes: readonly string[]): void {
     const wanted = codes.find((code) => check(code) === undefined) ?? codes[0];
-    if (wanted !== undefined) {
+    if (wanted !== undefined && (refused.value?.code !== wanted || check(wanted) === undefined)) {
       take(wanted);
     }
   }
@@ -165,9 +168,7 @@ export function useCameraScan({ video, check, isCovered, read }: CameraScanOptio
   function take(code: string): void {
     const reason = check(code);
     if (reason !== undefined) {
-      if (refused.value?.code !== code) {
-        refused.value = { code, reason };
-      }
+      refused.value = saidAnew({ code, reason });
     } else if (!isDone) {
       isDone = true;
       stop();

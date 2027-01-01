@@ -1,6 +1,7 @@
 <script setup lang="ts" generic="Row, F extends FilterDefinitions, S extends string">
-import { computed, ref, useId, watch } from 'vue';
+import { computed, onMounted, provide, ref, useId, watch } from 'vue';
 import { isFocusLost, keepingFocus } from '@/shared/composables/focusReturn';
+import { keepsContent } from '@/shared/composables/scannerInput';
 import { useStoredMessages } from '@/shared/form';
 import { useText } from '@/shared/i18n';
 import { UiButton, UiIcon, UiLiveRegion, UiMessage } from '@/shared/ui';
@@ -11,6 +12,7 @@ import ListPager from '../ListPager.vue';
 import ListState from '../ListState.vue';
 import { useLoadAnnouncer } from '../loadAnnouncer';
 import { ariaSort, sortIcon } from '../sortState';
+import { OPEN_EDITOR } from './cellEditor';
 import CellHint from './CellHint.vue';
 import type { GridColumn } from './columns';
 import { HEADER_ROW, SELECT_COLUMN, type CellPosition, type EditableTable } from './editableTable';
@@ -35,6 +37,8 @@ const { list, selection, ready } = props.grid; // the same for the life of the t
 const element = props.grid.element;
 const announcer = useLoadAnnouncer(list);
 
+/** The rows are not there, or there are none: the table says why in their place. */
+const isStateShown = computed(() => !ready.value || props.grid.rows.value.length === 0);
 const columnCount = computed(() => props.grid.columns.value.length + 1);
 /** The rows need only the part of the grid that knows nothing of the filters. */
 const rowGrid = computed(() => props.grid);
@@ -124,6 +128,30 @@ function keepsFocusout(event: FocusEvent): void {
   }
 }
 
+/**
+ * W06.3, W04.4: a hand scan is not typed into a cell. Its first character opens an editor, or goes into the one that is open; the
+ * page or its frame, which says that the scan was not used, gives the cells back what they had: no editor, or the one the user had
+ * opened, with what stood in it.
+ */
+const openEditor: { note?: (() => () => void) | undefined } = {};
+provide(OPEN_EDITOR, openEditor);
+function noteCells(): () => void {
+  const { value: edited } = props.grid.editing;
+  const restoreEditor = openEditor.note?.();
+  return () => {
+    if (props.grid.editing.value === edited) {
+      restoreEditor?.();
+    } else if (edited === undefined) {
+      props.grid.cancelEditing();
+    }
+  };
+}
+onMounted(() => {
+  if (element.value !== null) {
+    keepsContent(element.value, noteCells);
+  }
+});
+
 const useKey = useGridKeys(props.grid);
 function onKeydown(event: KeyboardEvent): void {
   if (!isEditor(event.target)) {
@@ -187,8 +215,8 @@ function headTabindex(column: number): 0 | -1 {
     <p class="grid__note" role="status">
       {{ grid.note.value === undefined ? '' : messages.text(grid.note.value) }}
     </p>
-    <div class="grid__region" tabindex="-1" data-focus-home :style="headOffset">
-      <table ref="element" role="grid" :aria-multiselectable="true" class="grid__table"
+    <div class="grid__region" :class="{ 'list-state-region': isStateShown }" tabindex="-1" data-focus-home :style="headOffset">
+      <table ref="element" data-keeps-content role="grid" :aria-multiselectable="true" class="grid__table"
         :aria-label="t(list.options.title)" :aria-describedby="`${id}-keys`"
         :aria-busy="list.loading.value ? 'true' : 'false'" @mousedown="onMousedown" @click="onClick"
         @focusin="onFocusin" @focusout.capture="keepsFocusout" @focusout="onFocusout" @keydown="onKeydown" @paste="onPaste" @copy="onCopy">
@@ -226,7 +254,7 @@ function headTabindex(column: number): 0 | -1 {
               :selected="selection.ids.value.has(grid.keyOf(row))" :locked="grid.locked.value"
               :described-by="hintId" />
           </template>
-          <tr v-if="!ready || grid.rows.value.length === 0" role="row">
+          <tr v-if="isStateShown" role="row">
             <td role="gridcell" class="grid__state" :colspan="columnCount"><ListState :list="list" /></td>
           </tr>
         </tbody>

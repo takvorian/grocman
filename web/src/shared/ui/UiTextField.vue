@@ -11,9 +11,13 @@ import FieldErrors, { type FieldMessage } from './FieldErrors.vue';
  * `blur` lets a form check the field when it is left. `class`, `aria-*` and `data-*` go to the input element (N9).
  */
 defineOptions({ inheritAttrs: false });
+/** `hint`: the hint with marks of its own (a part in another language); the property still says that there is one. */
+defineSlots<{ hint?: () => unknown }>();
 const props = withDefaults(defineProps<{
   id: string;
   label: string;
+  /** Language of the label (`lang`) where it is not that of the page: a text the server sent earlier. */
+  labelLang?: string | undefined;
   type?: 'text' | 'password' | 'email' | 'date' | 'search';
   errors?: readonly FieldMessage[];
   /** A hint below the field (format, limits), read with the field. */
@@ -32,7 +36,7 @@ const props = withDefaults(defineProps<{
   min?: string;
   max?: string;
 }>(), {
-  type: 'text', errors: () => [], hint: undefined, autocomplete: undefined, autocapitalize: undefined,
+  labelLang: undefined, type: 'text', errors: () => [], hint: undefined, autocomplete: undefined, autocapitalize: undefined,
   spellcheck: undefined, inputmode: undefined, maxlength: undefined, required: false, disabled: false, readonly: false,
   role: undefined, min: undefined, max: undefined,
 });
@@ -48,7 +52,7 @@ const passed = usePassedAttributes();
 
 <template>
   <div class="ui-text-field">
-    <label :for="props.id">{{ props.label }}</label>
+    <label :for="props.id" :lang="props.labelLang">{{ props.label }}</label>
     <InputText
       v-bind="passed"
       :id="props.id"
@@ -71,7 +75,7 @@ const passed = usePassedAttributes();
       :aria-describedby="describedBy"
       @blur="emit('blur')"
     />
-    <small v-if="props.hint !== undefined" :id="hintId" class="ui-field-hint">{{ props.hint }}</small>
+    <small v-if="props.hint !== undefined" :id="hintId" class="ui-field-hint"><slot name="hint">{{ props.hint }}</slot></small>
     <FieldErrors :id="errorsId" :errors="props.errors" />
   </div>
 </template>

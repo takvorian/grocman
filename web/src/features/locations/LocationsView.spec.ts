@@ -1,6 +1,6 @@
 import { screen, within } from '@testing-library/vue';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Permission } from '@/api';
 import { renderApp, settle, type AppOptions } from '@/test/app';
 import { onPage, pageBecomes, titleShown } from '@/test/events';
@@ -13,6 +13,11 @@ import {
   answerDeletion, chooseAction, closeMenu, expectBusyWithFocus, expectReady, holdAnswers, lastQuery, openMenu, plain, replace, rowsOf,
   sent, type User,
 } from '@/test/pageActions';
+import { simulateKeys } from '@/test/products/scannerKeys';
+
+/** The keys here are those of a person: as fast as a test sends them they would be a scan (W04.4). */
+const speed = simulateKeys();
+beforeEach(() => speed.likePerson());
 
 const READER: Permission[] = ['MASTERDATA_READ'];
 const WRITER: Permission[] = ['MASTERDATA_READ', 'MASTERDATA_WRITE'];

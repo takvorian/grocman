@@ -2,13 +2,14 @@ import { shallowRef } from 'vue';
 import { isApiError, type ApiError, type ProductCreateRequest } from '@/api';
 import { useSessionStore } from '@/app/stores/session';
 import { isAnswerLost } from '@/shared/composables/lostAnswer';
+import { isNotBefore } from '@/shared/composables/recordedSince';
 import { sameValues } from '@/shared/form/equality';
 import { findBarcode } from './barcodesApi';
 import type { Takeover } from './followUps';
 import { findProductNamed } from './lookupApi';
 import { productBody, productValues } from './productForm';
 import { createProduct, type Product } from './productsApi';
-import { findStock, hasSameStock, hasStock, isNotBefore, type StockOutcome } from './stockOfCreation';
+import { findStock, hasSameStock, hasStock, type StockOutcome } from './stockOfCreation';
 
 /** A request to create a product, with what follows it. */
 interface Sent {

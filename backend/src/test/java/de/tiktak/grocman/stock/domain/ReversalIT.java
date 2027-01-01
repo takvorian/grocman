@@ -317,6 +317,21 @@ class ReversalIT {
                 refused -> assertThat(refused.getCode()).isEqualTo(code));
     }
 
+    @Test // FM-IMP-3, FM-BK-3: what an import booked is set right with a correction, also when later bookings block it
+    void importedBookings_areNotReversed() throws Exception {
+        for (BookingSource source : List.of(BookingSource.IMPORT, BookingSource.IMPORT_STOCK)) {
+            long booking = actions.bookedFrom(source, richEntry());
+            JsonNode row = stock.expect(stock.getAs(TRANSACTIONS + "?transactionId=" + booking, stock.user()), 200)
+                    .at("/content/0");
+            assertThat(row.get("source").asString()).isEqualTo(source.name());
+            assertThat(row.get("reversible").asBoolean()).isFalse();
+
+            stock.assertProblem(stock.reverse(booking), 422, "REVERSAL_IMPORTED");
+            actions.consume(row.at("/booking/stockEntryId").asLong(), "1");
+            stock.assertProblem(stock.reverse(booking), 422, "REVERSAL_IMPORTED");
+        }
+    }
+
     @Test // FM-BK-1: the reference of a later module and the system as source are kept
     void referenceAndSource_areReturned() throws Exception {
         long booking = actions.consume(richEntry(), "1");

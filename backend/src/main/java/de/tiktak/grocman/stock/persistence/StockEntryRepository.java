@@ -1,6 +1,8 @@
 package de.tiktak.grocman.stock.persistence;
 
 import de.tiktak.grocman.masterdata.domain.ContainerTareUse;
+import de.tiktak.grocman.masterdata.domain.Location;
+import de.tiktak.grocman.masterdata.domain.Store;
 import de.tiktak.grocman.masterdata.domain.UsageCount;
 import de.tiktak.grocman.stock.domain.ClosedPackage;
 import de.tiktak.grocman.stock.domain.StockEntry;
@@ -52,6 +54,23 @@ public interface StockEntryRepository extends JpaRepository<StockEntry, Long>, J
     /** The entries of the products that are in stock. */
     @Query("select e.id from StockEntry e where e.closedAt is null and e.product.id in :productIds")
     Set<Long> findOpenIds(@Param("productIds") Collection<Long> productIds);
+
+    /** Those of the products that are in stock. */
+    @Query("select distinct e.product.id from StockEntry e where e.closedAt is null and e.product.id in :productIds")
+    Set<Long> findProductsInStock(@Param("productIds") Collection<Long> productIds);
+
+    /** The products with an entry in stock that has a due date (D35). */
+    @Query("select distinct e.product.id from StockEntry e where e.closedAt is null "
+            + "and e.content.dueDate is not null")
+    Set<Long> findProductsWithDueDate();
+
+    /** The locations with these ids, whether or not one could choose them now. */
+    @Query("select l from Location l where l.id in :ids")
+    List<Location> findLocations(@Param("ids") Collection<Long> ids);
+
+    /** The stores with these ids, whether or not one could choose them now. */
+    @Query("select s from Store s where s.id in :ids")
+    List<Store> findStores(@Param("ids") Collection<Long> ids);
 
     /** What the used-up entries of the products were bought with, each once (FM-U-6). */
     @Query("select distinct new de.tiktak.grocman.stock.domain.ClosedPackage(e.product.id, "

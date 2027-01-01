@@ -1,6 +1,6 @@
 <script setup lang="ts" generic="Row">
 import { onMounted, ref, useTemplateRef } from 'vue';
-import { useCellEditor, type CellEditorEvents, type CellEditorProps } from './cellEditor';
+import { noteOf, useCellEditor, type CellEditorEvents, type CellEditorProps } from './cellEditor';
 import { inputText, parseCell } from './cellText';
 import { usePopupPlace } from './popupPlace';
 
@@ -17,7 +17,7 @@ const before = inputText(props.column, loaded, props.language);
 const text = ref(props.typed ?? before);
 
 const editor = useCellEditor(field, () => (text.value === before ? loaded
-  : parseCell(props.column, text.value, props.language)), emit);
+  : parseCell(props.column, text.value, props.language)), emit, noteOf(text));
 const { style, place } = usePopupPlace(() => field.value?.closest('td'), () => props.place);
 
 function breakLine(event: KeyboardEvent): void {

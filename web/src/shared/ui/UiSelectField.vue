@@ -10,9 +10,13 @@ import FieldErrors, { type FieldMessage } from './FieldErrors.vue';
  * ("all", "please choose"). For a compact styled drop-down in the shell use UiSelect.
  */
 defineOptions({ inheritAttrs: false });
+/** `hint`: like UiTextField. */
+defineSlots<{ hint?: () => unknown }>();
 const props = withDefaults(defineProps<{
   id: string;
   label: string;
+  /** Language of the label (like UiTextField). */
+  labelLang?: string | undefined;
   options: readonly ChoiceOption[];
   placeholder?: string;
   errors?: readonly FieldMessage[];
@@ -20,7 +24,7 @@ const props = withDefaults(defineProps<{
   hint?: string;
   required?: boolean;
   disabled?: boolean;
-}>(), { placeholder: undefined, errors: () => [], hint: undefined, required: false, disabled: false });
+}>(), { labelLang: undefined, placeholder: undefined, errors: () => [], hint: undefined, required: false, disabled: false });
 const emit = defineEmits<{ blur: [] }>();
 const value = defineModel<string>({ required: true });
 const errorsId = computed(() => `${props.id}-errors`);
@@ -33,7 +37,7 @@ const passed = usePassedAttributes();
 
 <template>
   <div class="ui-text-field">
-    <label :for="props.id">{{ props.label }}</label>
+    <label :for="props.id" :lang="props.labelLang">{{ props.label }}</label>
     <select
       v-bind="passed"
       :id="props.id"
@@ -51,7 +55,7 @@ const passed = usePassedAttributes();
         {{ option.label }}
       </option>
     </select>
-    <small v-if="props.hint !== undefined" :id="hintId" class="ui-field-hint">{{ props.hint }}</small>
+    <small v-if="props.hint !== undefined" :id="hintId" class="ui-field-hint"><slot name="hint">{{ props.hint }}</slot></small>
     <FieldErrors :id="errorsId" :errors="props.errors" />
   </div>
 </template>

@@ -31,7 +31,7 @@ public record NutritionValues(
     /** Fine enough that the kJ calculated back are the ones of the label. */
     private static final int KCAL_SCALE = 1;
     /** Nothing known. */
-    static final NutritionValues UNKNOWN = new NutritionValues(null, null, null, null, null, null, null, null);
+    public static final NutritionValues UNKNOWN = new NutritionValues(null, null, null, null, null, null, null, null);
 
     /** The energy in kJ, rounded half up to whole kJ (FM-NU-1); only for display, never stored. */
     public @Nullable BigDecimal energyKj() {
@@ -41,6 +41,19 @@ public record NutritionValues(
     /** The energy in kcal of a label that names only kJ, to 1 decimal place. */
     public static BigDecimal kcalOfKj(BigDecimal kilojoules) {
         return kilojoules.divide(KJ_PER_KCAL, KCAL_SCALE, RoundingMode.HALF_UP);
+    }
+
+    /**
+     * The energy in kcal of an amount whose energy is known in kJ, as fine as it is stored: for one gram even the
+     * fourth decimal place counts (FM-IMP-3).
+     */
+    public static BigDecimal exactKcalOfKj(BigDecimal kilojoules) {
+        return kilojoules.divide(KJ_PER_KCAL, UnitConverter.AMOUNT_SCALE, RoundingMode.HALF_UP);
+    }
+
+    /** The same values with another energy. */
+    public NutritionValues withEnergy(@Nullable BigDecimal kcal) {
+        return new NutritionValues(kcal, fat, saturatedFat, carbohydrates, sugar, fibre, protein, salt);
     }
 
     /**

@@ -37,6 +37,8 @@ const props = defineProps<{
   productId?: number;
 }>();
 const emit = defineEmits<{
+  /** How many rows there are; `isFiltered`: only some of what the list is about (`productId`, `transactionId`). */
+  counted: [rows: number, isFiltered: boolean];
   /** FM-BK-4: there is no booking `transactionId`. */
   missing: [];
 }>();
@@ -57,6 +59,10 @@ const leadsToJournal = (): boolean => props.access.leadsTo(JOURNAL_ROUTE);
 /** W21.2: stands below the user, where it takes no width, unless it has its own column. */
 const sourceOf = ({ source }: JournalLine): string => t(enumKey('BookingSource', source));
 
+/**
+ * The smallest widths, together with the columns that stay on one line and the button of a reversal, fit a window of 1280 px beside the
+ * navigation: from there on no word widens the table (see the styles); an amount, which stays on one line, still can.
+ */
 const columns = listColumns<JournalLine>()([
   { key: 'occurredAt', label: textKey('web.journal.time'), type: 'dateTime', value: ({ occurredAt }) => occurredAt,
     sortField: 'occurredAt', hideable: false },
@@ -65,12 +71,12 @@ const columns = listColumns<JournalLine>()([
   { key: 'type', label: textKey('web.journal.type'), value: texts.type, sortField: 'type', width: { min: 7, max: 11 } },
   { key: 'key', label: textKey('web.journal.key'), value: ({ key }) => key?.name, width: { min: 5, max: 9 } },
   { key: 'product', label: textKey('web.journal.product'), value: ({ booking }) => booking.product.name,
-    sortField: 'product', width: { min: 6, max: 14 } },
+    sortField: 'product', width: { min: 7, max: 14 } },
   { key: 'amount', label: textKey('web.journal.amount'), value: texts.moved, sortField: 'amount', singleLine: true },
   { key: 'location', label: textKey('web.journal.location'), value: texts.location, sortField: 'location',
-    width: { min: 4, max: 10 } },
+    width: { min: 5, max: 10 } },
   { key: 'reference', label: textKey('web.journal.reference'), value: (line) => texts.reference(line).join(', '),
-    width: { min: 6, max: 14 } },
+    width: { min: 7.25, max: 14 } },
   { key: 'user', label: textKey('web.journal.user'), value: texts.user, width: { min: 4, max: 9 } },
   { key: 'source', label: textKey('web.journal.source'), value: sourceOf, sortField: 'source',
     hiddenByDefault: true },
@@ -104,6 +110,7 @@ const journal = useListView({
       headers: listHeaders(query) }));
     if (!signal.aborted) {
       sums.shown(params);
+      emit('counted', page.totalElements, Object.values(journalParams(query.filters, {})).some((value) => value !== undefined));
       if (props.transactionId !== undefined && page.totalElements === 0 && !journal.filtersSet.value) {
         emit('missing');
       }
@@ -227,7 +234,7 @@ const isReversed = ({ reversedByTransactionId }: JournalLine): boolean => revers
         <UiBadge v-if="isReversed(row)" tone="muted">{{ t('web.journal.reversed') }}</UiBadge>
       </template>
       <template #cell-key="{ row: { key } }">
-        <UiColorMarker v-if="key !== undefined" :color="key.color" :label="key.name" />
+        <UiColorMarker v-if="key !== undefined" :color="key.color" :label="key.name" wraps />
         <template v-else>–</template>
       </template>
       <template #cell-product="{ row }">
@@ -240,20 +247,20 @@ const isReversed = ({ reversedByTransactionId }: JournalLine): boolean => revers
         <div v-if="row.booking.stateFrom !== undefined || row.booking.stateTo !== undefined" class="journal__states">
           <template v-if="row.booking.stateFrom?.id !== row.booking.stateTo?.id && hasBefore(row)">
             <UiColorMarker v-if="row.booking.stateFrom !== undefined" :color="row.booking.stateFrom.color"
-              :label="row.booking.stateFrom.name" />
+              :label="row.booking.stateFrom.name" wraps />
             <span v-else>{{ t('web.journal.withoutState') }}</span>
             <UiIcon name="nextPage" />
             <span class="visually-hidden">{{ t('web.journal.becomes') }}</span>
           </template>
           <UiColorMarker v-if="row.booking.stateTo !== undefined" :color="row.booking.stateTo.color"
-            :label="row.booking.stateTo.name" />
+            :label="row.booking.stateTo.name" wraps />
           <span v-else>{{ t('web.journal.withoutState') }}</span>
         </div>
       </template>
       <template #cell-amount="{ row, text }">
         <JournalStruck :struck="isReversed(row)">{{ text }}</JournalStruck>
-        <div v-if="texts.entered(row) !== undefined" class="journal__muted">{{ texts.entered(row) }}</div>
-        <div v-if="texts.stock(row) !== undefined" class="journal__muted">{{ texts.stock(row) }}</div>
+        <div v-if="texts.entered(row) !== undefined" class="journal__muted journal__amounts">{{ texts.entered(row) }}</div>
+        <div v-if="texts.stock(row) !== undefined" class="journal__muted journal__amounts">{{ texts.stock(row) }}</div>
       </template>
       <template #cell-user="{ row, text }">
         {{ text }}
@@ -275,14 +282,32 @@ const isReversed = ({ reversedByTransactionId }: JournalLine): boolean => revers
   gap: var(--app-space-4);
 }
 
+/*
+ * W21.1, Q-UX-1: where the smallest widths of the columns do not fit, the table scrolls in any case: a name or a note wraps between its
+ * words then, and only a word longer than the `max` of its column is broken. From 1280 px on they fit, and a word longer than what its
+ * column gets is broken instead of pushing the user and the button of a reversal out of view.
+ */
+@media (max-width: 79.99rem) {
+  .journal :deep(.data-table__content--limited) {
+    overflow-wrap: break-word;
+  }
+}
+
 .journal__line {
   white-space: nowrap;
 }
 
+/* What stands below a time or an amount may wrap, else it would widen a column whose first line stays whole. */
 .journal__muted {
+  white-space: normal;
   font-size: 0.875rem;
   font-weight: 400;
   color: var(--app-text-muted);
+}
+
+/* two amounts of the usual length beside each other */
+.journal__amounts {
+  min-width: 7rem;
 }
 
 .journal__type {

@@ -213,10 +213,19 @@ class HttpWebRequestsTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"file:///etc/passwd", "ftp://example.org/x", "/only/a/path", "http:///nohost"})
+    @ValueSource(strings = {"file:///etc/passwd", "ftp://example.org/x", "/only/a/path", "http:///nohost",
+        "http://127.0.0.1:0/", "http://127.0.0.1:65536/", "http://127.0.0.1:99999/"})
     void otherAddressesThanHttp_areRefused(String address) {
         assertFails(web, new WebCall(URI.create(address), Map.of(), NetworkScope.HOME_NETWORK, PATIENT,
                 MAX_BYTES), LookupFailure.ADDRESS_REFUSED);
+    }
+
+    @Test
+    void theSchemeInCapitals_isTheSame() throws Exception {
+        on("/", exchange -> send(exchange, 200, new byte[0]));
+
+        assertThat(web.get(new WebCall(URI.create("HTTP://127.0.0.1:" + server.getAddress().getPort() + "/"),
+                Map.of(), NetworkScope.PUBLIC, PATIENT, MAX_BYTES)).status()).isEqualTo(200);
     }
 
     @ParameterizedTest // with the rules of the application: this machine, whatever it is called

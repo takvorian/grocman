@@ -10,8 +10,6 @@ import java.util.Optional;
  */
 record SettingsSnapshot(Map<String, String> global, Map<Long, Map<String, String>> users) {
 
-    static final SettingsSnapshot EMPTY = new SettingsSnapshot(Map.of(), Map.of());
-
     SettingsSnapshot {
         global = Map.copyOf(global);
         Map<Long, Map<String, String>> copy = new HashMap<>();

@@ -27,6 +27,8 @@ function unlockScroll(): void {
 /** The open modals, the topmost last, with the element inside that had the focus last. */
 interface OpenModal {
   panel: Ref<HTMLElement | null>;
+  /** It holds a part of the frame of the application, not a dialog. */
+  isFrame: boolean;
   lastFocus: HTMLElement | null;
 }
 
@@ -74,6 +76,13 @@ export function isTopModal(element: HTMLElement | null): boolean {
   return element !== null && openStack.at(-1)?.panel.value?.contains(element) === true;
 }
 
+/** Whether a dialog lies above the element; `exceptQuestions`: one that is no question. The drawer of the navigation is none. */
+export function isCovered(element: HTMLElement, exceptQuestions = false): boolean {
+  const top = openStack.filter(({ panel, isFrame }) => !isFrame
+    && !(exceptQuestions && panel.value?.getAttribute('role') === 'alertdialog')).at(-1);
+  return top !== undefined && top.panel.value?.contains(element) !== true;
+}
+
 export interface ModalOptions {
   /** Whether the modal is shown. */
   open: () => boolean;
@@ -85,6 +94,8 @@ export interface ModalOptions {
   initialFocus?: () => HTMLElement | null | undefined;
   /** Where the focus goes when the opener cannot take it back (gone or hidden). */
   fallbackFocusId?: () => string | undefined;
+  /** It holds a part of the frame of the application (`isCovered`). */
+  isFrame?: boolean;
   close: () => void;
 }
 
@@ -97,7 +108,7 @@ export function useModal(options: ModalOptions): (event: KeyboardEvent) => void 
   let opener: HTMLElement | null = null;
   let madeInert: Element[] = [];
   let locked = false;
-  const entry: OpenModal = { panel: options.panel, lastFocus: null };
+  const entry: OpenModal = { panel: options.panel, isFrame: options.isFrame === true, lastFocus: null };
 
   function register(open: boolean): void {
     const index = openStack.indexOf(entry);

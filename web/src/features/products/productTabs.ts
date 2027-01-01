@@ -4,6 +4,7 @@ import ProductMasterData from './ProductMasterData.vue';
 import type { Permission } from '@/api';
 import type { ProductEntries } from './productEntries';
 import type { ProductFiguresReading } from './productFigures';
+import type { ProductPage } from './productPage';
 import type { Product } from './productsApi';
 import { ProductTabName } from './routeNames';
 
@@ -11,6 +12,8 @@ import { ProductTabName } from './routeNames';
 export interface TabEntries extends ProductEntries {
   /** The open entries of the stock, from the key figures. */
   readonly openEntries: ProductFiguresReading['openEntries'];
+  /** The rows of the journal. */
+  readonly bookings: ProductPage['bookings'];
 }
 
 /**
@@ -49,7 +52,7 @@ export const PRODUCT_TABS: readonly [ProductTab, ...ProductTab[]] = [
   { name: ProductTabName.JOURNAL, label: textKey('web.products.tab.journal'),
     permissions: ['STOCK_READ', 'JOURNAL_READ'],
     component: defineAsyncComponent(() => import('./ProductJournal.vue')),
-    count: ({ usage }) => usage.bookings },
+    count: (_product, { bookings }) => bookings.value },
   { name: ProductTabName.QR_CODE, label: textKey('web.products.tab.qrCode'),
     component: defineAsyncComponent(() => import('./ProductQrCode.vue')) },
 ];

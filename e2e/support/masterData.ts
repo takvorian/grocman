@@ -19,6 +19,7 @@ export type ShippedUnit = 'GRAM' | 'KILOGRAM' | 'MILLILITRE' | 'LITRE' | 'PACKAG
 /** What a product can be created with, as the API names it. */
 export interface ProductFields {
   minStockAmount?: number;
+  quickConsumeAmount?: number;
   purchaseUnitId?: number;
   labelText?: string;
   description?: string;
@@ -129,7 +130,8 @@ export class MasterData {
   }
 
   /** Changes nothing but these properties of the product. */
-  async change({ id }: NamedRecord, fields: { active?: boolean; stockTracked?: boolean }): Promise<void> {
+  async change({ id }: NamedRecord, fields: { active?: boolean; stockTracked?: boolean; quickConsumeAmount?: number }):
+    Promise<void> {
     const { version } = await this.api.get<{ version: number }>(`/products/${id}`);
     await this.api.patch('/products', { products: [{ id, version, ...fields }] });
   }

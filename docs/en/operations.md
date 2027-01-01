@@ -533,4 +533,90 @@ Packages that stay private need `docker login ghcr.io` on the server (see [Requi
 
 ## Import from Grocy
 
-Planned for milestone M3 (dialog W26).
+GrocMan takes over your data from Grocy on the page "Settings → Import"; it needs the permission to change settings.
+**Grocy is only read, never changed.** You can go on using it until you are satisfied with the result.
+
+What you need:
+
+- **Grocy 4.0.0 or later.** Update an older one first. A version newer than those GrocMan was tested with is reported as
+  a note; the import is possible.
+- **An API key of Grocy:** in Grocy open the menu behind the wrench at the top right, "Manage API keys", and add one.
+  GrocMan stores it encrypted with `GROCMAN_SECRET_KEY` and never shows it again. It belongs to its address: if you
+  change the address, enter the key again.
+- **An address the GrocMan server reaches,** such as `https://grocy.example.org` or the address and port of Grocy in your
+  home network, with the path Grocy lies under, if any. Redirects are not followed; enter the final address.
+- **Not `localhost`,** also when both run on the same machine: inside the container that is the container itself. "GrocMan
+  never connects to certain addresses" (`ADDRESS_REFUSED`) means this: some addresses are always refused, such as
+  `localhost` and other loopback addresses, link-local addresses, or addresses at which cloud hosts hand out credentials;
+  the same goes for reserved, documentation and multicast addresses. A name or address in the home
+  network works, also for a Grocy on the same machine (the address the machine has in the home network), and so does a
+  public address.
+
+Before the first import:
+
+1. **Make a backup of GrocMan** (see [Backup](#backup)). An import cannot be undone; the way back is the backup.
+2. **Compare the units.** Units in Grocy have no abbreviation: GrocMan compares the name a unit has in Grocy with the
+   names and the abbreviations of its own units. "Gram" or "g" in Grocy is recognised as the unit "Gram" with the
+   abbreviation "g"; "Gramm" is not and becomes a second unit. Rename it in GrocMan or in Grocy first. Locations, stores and
+   product groups are recognised by their names.
+
+The import goes in four steps:
+
+1. **Connection:** save address and key, then "Check connection". Choose what is imported and what happens to records an
+   earlier import created.
+2. **Preview:** shows what would be created, changed and left out, with hints and questions Grocy has no answer to, such as
+   the kind of a unit. Nothing is changed. After a change of the settings read the preview again; your answers are kept.
+3. **Import:** runs on the server, also when you close the page. Only one import runs at a time. A stage is saved as a
+   whole or not at all, except the product pictures, which are saved one by one: after a failure or a restart of GrocMan
+   start the import again.
+4. **Log:** counts, warnings and errors. The logs of all imports stay available under "Settings → System", "Show import
+   logs".
+
+**What is imported:** at present the master data, that is units with their conversions, locations, stores, product groups,
+products and their barcodes, and, as a choice of its own, the product pictures. The present stock is a
+choice of its own too. The history of Grocy (journal, price history) is not imported: both start in GrocMan with the
+switch.
+
+**Stock that is already there:** the first import of the stock adds the stock of Grocy to what GrocMan already has; it
+does not replace it. The preview and the log warn and say how many products this concerns. So import the stock before
+you book stock in GrocMan, or put the products concerned right afterwards with a correction.
+
+**Barcodes:**
+
+- A barcode belongs to one product. Capital and small letters and spaces make no difference to GrocMan, and neither do
+  leading zeros of numbers with 12 to 14 digits (12345670 and 00000012345670 are two barcodes). If several barcodes in Grocy
+  are the same to it, it takes the first one and the log names the others.
+- The content of a barcode is taken over as Grocy has it, such as "500 g" or "12 cans". Only if it contradicts what the
+  product itself says about its package (the barcode of the single bottle of a product bought by the crate) does the barcode
+  come without content; the log names it, so that you can check which package it is on. Where Grocy names no content or one
+  that cannot be taken over, the content a barcode has in GrocMan stays, also with "Update"; so a content you remove in
+  Grocy later is not removed in GrocMan.
+- Prices are not imported. The last price of a barcode comes from the purchases booked in GrocMan.
+- A product GrocMan already had before gets no barcodes from the import.
+
+**Product pictures:** the products have to be imported in the same run or earlier. GrocMan reads the pictures one by one,
+scales them down and leaves out those it cannot use; the log says why. A picture you have set or removed in GrocMan is never
+replaced. Importing again reads only what is new, and GrocMan recognises that by the file name in Grocy: a picture that was
+replaced in Grocy under the same file name is not noticed. If ten pictures of a run get no complete answer in time, the
+import fetches no more of them, and the log says how many it did not ask for. The next import begins with those; pictures
+that did not come in time, or failed because the connection broke or Grocy was busy or had an error, come after all
+others, so a few that never arrive keep none of the others back.
+
+**Importing again** creates nothing twice, because GrocMan remembers which record came from where. New
+records are added in every case; for those an earlier import created you choose:
+
+- **"Update"** overwrites what Grocy knows about them, such as names and descriptions, with the values Grocy has now, also
+  where you have edited them in GrocMan.
+- **"Leave as they are"** changes nothing about them.
+
+Records GrocMan already had before are only linked and never changed, whichever you choose. A record that an import created
+and that you have deleted in GrocMan is created again by the next import. Your answers are remembered and proposed again.
+What is gone in Grocy stays in GrocMan; only stock an import created is used up then, unless something was booked on it in
+GrocMan, you chose "Leave as they are", or it is not certain how much of the product Grocy has (the log names the product
+and the reason).
+
+**Warning about another address:** GrocMan recognises imported records by their numbers in Grocy. If the address differs from
+that of the last completed import of the master data, the preview and the log warn. Once an import from another
+address has saved records, they warn at every address until an import of the master data is completed. If it is the same
+Grocy at a new address, go on. If it is another Grocy, do not start the import: its numbers mean other records, and
+both would be mixed up.

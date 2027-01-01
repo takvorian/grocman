@@ -815,10 +815,93 @@ export type FileResponse = {
     size: number;
 };
 
+export type GrocyConnectionResponse = {
+    httpStatus?: number;
+    newerThanTested: boolean;
+    releaseDate?: string;
+    status: 'OK' | 'NO_ADDRESS' | 'NO_KEY' | 'KEY_UNUSABLE' | 'ADDRESS_REFUSED' | 'UNREACHABLE' | 'TIMEOUT' | 'REDIRECTED' | 'ACCESS_REFUSED' | 'NOT_GROCY' | 'HTTP_ERROR' | 'TOO_LARGE' | 'VERSION_NOT_SUPPORTED';
+    timeZone?: string;
+    version?: string;
+};
+
+export type ImportAnswerRequest = {
+    answer: string;
+    key: string;
+};
+
 export type ImportChangeResponse = {
     column: string;
     newValue?: string;
     oldValue?: string;
+};
+
+export type ImportChoiceResponse = {
+    choice: string;
+    label: string;
+};
+
+export type ImportCountsResponse = {
+    created: number;
+    entity: 'UNIT' | 'UNIT_CONVERSION' | 'LOCATION' | 'STORE' | 'PRODUCT_GROUP' | 'PRODUCT' | 'PRODUCT_CONVERSION' | 'BARCODE' | 'STOCK_ENTRY' | 'PICTURE';
+    failed: number;
+    read: number;
+    skipped: number;
+    unchanged: number;
+    updated: number;
+};
+
+export type ImportHintResponse = {
+    arguments: Array<string>;
+    code: string;
+    entity?: 'UNIT' | 'UNIT_CONVERSION' | 'LOCATION' | 'STORE' | 'PRODUCT_GROUP' | 'PRODUCT' | 'PRODUCT_CONVERSION' | 'BARCODE' | 'STOCK_ENTRY' | 'PICTURE';
+    externalId?: string;
+    level: 'INFO' | 'WARNING' | 'ERROR';
+    questionKey?: string;
+    recordName?: string;
+    text: string;
+};
+
+export type ImportMessageResponse = {
+    arguments: Array<string>;
+    code: string;
+    entity?: 'UNIT' | 'UNIT_CONVERSION' | 'LOCATION' | 'STORE' | 'PRODUCT_GROUP' | 'PRODUCT' | 'PRODUCT_CONVERSION' | 'BARCODE' | 'STOCK_ENTRY' | 'PICTURE';
+    externalId?: string;
+    id: number;
+    level: 'INFO' | 'WARNING' | 'ERROR';
+    questionKey?: string;
+    recordName?: string;
+    text: string;
+};
+
+export type ImportPreviewRequest = {
+    behaviour: 'UPDATE' | 'SKIP';
+    scope: Array<'MASTER_DATA' | 'STOCK' | 'PICTURES'>;
+};
+
+export type ImportPreviewResponse = {
+    hints: Array<ImportHintResponse>;
+    omittedHints?: number;
+    questions: Array<ImportQuestionResponse>;
+    sourceAddress: string;
+    sourceVersion: string;
+    stages: Array<ImportStagePreviewResponse>;
+};
+
+export type ImportQuestionResponse = {
+    answeredBefore: boolean;
+    choices: Array<ImportChoiceResponse>;
+    code: string;
+    entity: 'UNIT' | 'UNIT_CONVERSION' | 'LOCATION' | 'STORE' | 'PRODUCT_GROUP' | 'PRODUCT' | 'PRODUCT_CONVERSION' | 'BARCODE' | 'STOCK_ENTRY' | 'PICTURE';
+    externalId: string;
+    form: 'CHOICE' | 'TEXT' | 'WHOLE_NUMBER';
+    key: string;
+    maxLength?: number;
+    maximum?: number;
+    minimum?: number;
+    proposal?: string;
+    recordName: string;
+    required: boolean;
+    text: string;
 };
 
 export type ImportRowResponse = {
@@ -829,6 +912,54 @@ export type ImportRowResponse = {
     productId?: number;
     row: number;
     warnings: Array<NutritionWarningResponse>;
+};
+
+export type ImportRunRequest = {
+    answers?: Array<ImportAnswerRequest>;
+    behaviour: 'UPDATE' | 'SKIP';
+    scope: Array<'MASTER_DATA' | 'STOCK' | 'PICTURES'>;
+};
+
+export type ImportRunResponse = {
+    behaviour: 'UPDATE' | 'SKIP';
+    errors: number;
+    finishedAt?: string;
+    id: number;
+    scope: Array<'MASTER_DATA' | 'STOCK' | 'PICTURES'>;
+    source: 'GROCY' | 'COOKBOOK';
+    sourceAddress?: string;
+    sourceVersion?: string;
+    stages: Array<ImportStageResponse>;
+    startedAt: string;
+    startedBy?: Ref;
+    status: 'RUNNING' | 'COMPLETED' | 'COMPLETED_WITH_WARNINGS' | 'FAILED' | 'INTERRUPTED';
+    warnings: number;
+};
+
+export type ImportRunSummaryResponse = {
+    behaviour: 'UPDATE' | 'SKIP';
+    errors: number;
+    finishedAt?: string;
+    id: number;
+    scope: Array<'MASTER_DATA' | 'STOCK' | 'PICTURES'>;
+    source: 'GROCY' | 'COOKBOOK';
+    sourceAddress?: string;
+    sourceVersion?: string;
+    startedAt: string;
+    startedBy?: Ref;
+    status: 'RUNNING' | 'COMPLETED' | 'COMPLETED_WITH_WARNINGS' | 'FAILED' | 'INTERRUPTED';
+    warnings: number;
+};
+
+export type ImportStagePreviewResponse = {
+    counts: Array<ImportCountsResponse>;
+    stage: 'BASIC_MASTER_DATA' | 'PRODUCTS' | 'BARCODES' | 'STOCK' | 'PICTURES';
+};
+
+export type ImportStageResponse = {
+    counts: Array<ImportCountsResponse>;
+    stage: 'BASIC_MASTER_DATA' | 'PRODUCTS' | 'BARCODES' | 'STOCK' | 'PICTURES';
+    status: 'PENDING' | 'RUNNING' | 'COMPLETED' | 'FAILED' | 'NOT_RUN' | 'INTERRUPTED';
 };
 
 export type InitialStockBookingRequest = {
@@ -1016,10 +1147,10 @@ export type JournalRowResponse = {
      */
     reversesTransactionId?: number;
     /**
-     * Whether the transaction could be reversed when this was read: it is no reversal, not reversed, no later booking that still counts changed one of its entries, and no change of the stock unit left another amount than it did.
+     * Whether the transaction could be reversed when this was read: it is no reversal, was not booked by an import, is not reversed, no later booking that still counts changed one of its entries, and no change of the stock unit left another amount than it did.
      */
     reversible: boolean;
-    source: 'WEB' | 'ANDROID' | 'API' | 'IMPORT' | 'SYSTEM';
+    source: 'WEB' | 'ANDROID' | 'API' | 'IMPORT' | 'IMPORT_STOCK' | 'SYSTEM';
     transactionId: number;
     /**
      * How many rows the transaction has; all of them: getStockTransaction.
@@ -1936,6 +2067,20 @@ export type PageResponseContainerTypeResponse = {
 
 export type PageResponseConversionResponse = {
     content: Array<ConversionResponse>;
+    page: number;
+    size: number;
+    totalElements: number;
+};
+
+export type PageResponseImportMessageResponse = {
+    content: Array<ImportMessageResponse>;
+    page: number;
+    size: number;
+    totalElements: number;
+};
+
+export type PageResponseImportRunSummaryResponse = {
+    content: Array<ImportRunSummaryResponse>;
     page: number;
     size: number;
     totalElements: number;
@@ -3508,7 +3653,7 @@ export type StockBookingResponse = {
     dueDateNew?: string;
     dueDateOld?: string;
     /**
-     * The amount as it was entered, in enteredUnit; for a correction the amount found, not the difference. When a state change turned a whole entry, the amount that went in, not the one that came out (amountNew).
+     * The amount as it was entered, in enteredUnit; for a correction the amount found, not the difference. When a state change turned a whole entry, the amount that went in, not the one that came out (amountNew). When it turned a part, the row of the entry it was taken from has the amount that went in, and the row that created the entry of the part (entryCreated) the result as it was entered, absent if none was entered.
      */
     enteredAmount?: number;
     enteredUnit?: UnitRef;
@@ -3896,7 +4041,7 @@ export type StockTransactionResponse = {
      */
     reversesTransactionId?: number;
     rows: Array<StockBookingResponse>;
-    source: 'WEB' | 'ANDROID' | 'API' | 'IMPORT' | 'SYSTEM';
+    source: 'WEB' | 'ANDROID' | 'API' | 'IMPORT' | 'IMPORT_STOCK' | 'SYSTEM';
     type: 'PURCHASE' | 'CONSUME' | 'SPOIL' | 'OPEN' | 'TRANSFER' | 'SPLIT' | 'MERGE' | 'STATE_CHANGE' | 'INVENTORY' | 'PRODUCE' | 'REVERSAL';
     /**
      * Absent: booked by the system.
@@ -5845,6 +5990,194 @@ export type TextsResponses = {
 };
 
 export type TextsResponse2 = TextsResponses[keyof TextsResponses];
+
+export type CheckGrocyConnectionData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/imports/grocy/connection';
+};
+
+export type CheckGrocyConnectionErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type CheckGrocyConnectionError = CheckGrocyConnectionErrors[keyof CheckGrocyConnectionErrors];
+
+export type CheckGrocyConnectionResponses = {
+    /**
+     * OK
+     */
+    200: GrocyConnectionResponse;
+};
+
+export type CheckGrocyConnectionResponse = CheckGrocyConnectionResponses[keyof CheckGrocyConnectionResponses];
+
+export type PreviewGrocyImportData = {
+    body: ImportPreviewRequest;
+    path?: never;
+    query?: never;
+    url: '/api/v1/imports/grocy/preview';
+};
+
+export type PreviewGrocyImportErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type PreviewGrocyImportError = PreviewGrocyImportErrors[keyof PreviewGrocyImportErrors];
+
+export type PreviewGrocyImportResponses = {
+    /**
+     * OK
+     */
+    200: ImportPreviewResponse;
+};
+
+export type PreviewGrocyImportResponse = PreviewGrocyImportResponses[keyof PreviewGrocyImportResponses];
+
+export type RunGrocyImportData = {
+    body: ImportRunRequest;
+    path?: never;
+    query?: never;
+    url: '/api/v1/imports/grocy/run';
+};
+
+export type RunGrocyImportErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type RunGrocyImportError = RunGrocyImportErrors[keyof RunGrocyImportErrors];
+
+export type RunGrocyImportResponses = {
+    /**
+     * Accepted
+     */
+    202: ImportRunResponse;
+};
+
+export type RunGrocyImportResponse = RunGrocyImportResponses[keyof RunGrocyImportResponses];
+
+export type ListImportRunsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * 0-based page number.
+         */
+        page?: number;
+        /**
+         * Page size.
+         */
+        size?: number;
+        /**
+         * Sort order field,asc|desc; repeatable.
+         */
+        sort?: Array<string>;
+    };
+    url: '/api/v1/imports/runs';
+};
+
+export type ListImportRunsErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type ListImportRunsError = ListImportRunsErrors[keyof ListImportRunsErrors];
+
+export type ListImportRunsResponses = {
+    /**
+     * OK
+     */
+    200: PageResponseImportRunSummaryResponse;
+};
+
+export type ListImportRunsResponse = ListImportRunsResponses[keyof ListImportRunsResponses];
+
+export type GetImportRunData = {
+    body?: never;
+    path: {
+        id: number;
+    };
+    query?: never;
+    url: '/api/v1/imports/runs/{id}';
+};
+
+export type GetImportRunErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type GetImportRunError = GetImportRunErrors[keyof GetImportRunErrors];
+
+export type GetImportRunResponses = {
+    /**
+     * OK
+     */
+    200: ImportRunResponse;
+};
+
+export type GetImportRunResponse = GetImportRunResponses[keyof GetImportRunResponses];
+
+export type ListImportRunMessagesData = {
+    body?: never;
+    path: {
+        id: number;
+    };
+    query?: {
+        /**
+         * 0-based page number.
+         */
+        page?: number;
+        /**
+         * Page size.
+         */
+        size?: number;
+        /**
+         * Sort order field,asc|desc; repeatable.
+         */
+        sort?: Array<string>;
+        /**
+         * Absent: all.
+         */
+        level?: 'INFO' | 'WARNING' | 'ERROR';
+        /**
+         * Absent: all.
+         */
+        entity?: 'UNIT' | 'UNIT_CONVERSION' | 'LOCATION' | 'STORE' | 'PRODUCT_GROUP' | 'PRODUCT' | 'PRODUCT_CONVERSION' | 'BARCODE' | 'STOCK_ENTRY' | 'PICTURE';
+    };
+    url: '/api/v1/imports/runs/{id}/messages';
+};
+
+export type ListImportRunMessagesErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type ListImportRunMessagesError = ListImportRunMessagesErrors[keyof ListImportRunMessagesErrors];
+
+export type ListImportRunMessagesResponses = {
+    /**
+     * OK
+     */
+    200: PageResponseImportMessageResponse;
+};
+
+export type ListImportRunMessagesResponse = ListImportRunMessagesResponses[keyof ListImportRunMessagesResponses];
 
 export type ListKeyTypesData = {
     body?: never;
@@ -9367,7 +9700,7 @@ export type ListStockJournalData = {
         /**
          * Only bookings from this source.
          */
-        source?: 'WEB' | 'ANDROID' | 'API' | 'IMPORT' | 'SYSTEM';
+        source?: 'WEB' | 'ANDROID' | 'API' | 'IMPORT' | 'IMPORT_STOCK' | 'SYSTEM';
         /**
          * Only bookings that were (true) or were not (false) reversed.
          */
@@ -9449,7 +9782,7 @@ export type ExportStockJournalData = {
         /**
          * Only bookings from this source.
          */
-        source?: 'WEB' | 'ANDROID' | 'API' | 'IMPORT' | 'SYSTEM';
+        source?: 'WEB' | 'ANDROID' | 'API' | 'IMPORT' | 'IMPORT_STOCK' | 'SYSTEM';
         /**
          * Only bookings that were (true) or were not (false) reversed.
          */
@@ -9519,7 +9852,7 @@ export type GetStockJournalTotalsData = {
         /**
          * Only bookings from this source.
          */
-        source?: 'WEB' | 'ANDROID' | 'API' | 'IMPORT' | 'SYSTEM';
+        source?: 'WEB' | 'ANDROID' | 'API' | 'IMPORT' | 'IMPORT_STOCK' | 'SYSTEM';
         /**
          * Only bookings that were (true) or were not (false) reversed.
          */

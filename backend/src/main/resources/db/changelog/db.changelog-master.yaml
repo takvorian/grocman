@@ -47,3 +47,5 @@ databaseChangeLog:
       file: db/changelog/stock/006-origin.yaml
   - include:
       file: db/changelog/notification/001-notifications.yaml
+  - include:
+      file: db/changelog/importing/001-import.yaml

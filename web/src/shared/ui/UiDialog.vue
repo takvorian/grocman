@@ -21,11 +21,7 @@ const props = withDefaults(defineProps<{
   /** `alertdialog` for a question that needs an answer (confirmation). */
   role?: 'dialog' | 'alertdialog';
 }>(), { size: 'medium', role: 'dialog' });
-const emit = defineEmits<{
-  close: [];
-  /** A key pressed anywhere in the dialog, before its target gets it. */
-  key: [event: KeyboardEvent];
-}>();
+const emit = defineEmits<{ close: [] }>();
 defineOptions({ inheritAttrs: false });
 const passed = usePassedAttributes();
 const titleId = useId();
@@ -57,7 +53,6 @@ const onKeydown = useModal({ open: () => props.open, root, panel, initialFocus, 
         :aria-labelledby="titleId"
         :aria-describedby="props.role === 'alertdialog' ? bodyId : undefined"
         tabindex="-1"
-        @keydown.capture="emit('key', $event)"
         @keydown="onKeydown"
       >
         <header class="ui-dialog__header">

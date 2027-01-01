@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { REGULAR_REFRESH_MS, startRegularRefresh } from './regularRefresh';
+import { PROGRESS_REFRESH_MS, REGULAR_REFRESH_MS, startRegularRefresh } from './regularRefresh';
 
 const show = (state: DocumentVisibilityState): void => {
   vi.spyOn(document, 'visibilityState', 'get').mockReturnValue(state);
@@ -41,5 +41,22 @@ describe('reading again regularly (W00.5, W02)', () => {
     show('hidden');
     expect(vi.getTimerCount()).toBe(0);
     stop();
+  });
+
+  it('W26.4: what is under way is read at an interval of its own, beside the others', () => {
+    const [progress, page] = [vi.fn(), vi.fn()];
+    const stopProgress = startRegularRefresh(progress, PROGRESS_REFRESH_MS);
+    const stopPage = startRegularRefresh(page);
+    vi.advanceTimersByTime(3 * PROGRESS_REFRESH_MS);
+    expect([progress, page].map(({ mock }) => mock.calls.length)).toEqual([3, 0]);
+    show('hidden');
+    vi.advanceTimersByTime(REGULAR_REFRESH_MS);
+    expect([progress, page].map(({ mock }) => mock.calls.length)).toEqual([3, 0]);
+    show('visible');
+    stopProgress();
+    vi.advanceTimersByTime(PROGRESS_REFRESH_MS);
+    expect([progress, page].map(({ mock }) => mock.calls.length)).toEqual([4, 1]);
+    stopPage();
+    expect(vi.getTimerCount()).toBe(0);
   });
 });

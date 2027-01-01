@@ -9,7 +9,12 @@ import { usePassedAttributes } from './passedAttributes';
  * and a thin frame keeps a colour close to the page's background visible in the light and the dark scheme. A colour
  * that is not `#RRGGBB` shows the neutral marker.
  */
-const props = defineProps<{ color: string; label: string }>();
+const props = defineProps<{
+  color: string;
+  label: string;
+  /** A long label goes on below instead of being cut off, so it widens no column of a table. */
+  wraps?: boolean;
+}>();
 defineOptions({ inheritAttrs: false });
 const passed = usePassedAttributes();
 const style = computed(() => (isHexColor(props.color)
@@ -17,7 +22,7 @@ const style = computed(() => (isHexColor(props.color)
 </script>
 
 <template>
-  <span v-bind="passed" class="ui-color-marker" :style="style">{{ label }}</span>
+  <span v-bind="passed" class="ui-color-marker" :class="{ 'ui-color-marker--wrapping': wraps }" :style="style">{{ label }}</span>
 </template>
 
 <style>
@@ -35,5 +40,10 @@ const style = computed(() => (isHexColor(props.color)
   background: var(--app-background);
   border: 1px solid var(--app-border-strong);
   border-radius: 999px;
+}
+
+.ui-color-marker--wrapping {
+  white-space: normal;
+  border-radius: var(--app-radius);
 }
 </style>

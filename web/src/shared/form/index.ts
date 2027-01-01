@@ -15,7 +15,7 @@ export {
 } from './routedRecord';
 export type { StoredArgument } from './storedArguments';
 export {
-  serverFieldMessage, TRY_AGAIN, useStoredMessages, type StoredFieldMessage, type StoredMessages, type StoredText,
+  pageMessageOf, serverFieldMessage, TRY_AGAIN, useStoredMessages, type StoredFieldMessage, type StoredMessages, type StoredText,
 } from './storedMessages';
 export {
   confirmDiscard, confirmLeave, guardUnsavedChanges, hasUnsavedChanges, leaveRequestCount, leaveWaitsForSave, stayCount, trackUnsavedChanges,
