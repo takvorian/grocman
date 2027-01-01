@@ -20,6 +20,9 @@ import { useForm } from './useForm';
 import { required } from './validators';
 import { RELEASE_WITHOUT_CLICK_MS } from './pointerInteraction';
 import { jsonResponse, problemResponse, testUser } from '@/test/fakeServer';
+import { simulateKeys } from '@/test/products/scannerKeys';
+
+const keys = simulateKeys();
 
 const ITEM_PATH = `${DEMO_PATH}/7`;
 
@@ -755,6 +758,8 @@ describe('focus and closing around a save (W00.7, Q-UX-1)', () => {
     await user.click(screen.getByRole('button', { name: 'Save' }));
     await vi.waitFor(() => expect(field('Name')).toHaveFocus());
     server.on('PATCH', ITEM_PATH, () => problemResponse(422, 'RULE', 'Not possible now.'));
+    // a person: right after the name, at the speed of a test, these keys would be the end of a scan (W04.4, D88)
+    keys.likePerson();
     await user.type(field('Name'), 'x{Enter}');
     expect(await screen.findByText('Not possible now.')).toBeInTheDocument();
     await settle();
